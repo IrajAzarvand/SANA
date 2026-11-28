@@ -357,18 +357,21 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
         self.assertEqual(DeviceOperation.objects.count(), initial_operation_count)
 
     def test_customer_transfer_rejects_devices_in_blocked_operational_statuses_without_mutation(self):
-        blocked_statuses = (
+        invalid_disposition_statuses = (
+            'warehouse',
+            'installed',
+            'active',
             'faulty',
             'in_repair',
-            'ready',
             'lost',
             'stolen',
+            'disconnected',
             'unusable',
             'disposed',
         )
         initial_operation_count = DeviceOperation.objects.count()
 
-        for status in blocked_statuses:
+        for status in invalid_disposition_statuses:
             with self.subTest(status=status):
                 Device.objects.filter(pk=self.device.pk).update(management_status=status)
 
