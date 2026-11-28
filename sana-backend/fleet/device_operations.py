@@ -67,6 +67,16 @@ def _current_customer(device, subscription=None):
 
 
 def _validate_transfer_target(*, organization, user, branch=None, vehicle=None, subscription=None):
+    today = timezone.localdate()
+    if subscription is None:
+        raise ValidationError({'target_subscription': 'انتخاب قرارداد فعال مقصد برای انتقال دستگاه الزامی است.'})
+    if (
+        subscription.status != 'active'
+        or subscription.start_date > today
+        or subscription.end_date < today
+    ):
+        raise ValidationError({'target_subscription': 'قرارداد مقصد باید در حال حاضر فعال و در بازه اعتبار باشد.'})
+
     if bool(organization) == bool(user):
         raise ValidationError({
             'target_organization': 'باید دقیقاً یک مشتری سازمانی یا شخصی برای انتقال انتخاب شود.'
@@ -1065,6 +1075,11 @@ def execute_device_operation(
                 raise ValidationError({
                     'target_branch': 'دستگاه پس از انتقال مشتری ابتدا بدون شعبه ثبت می‌شود؛ تخصیص شعبه باید جداگانه انجام شود.'
                 })
+            # Keep disposition-based customer transfers under the same locked
+            # destination-contract validation as direct customer transfers.
+            target_subscription = target_subscription.__class__.objects.select_for_update().get(
+                pk=target_subscription.pk
+            ) if target_subscription is not None else None
             _validate_transfer_target(
                 organization=target_organization,
                 user=target_user,
@@ -1186,7 +1201,7 @@ def execute_device_operation(
             device=device,
             event_type='disposition',
             performed_by=performed_by,
-            subscription=target_subscription or subscription,
+            subscription=target_subscription if outcome_action == 'transfer_customer' else subscription,
             organization=event_customer['organization'],
             user=event_customer['user'],
             vehicle=device.vehicle,
@@ -1200,6 +1215,12 @@ def execute_device_operation(
             raise ValidationError({
                 'target_branch': 'دستگاه پس از انتقال مشتری ابتدا بدون شعبه ثبت می‌شود؛ تخصیص شعبه باید جداگانه انجام شود.'
             })
+        # Lock and re-read the destination contract before validating it.
+        # The same row lock prevents a concurrent suspension, cancellation,
+        # or date change from racing this transfer.
+        target_subscription = target_subscription.__class__.objects.select_for_update().get(
+            pk=target_subscription.pk
+        ) if target_subscription is not None else None
         _validate_transfer_target(
             organization=target_organization,
             user=target_user,
@@ -1231,7 +1252,7 @@ def execute_device_operation(
             device=device,
             event_type='transferred',
             performed_by=performed_by,
-            subscription=target_subscription or subscription,
+            subscription=target_subscription,
             organization=target_organization,
             user=target_user,
             reason=reason,

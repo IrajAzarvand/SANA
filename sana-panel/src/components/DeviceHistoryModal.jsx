@@ -275,6 +275,13 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
   const handleDeviceOperation = async (e) => {
     e.preventDefault();
     if (!historyDevice) return;
+    if (operationForm.operation_type === 'transfer_customer') {
+      const hasExactlyOneTargetCustomer = Boolean(operationForm.target_organization) !== Boolean(operationForm.target_user);
+      if (!hasExactlyOneTargetCustomer || !operationForm.target_subscription) {
+        alert('برای انتقال دستگاه، انتخاب دقیقاً یک مشتری مقصد و یک قرارداد فعال متعلق به همان مشتری الزامی است.');
+        return;
+      }
+    }
     setOperationSaving(true);
     try {
       const payload = {
@@ -597,7 +604,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                         {operationForm.target_organization && (
                           <Select label="خودروی مقصد (اختیاری)" placeholder="بدون اتصال به خودرو" value={operationForm.target_vehicle} onChange={(e) => setOperationForm((current) => ({ ...current, target_vehicle: e.target.value }))} options={operationTargets.vehicles.map((item) => ({ value: item.id, label: item.plate }))} />
                         )}
-                        <Select label="قرارداد مقصد (اختیاری)" placeholder="انتخاب قرارداد" value={operationForm.target_subscription} onChange={(e) => setOperationForm((current) => ({ ...current, target_subscription: e.target.value }))} options={operationTargets.subscriptions.map((item) => ({ value: item.id, label: item.contract_number }))} />
+                        <Select label="قرارداد مقصد (الزامی)" required placeholder="انتخاب قرارداد فعال مقصد" value={operationForm.target_subscription} onChange={(e) => setOperationForm((current) => ({ ...current, target_subscription: e.target.value }))} options={operationTargets.subscriptions.map((item) => ({ value: item.id, label: item.contract_number }))} />
                       </div>
                     )}
                     {operationNeedsReplacement && (
@@ -612,7 +619,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                     )}
                     <Select label="دلیل" value={operationForm.reason} onChange={(e) => setOperationForm({ ...operationForm, reason: e.target.value })} options={[{ value: 'repair', label: 'تعمیر' }, { value: 'replacement', label: 'تعویض' }, { value: 'defective', label: 'خرابی' }, { value: 'other', label: 'سایر' }]} />
                     <Input label="شرح" value={operationForm.description} onChange={(e) => setOperationForm({ ...operationForm, description: e.target.value })} placeholder="شرح کامل عملیات..." />
-                    <div className="flex justify-end"><Button type="submit" disabled={operationSaving}>{operationSaving ? 'در حال ثبت...' : 'ثبت عملیات'}</Button></div>
+                    <div className="flex justify-end"><Button type="submit" disabled={operationSaving || (operationForm.operation_type === 'transfer_customer' && (Boolean(operationForm.target_organization) === Boolean(operationForm.target_user) || !operationForm.target_subscription))}>{operationSaving ? 'در حال ثبت...' : 'ثبت عملیات'}</Button></div>
                   </form>
                 </div>
                 <AddDeviceModal open={replacementModalOpen} onClose={() => setReplacementModalOpen(false)} onSuccess={handleReplacementCreated} />
