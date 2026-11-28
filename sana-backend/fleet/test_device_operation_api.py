@@ -218,6 +218,76 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
             'target_subscription': self.source_subscription.pk,
         })
 
+    def test_customer_transfer_rejects_suspended_and_expired_destination_contracts(self):
+        today = timezone.localdate()
+        invalid_contracts = (
+            ('TRANSFER-SUSPENDED-CONTRACT', 'suspended', today - timedelta(days=5), today + timedelta(days=30)),
+            ('TRANSFER-EXPIRED-CONTRACT', 'active', today - timedelta(days=30), today - timedelta(days=1)),
+        )
+        for contract_number, status, start_date, end_date in invalid_contracts:
+            with self.subTest(contract_number=contract_number):
+                invalid_subscription = Subscription.objects.create(
+                    contract_number=contract_number,
+                    customer_type='organization',
+                    organization=self.target_organization,
+                    start_date=start_date,
+                    end_date=end_date,
+                    status=status,
+                )
+                self._assert_transfer_rejected_without_mutation({
+                    'target_subscription': invalid_subscription.pk,
+                })
+
+    def test_customer_transfer_supports_personal_customer_only_with_their_active_contract(self):
+        today = timezone.localdate()
+        target_user = User.objects.create_user(
+            username='device-transfer-target-personal',
+            password='test-password',
+            role='personal_user',
+            account_type='personal',
+        )
+        target_subscription = Subscription.objects.create(
+            contract_number='TRANSFER-PERSONAL-CONTRACT',
+            customer_type='personal',
+            user=target_user,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+
+        response = self.admin_client.post(
+            '/api/device-operations/',
+            {
+                'device': self.device.pk,
+                'operation_type': 'transfer_customer',
+                'target_user': target_user.pk,
+                'target_subscription': target_subscription.pk,
+                'reason': 'personal transfer test',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.owner_user_id, target_user.pk)
+        self.assertEqual(self.device.current_holder_user_id, target_user.pk)
+        self.assertIsNone(self.device.organization_id)
+        self.assertIsNone(self.device.branch_id)
+        self.assertIsNone(self.device.vehicle_id)
+        self.assertTrue(
+            SubscriptionDevice.objects.filter(
+                device=self.device,
+                subscription=target_subscription,
+                unassigned_at__isnull=True,
+            ).exists()
+        )
+        transfer_event = DeviceLifecycleEvent.objects.get(
+            device=self.device,
+            event_type='transferred',
+        )
+        self.assertEqual(transfer_event.subscription_id, target_subscription.pk)
+        self.assertEqual(transfer_event.user_id, target_user.pk)
+
     def test_customer_transfer_rejects_future_dated_destination_contract(self):
         today = timezone.localdate()
         future_subscription = Subscription.objects.create(
