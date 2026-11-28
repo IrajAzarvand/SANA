@@ -925,7 +925,7 @@ class DispositionCustomerAccessTests(TestCase):
             imei='860000000001216',
             organization=old_organization,
             branch=old_branch,
-            management_status='installed',
+            management_status='ready',
         )
         today = timezone.localdate()
         old_subscription = Subscription.objects.create(
