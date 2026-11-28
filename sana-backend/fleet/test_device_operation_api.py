@@ -411,3 +411,68 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
                 )
                 self.assertEqual(DeviceOperation.objects.count(), initial_operation_count)
 
+    def test_disposition_customer_transfer_rejects_blocked_statuses_without_mutation(self):
+        blocked_statuses = (
+            'faulty',
+            'in_repair',
+            'ready',
+            'lost',
+            'stolen',
+            'unusable',
+            'disposed',
+        )
+        initial_operation_count = DeviceOperation.objects.count()
+        initial_event_count = DeviceLifecycleEvent.objects.count()
+
+        for status in blocked_statuses:
+            with self.subTest(status=status):
+                Device.objects.filter(pk=self.device.pk).update(management_status=status)
+
+                response = self.admin_client.post(
+                    '/api/device-operations/',
+                    {
+                        'device': self.device.pk,
+                        'operation_type': 'disposition',
+                        'outcome_action': 'transfer_customer',
+                        'target_organization': self.target_organization.pk,
+                        'target_subscription': self.target_subscription.pk,
+                        'target_vehicle': self.target_vehicle.pk,
+                        'reason': 'blocked disposition transfer test',
+                    },
+                    format='json',
+                )
+
+                self.assertEqual(response.status_code, 400, response.data)
+                self.device.refresh_from_db()
+                self.assertEqual(self.device.management_status, status)
+                self.assertEqual(self.device.organization_id, self.source_organization.pk)
+                self.assertEqual(
+                    self.device.current_holder_organization_id,
+                    self.source_organization.pk,
+                )
+                self.assertEqual(self.device.branch_id, self.source_branch.pk)
+                self.assertEqual(self.device.vehicle_id, self.source_vehicle.pk)
+                self.assertTrue(
+                    SubscriptionDevice.objects.filter(
+                        device=self.device,
+                        subscription=self.source_subscription,
+                        unassigned_at__isnull=True,
+                    ).exists()
+                )
+                self.assertTrue(
+                    DeviceCustomerAccessPeriod.objects.filter(
+                        device=self.device,
+                        subscription=self.source_subscription,
+                        ended_at__isnull=True,
+                    ).exists()
+                )
+                self.assertFalse(
+                    SubscriptionDevice.objects.filter(
+                        device=self.device,
+                        subscription=self.target_subscription,
+                        unassigned_at__isnull=True,
+                    ).exists()
+                )
+                self.assertEqual(DeviceOperation.objects.count(), initial_operation_count)
+                self.assertEqual(DeviceLifecycleEvent.objects.count(), initial_event_count)
+
