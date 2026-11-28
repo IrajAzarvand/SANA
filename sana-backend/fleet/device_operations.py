@@ -1075,6 +1075,11 @@ def execute_device_operation(
                 raise ValidationError({
                     'target_branch': 'دستگاه پس از انتقال مشتری ابتدا بدون شعبه ثبت می‌شود؛ تخصیص شعبه باید جداگانه انجام شود.'
                 })
+            # Keep disposition-based customer transfers under the same locked
+            # destination-contract validation as direct customer transfers.
+            target_subscription = target_subscription.__class__.objects.select_for_update().get(
+                pk=target_subscription.pk
+            ) if target_subscription is not None else None
             _validate_transfer_target(
                 organization=target_organization,
                 user=target_user,
@@ -1196,7 +1201,7 @@ def execute_device_operation(
             device=device,
             event_type='disposition',
             performed_by=performed_by,
-            subscription=target_subscription or subscription,
+            subscription=target_subscription if outcome_action == 'transfer_customer' else subscription,
             organization=event_customer['organization'],
             user=event_customer['user'],
             vehicle=device.vehicle,
