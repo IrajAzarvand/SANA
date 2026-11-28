@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from fleet.models import Device, DeviceCustomerAccessPeriod, Vehicle
+from fleet.models import Device, DeviceCustomerAccessPeriod, DeviceLifecycleEvent, Vehicle
 from fleet.customer_access import active_customer_access_periods
 from fleet.device_operations import _close_active_link, _open_customer_access, execute_device_operation
 from fleet.serializers import BranchManagerDeviceSerializer, DeviceSerializer
@@ -996,6 +996,12 @@ class DispositionCustomerAccessTests(TestCase):
             ).values_list('subscription_id', flat=True).get(),
             new_subscription.pk,
         )
+        disposition_event = DeviceLifecycleEvent.objects.get(
+            device=device,
+            event_type='disposition',
+        )
+        self.assertEqual(disposition_event.subscription_id, new_subscription.pk)
+        self.assertNotEqual(disposition_event.subscription_id, old_subscription.pk)
 
 class CustomerAccessTimelineAndContractTests(TestCase):
     def test_closing_device_assignment_closes_current_link_and_preserves_closed_history(self):
