@@ -198,16 +198,14 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
         self.assertFalse(
             SubscriptionDevice.objects.filter(
                 device=self.device,
-                subscription=self.target_subscription,
                 unassigned_at__isnull=True,
-            ).exists()
+            ).exclude(subscription=self.source_subscription).exists()
         )
         self.assertFalse(
             DeviceCustomerAccessPeriod.objects.filter(
                 device=self.device,
-                subscription=self.target_subscription,
                 ended_at__isnull=True,
-            ).exists()
+            ).exclude(subscription=self.source_subscription).exists()
         )
         self.assertEqual(DeviceOperation.objects.count(), initial_operation_count)
         self.assertEqual(DeviceLifecycleEvent.objects.count(), initial_event_count)
