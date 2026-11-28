@@ -5,7 +5,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from fleet.models import Device, DeviceCustomerAccessPeriod, DeviceOperation, Vehicle
+from fleet.models import Device, DeviceCustomerAccessPeriod, DeviceLifecycleEvent, DeviceOperation, Vehicle
 from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
 
 
@@ -121,6 +121,17 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
         self.assertEqual(self.device.organization_id, self.target_organization.pk)
         self.assertIsNone(self.device.branch_id)
         self.assertEqual(self.device.vehicle_id, self.target_vehicle.pk)
+        operation = DeviceOperation.objects.get(
+            device=self.device,
+            operation_type='transfer_customer',
+        )
+        self.assertEqual(operation.target_subscription_id, self.target_subscription.pk)
+        transfer_event = DeviceLifecycleEvent.objects.get(
+            device_operation=operation,
+            event_type='transferred',
+        )
+        self.assertEqual(transfer_event.subscription_id, self.target_subscription.pk)
+        self.assertNotEqual(transfer_event.subscription_id, self.source_subscription.pk)
         self.assertTrue(
             DeviceCustomerAccessPeriod.objects.filter(
                 device=self.device,
@@ -142,6 +153,86 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
             else devices_response.data
         )
         self.assertNotIn(self.device.pk, [row['id'] for row in rows])
+
+
+    def _assert_transfer_rejected_without_mutation(self, payload):
+        initial_operation_count = DeviceOperation.objects.count()
+        initial_event_count = DeviceLifecycleEvent.objects.count()
+
+        response = self.admin_client.post(
+            '/api/device-operations/',
+            {
+                'device': self.device.pk,
+                'operation_type': 'transfer_customer',
+                'target_organization': self.target_organization.pk,
+                'target_vehicle': self.target_vehicle.pk,
+                'reason': 'transfer validation test',
+                **payload,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.organization_id, self.source_organization.pk)
+        self.assertEqual(
+            self.device.current_holder_organization_id,
+            self.source_organization.pk,
+        )
+        self.assertEqual(self.device.branch_id, self.source_branch.pk)
+        self.assertEqual(self.device.vehicle_id, self.source_vehicle.pk)
+        self.assertTrue(
+            SubscriptionDevice.objects.filter(
+                device=self.device,
+                subscription=self.source_subscription,
+                unassigned_at__isnull=True,
+            ).exists()
+        )
+        self.assertTrue(
+            DeviceCustomerAccessPeriod.objects.filter(
+                device=self.device,
+                subscription=self.source_subscription,
+                ended_at__isnull=True,
+            ).exists()
+        )
+        self.assertFalse(
+            SubscriptionDevice.objects.filter(
+                device=self.device,
+                subscription=self.target_subscription,
+                unassigned_at__isnull=True,
+            ).exists()
+        )
+        self.assertFalse(
+            DeviceCustomerAccessPeriod.objects.filter(
+                device=self.device,
+                subscription=self.target_subscription,
+                ended_at__isnull=True,
+            ).exists()
+        )
+        self.assertEqual(DeviceOperation.objects.count(), initial_operation_count)
+        self.assertEqual(DeviceLifecycleEvent.objects.count(), initial_event_count)
+
+    def test_customer_transfer_requires_destination_subscription_without_mutation(self):
+        self._assert_transfer_rejected_without_mutation({})
+
+    def test_customer_transfer_rejects_subscription_owned_by_another_customer(self):
+        self._assert_transfer_rejected_without_mutation({
+            'target_subscription': self.source_subscription.pk,
+        })
+
+    def test_customer_transfer_rejects_future_dated_destination_contract(self):
+        today = timezone.localdate()
+        future_subscription = Subscription.objects.create(
+            contract_number='TRANSFER-FUTURE-CONTRACT',
+            customer_type='organization',
+            organization=self.target_organization,
+            start_date=today + timedelta(days=2),
+            end_date=today + timedelta(days=32),
+            status='active',
+        )
+        self._assert_transfer_rejected_without_mutation({
+            'target_subscription': future_subscription.pk,
+        })
 
     def test_customer_transfer_rejects_branched_target_vehicle_without_mutation(self):
         branched_target_vehicle = Vehicle.objects.create(
