@@ -192,3 +192,35 @@ class SubscriptionDeviceAccessLifecycleTests(TestCase):
             DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
             1,
         )
+
+    def test_renewal_keeps_suspended_contract_suspended_and_access_revoked(self):
+        suspend_response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/suspend/',
+            {},
+            format='json',
+        )
+        self.assertEqual(suspend_response.status_code, 200, suspend_response.data)
+        self.assertFalse(self.has_branch_access())
+
+        renewed_end_date = (timezone.localdate() + timedelta(days=30)).isoformat()
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/renew/',
+            {'new_end_date': renewed_end_date},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.subscription.refresh_from_db()
+        self.link.refresh_from_db()
+        self.period.refresh_from_db()
+
+        self.assertEqual(self.subscription.status, 'suspended')
+        self.assertEqual(self.subscription.computed_status, 'suspended')
+        self.assertEqual(self.subscription.end_date.isoformat(), renewed_end_date)
+        self.assertFalse(self.has_branch_access())
+        self.assertEqual(self.link.end_date.isoformat(), renewed_end_date)
+        self.assertIsNone(self.link.unassigned_at)
+        self.assertIsNone(self.period.ended_at)
+        renewal = self.subscription.operations.get(operation_type='renew')
+        self.assertEqual(renewal.old_status, 'suspended')
+        self.assertEqual(renewal.new_status, 'suspended')
