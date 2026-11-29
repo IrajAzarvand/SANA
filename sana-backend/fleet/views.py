@@ -715,6 +715,15 @@ class DeviceViewSet(viewsets.ModelViewSet):
         ):
             return Response({'detail': 'اجازه مشاهده هشدارها را ندارید.'}, status=403)
 
+        branch_tenant_id = None
+        if request.user.is_branch_manager:
+            branch_tenant_id = branch_manager_organization_id(request.user)
+            if branch_tenant_id is None:
+                return Response(
+                    {'detail': 'حساب مدیر شعبه به سازمان معتبر متصل نیست.'},
+                    status=403,
+                )
+
         if request.method == 'POST':
             if request.data.get('mark_all') is True:
                 visible_device_ids = self.get_queryset().values_list('pk', flat=True)
@@ -800,7 +809,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 )
             elif request.user.is_branch_manager:
                 access_scope = active_customer_access_periods(
-                    organization_id=request.user.branch.organization_id,
+                    organization_id=branch_tenant_id,
                     branch_id=request.user.branch_id,
                     now=now,
                 )
@@ -827,7 +836,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 ).filter(device__in=devices).select_related('subscription')
             else:
                 access_periods = active_customer_access_periods(
-                    organization_id=request.user.branch.organization_id,
+                    organization_id=branch_tenant_id,
                     branch_id=request.user.branch_id,
                     now=now,
                 ).filter(device__in=devices).select_related('subscription')
