@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { MoreVertical } from 'lucide-react';
 
 export default function ActionMenu({ items }) {
-  if (!items?.length) return null;
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState({ top: 0, left: 0 });
   const buttonRef = useRef(null);
@@ -34,6 +33,8 @@ export default function ActionMenu({ items }) {
       window.removeEventListener('resize', handleResize);
     };
   }, [open]);
+
+  if (!items?.length) return null;
 
   const handleToggle = () => {
     if (!open && buttonRef.current) {
