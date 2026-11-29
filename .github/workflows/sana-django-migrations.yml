@@ -12,6 +12,9 @@ on:
       - "sana-backend/**"
       - "scripts/reset_sana_db.sh"
       - ".github/workflows/sana-django-migrations.yml"
+  schedule:
+    - cron: "0 21 * * *"
+  workflow_dispatch:
 
 jobs:
   django:
@@ -65,11 +68,72 @@ jobs:
         run: psql -h 127.0.0.1 -U postgres -d sana_ci -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS postgis;"
         env:
           PGPASSWORD: postgres
+
+      - name: Classify changed backend areas
+        if: github.event_name == 'pull_request'
+        id: changes
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            full:
+              - "sana-backend/**"
+              - "!sana-backend/dashboard/**"
+              - "!sana-backend/ops_monitoring/**"
+              - "!sana-backend/decoder_discovery/**"
+              - "scripts/reset_sana_db.sh"
+              - ".github/workflows/sana-django-migrations.yml"
+            dashboard:
+              - "sana-backend/dashboard/**"
+            ops:
+              - "sana-backend/ops_monitoring/**"
+            decoder:
+              - "sana-backend/decoder_discovery/**"
+
       - name: Apply migrations to a clean database
+        if: github.event_name != 'pull_request' || steps.changes.outputs.full == 'true'
         run: python manage.py migrate --noinput
+
       - name: Check model and migration consistency
+        if: github.event_name != 'pull_request' || steps.changes.outputs.full == 'true'
         run: python manage.py makemigrations --check --dry-run
-      - name: Run contract integrity regression tests
-        run: python manage.py test fleet.test_contract_integrity_constraints --verbosity 2
-      - name: Run Django tests
+
+      - name: Run full Django test suite
+        if: github.event_name != 'pull_request' || steps.changes.outputs.full == 'true'
         run: python manage.py test --verbosity 2
+
+      - name: Validate migrations for targeted backend changes
+        if: github.event_name == 'pull_request' && steps.changes.outputs.full != 'true'
+        run: |
+          python manage.py migrate --noinput
+          python manage.py makemigrations --check --dry-run
+
+      - name: Run targeted Django tests and shared contract regression
+        if: github.event_name == 'pull_request' && steps.changes.outputs.full != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ran_targeted=false
+
+          if [[ "${{ steps.changes.outputs.dashboard }}" == "true" ]]; then
+            python manage.py test dashboard --verbosity 2
+            ran_targeted=true
+          fi
+
+          if [[ "${{ steps.changes.outputs.ops }}" == "true" ]]; then
+            python manage.py test ops_monitoring --verbosity 2
+            ran_targeted=true
+          fi
+
+          if [[ "${{ steps.changes.outputs.decoder }}" == "true" ]]; then
+            python manage.py test decoder_discovery --verbosity 2
+            ran_targeted=true
+          fi
+
+          # Defensive fallback: never allow an unclassified backend change to
+          # skip the complete regression suite.
+          if [[ "$ran_targeted" != "true" ]]; then
+            python manage.py test --verbosity 2
+            exit 0
+          fi
+
+          python manage.py test fleet.test_contract_integrity_constraints --verbosity 2
