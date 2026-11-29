@@ -34,6 +34,8 @@ export default function ActionMenu({ items }) {
     };
   }, [open]);
 
+  if (!items?.length) return null;
+
   const handleToggle = () => {
     if (!open && buttonRef.current) {
       const rect = buttonRef.current.getBoundingClientRect();
