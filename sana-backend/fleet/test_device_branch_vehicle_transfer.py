@@ -116,6 +116,28 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
             1,
         )
 
+    def test_branch_transfer_updates_branch_when_device_has_no_vehicle(self):
+        self.device.vehicle = None
+        self.device.save(update_fields=['vehicle'])
+
+        response = self._post_operation(
+            'transfer_branch',
+            target_branch=self.target_branch.pk,
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.target_branch.pk)
+        self.assertIsNone(self.device.vehicle_id)
+        self.assertTrue(
+            DeviceCustomerAccessPeriod.objects.filter(
+                device=self.device,
+                subscription=self.subscription,
+                branch=self.target_branch,
+                ended_at__isnull=True,
+            ).exists()
+        )
+
     def test_branch_transfer_rejects_device_still_attached_to_vehicle_in_another_branch(self):
         response = self._post_operation(
             'transfer_branch',
