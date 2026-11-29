@@ -470,6 +470,12 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
     def renew(self, request, pk=None):
         """تمدید قرارداد به‌عنوان یک SubscriptionOperation اتمیک."""
         subscription = self.get_object()
+        if subscription.status == 'cancelled':
+            return Response(
+                {'detail': 'قرارداد لغوشده قابل تمدید نیست؛ برای مشتری باید قرارداد جدید ایجاد شود.'},
+                status=status.HTTP_409_CONFLICT,
+            )
+
         new_end_date = request.data.get('new_end_date')
         notes = request.data.get('notes', '')
         if notes is None:
