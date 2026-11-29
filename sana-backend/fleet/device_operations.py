@@ -51,6 +51,58 @@ def _customer_kwargs(device=None, organization=_CUSTOMER_UNSET, user=_CUSTOMER_U
     return {'organization': None, 'user': None}
 
 
+def _validate_current_contract_for_reassignment(device, subscription, active_link):
+    """Require the device's current, effective contract before branch/vehicle moves."""
+    today = timezone.localdate()
+    if (
+        subscription is None
+        or active_link is None
+        or active_link.subscription_id != subscription.pk
+        or active_link.unassigned_at is not None
+        or active_link.start_date > today
+        or active_link.end_date < today
+        or subscription.status != 'active'
+        or subscription.start_date > today
+        or subscription.end_date < today
+    ):
+        raise ValidationError({
+            'subscription': 'انتقال شعبه یا خودرو فقط با قرارداد فعال و معتبر فعلی دستگاه مجاز است.'
+        })
+
+    holder_organization_id = (
+        device.current_holder_organization_id
+        if device.current_holder_organization_id is not None
+        else device.organization_id
+    )
+    holder_user_id = (
+        device.current_holder_user_id
+        if device.current_holder_user_id is not None
+        else device.owner_user_id
+    )
+    if subscription.customer_type == 'organization':
+        if (
+            subscription.organization_id is None
+            or subscription.user_id is not None
+            or subscription.organization_id != holder_organization_id
+            or holder_user_id is not None
+        ):
+            raise ValidationError({
+                'subscription': 'قرارداد فعال دستگاه با مشتری سازمانی فعلی مطابقت ندارد.'
+            })
+    elif subscription.customer_type == 'personal':
+        if (
+            subscription.user_id is None
+            or subscription.organization_id is not None
+            or subscription.user_id != holder_user_id
+            or holder_organization_id is not None
+        ):
+            raise ValidationError({
+                'subscription': 'قرارداد فعال دستگاه با مشتری شخصی فعلی مطابقت ندارد.'
+            })
+    else:
+        raise ValidationError({'subscription': 'نوع قرارداد فعلی دستگاه معتبر نیست.'})
+
+
 def _current_customer(device, subscription=None):
     """Resolve the contract customer/current holder without confusing legal ownership."""
     if subscription is not None:
@@ -1262,11 +1314,16 @@ def execute_device_operation(
     elif operation_type == 'transfer_branch':
         if not target_branch:
             raise ValidationError({'target_branch': 'شعبه مقصد را مشخص کنید'})
+        _validate_current_contract_for_reassignment(device, subscription, active_link)
         customer = _current_customer(device, subscription)
         if customer['organization'] is None or target_branch.organization_id != customer['organization'].pk:
             raise ValidationError({'target_branch': 'شعبه مقصد باید متعلق به سازمان مشتری فعلی باشد.'})
         if target_branch.status != 'active':
             raise ValidationError({'target_branch': 'شعبه مقصد باید فعال باشد.'})
+        if device.vehicle_id and device.vehicle.branch_id != target_branch.pk:
+            raise ValidationError({
+                'target_branch': 'شعبه دستگاه و خودرو باید یکسان باشد؛ ابتدا دستگاه را به خودروی شعبه مقصد منتقل کنید.'
+            })
         device.branch = target_branch
         device.save(update_fields=['branch', 'updated_at'])
         _open_customer_access(device, subscription=subscription, branch=target_branch)
@@ -1287,6 +1344,7 @@ def execute_device_operation(
     elif operation_type == 'transfer_vehicle':
         if not target_vehicle:
             raise ValidationError({'target_vehicle': 'خودرو مقصد را مشخص کنید'})
+        _validate_current_contract_for_reassignment(device, subscription, active_link)
         customer = _current_customer(device, subscription)
         if customer['organization']:
             if (
@@ -1303,6 +1361,13 @@ def execute_device_operation(
                 raise ValidationError({'target_vehicle': 'خودرو مقصد باید متعلق به همان مشتری شخصی باشد.'})
         else:
             raise ValidationError({'device': 'مشتری فعلی دستگاه مشخص نیست.'})
+        if target_vehicle.branch_id:
+            if target_vehicle.branch.status != 'active':
+                raise ValidationError({'target_vehicle': 'شعبه خودروی مقصد باید فعال باشد.'})
+            if customer['organization'] and target_vehicle.branch.organization_id != customer['organization'].pk:
+                raise ValidationError({'target_vehicle': 'شعبه خودروی مقصد باید متعلق به سازمان مشتری فعلی باشد.'})
+            if customer['user']:
+                raise ValidationError({'target_vehicle': 'خودروی مشتری شخصی نمی‌تواند به شعبه سازمانی متصل باشد.'})
         _ensure_vehicle_available(target_vehicle, excluding_device_ids=(device.pk,))
         old_vehicle = device.vehicle
         device.vehicle = target_vehicle

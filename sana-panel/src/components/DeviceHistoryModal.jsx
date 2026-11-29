@@ -73,6 +73,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
     description: '',
     target_organization: '',
     target_user: '',
+    target_branch: '',
     target_vehicle: '',
     target_subscription: '',
   });
@@ -229,6 +230,17 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
     }
     try {
       const normalize = (result) => Array.isArray(result) ? result : result.results || [];
+      if (operationType === 'transfer_branch') {
+        const organizationId = historyDevice.current_holder_organization || historyDevice.organization;
+        setOperationTargets((current) => ({ ...current, branches: [] }));
+        if (!organizationId) return;
+      }
+      if (operationType === 'transfer_vehicle') {
+        const organizationId = historyDevice.current_holder_organization || historyDevice.organization;
+        const userId = historyDevice.current_holder_user || historyDevice.owner_user;
+        setOperationTargets((current) => ({ ...current, vehicles: [] }));
+        if (!organizationId && !userId) return;
+      }
       if (operationType === 'disposition') {
         const [orgs, users, subs, vehicles] = await Promise.all([
           fetchAllPages(organizationsAPI.list),
@@ -259,13 +271,17 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
           subscriptions: [],
         }));
       } else if (operationType === 'transfer_branch') {
-        const result = await branchesAPI.list(historyDevice.organization ? { organization: historyDevice.organization } : {});
+        const organizationId = historyDevice.current_holder_organization || historyDevice.organization;
+        const branches = await fetchAllPages((params) => branchesAPI.list({ ...params, ...(organizationId ? { organization: organizationId } : {}) }));
         if (requestId !== transferTargetsRequestRef.current || deviceIdForRequest !== historyDevice.id) return;
-        setOperationTargets((current) => ({ ...current, branches: normalize(result) }));
+        setOperationTargets((current) => ({ ...current, branches: normalize(branches).filter((item) => item.status === 'active') }));
       } else if (operationType === 'transfer_vehicle') {
-        const result = await vehiclesAPI.list(historyDevice.organization ? { organization: historyDevice.organization } : {});
+        const organizationId = historyDevice.current_holder_organization || historyDevice.organization;
+        const userId = historyDevice.current_holder_user || historyDevice.owner_user;
+        const targetFilter = organizationId ? { organization: organizationId } : userId ? { owner_user: userId } : {};
+        const vehicles = await fetchAllPages((params) => vehiclesAPI.list({ ...params, ...targetFilter }));
         if (requestId !== transferTargetsRequestRef.current || deviceIdForRequest !== historyDevice.id) return;
-        setOperationTargets((current) => ({ ...current, vehicles: getVehiclesWithoutBranch(normalize(result)) }));
+        setOperationTargets((current) => ({ ...current, vehicles: normalize(vehicles).filter((item) => item.id !== historyDevice.vehicle) }));
       }
     } catch (err) {
       if (requestId === transferTargetsRequestRef.current) {
@@ -293,7 +309,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         description: operationForm.description || '',
       };
 
-      ['target_organization', 'target_user', 'target_vehicle', 'target_subscription'].forEach((key) => {
+      ['target_organization', 'target_user', 'target_branch', 'target_vehicle', 'target_subscription'].forEach((key) => {
         if (operationForm[key]) payload[key] = Number(operationForm[key]);
       });
 
@@ -312,6 +328,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         description: '',
         target_organization: '',
         target_user: '',
+        target_branch: '',
         target_vehicle: '',
         target_subscription: '',
       });
@@ -573,10 +590,15 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                           operation_type: value,
                           replacement_type: value === 'temporary_replacement' ? 'temporary_repair' : value === 'permanent_replacement' ? 'permanent_replacement' : '',
                           replacement_device: '',
+                          target_organization: '',
+                          target_user: '',
+                          target_branch: '',
+                          target_vehicle: '',
+                          target_subscription: '',
                           reason: ['return_for_repair', 'temporary_replacement', 'permanent_replacement'].includes(value) ? 'repair' : current.reason,
                         }));
                         if (['return_for_repair', 'lost', 'temporary_replacement', 'permanent_replacement'].includes(value)) await loadReplacementCandidates();
-                        if (value === 'transfer_customer') await loadOperationTargets(value);
+                        if (['transfer_customer', 'transfer_branch', 'transfer_vehicle'].includes(value)) await loadOperationTargets(value);
                       }}
                       options={[
                         { value: 'return_for_repair', label: 'بازگشت برای تعمیر' },
@@ -586,6 +608,8 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                         ] : []),
                         { value: 'lost', label: 'گم‌شدن' },
                         { value: 'transfer_customer', label: 'انتقال به مشتری دیگر' },
+                        ...(!historyDevice.vehicle ? [{ value: 'transfer_branch', label: 'انتقال بین شعب' }] : []),
+                        { value: 'transfer_vehicle', label: 'انتقال بین خودروها' },
                         { value: 'dispose', label: 'امحاء' },
                       ]}
                     />
@@ -609,6 +633,18 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                         <Select label="قرارداد مقصد (الزامی)" required placeholder="انتخاب قرارداد فعال مقصد" value={operationForm.target_subscription} onChange={(e) => setOperationForm((current) => ({ ...current, target_subscription: e.target.value }))} options={operationTargets.subscriptions.map((item) => ({ value: item.id, label: item.contract_number }))} />
                       </div>
                     )}
+                    {operationForm.operation_type === 'transfer_branch' && (
+                      <div className="space-y-3 rounded-card border border-border-base bg-bg-base p-3">
+                        <Select label="شعبه مقصد" required placeholder="انتخاب شعبه فعال مقصد" value={operationForm.target_branch} onChange={(e) => setOperationForm((current) => ({ ...current, target_branch: e.target.value }))} options={operationTargets.branches.filter((item) => String(item.id) !== String(historyDevice.branch)).map((item) => ({ value: item.id, label: item.name }))} />
+                        <p className="text-xs text-text-muted">این عملیات فقط برای دستگاه بدون خودرو در دسترس است. برای انتقال هم‌زمان شعبه، دستگاه را به خودرویی در شعبه مقصد منتقل کنید.</p>
+                      </div>
+                    )}
+                    {operationForm.operation_type === 'transfer_vehicle' && (
+                      <div className="space-y-3 rounded-card border border-border-base bg-bg-base p-3">
+                        <Select label="خودروی مقصد" required placeholder="انتخاب خودرو" value={operationForm.target_vehicle} onChange={(e) => setOperationForm((current) => ({ ...current, target_vehicle: e.target.value }))} options={operationTargets.vehicles.map((item) => ({ value: item.id, label: `${item.plate}${item.branch_name ? ` — ${item.branch_name}` : ' — بدون شعبه'}` }))} />
+                        <p className="text-xs text-text-muted">شعبه دستگاه پس از انتقال، مطابق شعبه خودروی مقصد تنظیم می‌شود. خودرو باید متعلق به مشتری فعلی و در شعبه فعال باشد.</p>
+                      </div>
+                    )}
                     {operationNeedsReplacement && (
                       <div className="space-y-3 rounded-card border border-border-base bg-bg-base p-3">
                         <div className="flex items-center justify-between gap-3">
@@ -621,7 +657,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                     )}
                     <Select label="دلیل" value={operationForm.reason} onChange={(e) => setOperationForm({ ...operationForm, reason: e.target.value })} options={[{ value: 'repair', label: 'تعمیر' }, { value: 'replacement', label: 'تعویض' }, { value: 'defective', label: 'خرابی' }, { value: 'other', label: 'سایر' }]} />
                     <Input label="شرح" value={operationForm.description} onChange={(e) => setOperationForm({ ...operationForm, description: e.target.value })} placeholder="شرح کامل عملیات..." />
-                    <div className="flex justify-end"><Button type="submit" disabled={operationSaving || (operationForm.operation_type === 'transfer_customer' && (Boolean(operationForm.target_organization) === Boolean(operationForm.target_user) || !operationForm.target_subscription))}>{operationSaving ? 'در حال ثبت...' : 'ثبت عملیات'}</Button></div>
+                    <div className="flex justify-end"><Button type="submit" disabled={operationSaving || (operationForm.operation_type === 'transfer_customer' && (Boolean(operationForm.target_organization) === Boolean(operationForm.target_user) || !operationForm.target_subscription)) || (operationForm.operation_type === 'transfer_branch' && !operationForm.target_branch) || (operationForm.operation_type === 'transfer_vehicle' && !operationForm.target_vehicle)}>{operationSaving ? 'در حال ثبت...' : 'ثبت عملیات'}</Button></div>
                   </form>
                 </div>
                 <AddDeviceModal open={replacementModalOpen} onClose={() => setReplacementModalOpen(false)} onSuccess={handleReplacementCreated} />

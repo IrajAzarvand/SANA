@@ -196,6 +196,10 @@ class VehicleViewSet(viewsets.ModelViewSet):
         if organization:
             qs = qs.filter(organization_id=organization)
 
+        owner_user = self.request.query_params.get('owner_user')
+        if owner_user:
+            qs = qs.filter(owner_user_id=owner_user)
+
         vehicle_type = self.request.query_params.get('vehicle_type')
         if vehicle_type:
             qs = qs.filter(vehicle_type_id=vehicle_type)

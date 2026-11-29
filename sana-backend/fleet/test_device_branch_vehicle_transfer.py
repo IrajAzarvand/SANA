@@ -1,0 +1,228 @@
+from datetime import timedelta
+
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from accounts.models import User
+from fleet.models import Device, DeviceCustomerAccessPeriod, DeviceOperation, Vehicle
+from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
+
+
+class DeviceBranchAndVehicleTransferTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(
+            name='Device Move Organization',
+            code='DEVICE-MOVE-ORG',
+        )
+        self.source_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Source Branch',
+            code='DEVICE-MOVE-SOURCE',
+            status='active',
+        )
+        self.target_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Target Branch',
+            code='DEVICE-MOVE-TARGET',
+            status='active',
+        )
+        self.source_vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=self.source_branch,
+            plate='31الف311',
+        )
+        self.target_vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=self.target_branch,
+            plate='32ب322',
+        )
+        today = timezone.localdate()
+        self.subscription = Subscription.objects.create(
+            contract_number='DEVICE-MOVE-CONTRACT',
+            customer_type='organization',
+            organization=self.organization,
+            start_date=today - timedelta(days=5),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        self.device = Device.objects.create(
+            imei='860000000009931',
+            organization=self.organization,
+            current_holder_organization=self.organization,
+            branch=self.source_branch,
+            vehicle=self.source_vehicle,
+            management_status='installed',
+        )
+        self.link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=self.device,
+            start_date=self.subscription.start_date,
+            end_date=self.subscription.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=self.device,
+            organization=self.organization,
+            subscription=self.subscription,
+            branch=self.source_branch,
+            started_at=timezone.now() - timedelta(minutes=5),
+        )
+        admin = User.objects.create_user(
+            username='device-move-site-admin',
+            password='test-password',
+            role='site_admin',
+            account_type='admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=admin)
+
+    def _post_operation(self, operation_type, **extra):
+        return self.client.post(
+            '/api/device-operations/',
+            {
+                'device': self.device.pk,
+                'operation_type': operation_type,
+                'reason': 'other',
+                **extra,
+            },
+            format='json',
+        )
+
+    def test_vehicle_transfer_updates_device_branch_from_target_vehicle(self):
+        response = self._post_operation(
+            'transfer_vehicle',
+            target_vehicle=self.target_vehicle.pk,
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.vehicle_id, self.target_vehicle.pk)
+        self.assertEqual(self.device.branch_id, self.target_branch.pk)
+        self.assertTrue(
+            DeviceCustomerAccessPeriod.objects.filter(
+                device=self.device,
+                subscription=self.subscription,
+                branch=self.target_branch,
+                ended_at__isnull=True,
+            ).exists()
+        )
+        self.assertEqual(
+            DeviceOperation.objects.filter(
+                device=self.device,
+                operation_type='transfer_vehicle',
+            ).count(),
+            1,
+        )
+
+    def test_branch_transfer_updates_branch_when_device_has_no_vehicle(self):
+        self.device.vehicle = None
+        self.device.save(update_fields=['vehicle'])
+
+        response = self._post_operation(
+            'transfer_branch',
+            target_branch=self.target_branch.pk,
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.target_branch.pk)
+        self.assertIsNone(self.device.vehicle_id)
+        self.assertTrue(
+            DeviceCustomerAccessPeriod.objects.filter(
+                device=self.device,
+                subscription=self.subscription,
+                branch=self.target_branch,
+                ended_at__isnull=True,
+            ).exists()
+        )
+
+    def test_branch_transfer_rejects_device_still_attached_to_vehicle_in_another_branch(self):
+        response = self._post_operation(
+            'transfer_branch',
+            target_branch=self.target_branch.pk,
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.source_branch.pk)
+        self.assertEqual(self.device.vehicle_id, self.source_vehicle.pk)
+        self.assertFalse(
+            DeviceOperation.objects.filter(
+                device=self.device,
+                operation_type='transfer_branch',
+            ).exists()
+        )
+
+    def test_branch_transfer_requires_a_current_active_contract(self):
+        today = timezone.localdate()
+        self.subscription.end_date = today - timedelta(days=1)
+        self.subscription.save(update_fields=['end_date'])
+        self.link.end_date = today - timedelta(days=1)
+        self.link.save(update_fields=['end_date'])
+
+        self.device.vehicle = None
+        self.device.save(update_fields=['vehicle'])
+
+        response = self._post_operation(
+            'transfer_branch',
+            target_branch=self.target_branch.pk,
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.source_branch.pk)
+
+    def test_vehicle_transfer_rejects_vehicle_in_inactive_branch(self):
+        inactive_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Inactive Branch',
+            code='DEVICE-MOVE-INACTIVE',
+            status='inactive',
+        )
+        inactive_vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=inactive_branch,
+            plate='33ج333',
+        )
+
+        response = self._post_operation(
+            'transfer_vehicle',
+            target_vehicle=inactive_vehicle.pk,
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.vehicle_id, self.source_vehicle.pk)
+        self.assertEqual(self.device.branch_id, self.source_branch.pk)
+
+    def test_personal_vehicle_filter_is_available_to_site_admin(self):
+        personal_user = User.objects.create_user(
+            username='device-move-personal-customer',
+            password='test-password',
+            role='personal_user',
+            account_type='personal',
+        )
+        personal_vehicle = Vehicle.objects.create(
+            owner_user=personal_user,
+            plate='44د444',
+        )
+        other_user = User.objects.create_user(
+            username='device-move-other-personal',
+            password='test-password',
+            role='personal_user',
+            account_type='personal',
+        )
+        other_vehicle = Vehicle.objects.create(
+            owner_user=other_user,
+            plate='45ه555',
+        )
+
+        response = self.client.get(f'/api/vehicles/?owner_user={personal_user.pk}')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        rows = response.data.get('results', response.data) if isinstance(response.data, dict) else response.data
+        ids = [row['id'] for row in rows]
+        self.assertIn(personal_vehicle.pk, ids)
+        self.assertNotIn(other_vehicle.pk, ids)
