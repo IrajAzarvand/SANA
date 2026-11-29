@@ -261,16 +261,16 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         }));
       } else if (operationType === 'transfer_branch') {
         const organizationId = historyDevice.current_holder_organization || historyDevice.organization;
-        const result = await branchesAPI.list(organizationId ? { organization: organizationId } : {});
+        const branches = await fetchAllPages((params) => branchesAPI.list({ ...params, ...(organizationId ? { organization: organizationId } : {}) }));
         if (requestId !== transferTargetsRequestRef.current || deviceIdForRequest !== historyDevice.id) return;
-        setOperationTargets((current) => ({ ...current, branches: normalize(result).filter((item) => item.status === 'active') }));
+        setOperationTargets((current) => ({ ...current, branches: normalize(branches).filter((item) => item.status === 'active') }));
       } else if (operationType === 'transfer_vehicle') {
         const organizationId = historyDevice.current_holder_organization || historyDevice.organization;
         const userId = historyDevice.current_holder_user || historyDevice.owner_user;
-        const params = organizationId ? { organization: organizationId } : userId ? { owner_user: userId } : {};
-        const result = await vehiclesAPI.list(params);
+        const targetFilter = organizationId ? { organization: organizationId } : userId ? { owner_user: userId } : {};
+        const vehicles = await fetchAllPages((params) => vehiclesAPI.list({ ...params, ...targetFilter }));
         if (requestId !== transferTargetsRequestRef.current || deviceIdForRequest !== historyDevice.id) return;
-        setOperationTargets((current) => ({ ...current, vehicles: normalize(result).filter((item) => item.id !== historyDevice.vehicle) }));
+        setOperationTargets((current) => ({ ...current, vehicles: normalize(vehicles).filter((item) => item.id !== historyDevice.vehicle) }));
       }
     } catch (err) {
       if (requestId === transferTargetsRequestRef.current) {
