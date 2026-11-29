@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
-import { formatJalaliDateTime } from '../utils/dateUtils';
+import { formatJalaliDateTime, todayGregorian } from '../utils/dateUtils';
 import {
-  Search, Plus, Cpu, Pencil, Trash2, Hash, Phone, Eye, History, Activity, Package, Truck, Wifi, WifiOff, MapPin, CarFront, Clock3, RefreshCw,
+  Search, Plus, Cpu, Pencil, Trash2, Hash, Phone, Eye, History, Activity, Package, Truck, Wifi, WifiOff, MapPin, CarFront, Clock3, RefreshCw, GitBranch,
 } from 'lucide-react';
 import Card from '../components/Card';
 import Badge from '../components/Badge';
@@ -15,9 +15,11 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorState from '../components/ErrorState';
 import AddDeviceModal, { SearchablePicker } from '../components/AddDeviceModal';
 import DeviceHistoryModal from '../components/DeviceHistoryModal';
+import JalaliDatePicker from '../components/JalaliDatePicker';
 import { useAuth } from '../context/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 import { devicesAPI, deviceModelsAPI } from '../api/services/fleet';
+import { branchesAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
 import { managementStatusMap, getManagementStatus } from '../utils/deviceStatus';
 
@@ -109,8 +111,15 @@ function DevicesTab() {
   const [editError, setEditError] = useState('');
   const [editModelLoaded, setEditModelLoaded] = useState(false);
   const [deviceHistoryId, setDeviceHistoryId] = useState(null);
+  const [branchModalDevice, setBranchModalDevice] = useState(null);
+  const [branchModalValue, setBranchModalValue] = useState('');
+  const [branchEndDate, setBranchEndDate] = useState('');
+  const [branchOptions, setBranchOptions] = useState([]);
+  const [branchLoading, setBranchLoading] = useState(false);
+  const [branchSaving, setBranchSaving] = useState(false);
+  const [branchError, setBranchError] = useState('');
 
-  const { isSiteAdmin, isPersonal } = useAuth();
+  const { isSiteAdmin, isPersonal, isMainUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const fetchDevices = useCallback(async () => {
@@ -123,6 +132,28 @@ function DevicesTab() {
     [],
     { keepDataOnRefetch: true },
   );
+
+  useEffect(() => {
+    if (!isMainUser) return undefined;
+    let cancelled = false;
+    setBranchLoading(true);
+    branchesAPI.list()
+      .then((data) => {
+        if (cancelled) return;
+        const rows = Array.isArray(data) ? data : (data.results || []);
+        setBranchOptions(rows.filter((branch) => branch.status === 'active'));
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.error('Unable to load organization branches:', err);
+          setBranchError('دریافت فهرست شعبه‌ها ناموفق بود.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setBranchLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [isMainUser]);
 
   // Keep the device table current while it is open; pause background polling
   // when the browser tab is hidden to avoid unnecessary API traffic.
@@ -302,6 +333,50 @@ function DevicesTab() {
     setEditModalOpen(true);
   };
 
+  const openBranchModal = (device) => {
+    setBranchModalDevice(device);
+    setBranchModalValue(device.branch ? String(device.branch) : '');
+    setBranchEndDate('');
+    setBranchError('');
+  };
+
+  const closeBranchModal = () => {
+    if (branchSaving) return;
+    setBranchModalDevice(null);
+    setBranchError('');
+  };
+
+  const handleBranchSubmit = async (event) => {
+    event.preventDefault();
+    if (!branchModalDevice) return;
+    const isCurrentlyAssigned = Boolean(branchModalDevice.branch);
+    if (!isCurrentlyAssigned && !branchModalValue) {
+      setBranchError('لطفاً یک شعبه فعال انتخاب کنید.');
+      return;
+    }
+    const payload = {
+      branch_id: branchModalValue ? Number(branchModalValue) : null,
+    };
+    if (branchEndDate) payload.end_date = branchEndDate;
+    setBranchSaving(true);
+    setBranchError('');
+    try {
+      if (isCurrentlyAssigned) {
+        await devicesAPI.changeBranch(branchModalDevice.id, payload);
+      } else {
+        await devicesAPI.assignBranch(branchModalDevice.id, payload);
+      }
+      setBranchModalDevice(null);
+      await refetch();
+    } catch (err) {
+      const data = err.response?.data;
+      const detail = data?.detail || Object.values(data || {}).flat().filter(Boolean).join(' ');
+      setBranchError(detail || 'ذخیره تخصیص شعبه ناموفق بود. لطفاً دوباره تلاش کنید.');
+    } finally {
+      setBranchSaving(false);
+    }
+  };
+
   const handleDelete = async (device) => {
     if (!window.confirm(
       `هشدار: حذف دائمی دستگاه با IMEI ${device.imei} تمام سوابق و رویدادهای مرتبط را از دیتابیس حذف می‌کند. این کار قابل بازگشت نیست. ادامه می‌دهید؟`
@@ -334,6 +409,14 @@ function DevicesTab() {
 
   const getMenuItems = (device) => {
     const items = [];
+
+    if (isMainUser && device.subscription_id) {
+      items.push({
+        label: device.branch ? 'تغییر یا خروج از شعبه' : 'تخصیص به شعبه',
+        icon: GitBranch,
+        onClick: () => openBranchModal(device),
+      });
+    }
 
     if (isSiteAdmin) {
       items.push({
@@ -487,6 +570,7 @@ function DevicesTab() {
                     <div><div className="text-text-muted">قرارداد مرتبط</div><div className="mt-1 font-mono text-text-primary">{d.subscription_number || '—'}</div></div>
                     <div><div className="text-text-muted">نوع ارتباط</div><div className="mt-1 text-text-primary">{d.subscription_device_type_display || '—'}</div></div>
                     <div><div className="text-text-muted">خودرو</div><div className="mt-1 font-mono text-text-primary">{d.vehicle_plate || '—'}</div></div>
+                    {isMainUser && <div><div className="text-text-muted">شعبه</div><div className="mt-1 text-text-primary">{d.branch_name || 'بدون شعبه'}</div></div>}
                     {isSiteAdmin && <div><div className="text-text-muted">وضعیت مدیریتی</div><div className="mt-1"><Badge variant={mgmt.variant}>{mgmt.label}</Badge></div></div>}
                     <div><div className="text-text-muted">آخرین دریافت GPS</div><div className="mt-1 text-text-primary">{formatReceivedAt(d.last_data_received_at)}</div></div>
                     <div><div className="text-text-muted">مجوز سرویس GPS</div><div className="mt-1"><span title={!d.data_active ? (d.data_inactive_reason || 'علت غیرفعال بودن مشخص نیست') : undefined}>
@@ -511,6 +595,7 @@ function DevicesTab() {
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">قرارداد مرتبط</th>
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">نوع ارتباط</th>
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">خودرو</th>
+                  {isMainUser && <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">شعبه</th>}
                   {isSiteAdmin && <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">وضعیت مدیریتی</th>}
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">آخرین دریافت GPS</th>
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">مجوز سرویس GPS</th>
@@ -571,6 +656,7 @@ function DevicesTab() {
                            <span className="text-text-muted text-xs">—</span>
                          )}
                        </td>
+                      {isMainUser && <td className="py-3 px-4 text-xs text-text-secondary">{d.branch_name || 'بدون شعبه'}</td>}
                       {isSiteAdmin && <td className="py-3 px-4">
                         <Badge variant={mgmt.variant}>{mgmt.label}</Badge>
                       </td>}
@@ -608,6 +694,61 @@ function DevicesTab() {
         onClose={() => setDeviceHistoryId(null)}
         onOperationSaved={refetch}
       />}
+
+      {isMainUser && (
+        <Modal
+          open={Boolean(branchModalDevice)}
+          onClose={closeBranchModal}
+          title={branchModalDevice?.branch ? 'مدیریت تخصیص شعبه دستگاه' : 'تخصیص دستگاه به شعبه'}
+          footer={(
+            <>
+              <Button variant="secondary" onClick={closeBranchModal} disabled={branchSaving}>انصراف</Button>
+              <Button type="submit" form="device-branch-form" disabled={branchSaving || branchLoading || !branchOptions.length}>
+                {branchSaving ? 'در حال ذخیره...' : 'ذخیره تخصیص'}
+              </Button>
+            </>
+          )}
+        >
+          {branchModalDevice && (
+            <form id="device-branch-form" onSubmit={handleBranchSubmit} className="space-y-4">
+              <div className="rounded-field border border-border-base bg-bg-subtle p-3 text-xs text-text-secondary">
+                <div className="font-mono text-text-primary">{branchModalDevice.imei}</div>
+                <div className="mt-1">قرارداد: {branchModalDevice.subscription_number || '—'}</div>
+              </div>
+              {branchError && <div className="rounded-field border border-danger/30 bg-danger/10 p-3 text-xs text-danger">{branchError}</div>}
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-text-secondary">شعبه مقصد</label>
+                <Select
+                  value={branchModalValue}
+                  onChange={(event) => setBranchModalValue(event.target.value)}
+                  disabled={branchLoading || branchSaving}
+                  options={[
+                    ...(branchModalDevice.branch ? [{ value: '', label: 'خروج از شعبه و بازگشت به دسترسی سازمانی' }] : [{ value: '', label: 'انتخاب شعبه فعال' }]),
+                    ...branchOptions.map((branch) => ({ value: String(branch.id), label: branch.name })),
+                  ]}
+                />
+                {branchLoading && <p className="text-[11px] text-text-muted">در حال دریافت شعبه‌ها...</p>}
+                {!branchLoading && !branchOptions.length && <p className="text-[11px] text-warning">شعبه فعالی برای سازمان ثبت نشده است.</p>}
+              </div>
+              {branchModalValue && (
+                <JalaliDatePicker
+                  label="تاریخ پایان تخصیص به شعبه (اختیاری)"
+                  value={branchEndDate}
+                  onChange={setBranchEndDate}
+                  minDate={todayGregorian()}
+                  maxDate={branchModalDevice.subscription_end_date || null}
+                  placeholder="بدون محدودیت زمانی"
+                />
+              )}
+              <p className="text-[11px] leading-6 text-text-muted">
+                {branchModalDevice.branch
+                  ? 'اگر تاریخ پایان را خالی بگذارید، پایان فعلی تخصیص حفظ می‌شود. با انتخاب «خروج از شعبه»، دسترسی شعبه فوراً پایان می‌یابد.'
+                  : 'تخصیص فقط برای قرارداد فعال انجام می‌شود. پس از پایان تاریخ انتخاب‌شده، دسترسی سازمانی دوباره برقرار خواهد شد.'}
+              </p>
+            </form>
+          )}
+        </Modal>
+      )}
 
       {/* مودال افزودن */}
       <AddDeviceModal
