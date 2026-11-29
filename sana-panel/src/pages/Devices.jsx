@@ -115,7 +115,7 @@ function DevicesTab() {
   const [branchModalValue, setBranchModalValue] = useState('');
   const [branchEndDate, setBranchEndDate] = useState('');
   const [branchOptions, setBranchOptions] = useState([]);
-  const [branchLoading, setBranchLoading] = useState(false);
+  const [branchLoading, setBranchLoading] = useState(true);
   const [branchSaving, setBranchSaving] = useState(false);
   const [branchError, setBranchError] = useState('');
   const [branchLoadError, setBranchLoadError] = useState('');
@@ -137,7 +137,6 @@ function DevicesTab() {
   useEffect(() => {
     if (!isMainUser) return undefined;
     let cancelled = false;
-    setBranchLoading(true);
     branchesAPI.list()
       .then((data) => {
         if (cancelled) return;
@@ -368,7 +367,11 @@ function DevicesTab() {
         await devicesAPI.assignBranch(branchModalDevice.id, payload);
       }
       setBranchModalDevice(null);
-      await refetch();
+      try {
+        await refetch();
+      } catch (refreshError) {
+        console.error('Branch assignment saved, but device list refresh failed:', refreshError);
+      }
     } catch (err) {
       const data = err.response?.data;
       const detail = data?.detail || Object.values(data || {}).flat().filter(Boolean).join(' ');
