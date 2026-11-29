@@ -99,7 +99,7 @@ jobs:
 
       - name: Run full Django test suite
         if: github.event_name != 'pull_request' || steps.changes.outputs.full == 'true'
-        run: python manage.py test --verbosity 2
+        run: python manage.py test --verbosity 2 --parallel 2
 
       - name: Validate migrations for targeted backend changes
         if: github.event_name == 'pull_request' && steps.changes.outputs.full != 'true'
@@ -115,25 +115,25 @@ jobs:
           ran_targeted=false
 
           if [[ "${{ steps.changes.outputs.dashboard }}" == "true" ]]; then
-            python manage.py test dashboard --verbosity 2
+            python manage.py test dashboard --verbosity 2 --parallel 2
             ran_targeted=true
           fi
 
           if [[ "${{ steps.changes.outputs.ops }}" == "true" ]]; then
-            python manage.py test ops_monitoring --verbosity 2
+            python manage.py test ops_monitoring --verbosity 2 --parallel 2
             ran_targeted=true
           fi
 
           if [[ "${{ steps.changes.outputs.decoder }}" == "true" ]]; then
-            python manage.py test decoder_discovery --verbosity 2
+            python manage.py test decoder_discovery --verbosity 2 --parallel 2
             ran_targeted=true
           fi
 
           # Defensive fallback: never allow an unclassified backend change to
           # skip the complete regression suite.
           if [[ "$ran_targeted" != "true" ]]; then
-            python manage.py test --verbosity 2
+            python manage.py test --verbosity 2 --parallel 2
             exit 0
           fi
 
-          python manage.py test fleet.test_contract_integrity_constraints --verbosity 2
+          python manage.py test fleet.test_contract_integrity_constraints --verbosity 2 --parallel 2
