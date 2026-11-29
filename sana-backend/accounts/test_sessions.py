@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.core.cache import cache
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -10,6 +11,9 @@ from accounts.models import User, UserSession
 
 class SessionLifecycleTests(TestCase):
     def setUp(self):
+        # Authentication throttles are tested independently; reset their cache
+        # so repeated logins across lifecycle tests cannot leak into each other.
+        cache.clear()
         self.user = User.objects.create_user(
             username='session-admin',
             password='Session-Password-123!',
@@ -29,6 +33,10 @@ class SessionLifecycleTests(TestCase):
         self.refresh = response.data['refresh']
         self.session = UserSession.objects.get(user=self.user)
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.access}')
+
+    def tearDown(self):
+        cache.clear()
+        super().tearDown()
 
     def test_login_creates_session_with_twelve_hour_absolute_expiry(self):
         self.assertIsNotNone(AccessToken(self.access).payload.get('sid'))
