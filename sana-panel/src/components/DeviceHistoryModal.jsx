@@ -230,6 +230,17 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
     }
     try {
       const normalize = (result) => Array.isArray(result) ? result : result.results || [];
+      if (operationType === 'transfer_branch') {
+        const organizationId = historyDevice.current_holder_organization || historyDevice.organization;
+        setOperationTargets((current) => ({ ...current, branches: [] }));
+        if (!organizationId) return;
+      }
+      if (operationType === 'transfer_vehicle') {
+        const organizationId = historyDevice.current_holder_organization || historyDevice.organization;
+        const userId = historyDevice.current_holder_user || historyDevice.owner_user;
+        setOperationTargets((current) => ({ ...current, vehicles: [] }));
+        if (!organizationId && !userId) return;
+      }
       if (operationType === 'disposition') {
         const [orgs, users, subs, vehicles] = await Promise.all([
           fetchAllPages(organizationsAPI.list),
