@@ -627,6 +627,7 @@ class BranchManagerDashboardTenantScopeTests(TestCase):
     def test_conflicting_direct_organization_binding_fails_closed(self):
         from datetime import timedelta
         from unittest.mock import patch
+        from django.utils import timezone
         from accounts.models import User
         from fleet.models import Device, DeviceCustomerAccessPeriod, Driver, Vehicle
         from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
