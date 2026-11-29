@@ -10,7 +10,14 @@ from rest_framework.exceptions import ValidationError
 
 from accounts.models import User
 from fleet import device_operations
-from fleet.models import Device, Vehicle
+from fleet.models import (
+    Device,
+    DeviceCustomerAccessPeriod,
+    DeviceLifecycleEvent,
+    DeviceOperation,
+    DeviceOwnershipHistory,
+    Vehicle,
+)
 from organizations.models import Organization, Subscription, SubscriptionDevice
 
 
@@ -58,6 +65,83 @@ class VehicleOccupancyConcurrencyTests(TransactionTestCase):
                 end_date=self.subscription.end_date,
             )
             self.devices.append(device)
+
+    def test_transfer_rejects_an_already_occupied_vehicle_without_mutation(self):
+        source_device, occupying_device = self.devices
+        occupying_device.vehicle = self.vehicle
+        occupying_device.save(update_fields=['vehicle', 'updated_at'])
+
+        access_period = DeviceCustomerAccessPeriod.objects.create(
+            device=source_device,
+            organization=self.organization,
+            subscription=self.subscription,
+            started_at=timezone.now() - timedelta(minutes=5),
+        )
+        initial_device_state = {
+            'organization_id': source_device.organization_id,
+            'owner_user_id': source_device.owner_user_id,
+            'current_holder_organization_id': source_device.current_holder_organization_id,
+            'current_holder_user_id': source_device.current_holder_user_id,
+            'branch_id': source_device.branch_id,
+            'vehicle_id': source_device.vehicle_id,
+            'management_status': source_device.management_status,
+        }
+        initial_operation_count = DeviceOperation.objects.count()
+        initial_event_count = DeviceLifecycleEvent.objects.count()
+        initial_ownership_history_ids = list(
+            DeviceOwnershipHistory.objects.filter(device=source_device)
+            .order_by('pk')
+            .values_list('pk', flat=True)
+        )
+        initial_access_period_ids = list(
+            DeviceCustomerAccessPeriod.objects.filter(device=source_device)
+            .order_by('pk')
+            .values_list('pk', flat=True)
+        )
+
+        with self.assertRaises(ValidationError):
+            device_operations.execute_device_operation(
+                device=source_device,
+                operation_type='transfer_vehicle',
+                performed_by=self.admin,
+                subscription=self.subscription,
+                target_vehicle=self.vehicle,
+                reason='occupied vehicle test',
+            )
+
+        source_device.refresh_from_db()
+        occupying_device.refresh_from_db()
+        access_period.refresh_from_db()
+
+        for field, expected in initial_device_state.items():
+            self.assertEqual(getattr(source_device, field), expected, field)
+        self.assertEqual(occupying_device.vehicle_id, self.vehicle.pk)
+        self.assertEqual(
+            list(
+                DeviceOwnershipHistory.objects.filter(device=source_device)
+                .order_by('pk')
+                .values_list('pk', flat=True)
+            ),
+            initial_ownership_history_ids,
+        )
+        self.assertEqual(
+            list(
+                DeviceCustomerAccessPeriod.objects.filter(device=source_device)
+                .order_by('pk')
+                .values_list('pk', flat=True)
+            ),
+            initial_access_period_ids,
+        )
+        self.assertIsNone(access_period.ended_at)
+        self.assertTrue(
+            SubscriptionDevice.objects.filter(
+                device=source_device,
+                subscription=self.subscription,
+                unassigned_at__isnull=True,
+            ).exists()
+        )
+        self.assertEqual(DeviceOperation.objects.count(), initial_operation_count)
+        self.assertEqual(DeviceLifecycleEvent.objects.count(), initial_event_count)
 
     def test_only_one_concurrent_transfer_can_claim_the_same_vehicle(self):
         if not connection.features.has_select_for_update:
