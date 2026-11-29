@@ -11,7 +11,11 @@ from datetime import timedelta
 from accounts.models import User
 from organizations.models import Organization, Branch, Subscription, SubscriptionDevice
 from fleet.models import Vehicle, Device, Driver, DeviceCustomerAccessPeriod
-from fleet.customer_access import active_customer_access_periods, active_personal_contract_links
+from fleet.customer_access import (
+    active_customer_access_periods,
+    active_personal_contract_links,
+    branch_manager_organization_id,
+)
 from fleet.traccar_api import TraccarAPIError, traccar_current_positions, traccar_devices
 from .models import SiteSettings
 
@@ -80,7 +84,13 @@ class DashboardStatsView(APIView):
                 'vehicles': Vehicle.objects.filter(organization_id=org).count(),
                 'devices': len(organization_devices),
                 'drivers': Driver.objects.filter(organization_id=org).count(),
-                'users': User.objects.filter(Q(organization_id=org) | Q(branch__organization_id=org)).distinct().count(),
+                'users': User.objects.filter(
+                    (
+                        Q(organization_id=org)
+                        & (Q(branch__isnull=True) | Q(branch__organization_id=org))
+                    )
+                    | Q(organization__isnull=True, branch__organization_id=org)
+                ).distinct().count(),
                 'branches': Branch.objects.filter(organization_id=org).count(),
                 'subscriptions_total': subscriptions.count(),
                 'subscriptions_active': subscriptions.filter(status='active').count(),
@@ -101,13 +111,29 @@ class DashboardStatsView(APIView):
 
         # مدیر شعبه
         if user.is_branch_manager and user.branch_id:
+            # A branch is authoritative only when it agrees with the account's
+            # direct organization binding (or the account is a legacy null-org manager).
+            branch_organization_id = branch_manager_organization_id(user)
+            if branch_organization_id is None:
+                return Response({
+                    'vehicles': 0,
+                    'devices': 0,
+                    'drivers': 0,
+                    'current_subscription': None,
+                    'gps_status': self.get_personal_gps_status([]),
+                    'vehicles_by_status': {
+                        'with_device': 0,
+                        'without_device': 0,
+                    },
+                })
+
             branch = user.branch
             now = timezone.now()
             subscriptions = Subscription.objects.none()
             branch_devices = list(
                 Device.objects.filter(
                     pk__in=active_customer_access_periods(
-                        organization_id=branch.organization_id,
+                        organization_id=branch_organization_id,
                         branch_id=branch.pk,
                         now=now,
                     ).values('device_id')
@@ -121,9 +147,9 @@ class DashboardStatsView(APIView):
             ).order_by('-end_date').first()
 
             return Response({
-                'vehicles': Vehicle.objects.filter(branch_id=branch.id, organization_id=branch.organization_id).count(),
+                'vehicles': Vehicle.objects.filter(branch_id=branch.id, organization_id=branch_organization_id).count(),
                 'devices': len(branch_devices),
-                'drivers': Driver.objects.filter(branch_id=branch.id, organization_id=branch.organization_id).count(),
+                'drivers': Driver.objects.filter(branch_id=branch.id, organization_id=branch_organization_id).count(),
                 'current_subscription': {
                     'contract_number': active_sub.contract_number,
                     'end_date': active_sub.end_date,

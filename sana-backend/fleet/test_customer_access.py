@@ -1620,6 +1620,90 @@ class VehiclePlateDisclosureAcrossDeviceEndpointsTests(TestCase):
             if item['device_id'] == self.device.pk
         )
         self.assertIsNone(row['vehicle_plate'])
+
+ 
+    def test_conflicting_branch_manager_binding_cannot_read_device_alerts(self):
+        from accounts.models import User
+        from organizations.models import Branch
+
+        branch = Branch.objects.create(
+            organization=self.organization,
+            name='Alert Scope Branch',
+            code='ALERT-SCOPE-BR',
+        )
+        self.device.branch = branch
+        self.device.save(update_fields=['branch', 'updated_at'])
+        DeviceCustomerAccessPeriod.objects.filter(
+            device=self.device,
+            ended_at__isnull=True,
+        ).update(branch=branch)
+        manager = User.objects.create_user(
+            username='alerts-conflicting-branch-manager',
+            password='test-password-123',
+            role='branch_manager',
+            account_type='organization',
+            organization=self.foreign_organization,
+            branch=branch,
+        )
+        self.client.force_authenticate(user=manager)
+
+        with patch('fleet.views.traccar_devices', return_value=[{
+            'id': 9971,
+            'uniqueId': self.device.imei,
+        }]), patch('fleet.views.traccar_device_events', return_value=[{
+            'id': 'conflicting-branch-alert-9971',
+            'deviceId': 9971,
+            'type': 'alarm',
+            'eventTime': (timezone.now() - timedelta(minutes=5)).isoformat(),
+            'attributes': {},
+        }]):
+            response = self.client.get('/api/devices/alerts/')
+
+        self.assertEqual(response.status_code, 403, response.data)
+
+    def test_legacy_branch_manager_without_organization_fk_keeps_alert_access(self):
+        from accounts.models import User
+        from organizations.models import Branch
+
+        branch = Branch.objects.create(
+            organization=self.organization,
+            name='Legacy Alert Scope Branch',
+            code='LEGACY-ALERT-BR',
+        )
+        self.device.branch = branch
+        self.device.save(update_fields=['branch', 'updated_at'])
+        DeviceCustomerAccessPeriod.objects.filter(
+            device=self.device,
+            ended_at__isnull=True,
+        ).update(branch=branch)
+        manager = User.objects.create_user(
+            username='alerts-legacy-branch-manager',
+            password='test-password-123',
+            role='branch_manager',
+            account_type='organization',
+            branch=branch,
+        )
+        self.client.force_authenticate(user=manager)
+
+        with patch('fleet.views.traccar_devices', return_value=[{
+            'id': 9971,
+            'uniqueId': self.device.imei,
+        }]), patch('fleet.views.traccar_device_events', return_value=[{
+            'id': 'legacy-branch-alert-9971',
+            'deviceId': 9971,
+            'type': 'alarm',
+            'eventTime': (timezone.now() - timedelta(minutes=5)).isoformat(),
+            'attributes': {},
+        }]):
+            response = self.client.get('/api/devices/alerts/')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(any(
+            item['device_id'] == self.device.pk
+            for item in response.data['results']
+        ))
+
+
 class InactiveBranchCustomerAccessTests(TestCase):
     def test_inactive_branch_cannot_access_device_through_open_contract_period(self):
         organization = Organization.objects.create(

@@ -459,6 +459,18 @@ class MainUserDashboardLegacyUserCountTests(TestCase):
             account_type='organization',
             branch=branch,
         )
+        conflicting_organization = Organization.objects.create(
+            name='Conflicting User Count Org',
+            code='CONFLICT-USER-COUNT',
+        )
+        User.objects.create_user(
+            username='conflicting_count_branch_manager',
+            password='test-password',
+            role='branch_manager',
+            account_type='organization',
+            organization=conflicting_organization,
+            branch=branch,
+        )
 
         self.client = APIClient()
         self.client.force_authenticate(user=manager)
@@ -611,3 +623,86 @@ class BranchManagerDashboardTenantScopeTests(TestCase):
             'with_device': 0,
             'without_device': 1,
         })
+ 
+    def test_conflicting_direct_organization_binding_fails_closed(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+        from django.utils import timezone
+        from accounts.models import User
+        from fleet.models import Device, DeviceCustomerAccessPeriod, Driver, Vehicle
+        from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
+
+        organization = Organization.objects.create(
+            name='Dashboard Conflict Branch Tenant',
+            code='DASH-CONFLICT-BR',
+        )
+        other_organization = Organization.objects.create(
+            name='Dashboard Conflict Direct Tenant',
+            code='DASH-CONFLICT-DIRECT',
+        )
+        branch = Branch.objects.create(
+            organization=organization,
+            name='Dashboard Conflict Branch',
+            code='DASH-CONFLICT-BR-01',
+        )
+        manager = User.objects.create_user(
+            username='dashboard_conflicting_branch_manager',
+            password='test-password',
+            role='branch_manager',
+            account_type='organization',
+            organization=other_organization,
+            branch=branch,
+        )
+        vehicle = Vehicle.objects.create(
+            plate='88الف888',
+            organization=organization,
+            branch=branch,
+        )
+        Driver.objects.create(
+            first_name='Conflicting',
+            last_name='Tenant Driver',
+            mobile='09120000088',
+            organization=organization,
+            branch=branch,
+        )
+        device = Device.objects.create(
+            imei='860000000000988',
+            organization=organization,
+            branch=branch,
+            vehicle=vehicle,
+        )
+        today = timezone.localdate()
+        contract = Subscription.objects.create(
+            contract_number='DASH-CONFLICT-CONTRACT',
+            customer_type='organization',
+            organization=organization,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=contract,
+            device=device,
+            start_date=contract.start_date,
+            end_date=contract.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=device,
+            organization=organization,
+            branch=branch,
+            subscription=contract,
+            started_at=timezone.now() - timedelta(days=1),
+        )
+
+        self.client = APIClient()
+        self.client.force_authenticate(user=manager)
+        with patch('dashboard.views.traccar_devices', return_value=[]), patch(
+            'dashboard.views.traccar_current_positions', return_value=[],
+        ):
+            response = self.client.get('/api/dashboard/stats/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['vehicles'], 0)
+        self.assertEqual(response.data['devices'], 0)
+        self.assertEqual(response.data['drivers'], 0)
+
