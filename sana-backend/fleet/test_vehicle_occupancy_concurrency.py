@@ -106,7 +106,7 @@ class VehicleOccupancyConcurrencyTests(TransactionTestCase):
                 performed_by=self.admin,
                 subscription=self.subscription,
                 target_vehicle=self.vehicle,
-                reason='occupied vehicle rejection test',
+                reason='occupied vehicle test',
             )
 
         source_device.refresh_from_db()
