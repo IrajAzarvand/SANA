@@ -579,6 +579,11 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                           operation_type: value,
                           replacement_type: value === 'temporary_replacement' ? 'temporary_repair' : value === 'permanent_replacement' ? 'permanent_replacement' : '',
                           replacement_device: '',
+                          target_organization: '',
+                          target_user: '',
+                          target_branch: '',
+                          target_vehicle: '',
+                          target_subscription: '',
                           reason: ['return_for_repair', 'temporary_replacement', 'permanent_replacement'].includes(value) ? 'repair' : current.reason,
                         }));
                         if (['return_for_repair', 'lost', 'temporary_replacement', 'permanent_replacement'].includes(value)) await loadReplacementCandidates();
@@ -592,7 +597,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                         ] : []),
                         { value: 'lost', label: 'گم‌شدن' },
                         { value: 'transfer_customer', label: 'انتقال به مشتری دیگر' },
-                        { value: 'transfer_branch', label: 'انتقال بین شعب' },
+                        ...(!historyDevice.vehicle ? [{ value: 'transfer_branch', label: 'انتقال بین شعب' }] : []),
                         { value: 'transfer_vehicle', label: 'انتقال بین خودروها' },
                         { value: 'dispose', label: 'امحاء' },
                       ]}
@@ -620,7 +625,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                     {operationForm.operation_type === 'transfer_branch' && (
                       <div className="space-y-3 rounded-card border border-border-base bg-bg-base p-3">
                         <Select label="شعبه مقصد" required placeholder="انتخاب شعبه فعال مقصد" value={operationForm.target_branch} onChange={(e) => setOperationForm((current) => ({ ...current, target_branch: e.target.value }))} options={operationTargets.branches.filter((item) => String(item.id) !== String(historyDevice.branch)).map((item) => ({ value: item.id, label: item.name }))} />
-                        {historyDevice.vehicle && <p className="text-xs text-text-muted">برای حفظ تطابق شعبه دستگاه و خودرو، ابتدا دستگاه را به خودرویی در شعبه مقصد منتقل کنید؛ سپس انتقال شعبه را انجام دهید.</p>}
+                        <p className="text-xs text-text-muted">این عملیات فقط برای دستگاه بدون خودرو در دسترس است. برای انتقال هم‌زمان شعبه، دستگاه را به خودرویی در شعبه مقصد منتقل کنید.</p>
                       </div>
                     )}
                     {operationForm.operation_type === 'transfer_vehicle' && (
