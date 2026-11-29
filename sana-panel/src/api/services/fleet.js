@@ -93,6 +93,14 @@ export const devicesAPI = {
     const response = await apiClient.get('/devices/map-positions/');
     return response.data;
   },
+  assignBranch: async (id, data) => {
+    const response = await apiClient.post(`/devices/${id}/assign-branch/`, data);
+    return response.data;
+  },
+  changeBranch: async (id, data) => {
+    const response = await apiClient.post(`/devices/${id}/change-branch/`, data);
+    return response.data;
+  },
 };
 
 export const driversAPI = {
