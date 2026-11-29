@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { formatJalaliDateTime, todayGregorian } from '../utils/dateUtils';
 import {
-  Search, Plus, Cpu, Pencil, Trash2, Hash, Phone, Eye, History, Activity, Package, Truck, Wifi, WifiOff, MapPin, CarFront, Clock3, RefreshCw, GitBranch,
+  Search, Plus, Cpu, Pencil, Trash2, Hash, Phone, History, Activity, Package, Truck, Wifi, WifiOff, MapPin, CarFront, Clock3, RefreshCw, GitBranch,
 } from 'lucide-react';
 import Card from '../components/Card';
 import Badge from '../components/Badge';
@@ -21,6 +21,7 @@ import { useSearchParams } from 'react-router-dom';
 import { devicesAPI, deviceModelsAPI } from '../api/services/fleet';
 import { branchesAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
+import { fetchAllPages } from '../utils/fetchAllPages';
 import { managementStatusMap, getManagementStatus } from '../utils/deviceStatus';
 
 const protocolLabelMap = {
@@ -137,10 +138,9 @@ function DevicesTab() {
   useEffect(() => {
     if (!isMainUser) return undefined;
     let cancelled = false;
-    branchesAPI.list()
-      .then((data) => {
+    fetchAllPages(branchesAPI.list)
+      .then((rows) => {
         if (cancelled) return;
-        const rows = Array.isArray(data) ? data : (data.results || []);
         setBranchOptions(rows.filter((branch) => branch.status === 'active'));
       })
       .catch((err) => {
@@ -441,12 +441,6 @@ function DevicesTab() {
         icon: Trash2,
         variant: 'danger',
         onClick: () => handleDelete(device),
-      });
-    } else if (!isPersonal) {
-      items.push({
-        label: 'مشاهده جزئیات',
-        icon: Eye,
-        onClick: () => console.log('View device:', device.id),
       });
     }
 
