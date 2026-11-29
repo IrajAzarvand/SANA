@@ -115,7 +115,17 @@ class DashboardStatsView(APIView):
             # direct organization binding (or the account is a legacy null-org manager).
             branch_organization_id = branch_manager_organization_id(user)
             if branch_organization_id is None:
-                return Response({'vehicles': 0, 'devices': 0, 'drivers': 0})
+                return Response({
+                    'vehicles': 0,
+                    'devices': 0,
+                    'drivers': 0,
+                    'current_subscription': None,
+                    'gps_status': self.get_personal_gps_status([]),
+                    'vehicles_by_status': {
+                        'with_device': 0,
+                        'without_device': 0,
+                    },
+                })
 
             branch = user.branch
             now = timezone.now()
