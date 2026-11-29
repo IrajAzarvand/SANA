@@ -1551,6 +1551,9 @@ class SubscriptionDeviceCustomerAccessClosureTests(TestCase):
             end_date=self.subscription.end_date,
             unassigned_at=historical_end,
         )
+        SubscriptionDevice.objects.filter(pk=historical_link.pk).update(
+            assigned_at=historical_end - timedelta(days=4),
+        )
         historical_access = DeviceCustomerAccessPeriod.objects.create(
             device=second_device,
             user=self.customer,
