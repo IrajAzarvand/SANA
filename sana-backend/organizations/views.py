@@ -470,12 +470,6 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
     def renew(self, request, pk=None):
         """تمدید قرارداد به‌عنوان یک SubscriptionOperation اتمیک."""
         subscription = self.get_object()
-        if subscription.status == 'cancelled':
-            return Response(
-                {'detail': 'قرارداد لغوشده قابل تمدید نیست؛ برای مشتری باید قرارداد جدید ایجاد شود.'},
-                status=status.HTTP_409_CONFLICT,
-            )
-
         new_end_date = request.data.get('new_end_date')
         notes = request.data.get('notes', '')
         if notes is None:
@@ -510,6 +504,13 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             _lock_subscription_devices(subscription, add_devices)
             subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            # Recheck after acquiring the row lock to prevent a concurrent
+            # cancellation from racing with renewal.
+            if subscription.status == 'cancelled':
+                return Response(
+                    {'detail': 'قرارداد لغوشده قابل تمدید نیست؛ برای مشتری باید قرارداد جدید ایجاد شود.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
             if new_end_date <= timezone.localdate() or new_end_date <= subscription.end_date:
                 raise serializers.ValidationError({
                     'new_end_date': 'تاریخ پایان جدید باید بعد از تاریخ پایان فعلی و در آینده باشد'
