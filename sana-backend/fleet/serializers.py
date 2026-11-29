@@ -172,11 +172,12 @@ def _device_data_active_for_request(device, request):
     elif getattr(user, 'is_branch_manager', False) and user.branch_id:
         access_periods = getattr(device, '_active_customer_access_periods', None)
         if access_periods is None:
+            organization_id = branch_manager_organization_id(user)
             access_periods = active_customer_access_periods(
-                organization_id=user.branch.organization_id,
+                organization_id=organization_id,
                 branch_id=user.branch_id,
                 now=now,
-            ).filter(device=device).order_by('-started_at', '-id')
+            ).filter(device=device).order_by('-started_at', '-id') if organization_id else DeviceCustomerAccessPeriod.objects.none()
         access = access_periods[0] if access_periods else None
         prefetched_links = getattr(device, '_prefetched_subscription_links', None)
         if access and prefetched_links is not None:
