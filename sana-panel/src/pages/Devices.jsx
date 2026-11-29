@@ -118,6 +118,7 @@ function DevicesTab() {
   const [branchLoading, setBranchLoading] = useState(false);
   const [branchSaving, setBranchSaving] = useState(false);
   const [branchError, setBranchError] = useState('');
+  const [branchLoadError, setBranchLoadError] = useState('');
 
   const { isSiteAdmin, isPersonal, isMainUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -146,7 +147,7 @@ function DevicesTab() {
       .catch((err) => {
         if (!cancelled) {
           console.error('Unable to load organization branches:', err);
-          setBranchError('دریافت فهرست شعبه‌ها ناموفق بود.');
+          setBranchLoadError('دریافت فهرست شعبه‌ها ناموفق بود.');
         }
       })
       .finally(() => {
@@ -703,7 +704,7 @@ function DevicesTab() {
           footer={(
             <>
               <Button variant="secondary" onClick={closeBranchModal} disabled={branchSaving}>انصراف</Button>
-              <Button type="submit" form="device-branch-form" disabled={branchSaving || branchLoading || !branchOptions.length}>
+              <Button type="submit" form="device-branch-form" disabled={branchSaving || (!branchModalDevice?.branch && (branchLoading || !branchOptions.length))}>
                 {branchSaving ? 'در حال ذخیره...' : 'ذخیره تخصیص'}
               </Button>
             </>
@@ -721,14 +722,15 @@ function DevicesTab() {
                 <Select
                   value={branchModalValue}
                   onChange={(event) => setBranchModalValue(event.target.value)}
-                  disabled={branchLoading || branchSaving}
+                  disabled={branchSaving || (branchLoading && !branchModalDevice.branch)}
                   options={[
                     ...(branchModalDevice.branch ? [{ value: '', label: 'خروج از شعبه و بازگشت به دسترسی سازمانی' }] : [{ value: '', label: 'انتخاب شعبه فعال' }]),
                     ...branchOptions.map((branch) => ({ value: String(branch.id), label: branch.name })),
                   ]}
                 />
                 {branchLoading && <p className="text-[11px] text-text-muted">در حال دریافت شعبه‌ها...</p>}
-                {!branchLoading && !branchOptions.length && <p className="text-[11px] text-warning">شعبه فعالی برای سازمان ثبت نشده است.</p>}
+                {branchLoadError && <p className="text-[11px] text-danger">{branchLoadError}</p>}
+                {!branchLoading && !branchLoadError && !branchOptions.length && <p className="text-[11px] text-warning">شعبه فعالی برای سازمان ثبت نشده است.</p>}
               </div>
               {branchModalValue && (
                 <JalaliDatePicker
