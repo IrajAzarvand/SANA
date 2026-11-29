@@ -1227,3 +1227,135 @@ class BranchManagerReportHistoryDateUpperBoundTests(TestCase):
             'to': future_end.isoformat(),
         })
         self.assertEqual(response.status_code, 403)
+
+
+class BranchManagerConflictingTenantBindingTests(TestCase):
+    def test_conflicting_direct_organization_denies_branch_scoped_reads(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+
+        from django.utils import timezone
+        from rest_framework.test import APIClient
+        from accounts.models import User
+        from fleet.customer_access import authorized_devices_for_user
+        from fleet.models import Device, DeviceCustomerAccessPeriod, Driver, Vehicle, VehicleType
+        from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
+
+        branch_organization = Organization.objects.create(
+            name='Branch Binding Tenant',
+            code='BR-BINDING-TENANT',
+        )
+        direct_organization = Organization.objects.create(
+            name='Conflicting Direct Tenant',
+            code='DIRECT-BINDING-TENANT',
+        )
+        branch = Branch.objects.create(
+            organization=branch_organization,
+            name='Binding Branch',
+            code='BINDING-BR',
+        )
+        manager = User.objects.create_user(
+            username='conflicting_branch_binding_manager',
+            password='test-password',
+            role='branch_manager',
+            account_type='organization',
+            organization=direct_organization,
+            branch=branch,
+        )
+        vehicle_type = VehicleType.objects.create(
+            name='Binding Vehicle Type',
+            organization=branch_organization,
+        )
+        vehicle = Vehicle.objects.create(
+            plate='71الف717',
+            organization=branch_organization,
+            branch=branch,
+            vehicle_type=vehicle_type,
+        )
+        driver = Driver.objects.create(
+            first_name='Branch',
+            last_name='Scoped Driver',
+            mobile='09121111111',
+            organization=branch_organization,
+            branch=branch,
+        )
+        device = Device.objects.create(
+            imei='860000000009971',
+            organization=branch_organization,
+            branch=branch,
+            vehicle=vehicle,
+            management_status='installed',
+        )
+        today = timezone.localdate()
+        subscription = Subscription.objects.create(
+            contract_number='BR-BINDING-CONTRACT',
+            customer_type='organization',
+            organization=branch_organization,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=device,
+            start_date=subscription.start_date,
+            end_date=subscription.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=device,
+            organization=branch_organization,
+            branch=branch,
+            subscription=subscription,
+            started_at=timezone.now() - timedelta(days=1),
+        )
+
+        self.assertFalse(authorized_devices_for_user(manager).filter(pk=device.pk).exists())
+
+        client = APIClient()
+        client.force_authenticate(user=manager)
+        with patch('fleet.views.traccar_devices', return_value=[]), patch(
+            'fleet.views.traccar_current_positions',
+            return_value=[],
+        ):
+            devices = client.get('/api/devices/')
+            map_positions = client.get('/api/devices/map-positions/')
+        vehicles = client.get('/api/vehicles/')
+        drivers = client.get('/api/drivers/')
+        branches = client.get('/api/branches/')
+        vehicle_types = client.get('/api/vehicle-types/')
+
+        for response in (devices, vehicles, drivers, branches, vehicle_types):
+            self.assertEqual(response.status_code, 200, getattr(response, 'data', None))
+            payload = response.data.get('results', response.data) if isinstance(response.data, dict) else response.data
+            self.assertEqual(payload, [])
+        self.assertEqual(map_positions.status_code, 200, map_positions.data)
+        self.assertEqual(map_positions.data, [])
+
+        self.assertEqual(client.get(f'/api/devices/{device.pk}/').status_code, 404)
+        self.assertEqual(client.get(f'/api/vehicles/{vehicle.pk}/').status_code, 404)
+        self.assertEqual(client.get(f'/api/drivers/{driver.pk}/').status_code, 404)
+        self.assertEqual(client.get(f'/api/branches/{branch.pk}/').status_code, 404)
+
+    def test_legacy_branch_manager_without_direct_organization_keeps_branch_scope(self):
+        from accounts.models import User
+        from fleet.customer_access import branch_manager_organization_id
+        from organizations.models import Branch, Organization
+
+        organization = Organization.objects.create(
+            name='Legacy Branch Binding Tenant',
+            code='LEGACY-BR-BINDING',
+        )
+        branch = Branch.objects.create(
+            organization=organization,
+            name='Legacy Binding Branch',
+            code='LEGACY-BINDING-BR',
+        )
+        manager = User.objects.create_user(
+            username='legacy_null_org_branch_manager',
+            password='test-password',
+            role='branch_manager',
+            account_type='organization',
+            branch=branch,
+        )
+
+        self.assertEqual(branch_manager_organization_id(manager), organization.pk)
