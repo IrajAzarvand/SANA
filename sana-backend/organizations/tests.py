@@ -1491,6 +1491,38 @@ class SubscriptionDeviceCustomerAccessClosureTests(TestCase):
         self._assert_access_closed_and_history_preserved()
         self.assertEqual(self.link.removed_by_operation.operation_type, 'modify')
 
+    def test_cancelled_subscription_cannot_be_renewed_through_api(self):
+        with patch('organizations.views.record_device_lifecycle_event'):
+            cancel_response = self.client.post(
+                f'/api/subscriptions/{self.subscription.pk}/cancel/',
+                {},
+                format='json',
+            )
+
+        self.assertEqual(cancel_response.status_code, 200, cancel_response.data)
+        self.subscription.refresh_from_db()
+        self.link.refresh_from_db()
+        self.access.refresh_from_db()
+        original_end_date = self.subscription.end_date
+        original_operation_count = self.subscription.operations.count()
+
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/renew/',
+            {'new_end_date': (timezone.localdate() + timedelta(days=180)).isoformat()},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 409, response.data)
+        self.subscription.refresh_from_db()
+        self.link.refresh_from_db()
+        self.access.refresh_from_db()
+        self.assertEqual(self.subscription.status, 'cancelled')
+        self.assertEqual(self.subscription.end_date, original_end_date)
+        self.assertEqual(self.subscription.operations.count(), original_operation_count)
+        self.assertFalse(self.subscription.operations.filter(operation_type='renew').exists())
+        self.assertIsNotNone(self.link.unassigned_at)
+        self.assertIsNotNone(self.access.ended_at)
+
     def test_cancel_closes_access_for_each_active_device(self):
         with patch('organizations.views.record_device_lifecycle_event'):
             response = self.client.post(
@@ -1504,6 +1536,80 @@ class SubscriptionDeviceCustomerAccessClosureTests(TestCase):
         self.subscription.refresh_from_db()
         self.assertEqual(self.subscription.status, 'cancelled')
         self.assertEqual(self.link.removed_by_operation.operation_type, 'cancel')
+
+    def test_cancel_closes_all_active_device_access_and_preserves_prior_history(self):
+        second_device = Device.objects.create(
+            imei='888888888888882',
+            owner_user=self.customer,
+            management_status='installed',
+        )
+        historical_end = timezone.now() - timedelta(days=1)
+        historical_link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=second_device,
+            start_date=self.subscription.start_date,
+            end_date=self.subscription.end_date,
+            unassigned_at=historical_end,
+        )
+        SubscriptionDevice.objects.filter(pk=historical_link.pk).update(
+            assigned_at=historical_end - timedelta(days=4),
+        )
+        historical_access = DeviceCustomerAccessPeriod.objects.create(
+            device=second_device,
+            user=self.customer,
+            subscription=self.subscription,
+            started_at=historical_end - timedelta(days=3),
+            ended_at=historical_end,
+            reason='contract_assignment',
+        )
+        second_link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=second_device,
+            start_date=self.subscription.start_date,
+            end_date=self.subscription.end_date,
+        )
+        second_access = DeviceCustomerAccessPeriod.objects.create(
+            device=second_device,
+            user=self.customer,
+            subscription=self.subscription,
+            started_at=timezone.now() - timedelta(hours=1),
+            reason='contract_assignment',
+        )
+        historical_unassigned_at = historical_link.unassigned_at
+        historical_access_ended_at = historical_access.ended_at
+
+        with patch('organizations.views.record_device_lifecycle_event'):
+            response = self.client.post(
+                f'/api/subscriptions/{self.subscription.pk}/cancel/',
+                {},
+                format='json',
+            )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.status, 'cancelled')
+
+        self.link.refresh_from_db()
+        self.access.refresh_from_db()
+        second_link.refresh_from_db()
+        second_access.refresh_from_db()
+        historical_link.refresh_from_db()
+        historical_access.refresh_from_db()
+
+        for active_link in (self.link, second_link):
+            self.assertIsNotNone(active_link.unassigned_at)
+            self.assertIsNotNone(active_link.removed_by_operation_id)
+            self.assertEqual(active_link.removed_by_operation.operation_type, 'cancel')
+            self.assertTrue(SubscriptionDevice.objects.filter(pk=active_link.pk).exists())
+
+        for active_access in (self.access, second_access):
+            self.assertIsNotNone(active_access.ended_at)
+            self.assertTrue(DeviceCustomerAccessPeriod.objects.filter(pk=active_access.pk).exists())
+
+        self.assertEqual(historical_link.unassigned_at, historical_unassigned_at)
+        self.assertEqual(historical_access.ended_at, historical_access_ended_at)
+        self.assertTrue(SubscriptionDevice.objects.filter(pk=historical_link.pk).exists())
+        self.assertTrue(DeviceCustomerAccessPeriod.objects.filter(pk=historical_access.pk).exists())
 
     def test_direct_device_link_delete_closes_access_and_preserves_records(self):
         with patch('organizations.views.record_device_lifecycle_event'):
