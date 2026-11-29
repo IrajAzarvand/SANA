@@ -22,6 +22,8 @@ import { subscriptionsAPI } from '../api/services/subscriptions';
 import { getManagementStatus } from '../utils/deviceStatus';
 import { fetchAllPages } from '../utils/fetchAllPages';
 
+const getVehiclesWithoutBranch = (vehicles) => vehicles.filter((vehicle) => !vehicle.branch_name);
+
 const deviceOperationTypeMap = {
   return_for_repair: 'بازگشت برای تعمیر',
   repaired: 'اتمام تعمیر',
@@ -169,7 +171,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
     }
     try {
       const [vehicles, subscriptions] = await Promise.all([
-        fetchAllPages((params) => vehiclesAPI.list({ ...params, organization: organizationId })),
+        fetchAllPages((params) => vehiclesAPI.list({ ...params, organization: organizationId })).then(getVehiclesWithoutBranch),
         fetchAllPages((params) => subscriptionsAPI.list({ ...params, status: 'active', customer_type: 'organization', organization: organizationId })),
       ]);
       if (requestId !== transferTargetsRequestRef.current) return;
@@ -240,7 +242,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
           organizations: orgs,
           users,
           subscriptions: normalize(subs),
-          vehicles: normalize(vehicles),
+          vehicles: getVehiclesWithoutBranch(normalize(vehicles)),
         }));
       } else if (operationType === 'transfer_customer') {
         const [orgs, users] = await Promise.all([
@@ -263,7 +265,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
       } else if (operationType === 'transfer_vehicle') {
         const result = await vehiclesAPI.list(historyDevice.organization ? { organization: historyDevice.organization } : {});
         if (requestId !== transferTargetsRequestRef.current || deviceIdForRequest !== historyDevice.id) return;
-        setOperationTargets((current) => ({ ...current, vehicles: normalize(result) }));
+        setOperationTargets((current) => ({ ...current, vehicles: getVehiclesWithoutBranch(normalize(result)) }));
       }
     } catch (err) {
       if (requestId === transferTargetsRequestRef.current) {
