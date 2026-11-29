@@ -1491,6 +1491,38 @@ class SubscriptionDeviceCustomerAccessClosureTests(TestCase):
         self._assert_access_closed_and_history_preserved()
         self.assertEqual(self.link.removed_by_operation.operation_type, 'modify')
 
+    def test_cancelled_subscription_cannot_be_renewed_through_api(self):
+        with patch('organizations.views.record_device_lifecycle_event'):
+            cancel_response = self.client.post(
+                f'/api/subscriptions/{self.subscription.pk}/cancel/',
+                {},
+                format='json',
+            )
+
+        self.assertEqual(cancel_response.status_code, 200, cancel_response.data)
+        self.subscription.refresh_from_db()
+        self.link.refresh_from_db()
+        self.access.refresh_from_db()
+        original_end_date = self.subscription.end_date
+        original_operation_count = self.subscription.operations.count()
+
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/renew/',
+            {'new_end_date': (timezone.localdate() + timedelta(days=180)).isoformat()},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 409, response.data)
+        self.subscription.refresh_from_db()
+        self.link.refresh_from_db()
+        self.access.refresh_from_db()
+        self.assertEqual(self.subscription.status, 'cancelled')
+        self.assertEqual(self.subscription.end_date, original_end_date)
+        self.assertEqual(self.subscription.operations.count(), original_operation_count)
+        self.assertFalse(self.subscription.operations.filter(operation_type='renew').exists())
+        self.assertIsNotNone(self.link.unassigned_at)
+        self.assertIsNotNone(self.access.ended_at)
+
     def test_cancel_closes_access_for_each_active_device(self):
         with patch('organizations.views.record_device_lifecycle_event'):
             response = self.client.post(
