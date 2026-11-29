@@ -4,6 +4,21 @@ from django.utils import timezone
 from .models import DeviceCustomerAccessPeriod
 
 
+def branch_manager_organization_id(user):
+    """Return the branch tenant only when it agrees with the user's direct tenant.
+
+    Legacy branch managers may have no organization_id; their branch remains
+    authoritative in that case. A conflicting non-null organization is an
+    invalid account binding and must never be overridden by the branch FK.
+    """
+    if not user or not getattr(user, 'is_branch_manager', False) or not user.branch_id:
+        return None
+    branch_organization_id = user.branch.organization_id
+    if user.organization_id and user.organization_id != branch_organization_id:
+        return None
+    return branch_organization_id
+
+
 def active_subscription_links(*, now=None):
     """Return each device's latest started assignment when its contract is valid."""
     from organizations.models import SubscriptionDevice
@@ -136,8 +151,11 @@ def authorized_devices_for_user(user, *, now=None):
             organization_id=user.organization_id, now=now
         ).values_list('device_id', flat=True)
     elif getattr(user, 'is_branch_manager', False) and user.branch_id:
+        organization_id = branch_manager_organization_id(user)
+        if organization_id is None:
+            return Device.objects.none()
         device_ids = active_customer_access_periods(
-            organization_id=user.branch.organization_id,
+            organization_id=organization_id,
             branch_id=user.branch_id,
             now=now,
         ).values_list('device_id', flat=True)

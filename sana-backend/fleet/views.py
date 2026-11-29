@@ -34,7 +34,7 @@ from .serializers import (
 from organizations.models import SubscriptionDevice
 from accounts.permissions import IsSiteAdmin, IsMainUserOrSiteAdmin
 from .traccar_api import TraccarAPIError, traccar_current_positions, traccar_device_by_unique_id, traccar_device_positions, traccar_device_events, traccar_devices
-from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user
+from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user, branch_manager_organization_id
 
 
 
@@ -144,8 +144,10 @@ class VehicleTypeViewSet(viewsets.ModelViewSet):
         if user.is_site_admin:
             return VehicleType.objects.all()
         organization_id = user.organization_id
-        if user.is_branch_manager and user.branch_id:
-            organization_id = user.branch.organization_id
+        if user.is_branch_manager:
+            organization_id = branch_manager_organization_id(user)
+            if organization_id is None:
+                return VehicleType.objects.none()
         if organization_id:
             return VehicleType.objects.filter(organization_id=organization_id).exclude(organization__status='archived')
         return VehicleType.objects.none()
@@ -168,6 +170,8 @@ class VehicleViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         qs = Vehicle.objects.select_related('vehicle_type', 'organization', 'branch', 'owner_user')
+        if user.is_branch_manager and branch_manager_organization_id(user) is None:
+            return qs.none()
 
         if user.is_site_admin:
             pass
@@ -295,6 +299,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
             'device_model', 'organization', 'branch', 'vehicle', 'owner_user',
             'current_holder_organization', 'current_holder_user',
         )
+
+        if user.is_branch_manager and branch_manager_organization_id(user) is None:
+            return qs.none()
 
         if not user.is_site_admin and user.organization_id and user.organization.status == 'archived':
             return qs.none()
@@ -2007,6 +2014,8 @@ class DriverViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         qs = Driver.objects.select_related('organization', 'branch')
+        if user.is_branch_manager and branch_manager_organization_id(user) is None:
+            return qs.none()
 
         if user.is_site_admin:
             pass
@@ -2049,6 +2058,8 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         qs = self.queryset
+        if user.is_branch_manager and branch_manager_organization_id(user) is None:
+            return qs.none()
         if user.is_site_admin:
             pass
         elif user.is_main_user and user.organization_id:
@@ -2132,9 +2143,12 @@ class DeviceReplacementRelationViewSet(viewsets.ModelViewSet):
         if user.is_site_admin:
             pass
         elif user.is_branch_manager and user.branch_id:
+            organization_id = branch_manager_organization_id(user)
+            if organization_id is None:
+                return qs.none()
             now = timezone.now()
             authorized_device_ids = active_customer_access_periods(
-                organization_id=user.branch.organization_id,
+                organization_id=organization_id,
                 branch_id=user.branch_id,
                 now=now,
             ).values_list('device_id', flat=True)

@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from django.db.models import Q
 from django.utils import timezone
-from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user
+from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user, branch_manager_organization_id
 from organizations.models import SubscriptionDevice
 from .models import VehicleType, Vehicle, DeviceModel, Device, Driver, DriverVehicleAssignment, DeviceLifecycleEvent, DeviceReplacementRelation, DeviceOperation, DeviceCustomerAccessPeriod
 
@@ -20,8 +20,10 @@ def _device_vehicle_visible_to_user(device, user):
     if getattr(user, 'is_personal_user', False):
         return vehicle.owner_user_id == user.pk
     if getattr(user, 'is_branch_manager', False) and user.branch_id:
+        organization_id = branch_manager_organization_id(user)
         return bool(
-            vehicle.organization_id == user.branch.organization_id
+            organization_id
+            and vehicle.organization_id == organization_id
             and vehicle.branch_id == user.branch_id
         )
     if getattr(user, 'is_main_user', False) and user.organization_id:
@@ -46,9 +48,7 @@ def _redact_unrelated_device_party_fields(data, device, user):
         return data
 
     if getattr(user, 'is_branch_manager', False) and user.branch_id:
-        # Legacy branch-manager accounts may not have organization_id set;
-        # the selected branch's organization is the authoritative tenant.
-        organization_id = user.branch.organization_id
+        organization_id = branch_manager_organization_id(user)
         branch_id = user.branch_id
     elif getattr(user, 'is_main_user', False):
         organization_id = user.organization_id
@@ -172,11 +172,12 @@ def _device_data_active_for_request(device, request):
     elif getattr(user, 'is_branch_manager', False) and user.branch_id:
         access_periods = getattr(device, '_active_customer_access_periods', None)
         if access_periods is None:
+            organization_id = branch_manager_organization_id(user)
             access_periods = active_customer_access_periods(
-                organization_id=user.branch.organization_id,
+                organization_id=organization_id,
                 branch_id=user.branch_id,
                 now=now,
-            ).filter(device=device).order_by('-started_at', '-id')
+            ).filter(device=device).order_by('-started_at', '-id') if organization_id else DeviceCustomerAccessPeriod.objects.none()
         access = access_periods[0] if access_periods else None
         prefetched_links = getattr(device, '_prefetched_subscription_links', None)
         if access and prefetched_links is not None:
@@ -619,11 +620,12 @@ class DeviceListSerializer(serializers.ModelSerializer):
                         organization_id=user.organization_id, now=now
                     )
                 elif getattr(user, 'is_branch_manager', False) and user.branch_id:
+                    organization_id = branch_manager_organization_id(user)
                     periods = active_customer_access_periods(
-                        organization_id=user.branch.organization_id,
+                        organization_id=organization_id,
                         branch_id=user.branch_id,
                         now=now,
-                    )
+                    ) if organization_id else DeviceCustomerAccessPeriod.objects.none()
                 else:
                     periods = DeviceCustomerAccessPeriod.objects.none()
                 access_periods = periods.filter(device=obj).order_by('-started_at', '-id')
