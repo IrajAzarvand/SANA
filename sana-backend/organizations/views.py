@@ -39,7 +39,7 @@ from accounts.permissions import IsSiteAdmin, IsMainUserOrSiteAdmin
 from fleet.lifecycle import record_device_lifecycle_event
 from fleet.models import Device
 from fleet.device_operations import _close_customer_access
-from fleet.customer_access import active_customer_access_periods, active_personal_contract_links, active_subscription_links
+from fleet.customer_access import active_customer_access_periods, active_personal_contract_links, active_subscription_links, branch_manager_organization_id
 
 
 def _lock_subscription_devices(subscription, add_devices=None):
@@ -263,6 +263,8 @@ class BranchViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         qs = Branch.objects.select_related('organization')
+        if user.is_branch_manager and branch_manager_organization_id(user) is None:
+            return qs.none()
 
         if user.is_site_admin:
             pass
