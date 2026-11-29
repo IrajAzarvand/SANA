@@ -20,15 +20,12 @@ class DeviceManagementStatusSemanticsTests(SimpleTestCase):
         self.assertIn('sold', lifecycle_events)
         self.assertNotIn('sold', dict(Device.MANAGEMENT_STATUS_CHOICES))
 
-
     def test_admin_operation_choices_exclude_removed_actions(self):
         choices = dict(DeviceOperation.OPERATION_TYPE_CHOICES)
 
         for removed in (
             'repaired',
             'retire',
-            'transfer_vehicle',
-            'transfer_branch',
             'stolen',
             'found',
             'disposition',
@@ -41,6 +38,8 @@ class DeviceManagementStatusSemanticsTests(SimpleTestCase):
             'permanent_replacement',
             'lost',
             'transfer_customer',
+            'transfer_branch',
+            'transfer_vehicle',
             'dispose',
         ):
             self.assertIn(retained, choices)
