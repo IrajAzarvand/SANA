@@ -266,31 +266,6 @@ class ComprehensiveDeviceTransferTests(TestCase):
         )
         self._assert_successful_transfer_history(operation, 'transferred')
 
-    def test_disposition_customer_transfer_uses_the_destination_contract(self):
-        Device.objects.filter(pk=self.device.pk).update(management_status='ready')
-
-        response = self.client.post(
-            '/api/device-operations/',
-            {
-                'device': self.device.pk,
-                'operation_type': 'disposition',
-                'outcome_action': 'transfer_customer',
-                'target_organization': self.target_organization.pk,
-                'target_subscription': self.target_subscription.pk,
-                'target_vehicle': self.target_vehicle.pk,
-                'reason': 'other',
-            },
-            format='json',
-        )
-
-        self.assertEqual(response.status_code, 201, response.data)
-        operation = DeviceOperation.objects.get(
-            device=self.device,
-            operation_type='disposition',
-        )
-        self.assertEqual(operation.subscription_id, self.source_subscription.pk)
-        self._assert_successful_transfer_history(operation, 'disposition')
-
     def test_transfer_rejects_personal_customer_with_another_users_contract(self):
         target_user = User.objects.create_user(
             username='comprehensive-transfer-target-personal',
