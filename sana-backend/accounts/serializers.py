@@ -329,7 +329,7 @@ class ContractAwareTokenRefreshSerializer(TokenRefreshSerializer):
                 if rotated_refresh:
                     rotated = RefreshToken(rotated_refresh)
                     # Never let a rotated refresh token outlive the fixed absolute session expiry.
-                    rotated.set_exp(from_time=now, lifetime=max(session.expires_at - now, timezone.timedelta(seconds=1)))
+                    rotated.set_exp(from_time=now, lifetime=session.expires_at - now)
                     data['refresh'] = str(rotated)
                     session.current_refresh_jti = rotated['jti']
                     session.save(update_fields=['current_refresh_jti'])
