@@ -151,8 +151,11 @@ def authorized_devices_for_user(user, *, now=None):
             organization_id=user.organization_id, now=now
         ).values_list('device_id', flat=True)
     elif getattr(user, 'is_branch_manager', False) and user.branch_id:
+        organization_id = branch_manager_organization_id(user)
+        if organization_id is None:
+            return Device.objects.none()
         device_ids = active_customer_access_periods(
-            organization_id=user.branch.organization_id,
+            organization_id=organization_id,
             branch_id=user.branch_id,
             now=now,
         ).values_list('device_id', flat=True)
