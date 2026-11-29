@@ -2143,9 +2143,12 @@ class DeviceReplacementRelationViewSet(viewsets.ModelViewSet):
         if user.is_site_admin:
             pass
         elif user.is_branch_manager and user.branch_id:
+            organization_id = branch_manager_organization_id(user)
+            if organization_id is None:
+                return qs.none()
             now = timezone.now()
             authorized_device_ids = active_customer_access_periods(
-                organization_id=user.branch.organization_id,
+                organization_id=organization_id,
                 branch_id=user.branch_id,
                 now=now,
             ).values_list('device_id', flat=True)
