@@ -395,6 +395,8 @@ class DeviceOperation(models.Model):
         ('permanent_replacement', 'تعویض دائمی'),
         ('lost', 'گم‌شدن'),
         ('transfer_customer', 'انتقال به مشتری دیگر'),
+        ('transfer_branch', 'انتقال بین شعب'),
+        ('transfer_vehicle', 'انتقال بین خودروها'),
         ('dispose', 'امحاء'),
     ]
 
