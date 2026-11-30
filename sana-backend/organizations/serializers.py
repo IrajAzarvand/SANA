@@ -127,6 +127,25 @@ class OrganizationListSerializer(serializers.ModelSerializer):
 class BranchSerializer(serializers.ModelSerializer):
     organization_name = serializers.CharField(source='organization.name', read_only=True)
 
+    def validate(self, attrs):
+        organization = attrs.get('organization')
+        request = self.context.get('request')
+        user = getattr(request, 'user', None) if request else None
+        # Company managers already have their submitted organization value
+        # forcibly replaced with their own organization in BranchViewSet.
+        # Preserve that established API behavior; reject cross-tenant moves
+        # from site-admin requests rather than silently accepting them.
+        if (
+            self.instance is not None
+            and organization is not None
+            and organization.pk != self.instance.organization_id
+            and not getattr(user, 'is_main_user', False)
+        ):
+            raise serializers.ValidationError({
+                'organization': 'انتقال شعبه به شرکت دیگر مجاز نیست؛ ارتباط شعبه با شرکت پس از ایجاد ثابت می‌ماند.'
+            })
+        return attrs
+
     def to_representation(self, instance):
         data = super().to_representation(instance)
         request = self.context.get('request')

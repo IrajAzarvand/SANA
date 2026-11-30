@@ -1,9 +1,12 @@
+from django.contrib import admin as django_admin
+from django.test import RequestFactory
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.models import User
-from organizations.models import Organization
+from organizations.admin import BranchAdmin
+from organizations.models import Branch, Organization
 
 
 class OrganizationSettingsAPITests(APITestCase):
@@ -45,6 +48,11 @@ class OrganizationSettingsAPITests(APITestCase):
             account_type='organization',
             role='branch_manager',
             organization=self.organization,
+        )
+        self.branch = Branch.objects.create(
+            organization=self.organization,
+            name='شعبه اول',
+            code='ORG-SETTINGS-BRANCH-01',
         )
         self.detail_url = reverse('organization-detail', args=[self.organization.id])
         self.other_detail_url = reverse('organization-detail', args=[self.other_organization.id])
@@ -111,3 +119,51 @@ class OrganizationSettingsAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         self.organization.refresh_from_db()
         self.assertEqual(self.organization.name, 'شرکت اول')
+
+
+class BranchTenantAssignmentAPITests(APITestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(
+            name='شرکت مبدأ', code='BRANCH-TENANT-SOURCE'
+        )
+        self.other_organization = Organization.objects.create(
+            name='شرکت مقصد', code='BRANCH-TENANT-TARGET'
+        )
+        self.admin = User.objects.create_user(
+            username='branch-tenant-admin', password='Password-123456',
+            role='site_admin', account_type='admin',
+        )
+        self.branch = Branch.objects.create(
+            organization=self.organization,
+            name='شعبه دارای هویت سازمانی',
+            code='BRANCH-TENANT-IMMUTABLE',
+        )
+        self.branch_manager = User.objects.create_user(
+            username='branch-tenant-manager', password='Password-123456',
+            role='branch_manager', account_type='organization',
+            organization=self.organization, branch=self.branch,
+        )
+
+    def test_site_admin_cannot_reassign_existing_branch_to_another_organization(self):
+        self.client.force_authenticate(self.admin)
+        response = self.client.patch(
+            reverse('branch-detail', args=[self.branch.pk]),
+            {'organization': self.other_organization.pk},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('organization', response.data)
+        self.branch.refresh_from_db()
+        self.branch_manager.refresh_from_db()
+        self.assertEqual(self.branch.organization_id, self.organization.pk)
+        self.assertEqual(self.branch_manager.organization_id, self.organization.pk)
+        self.assertEqual(self.branch_manager.branch_id, self.branch.pk)
+
+    def test_branch_parent_organization_is_read_only_in_django_admin(self):
+        request = RequestFactory().get('/admin/organizations/branch/')
+        request.user = self.admin
+        model_admin = BranchAdmin(Branch, django_admin.site)
+
+        self.assertIn('organization', model_admin.get_readonly_fields(request, self.branch))
+        self.assertNotIn('organization', model_admin.get_readonly_fields(request, None))
