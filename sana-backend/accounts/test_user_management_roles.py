@@ -618,3 +618,73 @@ class UserManagementRoleBoundaryTests(TestCase):
         archived_user.is_active = True
         archived_user.save(update_fields=['archived_at', 'is_active'])
         self.assertFalse(archived_user.can_login)
+
+    def test_site_admin_cannot_promote_branch_manager_without_clearing_branch(self):
+        self.client.force_authenticate(self.admin)
+        response = self.client.patch(
+            f'/api/users/{self.branch_manager.id}/',
+            {'role': 'main_user', 'account_type': 'organization'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.branch_manager.refresh_from_db()
+        self.assertEqual(self.branch_manager.role, 'branch_manager')
+        self.assertEqual(self.branch_manager.branch_id, self.branch.id)
+
+    def test_site_admin_can_promote_branch_manager_after_clearing_branch(self):
+        self.client.force_authenticate(self.admin)
+        response = self.client.patch(
+            f'/api/users/{self.branch_manager.id}/',
+            {'role': 'main_user', 'account_type': 'organization', 'branch': None},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.branch_manager.refresh_from_db()
+        self.assertEqual(self.branch_manager.role, 'main_user')
+        self.assertIsNone(self.branch_manager.branch_id)
+        self.assertEqual(self.branch_manager.organization_id, self.organization.id)
+
+    def test_company_manager_cannot_escalate_managed_user_role_through_api(self):
+        self.client.force_authenticate(self.company_manager)
+        response = self.client.patch(
+            f'/api/users/{self.branch_manager.id}/',
+            {
+                'role': 'site_admin',
+                'account_type': 'admin',
+                'organization': self.other_organization.id,
+                'is_superuser': True,
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.branch_manager.refresh_from_db()
+        self.assertEqual(self.branch_manager.role, 'branch_manager')
+        self.assertEqual(self.branch_manager.account_type, 'organization')
+        self.assertEqual(self.branch_manager.organization_id, self.organization.id)
+        self.assertFalse(self.branch_manager.is_superuser)
+
+    def test_user_cannot_escalate_own_role_through_profile_api(self):
+        self.client.force_authenticate(self.branch_manager)
+        response = self.client.patch(
+            '/api/users/me/',
+            {
+                'first_name': 'Updated',
+                'role': 'site_admin',
+                'account_type': 'admin',
+                'organization': self.other_organization.id,
+                'branch': self.other_branch.id,
+                'is_staff': True,
+                'is_superuser': True,
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.branch_manager.refresh_from_db()
+        self.assertEqual(self.branch_manager.first_name, 'Updated')
+        self.assertEqual(self.branch_manager.role, 'branch_manager')
+        self.assertEqual(self.branch_manager.account_type, 'organization')
+        self.assertEqual(self.branch_manager.organization_id, self.organization.id)
+        self.assertEqual(self.branch_manager.branch_id, self.branch.id)
+        self.assertFalse(self.branch_manager.is_staff)
+        self.assertFalse(self.branch_manager.is_superuser)
+
