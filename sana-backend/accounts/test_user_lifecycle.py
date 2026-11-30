@@ -200,7 +200,7 @@ class UserLifecycleHardeningTests(TestCase):
         with self.assertRaisesMessage(DjangoValidationError, 'حذف فیزیکی حساب کاربری مجاز نیست'):
             target.delete()
 
-        with self.assertRaisesMessage(Exception, 'حذف فیزیکی حساب کاربری مجاز نیست'):
+        with self.assertRaisesMessage(DjangoValidationError, 'حذف فیزیکی حساب کاربری مجاز نیست'):
             User.objects.filter(pk=target.pk).delete()
 
         self.assertTrue(User.objects.filter(pk=target.pk).exists())
