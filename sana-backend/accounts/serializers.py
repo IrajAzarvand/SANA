@@ -230,6 +230,32 @@ class UserUpdateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'branch': 'مدیر شرکت نباید به یک شعبه خاص متصل باشد.'})
         if role in {'site_admin', 'personal_user'} and (organization or branch):
             raise serializers.ValidationError('ادمین سایت و کاربر شخصی نباید به شرکت یا شعبه سازمانی متصل باشند.')
+
+        assignment_changed = bool(
+            self.instance and (
+                role != self.instance.role
+                or account_type != self.instance.account_type
+                or getattr(organization, 'pk', None) != self.instance.organization_id
+                or getattr(branch, 'pk', None) != self.instance.branch_id
+            )
+        )
+        try:
+            organization, branch = validate_user_assignment(
+                role,
+                account_type,
+                organization,
+                branch,
+                require_active=assignment_changed,
+            )
+        except DjangoValidationError as exc:
+            detail = getattr(exc, 'message_dict', None) or exc.messages
+            raise serializers.ValidationError(detail) from exc
+
+        if 'organization' in attrs or ('branch' in attrs and branch is not None):
+            attrs['organization'] = organization
+        if 'branch' in attrs:
+            attrs['branch'] = branch
+
         if self.instance and self.instance.archived_at and attrs.get('is_active') is True:
             raise serializers.ValidationError({
                 'is_active': 'برای فعال‌سازی حساب بایگانی‌شده ابتدا آن را بازیابی کنید.'
@@ -248,7 +274,45 @@ class UserUpdateSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def update(self, instance, validated_data):
         resulting_role = validated_data.get('role', instance.role)
+        resulting_account_type = validated_data.get('account_type', instance.account_type)
+        resulting_organization = validated_data.get('organization', instance.organization)
+        resulting_branch = validated_data.get('branch', instance.branch)
         resulting_active = validated_data.get('is_active', instance.is_active)
+
+        assignment_changed = bool(
+            resulting_role != instance.role
+            or resulting_account_type != instance.account_type
+            or getattr(resulting_organization, 'pk', None) != instance.organization_id
+            or getattr(resulting_branch, 'pk', None) != instance.branch_id
+        )
+        if assignment_changed:
+            # Re-lock tenant records and validate again so a concurrent
+            # deactivation cannot race serializer validation and persistence.
+            if resulting_branch is not None:
+                resulting_branch = Branch.objects.select_for_update().select_related('organization').get(
+                    pk=resulting_branch.pk
+                )
+            if resulting_organization is not None:
+                resulting_organization = Organization.objects.select_for_update().get(
+                    pk=resulting_organization.pk
+                )
+            elif resulting_branch is not None:
+                resulting_organization = Organization.objects.select_for_update().get(
+                    pk=resulting_branch.organization_id
+                )
+            try:
+                resulting_organization, resulting_branch = validate_user_assignment(
+                    resulting_role,
+                    resulting_account_type,
+                    resulting_organization,
+                    resulting_branch,
+                    require_active=True,
+                )
+            except DjangoValidationError as exc:
+                detail = getattr(exc, 'message_dict', None) or exc.messages
+                raise serializers.ValidationError(detail) from exc
+            validated_data['organization'] = resulting_organization
+            validated_data['branch'] = resulting_branch
 
         if instance.role == 'site_admin' and (
             resulting_role != 'site_admin' or not resulting_active
