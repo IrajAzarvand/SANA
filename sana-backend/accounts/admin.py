@@ -5,6 +5,7 @@ from django.utils import timezone
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from .models import User, UserSession
 from .user_assignment import validate_user_assignment
+from organizations.models import Branch, Organization
 
 
 @admin.register(User)
@@ -25,6 +26,10 @@ class UserAdmin(BaseUserAdmin):
             or previous.branch_id != obj.branch_id
         )
 
+        if obj.branch_id:
+            obj.branch = Branch.objects.select_for_update().select_related('organization').get(pk=obj.branch_id)
+        if obj.organization_id:
+            obj.organization = Organization.objects.select_for_update().get(pk=obj.organization_id)
         if obj.branch_id and not obj.organization_id:
             obj.organization = obj.branch.organization
         try:
