@@ -439,6 +439,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         return qs
 
     def get_permissions(self):
+        if self.action == 'next_number':
+            # Contract sequence information is needed by company managers and
+            # site admins only; personal customers and branch managers must
+            # not be able to probe the global contract-number sequence.
+            return [IsMainUserOrSiteAdmin()]
         if self.action in ['create', 'destroy', 'update', 'partial_update', 'renew', 'modify', 'revise_installment_plan', 'suspend', 'activate', 'cancel']:
             return [IsSiteAdmin()]
         return super().get_permissions()

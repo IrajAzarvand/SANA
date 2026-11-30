@@ -859,6 +859,50 @@ class SubscriptionInstallmentLedgerTests(TestCase):
 
 
 class PersonalSubscriptionReadOnlyAccessTests(TestCase):
+    def test_contract_number_lookup_is_limited_to_site_and_company_managers(self):
+        self.client.force_authenticate(user=self.personal_user)
+        personal_response = self.client.get(
+            '/api/subscriptions/next_number/?type=organization'
+        )
+        self.assertEqual(personal_response.status_code, 403)
+
+        organization = Organization.objects.create(
+            name='Contract Number Scope Org',
+            code='CONTRACT-NUMBER-SCOPE',
+        )
+        branch = Branch.objects.create(
+            organization=organization,
+            name='Contract Number Scope Branch',
+            code='CONTRACT-NUMBER-BRANCH',
+        )
+        branch_manager = User.objects.create_user(
+            username='contract-number-branch-manager',
+            password='test-password',
+            role='branch_manager',
+            account_type='organization',
+            organization=organization,
+            branch=branch,
+        )
+        self.client.force_authenticate(user=branch_manager)
+        branch_response = self.client.get(
+            '/api/subscriptions/next_number/?type=organization'
+        )
+        self.assertEqual(branch_response.status_code, 403)
+
+        company_manager = User.objects.create_user(
+            username='contract-number-company-manager',
+            password='test-password',
+            role='main_user',
+            account_type='organization',
+            organization=organization,
+        )
+        self.client.force_authenticate(user=company_manager)
+        company_response = self.client.get(
+            '/api/subscriptions/next_number/?type=organization'
+        )
+        self.assertEqual(company_response.status_code, 200)
+        self.assertIn('contract_number', company_response.data)
+
     def setUp(self):
         from datetime import timedelta
 
