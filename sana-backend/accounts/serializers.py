@@ -142,6 +142,8 @@ class UserCreateSerializer(serializers.ModelSerializer):
             branch = Branch.objects.select_for_update().select_related('organization').get(pk=branch.pk)
         if organization is not None:
             organization = Organization.objects.select_for_update().get(pk=organization.pk)
+        elif branch is not None:
+            organization = Organization.objects.select_for_update().get(pk=branch.organization_id)
         try:
             organization, branch = validate_user_assignment(
                 validated_data['role'],
