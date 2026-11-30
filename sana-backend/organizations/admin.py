@@ -26,6 +26,11 @@ class BranchAdmin(admin.ModelAdmin):
     search_fields = ['name', 'code']
     ordering = ['organization', 'name']
 
+    def get_readonly_fields(self, request, obj=None):
+        # A branch is tenant-bound at creation; moving it would leave existing
+        # users and operational records attached to a different organization.
+        return ('organization',) if obj is not None else ()
+
     def has_delete_permission(self, request, obj=None):
         return False
 
