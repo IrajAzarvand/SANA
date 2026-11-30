@@ -9,6 +9,7 @@ from fleet.device_operations import _open_customer_access, _open_ownership, _val
 from fleet.customer_access import active_customer_access_periods, authorized_devices_for_user
 from fleet.models import DeviceCustomerAccessPeriod
 from accounts.models import User
+from accounts.user_assignment import validate_user_assignment
 from .models import (
     Organization,
     Branch,
@@ -959,6 +960,11 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                     raise serializers.ValidationError({
                         'organization_name': 'نام سازمان الزامی است'
                     })
+
+                if selected_organization.status != 'active':
+                    raise serializers.ValidationError({
+                        'organization_id': 'برای ثبت قرارداد جدید، انتخاب شرکت غیرفعال یا بایگانی‌شده مجاز نیست'
+                    })
             elif not data.get('organization_name', '').strip():
                 raise serializers.ValidationError({
                     'organization_name': 'برای ساخت سازمان جدید، نام سازمان الزامی است'
@@ -980,10 +986,33 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                 raise serializers.ValidationError({
                     'existing_user_id': 'نوع حساب کاربر با نوع مشتری انتخاب‌شده مطابقت ندارد'
                 })
+            if not selected_user.is_active or selected_user.archived_at is not None:
+                raise serializers.ValidationError({
+                    'existing_user_id': 'استفاده از حساب غیرفعال یا بایگانی‌شده برای قرارداد جدید مجاز نیست'
+                })
+            if customer_type == 'personal':
+                if selected_user.role != 'personal_user':
+                    raise serializers.ValidationError({
+                        'existing_user_id': 'برای مشتری شخصی فقط حساب با نقش کاربر شخصی قابل انتخاب است'
+                    })
+                if selected_user.organization_id or selected_user.branch_id:
+                    raise serializers.ValidationError({
+                        'existing_user_id': 'حساب شخصی نباید به شرکت یا شعبه سازمانی متصل باشد'
+                    })
+            elif selected_user.branch_id:
+                raise serializers.ValidationError({
+                    'existing_user_id': 'مدیر شرکت نباید به شعبه خاصی متصل باشد'
+                })
             if customer_type == 'organization' and selected_user.role != 'main_user':
                 raise serializers.ValidationError({
                     'existing_user_id': 'کاربر انتخاب‌شده مدیر اصلی یک سازمان نیست'
                 })
+            if customer_type == 'organization':
+                linked_organization = selected_organization or selected_user.organization
+                if linked_organization and linked_organization.status != 'active':
+                    raise serializers.ValidationError({
+                        'existing_user_id': 'مدیر انتخاب‌شده به شرکت غیرفعال یا بایگانی‌شده متصل است'
+                    })
             if selected_user.username != data.get('username'):
                 raise serializers.ValidationError({
                     'username': 'نام کاربری با حساب انتخاب‌شده مطابقت ندارد'
@@ -1194,6 +1223,34 @@ class SubscriptionWizardSerializer(serializers.Serializer):
 
                 # مدیر موجود فقط در صورت نداشتن سازمان به سازمان انتخاب‌شده وصل می‌شود.
                 # انتقال از یک سازمان به سازمان دیگر عمداً مجاز نیست.
+                if customer_type == 'personal':
+                    if (
+                        user.role != 'personal_user'
+                        or user.account_type != 'personal'
+                        or user.organization_id
+                        or user.branch_id
+                        or not user.is_active
+                        or user.archived_at is not None
+                    ):
+                        raise serializers.ValidationError({
+                            'existing_user_id': 'حساب انتخاب‌شده دیگر شرایط حساب شخصی معتبر را ندارد'
+                        })
+                elif (
+                    user.role != 'main_user'
+                    or user.account_type != 'organization'
+                    or user.branch_id
+                    or not user.is_active
+                    or user.archived_at is not None
+                ):
+                    raise serializers.ValidationError({
+                        'existing_user_id': 'حساب انتخاب‌شده دیگر شرایط مدیر شرکت معتبر را ندارد'
+                    })
+
+                if organization and organization.status != 'active':
+                    raise serializers.ValidationError({
+                        'organization_id': 'برای ثبت قرارداد جدید، شرکت باید فعال باشد'
+                    })
+
                 if organization:
                     if user.organization_id and user.organization_id != organization.id:
                         raise serializers.ValidationError({
@@ -1203,6 +1260,21 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                         user.organization = organization
                         user.save(update_fields=['organization'])
             else:
+                # کاربر جدید باید از همان قواعد نقش و اتصال شرکت/شعبه پیروی کند.
+                role = 'main_user' if customer_type == 'organization' else 'personal_user'
+                account_type = customer_type
+                try:
+                    validate_user_assignment(
+                        role,
+                        account_type,
+                        organization=organization,
+                        branch=None,
+                        require_active=True,
+                    )
+                except DjangoValidationError as exc:
+                    detail = getattr(exc, 'message_dict', None) or exc.messages
+                    raise serializers.ValidationError(detail) from exc
+
                 # کاربر جدید بساز
                 user = User.objects.create_user(
                     username=validated_data['username'],
