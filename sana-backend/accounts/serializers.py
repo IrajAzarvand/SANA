@@ -9,7 +9,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, Toke
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 from .models import User, UserSession
-from organizations.models import Organization
+from organizations.models import Branch, Organization
 from .session_utils import get_idle_timeout, get_session_lifetime, touch_session
 from .user_assignment import validate_user_assignment
 
@@ -130,8 +130,32 @@ class UserCreateSerializer(serializers.ModelSerializer):
         attrs['branch'] = branch
         return attrs
 
+    @transaction.atomic
     def create(self, validated_data):
         password = validated_data.pop('password')
+        organization = validated_data.get('organization')
+        branch = validated_data.get('branch')
+
+        # Re-lock and re-check tenant rows so a concurrent archive/deactivation
+        # cannot slip between serializer validation and account creation.
+        if branch is not None:
+            branch = Branch.objects.select_for_update().select_related('organization').get(pk=branch.pk)
+        if organization is not None:
+            organization = Organization.objects.select_for_update().get(pk=organization.pk)
+        try:
+            organization, branch = validate_user_assignment(
+                validated_data['role'],
+                validated_data['account_type'],
+                organization,
+                branch,
+                require_active=True,
+            )
+        except DjangoValidationError as exc:
+            detail = getattr(exc, 'message_dict', None) or exc.messages
+            raise serializers.ValidationError(detail) from exc
+
+        validated_data['organization'] = organization
+        validated_data['branch'] = branch
         user = User(**validated_data)
         user.set_password(password)
         # Keep Django admin access aligned when a site administrator is created.
