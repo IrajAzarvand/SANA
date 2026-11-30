@@ -154,6 +154,33 @@ class SubscriptionWizardExistingUserTests(TestCase):
         self.assertIsNone(allocation.installment_id)
 
 
+    def test_personal_contract_rejects_personal_account_linked_to_organization(self):
+        self.user.organization = Organization.objects.create(
+            name='Unexpected Personal Organization',
+            code='PRS-LINKED-ORG',
+        )
+        self.user.save(update_fields=['organization'])
+        serializer = SubscriptionWizardSerializer(data=self._payload())
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('existing_user_id', serializer.errors)
+
+    def test_personal_contract_rejects_account_with_non_personal_role(self):
+        mismatched = User(
+            username='legacy-personal-role-mismatch',
+            account_type='personal',
+            role='main_user',
+        )
+        mismatched.set_password('Original-Password-123')
+        mismatched.save()
+        serializer = SubscriptionWizardSerializer(data=self._payload(
+            existing_user_id=mismatched.id,
+            username=mismatched.username,
+            contract_number='PRS-ROLE-MISMATCH',
+        ))
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('existing_user_id', serializer.errors)
+
+
 class SubscriptionWizardOrganizationSelectionTests(TestCase):
     def setUp(self):
         self.lifecycle_patcher = patch('organizations.serializers.record_device_lifecycle_event')
@@ -294,6 +321,45 @@ class SubscriptionWizardOrganizationSelectionTests(TestCase):
         serializer = SubscriptionWizardSerializer(data=payload)
         self.assertFalse(serializer.is_valid())
         self.assertIn('organization_id', serializer.errors)
+
+
+    def test_archived_organization_cannot_be_selected_for_new_contract(self):
+        self.organization.status = 'archived'
+        self.organization.save(update_fields=['status'])
+        serializer = SubscriptionWizardSerializer(data=self._payload())
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('organization_id', serializer.errors)
+
+    def test_existing_company_manager_with_branch_assignment_is_rejected(self):
+        self.manager.branch = self.branch
+        self.manager.save(update_fields=['branch'])
+        serializer = SubscriptionWizardSerializer(data=self._payload())
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('existing_user_id', serializer.errors)
+
+    def test_existing_inactive_company_manager_cannot_be_reused_for_contract(self):
+        self.manager.is_active = False
+        self.manager.save(update_fields=['is_active'])
+        serializer = SubscriptionWizardSerializer(data=self._payload())
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('existing_user_id', serializer.errors)
+
+    def test_new_company_manager_is_created_with_normalized_role_and_organization(self):
+        payload = self._payload(
+            existing_user_id=None,
+            username='wizard-new-main-user',
+            password='N0t-Common-Password!739',
+            contract_number='ORG-WIZARD-NEW-MANAGER',
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        subscription = serializer.save()
+        created = User.objects.get(username='wizard-new-main-user')
+        self.assertEqual(subscription.organization_id, self.organization.id)
+        self.assertEqual(created.role, 'main_user')
+        self.assertEqual(created.account_type, 'organization')
+        self.assertEqual(created.organization_id, self.organization.id)
+        self.assertIsNone(created.branch_id)
 
 
 class SubscriptionWizardDeviceValidationTests(TestCase):
