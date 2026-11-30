@@ -31,7 +31,9 @@ class UserAdmin(BaseUserAdmin):
         if obj.organization_id:
             obj.organization = Organization.objects.select_for_update().get(pk=obj.organization_id)
         if obj.branch_id and not obj.organization_id:
-            obj.organization = obj.branch.organization
+            obj.organization = Organization.objects.select_for_update().get(
+                pk=obj.branch.organization_id
+            )
         try:
             obj.organization, obj.branch = validate_user_assignment(
                 obj.role,
