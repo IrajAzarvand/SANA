@@ -127,6 +127,18 @@ class OrganizationListSerializer(serializers.ModelSerializer):
 class BranchSerializer(serializers.ModelSerializer):
     organization_name = serializers.CharField(source='organization.name', read_only=True)
 
+    def validate(self, attrs):
+        organization = attrs.get('organization')
+        if (
+            self.instance is not None
+            and organization is not None
+            and organization.pk != self.instance.organization_id
+        ):
+            raise serializers.ValidationError({
+                'organization': 'انتقال شعبه به شرکت دیگر مجاز نیست؛ ارتباط شعبه با شرکت پس از ایجاد ثابت می‌ماند.'
+            })
+        return attrs
+
     def to_representation(self, instance):
         data = super().to_representation(instance)
         request = self.context.get('request')
