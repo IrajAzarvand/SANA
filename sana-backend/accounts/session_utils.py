@@ -6,8 +6,18 @@ from .models import UserSession
 
 
 IDLE_TIMEOUT = timedelta(minutes=30)
+REMEMBER_ME_IDLE_TIMEOUT = timedelta(days=7)
 ABSOLUTE_SESSION_LIFETIME = timedelta(hours=12)
+REMEMBER_ME_SESSION_LIFETIME = timedelta(days=30)
 ACTIVITY_WRITE_INTERVAL = timedelta(seconds=60)
+
+
+def get_idle_timeout(session):
+    return REMEMBER_ME_IDLE_TIMEOUT if session.remember_me else IDLE_TIMEOUT
+
+
+def get_session_lifetime(remember_me=False):
+    return REMEMBER_ME_SESSION_LIFETIME if remember_me else ABSOLUTE_SESSION_LIFETIME
 
 
 def get_session_for_token(token, user=None):
@@ -24,7 +34,7 @@ def get_session_for_token(token, user=None):
         return None
 
     now = timezone.now()
-    if session.expires_at <= now or session.last_activity_at <= now - IDLE_TIMEOUT:
+    if session.expires_at <= now or session.last_activity_at <= now - get_idle_timeout(session):
         UserSession.objects.filter(pk=session.pk, revoked_at__isnull=True).update(revoked_at=now)
         return None
 

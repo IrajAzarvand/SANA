@@ -10,7 +10,7 @@ from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 from .models import User, UserSession
 from organizations.models import Organization
-from .session_utils import ABSOLUTE_SESSION_LIFETIME, IDLE_TIMEOUT, touch_session
+from .session_utils import get_idle_timeout, get_session_lifetime, touch_session
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -314,7 +314,7 @@ class ContractAwareTokenRefreshSerializer(TokenRefreshSerializer):
             now = timezone.now()
             if session is None:
                 invalid_session = True
-            elif session.expires_at <= now or session.last_activity_at <= now - IDLE_TIMEOUT:
+            elif session.expires_at <= now or session.last_activity_at <= now - get_idle_timeout(session):
                 session.revoked_at = now
                 session.save(update_fields=['revoked_at'])
                 invalid_session = True
@@ -328,6 +328,9 @@ class ContractAwareTokenRefreshSerializer(TokenRefreshSerializer):
                 rotated_refresh = data.get('refresh')
                 if rotated_refresh:
                     rotated = RefreshToken(rotated_refresh)
+                    # Never let a rotated refresh token outlive the fixed absolute session expiry.
+                    rotated.set_exp(from_time=now, lifetime=session.expires_at - now)
+                    data['refresh'] = str(rotated)
                     session.current_refresh_jti = rotated['jti']
                     session.save(update_fields=['current_refresh_jti'])
 
@@ -340,6 +343,8 @@ class ContractAwareTokenRefreshSerializer(TokenRefreshSerializer):
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     """افزودن اطلاعات کاربر به پاسخ لاگین"""
+
+    remember_me = serializers.BooleanField(write_only=True, required=False, default=False)
 
     @classmethod
     def get_token(cls, user):
@@ -380,16 +385,19 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
 
         # Create a server-side session only after all login checks succeed.
         request = self.context.get('request')
+        remember_me = bool(attrs.get('remember_me', False))
         now = timezone.now()
         session = UserSession.objects.create(
             user=user,
             created_at=now,
             last_activity_at=now,
-            expires_at=now + ABSOLUTE_SESSION_LIFETIME,
+            expires_at=now + get_session_lifetime(remember_me),
+            remember_me=remember_me,
             ip_address=(request.META.get('REMOTE_ADDR') if request else None),
             user_agent=(request.META.get('HTTP_USER_AGENT', '')[:512] if request else ''),
         )
         refresh = RefreshToken(data['refresh'])
+        refresh.set_exp(from_time=now, lifetime=get_session_lifetime(remember_me))
         refresh['sid'] = str(session.pk)
         session.current_refresh_jti = refresh['jti']
         session.save(update_fields=['current_refresh_jti'])

@@ -243,6 +243,7 @@ class UserSession(models.Model):
     created_at = models.DateTimeField(default=timezone.now, verbose_name='زمان ورود')
     last_activity_at = models.DateTimeField(default=timezone.now, verbose_name='آخرین فعالیت')
     expires_at = models.DateTimeField(verbose_name='انقضای نشست')
+    remember_me = models.BooleanField(default=False, verbose_name='نشست ماندگار')
     revoked_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان ابطال')
     current_refresh_jti = models.CharField(max_length=255, blank=True, verbose_name='شناسه Refresh فعلی')
     ip_address = models.GenericIPAddressField(null=True, blank=True, verbose_name='IP ورود')
@@ -262,5 +263,5 @@ class UserSession(models.Model):
         return (
             self.revoked_at is None
             and self.expires_at > now
-            and self.last_activity_at > now - timedelta(minutes=30)
+            and self.last_activity_at > now - (timedelta(days=7) if self.remember_me else timedelta(minutes=30))
         )

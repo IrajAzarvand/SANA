@@ -50,7 +50,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = async (username, password, remember = false) => {
-    const data = await authAPI.login(username, password);
+    const data = await authAPI.login(username, password, remember);
     saveAuthSession(data, remember);
     setUser(data.user);
     return data.user;

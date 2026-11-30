@@ -1,8 +1,8 @@
 import apiClient from '../client';
 
 export const authAPI = {
-  login: async (username, password) => {
-    const response = await apiClient.post('/auth/login/', { username, password });
+  login: async (username, password, rememberMe = false) => {
+    const response = await apiClient.post('/auth/login/', { username, password, remember_me: rememberMe });
     return response.data;
   },
 
