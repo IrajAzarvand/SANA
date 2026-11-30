@@ -197,6 +197,11 @@ class UserViewSet(viewsets.ModelViewSet):
         else:
             user = User.objects.select_for_update().get(pk=instance.pk)
 
+        # Re-check the caller's current tenant scope after locking the target
+        # and before changing its archive state.
+        if not self.get_queryset().filter(pk=user.pk).exists():
+            raise Http404
+
         now = timezone.now()
         if user.archived_at is None:
             user.archived_was_active = user.is_active
@@ -210,9 +215,6 @@ class UserViewSet(viewsets.ModelViewSet):
 
         # Revoke even on an idempotent archive call; an inconsistent or
         # manually-created active session must never survive the archive state.
-        if not self.get_queryset().filter(pk=user.pk).exists():
-            raise Http404
-
         UserSession.objects.filter(
             user=user, revoked_at__isnull=True
         ).update(revoked_at=now)
