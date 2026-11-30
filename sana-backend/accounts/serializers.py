@@ -11,6 +11,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from .models import User, UserSession
 from organizations.models import Organization
 from .session_utils import get_idle_timeout, get_session_lifetime, touch_session
+from .user_assignment import validate_user_assignment
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -113,27 +114,20 @@ class UserCreateSerializer(serializers.ModelSerializer):
         branch = attrs.get('branch')
         role = attrs.get('role')
         account_type = attrs.get('account_type')
-        expected_type = {
-            'site_admin': 'admin',
-            'main_user': 'organization',
-            'branch_manager': 'organization',
-            'personal_user': 'personal',
-        }.get(role)
-        if expected_type and account_type != expected_type:
-            raise serializers.ValidationError({'account_type': 'نوع حساب با نقش انتخاب‌شده سازگار نیست.'})
-        if branch and organization and branch.organization_id != organization.id:
-            raise serializers.ValidationError({'branch': 'شعبه انتخاب‌شده متعلق به سازمان انتخاب‌شده نیست.'})
-        if branch and not organization:
-            attrs['organization'] = branch.organization
-            organization = branch.organization
-        if role == 'branch_manager' and (not organization or not branch):
-            raise serializers.ValidationError({'branch': 'برای مدیر شعبه، انتخاب شرکت و شعبه الزامی است.'})
-        if role == 'main_user' and not organization:
-            raise serializers.ValidationError({'organization': 'برای مدیر شرکت، انتخاب شرکت الزامی است.'})
-        if role == 'main_user' and branch:
-            raise serializers.ValidationError({'branch': 'مدیر شرکت نباید به یک شعبه خاص متصل باشد.'})
-        if role in {'site_admin', 'personal_user'} and (organization or branch):
-            raise serializers.ValidationError('ادمین سایت و کاربر شخصی نباید به شرکت یا شعبه سازمانی متصل باشند.')
+        try:
+            organization, branch = validate_user_assignment(
+                role,
+                account_type,
+                organization,
+                branch,
+                require_active=True,
+            )
+        except DjangoValidationError as exc:
+            detail = getattr(exc, 'message_dict', None) or exc.messages
+            raise serializers.ValidationError(detail) from exc
+
+        attrs['organization'] = organization
+        attrs['branch'] = branch
         return attrs
 
     def create(self, validated_data):
