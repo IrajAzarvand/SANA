@@ -4,6 +4,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from .models import User, UserSession
+from .user_assignment import validate_user_assignment
 
 
 @admin.register(User)
@@ -15,43 +16,28 @@ class UserAdmin(BaseUserAdmin):
 
     @transaction.atomic
     def save_model(self, request, obj, form, change):
-        expected_account_type = {
-            'site_admin': 'admin',
-            'main_user': 'organization',
-            'branch_manager': 'organization',
-            'personal_user': 'personal',
-        }.get(obj.role)
-        if expected_account_type and obj.account_type != expected_account_type:
-            raise ValidationError({
-                'account_type': 'نوع حساب با نقش انتخاب‌شده سازگار نیست.'
-            })
+        previous = User.objects.get(pk=obj.pk) if change else None
+        assignment_changed = (
+            not change
+            or previous.role != obj.role
+            or previous.account_type != obj.account_type
+            or previous.organization_id != obj.organization_id
+            or previous.branch_id != obj.branch_id
+        )
 
         if obj.branch_id and not obj.organization_id:
             obj.organization = obj.branch.organization
-        if obj.branch_id and obj.organization_id and (
-            obj.branch.organization_id != obj.organization_id
-        ):
-            raise ValidationError({
-                'branch': 'شعبه انتخاب‌شده متعلق به سازمان انتخاب‌شده نیست.'
-            })
-        if obj.role == 'branch_manager' and (not obj.organization_id or not obj.branch_id):
-            raise ValidationError({
-                'branch': 'برای مدیر شعبه، انتخاب شرکت و شعبه الزامی است.'
-            })
-        if obj.role == 'main_user' and not obj.organization_id:
-            raise ValidationError({
-                'organization': 'برای مدیر شرکت، انتخاب شرکت الزامی است.'
-            })
-        if obj.role == 'main_user' and obj.branch_id:
-            raise ValidationError({
-                'branch': 'مدیر شرکت نباید به یک شعبه خاص متصل باشد.'
-            })
-        if obj.role in {'site_admin', 'personal_user'} and (
-            obj.organization_id or obj.branch_id
-        ):
-            raise ValidationError(
-                'ادمین سایت و کاربر شخصی نباید به شرکت یا شعبه سازمانی متصل باشند.'
+        try:
+            obj.organization, obj.branch = validate_user_assignment(
+                obj.role,
+                obj.account_type,
+                obj.organization,
+                obj.branch,
+                require_active=assignment_changed,
             )
+        except ValidationError:
+            raise
+
         if obj.archived_at and obj.is_active:
             raise ValidationError({
                 'is_active': 'برای فعال‌سازی حساب بایگانی‌شده ابتدا آن را بازیابی کنید.'
@@ -66,7 +52,6 @@ class UserAdmin(BaseUserAdmin):
 
         previous_access_state = None
         if change:
-            previous = User.objects.get(pk=obj.pk)
             previous_access_state = (
                 previous.role,
                 previous.account_type,
