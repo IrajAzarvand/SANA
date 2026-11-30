@@ -2521,6 +2521,64 @@ class OrganizationDeviceBranchAssignmentApiTests(TestCase):
                 self.subscription.save(update_fields=['status'])
 
 
+    def test_manager_cannot_assign_or_change_branch_of_foreign_contract_device_by_id(self):
+        today = timezone.localdate()
+        foreign_organization = Organization.objects.create(
+            name='Foreign Branch Action Org',
+            code='FOREIGN-BRANCH-ACTION-ORG',
+        )
+        foreign_device = Device.objects.create(
+            imei='860000000009979',
+            organization=foreign_organization,
+            management_status='installed',
+        )
+        foreign_subscription = Subscription.objects.create(
+            contract_number='FOREIGN-BRANCH-ACTION-CONTRACT',
+            customer_type='organization',
+            organization=foreign_organization,
+            start_date=today - timedelta(days=5),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=foreign_subscription,
+            device=foreign_device,
+            start_date=foreign_subscription.start_date,
+            end_date=foreign_subscription.end_date,
+        )
+        foreign_period = DeviceCustomerAccessPeriod.objects.create(
+            device=foreign_device,
+            organization=foreign_organization,
+            subscription=foreign_subscription,
+            branch=None,
+            started_at=timezone.now() - timedelta(days=1),
+        )
+
+        assign_response = self.client.post(
+            f'/api/devices/{foreign_device.pk}/assign-branch/',
+            {'branch_id': self.branch.pk},
+            format='json',
+        )
+        change_response = self.client.post(
+            f'/api/devices/{foreign_device.pk}/change-branch/',
+            {'branch_id': self.branch.pk},
+            format='json',
+        )
+
+        self.assertEqual(assign_response.status_code, 404, assign_response.data)
+        self.assertEqual(change_response.status_code, 404, change_response.data)
+        foreign_device.refresh_from_db()
+        foreign_period.refresh_from_db()
+        self.assertIsNone(foreign_device.branch_id)
+        self.assertIsNone(foreign_period.ended_at)
+        self.assertFalse(
+            DeviceCustomerAccessPeriod.objects.filter(
+                device=foreign_device,
+                branch=self.branch,
+            ).exists()
+        )
+
+
 class OrganizationDeviceBranchChangeApiTests(TestCase):
     def setUp(self):
         self.client = APIClient()
