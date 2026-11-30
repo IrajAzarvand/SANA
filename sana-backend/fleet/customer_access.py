@@ -7,13 +7,18 @@ from .models import DeviceCustomerAccessPeriod
 def branch_manager_organization_id(user):
     """Return the branch tenant only when it agrees with the user's direct tenant.
 
-    Legacy branch managers may have no organization_id; their branch remains
-    authoritative in that case. A conflicting non-null organization is an
-    invalid account binding and must never be overridden by the branch FK.
+    Legacy branch managers may have no organization_id; their active branch
+    remains authoritative in that case. A conflicting non-null organization
+    is an invalid account binding and must never be overridden by the branch FK.
+    Deactivating a branch immediately revokes the manager's tenant access across
+    every API that relies on this shared resolver.
     """
     if not user or not getattr(user, 'is_branch_manager', False) or not user.branch_id:
         return None
-    branch_organization_id = user.branch.organization_id
+    branch = user.branch
+    branch_organization_id = branch.organization_id
+    if branch.status != 'active':
+        return None
     if user.organization_id and user.organization_id != branch_organization_id:
         return None
     return branch_organization_id
