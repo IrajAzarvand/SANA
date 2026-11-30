@@ -6,7 +6,17 @@ from django.db import models
 from django.utils import timezone
 
 
-class UserManager(BaseUserManager):
+class UserQuerySet(models.QuerySet):
+    def delete(self):
+        from django.core.exceptions import ValidationError
+
+        raise ValidationError(
+            'حذف فیزیکی حساب کاربری مجاز نیست؛ از چرخه بایگانی و بازیابی استفاده کنید.'
+        )
+
+
+class UserManager(BaseUserManager.from_queryset(UserQuerySet)):
+
     def create_user(self, username, password=None, **extra_fields):
         if not username:
             raise ValueError('نام کاربری الزامی است')
@@ -123,6 +133,13 @@ class User(AbstractBaseUser, PermissionsMixin):
         verbose_name = 'کاربر'
         verbose_name_plural = 'کاربران'
 
+    def delete(self, *args, **kwargs):
+        from django.core.exceptions import ValidationError
+
+        raise ValidationError(
+            'حذف فیزیکی حساب کاربری مجاز نیست؛ از چرخه بایگانی و بازیابی استفاده کنید.'
+        )
+
     def __str__(self):
         full_name = f'{self.first_name} {self.last_name}'.strip()
         return full_name or self.username
@@ -191,12 +208,18 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     @property
     def is_organization_active(self):
-        """آیا سازمان مرتبط با حساب کاربر فعاله؟"""
+        """آیا سازمان و شعبه مرتبط با حساب کاربر فعال هستند؟"""
+        branch = self.branch if self.branch_id else None
         organization = self.organization if self.organization_id else (
-            self.branch.organization if self.branch_id else None
+            branch.organization if branch else None
         )
+
+        if branch and branch.status != 'active':
+            return False
         if not organization:
             return True
+        if branch and branch.organization_id != organization.pk:
+            return False
         return organization.status == 'active'
 
     @property

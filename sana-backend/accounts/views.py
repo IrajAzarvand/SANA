@@ -7,6 +7,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from django.utils import timezone
+from django.http import Http404
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q, Sum, Value, DecimalField
 from django.db.models.functions import Coalesce
@@ -173,43 +174,117 @@ class UserViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def _archive_user(self, instance):
+        from rest_framework.exceptions import ValidationError
+
         if instance.pk == self.request.user.pk:
-            from rest_framework.exceptions import ValidationError
             raise ValidationError('امکان بایگانی حساب کاربری خودتان وجود ندارد.')
 
+        # Lock active administrators in one deterministic order. Do not lock
+        # the target first: concurrent attempts to archive two administrators
+        # must not acquire the same rows in opposite orders.
+        locked_admins = []
         if instance.role == 'site_admin' and instance.is_active:
-            # Serialize administrator archival with role changes. This prevents
-            # two concurrent administrators from archiving each other.
-            active_admin_ids = list(
+            locked_admins = list(
                 User.objects.select_for_update().filter(
                     role='site_admin', is_active=True
-                ).order_by('pk').values_list('pk', flat=True)
+                ).order_by('pk')
             )
-            if instance.pk in active_admin_ids and len(active_admin_ids) <= 1:
-                from rest_framework.exceptions import ValidationError
+            user = next((item for item in locked_admins if item.pk == instance.pk), None)
+            if user is None:
+                user = User.objects.select_for_update().get(pk=instance.pk)
+            elif len(locked_admins) <= 1:
                 raise ValidationError('حداقل یک مدیر سایت فعال باید در سامانه باقی بماند.')
+        else:
+            user = User.objects.select_for_update().get(pk=instance.pk)
+
+        # Re-check the caller's current tenant scope after locking the target
+        # and before changing its archive state.
+        if not self.get_queryset().filter(pk=user.pk).exists():
+            raise Http404
 
         now = timezone.now()
-        if instance.archived_at is None:
-            instance.archived_was_active = instance.is_active
-            instance.archived_at = now
-            instance.archived_by = self.request.user
-            instance.is_active = False
-            instance.save(update_fields=['archived_was_active', 'archived_at', 'archived_by', 'is_active', 'updated_at'])
-            UserSession.objects.filter(user=instance, revoked_at__isnull=True).update(revoked_at=now)
+        if user.archived_at is None:
+            user.archived_was_active = user.is_active
+            user.archived_at = now
+            user.archived_by = self.request.user
+            user.is_active = False
+            user.save(update_fields=[
+                'archived_was_active', 'archived_at', 'archived_by',
+                'is_active', 'updated_at',
+            ])
+
+        # Revoke even on an idempotent archive call; an inconsistent or
+        # manually-created active session must never survive the archive state.
+        UserSession.objects.filter(
+            user=user, revoked_at__isnull=True
+        ).update(revoked_at=now)
+        return user
 
     @action(detail=True, methods=['post'])
     def archive(self, request, pk=None):
         user = self.get_object()
-        self._archive_user(user)
+        user = self._archive_user(user)
         return Response(UserSerializer(user).data)
 
     @action(detail=True, methods=['post'])
+    @transaction.atomic
     def restore(self, request, pk=None):
-        user = self.get_object()
+        from rest_framework.exceptions import ValidationError
+
+        requested_user = self.get_object()
+
+        # Follow the same tenant-row -> user-row lock order used by the
+        # organization assignment admin flow. Re-check the assignment after
+        # locking the user; if it changed while locks were being acquired,
+        # abort rather than restore against stale tenant state.
+        branch = None
+        if requested_user.branch_id:
+            branch = Branch.objects.select_for_update(of=('self',)).get(
+                pk=requested_user.branch_id
+            )
+
+        organization_id = requested_user.organization_id or (
+            branch.organization_id if branch else None
+        )
+        organization = None
+        if organization_id:
+            organization = Organization.objects.select_for_update().get(
+                pk=organization_id
+            )
+
+        user = User.objects.select_for_update(of=('self',)).get(pk=requested_user.pk)
+        if (
+            user.branch_id != requested_user.branch_id
+            or user.organization_id != requested_user.organization_id
+        ):
+            raise ValidationError(
+                'انتساب سازمان یا شعبه هم‌زمان تغییر کرده است؛ لطفاً بازیابی را دوباره انجام دهید.'
+            )
+
+        # The scoped queryset is checked again after acquiring the row lock so
+        # a concurrent tenant reassignment cannot turn an earlier permission
+        # check into permission to restore a foreign account.
+        if not self.get_queryset().filter(pk=user.pk).exists():
+            raise Http404
+
         if user.archived_at is None:
-            return Response({'detail': 'این کاربر بایگانی نشده است.'}, status=status.HTTP_409_CONFLICT)
-        user.is_active = user.archived_was_active
+            return Response(
+                {'detail': 'این کاربر بایگانی نشده است.'},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        if branch and user.organization_id and branch.organization_id != user.organization_id:
+            raise ValidationError(
+                'ارتباط سازمان و شعبه این حساب ناسازگار است؛ ابتدا اطلاعات انتساب را اصلاح کنید.'
+            )
+
+        tenant_is_active = not organization or organization.status == 'active'
+        if branch and branch.status != 'active':
+            tenant_is_active = False
+
+        # Restore the account record even if its tenant is inactive, but never
+        # reactivate access until both organization and branch are active.
+        user.is_active = bool(user.archived_was_active and tenant_is_active)
         user.archived_at = None
         user.archived_by = None
         user.is_staff = user.role == 'site_admin'
@@ -218,6 +293,7 @@ class UserViewSet(viewsets.ModelViewSet):
             'is_active', 'archived_at', 'archived_by',
             'is_staff', 'is_superuser', 'updated_at',
         ])
+        # Sessions revoked by archive intentionally remain revoked.
         return Response(UserSerializer(user).data)
 
     @action(detail=False, methods=['get'], url_path='username-availability')
