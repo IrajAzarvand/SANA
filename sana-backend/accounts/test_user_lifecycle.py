@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from datetime import timedelta
 
 from django.test import TestCase
@@ -196,10 +197,45 @@ class UserLifecycleHardeningTests(TestCase):
             account_type='personal',
         )
 
-        with self.assertRaisesMessage(Exception, 'حذف فیزیکی حساب کاربری مجاز نیست'):
+        with self.assertRaisesMessage(DjangoValidationError, 'حذف فیزیکی حساب کاربری مجاز نیست'):
             target.delete()
 
         with self.assertRaisesMessage(Exception, 'حذف فیزیکی حساب کاربری مجاز نیست'):
             User.objects.filter(pk=target.pk).delete()
 
         self.assertTrue(User.objects.filter(pk=target.pk).exists())
+
+    def test_restore_rejects_inconsistent_organization_and_branch_assignment(self):
+        organization = Organization.objects.create(
+            name='Lifecycle Assignment Org',
+            code='LIFECYCLE-ASSIGNMENT-ORG',
+        )
+        other_organization = Organization.objects.create(
+            name='Lifecycle Other Assignment Org',
+            code='LIFECYCLE-OTHER-ASSIGNMENT-ORG',
+        )
+        branch = Branch.objects.create(
+            organization=other_organization,
+            name='Mismatched Lifecycle Branch',
+            code='LIFECYCLE-MISMATCHED-BRANCH',
+        )
+        target = User.objects.create_user(
+            username='lifecycle-mismatched-assignment',
+            password='test-password-123',
+            role='branch_manager',
+            account_type='organization',
+            organization=organization,
+            branch=branch,
+            is_active=False,
+        )
+        target.archived_at = timezone.now()
+        target.save(update_fields=['archived_at'])
+
+        response = self.client.post(
+            f'/api/users/{target.pk}/restore/', {}, format='json'
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        target.refresh_from_db()
+        self.assertIsNotNone(target.archived_at)
+        self.assertFalse(target.is_active)
