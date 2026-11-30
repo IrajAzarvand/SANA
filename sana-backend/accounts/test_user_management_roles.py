@@ -688,3 +688,79 @@ class UserManagementRoleBoundaryTests(TestCase):
         self.assertFalse(self.branch_manager.is_staff)
         self.assertFalse(self.branch_manager.is_superuser)
 
+    def test_site_admin_can_create_company_manager_for_active_organization(self):
+        self.client.force_authenticate(self.admin)
+        response = self.client.post('/api/users/', {
+            'username': 'new-company-manager',
+            'password': 'test-password-123',
+            'account_type': 'organization',
+            'role': 'main_user',
+            'organization': self.organization.id,
+            'branch': None,
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        created = User.objects.get(username='new-company-manager')
+        self.assertEqual(created.organization_id, self.organization.id)
+        self.assertIsNone(created.branch_id)
+
+    def test_site_admin_can_create_personal_user_without_organization_links(self):
+        self.client.force_authenticate(self.admin)
+        response = self.client.post('/api/users/', {
+            'username': 'new-personal-account',
+            'password': 'test-password-123',
+            'account_type': 'personal',
+            'role': 'personal_user',
+            'organization': None,
+            'branch': None,
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        created = User.objects.get(username='new-personal-account')
+        self.assertEqual(created.role, 'personal_user')
+        self.assertIsNone(created.organization_id)
+        self.assertIsNone(created.branch_id)
+
+    def test_api_rejects_new_user_for_archived_organization(self):
+        self.organization.status = 'archived'
+        self.organization.save(update_fields=['status'])
+        self.client.force_authenticate(self.admin)
+        response = self.client.post('/api/users/', {
+            'username': 'archived-org-manager',
+            'password': 'test-password-123',
+            'account_type': 'organization',
+            'role': 'main_user',
+            'organization': self.organization.id,
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(User.objects.filter(username='archived-org-manager').exists())
+
+    def test_api_rejects_new_branch_manager_for_inactive_branch(self):
+        self.branch.status = 'inactive'
+        self.branch.save(update_fields=['status'])
+        self.client.force_authenticate(self.admin)
+        response = self.client.post('/api/users/', {
+            'username': 'inactive-branch-manager',
+            'password': 'test-password-123',
+            'account_type': 'organization',
+            'role': 'branch_manager',
+            'organization': self.organization.id,
+            'branch': self.branch.id,
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(User.objects.filter(username='inactive-branch-manager').exists())
+
+    def test_django_admin_rejects_new_user_for_archived_organization(self):
+        self.organization.status = 'archived'
+        self.organization.save(update_fields=['status'])
+        request = RequestFactory().post('/admin/accounts/user/add/')
+        request.user = self.admin
+        model_admin = UserAdmin(User, django_admin.site)
+        target = User(
+            username='admin-archived-org-user',
+            role='main_user',
+            account_type='organization',
+            organization=self.organization,
+        )
+        with self.assertRaises(DjangoValidationError):
+            model_admin.save_model(request, target, form=None, change=False)
+        self.assertFalse(User.objects.filter(username='admin-archived-org-user').exists())
+
