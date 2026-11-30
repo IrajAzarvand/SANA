@@ -1146,7 +1146,7 @@ class SubscriptionWizardSerializer(serializers.Serializer):
 
     
     def create(self, validated_data):
-        from accounts.models import User
+        from accounts.models import User, UserSession
         from fleet.models import Device
         from django.db import transaction
         from .financial import allocate_payment, create_installment_plan
@@ -1259,6 +1259,11 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                     if not user.organization_id:
                         user.organization = organization
                         user.save(update_fields=['organization'])
+                        # Tenant reassignment invalidates existing JWT/session scope.
+                        UserSession.objects.filter(
+                            user=user,
+                            revoked_at__isnull=True,
+                        ).update(revoked_at=timezone.now())
             else:
                 # کاربر جدید باید از همان قواعد نقش و اتصال شرکت/شعبه پیروی کند.
                 role = 'main_user' if customer_type == 'organization' else 'personal_user'

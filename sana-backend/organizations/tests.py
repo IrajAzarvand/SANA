@@ -2,7 +2,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 from unittest.mock import patch
 
-from accounts.models import User
+from accounts.models import User, UserSession
 from fleet.models import Device, Vehicle, Driver, VehicleType, DeviceCustomerAccessPeriod, DeviceOperation, DeviceLifecycleEvent
 from organizations.models import (
     Branch, Organization, Subscription, SubscriptionDevice, SubscriptionPayment, SubscriptionOperation,
@@ -360,6 +360,42 @@ class SubscriptionWizardOrganizationSelectionTests(TestCase):
         self.assertEqual(created.account_type, 'organization')
         self.assertEqual(created.organization_id, self.organization.id)
         self.assertIsNone(created.branch_id)
+
+    def test_attaching_existing_unassigned_manager_revokes_all_active_sessions(self):
+        manager = User.objects.create_user(
+            username='unassigned-existing-manager',
+            password='Original-Password-123',
+            account_type='organization',
+            role='main_user',
+        )
+        active_session = UserSession.objects.create(
+            user=manager,
+            expires_at=timezone.now() + timedelta(hours=12),
+            current_refresh_jti='wizard-existing-manager-refresh-jti',
+        )
+        already_revoked_session = UserSession.objects.create(
+            user=manager,
+            expires_at=timezone.now() + timedelta(hours=12),
+            current_refresh_jti='wizard-old-revoked-refresh-jti',
+            revoked_at=timezone.now(),
+        )
+
+        payload = self._payload(
+            existing_user_id=manager.id,
+            username=manager.username,
+            contract_number='ORG-WIZARD-ATTACH-REVOKE-SESSIONS',
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        subscription = serializer.save()
+
+        manager.refresh_from_db()
+        active_session.refresh_from_db()
+        already_revoked_session.refresh_from_db()
+        self.assertEqual(subscription.organization_id, self.organization.id)
+        self.assertEqual(manager.organization_id, self.organization.id)
+        self.assertIsNotNone(active_session.revoked_at)
+        self.assertIsNotNone(already_revoked_session.revoked_at)
 
 
 class SubscriptionWizardDeviceValidationTests(TestCase):
