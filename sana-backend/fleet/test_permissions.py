@@ -1463,3 +1463,154 @@ class InactiveBranchManagerAccessRevocationTests(TestCase):
         self.assertEqual(client.get(f'/api/branches/{branch.pk}/').status_code, 404)
         self.assertEqual(client.get(f'/api/subscriptions/{subscription.pk}/').status_code, 404)
 
+
+
+class CompanyManagerVehicleDriverTenantIsolationTests(TestCase):
+    def setUp(self):
+        from rest_framework.test import APIClient
+        from accounts.models import User
+        from fleet.models import Driver, DriverVehicleAssignment, Vehicle
+        from organizations.models import Branch, Organization
+
+        self.organization = Organization.objects.create(
+            name='Vehicle Driver Own Tenant',
+            code='VEH-DRIVER-OWN',
+        )
+        self.foreign_organization = Organization.objects.create(
+            name='Vehicle Driver Foreign Tenant',
+            code='VEH-DRIVER-FOREIGN',
+        )
+        self.own_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Own Fleet Branch',
+            code='OWN-FLEET-BR',
+        )
+        self.foreign_branch = Branch.objects.create(
+            organization=self.foreign_organization,
+            name='Foreign Fleet Branch',
+            code='FOREIGN-FLEET-BR',
+        )
+        self.manager = User.objects.create_user(
+            username='vehicle_driver_tenant_manager',
+            password='test-password',
+            role='main_user',
+            account_type='organization',
+            organization=self.organization,
+        )
+        self.own_vehicle = Vehicle.objects.create(
+            plate='11الف101',
+            organization=self.organization,
+            branch=self.own_branch,
+        )
+        self.foreign_vehicle = Vehicle.objects.create(
+            plate='22ب202',
+            organization=self.foreign_organization,
+            branch=self.foreign_branch,
+        )
+        self.own_driver = Driver.objects.create(
+            first_name='Own',
+            last_name='Tenant Driver',
+            mobile='09120000101',
+            organization=self.organization,
+            branch=self.own_branch,
+        )
+        self.foreign_driver = Driver.objects.create(
+            first_name='Foreign',
+            last_name='Tenant Driver',
+            mobile='09120000202',
+            organization=self.foreign_organization,
+            branch=self.foreign_branch,
+        )
+        from django.utils import timezone
+        self.own_assignment = DriverVehicleAssignment.objects.create(
+            driver=self.own_driver,
+            vehicle=self.own_vehicle,
+            started_at=timezone.now(),
+        )
+        self.foreign_assignment = DriverVehicleAssignment.objects.create(
+            driver=self.foreign_driver,
+            vehicle=self.foreign_vehicle,
+            started_at=timezone.now(),
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.manager)
+
+    @staticmethod
+    def _rows(response):
+        if isinstance(response.data, dict):
+            return response.data.get('results', response.data)
+        return response.data
+
+    def test_lists_and_direct_ids_are_scoped_to_company(self):
+        vehicles = self.client.get('/api/vehicles/')
+        drivers = self.client.get('/api/drivers/')
+        assignments = self.client.get('/api/driver-vehicle-assignments/')
+
+        self.assertEqual(vehicles.status_code, 200, vehicles.data)
+        self.assertEqual(drivers.status_code, 200, drivers.data)
+        self.assertEqual(assignments.status_code, 200, assignments.data)
+        self.assertEqual(
+            {row['id'] for row in self._rows(vehicles)},
+            {self.own_vehicle.pk},
+        )
+        self.assertEqual(
+            {row['id'] for row in self._rows(drivers)},
+            {self.own_driver.pk},
+        )
+        self.assertEqual(
+            {row['id'] for row in self._rows(assignments)},
+            {self.own_assignment.pk},
+        )
+
+        self.assertEqual(
+            self.client.get(f'/api/vehicles/{self.foreign_vehicle.pk}/').status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(f'/api/drivers/{self.foreign_driver.pk}/').status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(f'/api/driver-vehicle-assignments/{self.foreign_assignment.pk}/').status_code,
+            404,
+        )
+
+        filtered = self.client.get(
+            '/api/vehicles/',
+            {'organization': self.foreign_organization.pk},
+        )
+        self.assertEqual(filtered.status_code, 200, filtered.data)
+        self.assertEqual(self._rows(filtered), [])
+
+    def test_updates_cannot_rebind_owned_records_to_foreign_tenant(self):
+        vehicle_response = self.client.patch(
+            f'/api/vehicles/{self.own_vehicle.pk}/',
+            {'organization': self.foreign_organization.pk},
+            format='json',
+        )
+        self.assertEqual(vehicle_response.status_code, 400, vehicle_response.data)
+
+        driver_response = self.client.patch(
+            f'/api/drivers/{self.own_driver.pk}/',
+            {'branch': self.foreign_branch.pk},
+            format='json',
+        )
+        self.assertEqual(driver_response.status_code, 400, driver_response.data)
+
+        assignment_response = self.client.patch(
+            f'/api/driver-vehicle-assignments/{self.own_assignment.pk}/',
+            {
+                'driver': self.foreign_driver.pk,
+                'vehicle': self.foreign_vehicle.pk,
+            },
+            format='json',
+        )
+        self.assertEqual(assignment_response.status_code, 400, assignment_response.data)
+
+        self.own_vehicle.refresh_from_db()
+        self.own_driver.refresh_from_db()
+        self.own_assignment.refresh_from_db()
+        self.assertEqual(self.own_vehicle.organization_id, self.organization.pk)
+        self.assertEqual(self.own_driver.branch_id, self.own_branch.pk)
+        self.assertEqual(self.own_assignment.driver_id, self.own_driver.pk)
+        self.assertEqual(self.own_assignment.vehicle_id, self.own_vehicle.pk)
