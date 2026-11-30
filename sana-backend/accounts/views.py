@@ -7,6 +7,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from django.utils import timezone
+from django.http import Http404
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q, Sum, Value, DecimalField
 from django.db.models.functions import Coalesce
@@ -209,6 +210,9 @@ class UserViewSet(viewsets.ModelViewSet):
 
         # Revoke even on an idempotent archive call; an inconsistent or
         # manually-created active session must never survive the archive state.
+        if not self.get_queryset().filter(pk=user.pk).exists():
+            raise Http404
+
         UserSession.objects.filter(
             user=user, revoked_at__isnull=True
         ).update(revoked_at=now)
@@ -225,9 +229,14 @@ class UserViewSet(viewsets.ModelViewSet):
     def restore(self, request, pk=None):
         from rest_framework.exceptions import ValidationError
 
-        user = User.objects.select_for_update().select_related(
-            'organization', 'branch'
-        ).get(pk=self.get_object().pk)
+        requested_user = self.get_object()
+        user = User.objects.select_for_update(of=('self',)).get(pk=requested_user.pk)
+
+        # The scoped queryset is checked again after acquiring the row lock so
+        # a concurrent tenant reassignment cannot turn an earlier permission
+        # check into permission to restore a foreign account.
+        if not self.get_queryset().filter(pk=user.pk).exists():
+            raise Http404
 
         if user.archived_at is None:
             return Response(
@@ -237,9 +246,7 @@ class UserViewSet(viewsets.ModelViewSet):
 
         branch = None
         if user.branch_id:
-            branch = Branch.objects.select_for_update().select_related(
-                'organization'
-            ).get(pk=user.branch_id)
+            branch = Branch.objects.select_for_update(of=('self',)).get(pk=user.branch_id)
 
         organization_id = user.organization_id or (
             branch.organization_id if branch else None
