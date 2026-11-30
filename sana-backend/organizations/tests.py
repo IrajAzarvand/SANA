@@ -1076,6 +1076,165 @@ class PersonalSubscriptionReadOnlyAccessTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
 
+    def test_company_manager_cannot_read_foreign_contract_device_link_or_payment_by_id(self):
+        today = timezone.localdate()
+        own_organization = Organization.objects.create(
+            name='Contract Read Scope Own Org',
+            code='CONTRACT-READ-OWN',
+        )
+        foreign_organization = Organization.objects.create(
+            name='Contract Read Scope Foreign Org',
+            code='CONTRACT-READ-FOREIGN',
+        )
+        manager = User.objects.create_user(
+            username='contract-read-scope-manager',
+            password='test-password',
+            role='main_user',
+            account_type='organization',
+            organization=own_organization,
+        )
+        own_contract = Subscription.objects.create(
+            contract_number='CONTRACT-READ-OWN-001',
+            customer_type='organization',
+            organization=own_organization,
+            start_date=today - timedelta(days=5),
+            end_date=today + timedelta(days=30),
+            price=100000,
+            status='active',
+        )
+        foreign_contract = Subscription.objects.create(
+            contract_number='CONTRACT-READ-FOREIGN-001',
+            customer_type='organization',
+            organization=foreign_organization,
+            start_date=today - timedelta(days=5),
+            end_date=today + timedelta(days=30),
+            price=100000,
+            status='active',
+        )
+        own_device = Device.objects.create(imei='700000000000001')
+        foreign_device = Device.objects.create(imei='700000000000002')
+        own_link = SubscriptionDevice.objects.create(
+            subscription=own_contract,
+            device=own_device,
+            start_date=own_contract.start_date,
+            end_date=own_contract.end_date,
+        )
+        foreign_link = SubscriptionDevice.objects.create(
+            subscription=foreign_contract,
+            device=foreign_device,
+            start_date=foreign_contract.start_date,
+            end_date=foreign_contract.end_date,
+        )
+        own_payment = SubscriptionPayment.objects.create(
+            subscription=own_contract,
+            amount=25000,
+            received_at=today,
+            description='Own contract receipt',
+        )
+        foreign_payment = SubscriptionPayment.objects.create(
+            subscription=foreign_contract,
+            amount=25000,
+            received_at=today,
+            description='Foreign contract receipt',
+        )
+
+        self.client.force_authenticate(user=manager)
+
+        self.assertEqual(
+            self.client.get(f'/api/subscriptions/{own_contract.pk}/').status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(f'/api/subscription-devices/{own_link.pk}/').status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(f'/api/subscription-payments/{own_payment.pk}/').status_code,
+            200,
+        )
+
+        self.assertEqual(
+            self.client.get(f'/api/subscriptions/{foreign_contract.pk}/').status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(f'/api/subscription-devices/{foreign_link.pk}/').status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(f'/api/subscription-payments/{foreign_payment.pk}/').status_code,
+            404,
+        )
+
+        filtered_contracts = self.client.get(
+            '/api/subscriptions/',
+            {'organization': foreign_organization.pk},
+        )
+        self.assertEqual(filtered_contracts.status_code, 200)
+        returned_contracts = (
+            filtered_contracts.data['results']
+            if isinstance(filtered_contracts.data, dict)
+            else filtered_contracts.data
+        )
+        self.assertEqual(returned_contracts, [])
+
+    def test_branch_manager_cannot_read_contracts_or_financial_links_by_direct_id(self):
+        today = timezone.localdate()
+        organization = Organization.objects.create(
+            name='Branch Contract Read Scope Org',
+            code='BRANCH-CONTRACT-READ',
+        )
+        branch = Branch.objects.create(
+            organization=organization,
+            name='Branch Contract Read Scope',
+            code='BRANCH-CONTRACT-READ-01',
+        )
+        manager = User.objects.create_user(
+            username='branch-contract-read-scope-manager',
+            password='test-password',
+            role='branch_manager',
+            account_type='organization',
+            organization=organization,
+            branch=branch,
+        )
+        contract = Subscription.objects.create(
+            contract_number='BRANCH-CONTRACT-READ-001',
+            customer_type='organization',
+            organization=organization,
+            start_date=today - timedelta(days=5),
+            end_date=today + timedelta(days=30),
+            price=100000,
+            status='active',
+        )
+        device = Device.objects.create(imei='700000000000003')
+        link = SubscriptionDevice.objects.create(
+            subscription=contract,
+            device=device,
+            start_date=contract.start_date,
+            end_date=contract.end_date,
+        )
+        payment = SubscriptionPayment.objects.create(
+            subscription=contract,
+            amount=25000,
+            received_at=today,
+            description='Branch manager must not see contract finance',
+        )
+
+        self.client.force_authenticate(user=manager)
+
+        self.assertEqual(
+            self.client.get(f'/api/subscriptions/{contract.pk}/').status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(f'/api/subscription-devices/{link.pk}/').status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(f'/api/subscription-payments/{payment.pk}/').status_code,
+            404,
+        )
+
     def test_personal_customer_cannot_modify_or_change_contract_status(self):
         self.client.force_authenticate(user=self.personal_user)
 
