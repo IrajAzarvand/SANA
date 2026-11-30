@@ -232,7 +232,34 @@ class UserViewSet(viewsets.ModelViewSet):
         from rest_framework.exceptions import ValidationError
 
         requested_user = self.get_object()
+
+        # Follow the same tenant-row -> user-row lock order used by the
+        # organization assignment admin flow. Re-check the assignment after
+        # locking the user; if it changed while locks were being acquired,
+        # abort rather than restore against stale tenant state.
+        branch = None
+        if requested_user.branch_id:
+            branch = Branch.objects.select_for_update(of=('self',)).get(
+                pk=requested_user.branch_id
+            )
+
+        organization_id = requested_user.organization_id or (
+            branch.organization_id if branch else None
+        )
+        organization = None
+        if organization_id:
+            organization = Organization.objects.select_for_update().get(
+                pk=organization_id
+            )
+
         user = User.objects.select_for_update(of=('self',)).get(pk=requested_user.pk)
+        if (
+            user.branch_id != requested_user.branch_id
+            or user.organization_id != requested_user.organization_id
+        ):
+            raise ValidationError(
+                'انتساب سازمان یا شعبه هم‌زمان تغییر کرده است؛ لطفاً بازیابی را دوباره انجام دهید.'
+            )
 
         # The scoped queryset is checked again after acquiring the row lock so
         # a concurrent tenant reassignment cannot turn an earlier permission
@@ -246,22 +273,12 @@ class UserViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_409_CONFLICT,
             )
 
-        branch = None
-        if user.branch_id:
-            branch = Branch.objects.select_for_update(of=('self',)).get(pk=user.branch_id)
-
-        organization_id = user.organization_id or (
-            branch.organization_id if branch else None
-        )
         if branch and user.organization_id and branch.organization_id != user.organization_id:
             raise ValidationError(
                 'ارتباط سازمان و شعبه این حساب ناسازگار است؛ ابتدا اطلاعات انتساب را اصلاح کنید.'
             )
 
-        tenant_is_active = True
-        if organization_id:
-            organization = Organization.objects.select_for_update().get(pk=organization_id)
-            tenant_is_active = organization.status == 'active'
+        tenant_is_active = not organization or organization.status == 'active'
         if branch and branch.status != 'active':
             tenant_is_active = False
 
