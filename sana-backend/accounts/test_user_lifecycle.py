@@ -1,6 +1,5 @@
 from datetime import timedelta
 
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -188,3 +187,19 @@ class UserLifecycleHardeningTests(TestCase):
         self.assertIsNotNone(target.archived_at)
         self.assertTrue(Subscription.objects.filter(pk=contract.pk, user=target).exists())
         self.assertTrue(Vehicle.objects.filter(pk=vehicle.pk, owner_user=target).exists())
+
+    def test_physical_user_deletion_is_blocked_for_instances_and_querysets(self):
+        target = User.objects.create_user(
+            username='lifecycle-no-hard-delete',
+            password='test-password-123',
+            role='personal_user',
+            account_type='personal',
+        )
+
+        with self.assertRaisesMessage(Exception, 'حذف فیزیکی حساب کاربری مجاز نیست'):
+            target.delete()
+
+        with self.assertRaisesMessage(Exception, 'حذف فیزیکی حساب کاربری مجاز نیست'):
+            User.objects.filter(pk=target.pk).delete()
+
+        self.assertTrue(User.objects.filter(pk=target.pk).exists())
