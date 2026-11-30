@@ -764,3 +764,119 @@ class UserManagementRoleBoundaryTests(TestCase):
             model_admin.save_model(request, target, form=None, change=False)
         self.assertFalse(User.objects.filter(username='admin-archived-org-user').exists())
 
+    def test_api_rejects_reassigning_user_to_inactive_organization(self):
+        inactive_organization = Organization.objects.create(
+            name='Inactive Update Org',
+            code='ROLE-INACTIVE-UPDATE-ORG',
+            status='inactive',
+        )
+        target = User.objects.create_user(
+            username='update-inactive-org-target',
+            password='test-password-123',
+            role='main_user',
+            account_type='organization',
+            organization=self.organization,
+        )
+
+        self.client.force_authenticate(self.admin)
+        response = self.client.patch(
+            f'/api/users/{target.pk}/',
+            {'organization': inactive_organization.pk},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        target.refresh_from_db()
+        self.assertEqual(target.organization_id, self.organization.pk)
+        self.assertEqual(target.role, 'main_user')
+
+    def test_api_rejects_reassigning_branch_manager_to_inactive_branch(self):
+        inactive_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Inactive Update Branch',
+            code='ROLE-INACTIVE-UPDATE-BRANCH',
+            status='inactive',
+        )
+        target = User.objects.create_user(
+            username='update-inactive-branch-target',
+            password='test-password-123',
+            role='branch_manager',
+            account_type='organization',
+            organization=self.organization,
+            branch=self.branch,
+        )
+
+        self.client.force_authenticate(self.admin)
+        response = self.client.patch(
+            f'/api/users/{target.pk}/',
+            {'branch': inactive_branch.pk},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        target.refresh_from_db()
+        self.assertEqual(target.branch_id, self.branch.pk)
+        self.assertEqual(target.organization_id, self.organization.pk)
+
+    def test_api_rejects_assignment_to_branch_with_inactive_parent_organization(self):
+        inactive_organization = Organization.objects.create(
+            name='Inactive Parent Update Org',
+            code='ROLE-INACTIVE-PARENT-UPDATE-ORG',
+            status='inactive',
+        )
+        active_branch = Branch.objects.create(
+            organization=inactive_organization,
+            name='Active Child Of Inactive Org',
+            code='ROLE-ACTIVE-BRANCH-INACTIVE-PARENT',
+            status='active',
+        )
+        target = User.objects.create_user(
+            username='update-inactive-parent-target',
+            password='test-password-123',
+            role='branch_manager',
+            account_type='organization',
+            organization=self.organization,
+            branch=self.branch,
+        )
+
+        self.client.force_authenticate(self.admin)
+        response = self.client.patch(
+            f'/api/users/{target.pk}/',
+            {
+                'organization': inactive_organization.pk,
+                'branch': active_branch.pk,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        target.refresh_from_db()
+        self.assertEqual(target.organization_id, self.organization.pk)
+        self.assertEqual(target.branch_id, self.branch.pk)
+
+    def test_profile_fields_remain_editable_for_legacy_inactive_assignment(self):
+        inactive_organization = Organization.objects.create(
+            name='Legacy Inactive Update Org',
+            code='ROLE-LEGACY-INACTIVE-UPDATE-ORG',
+            status='inactive',
+        )
+        target = User.objects.create_user(
+            username='legacy-inactive-assignment-target',
+            password='test-password-123',
+            role='main_user',
+            account_type='organization',
+            organization=inactive_organization,
+        )
+
+        self.client.force_authenticate(self.admin)
+        response = self.client.patch(
+            f'/api/users/{target.pk}/',
+            {'email': 'updated-legacy@example.com'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        target.refresh_from_db()
+        self.assertEqual(target.email, 'updated-legacy@example.com')
+        self.assertEqual(target.organization_id, inactive_organization.pk)
+
