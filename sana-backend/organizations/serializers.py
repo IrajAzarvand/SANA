@@ -1224,7 +1224,14 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                 # مدیر موجود فقط در صورت نداشتن سازمان به سازمان انتخاب‌شده وصل می‌شود.
                 # انتقال از یک سازمان به سازمان دیگر عمداً مجاز نیست.
                 if customer_type == 'personal':
-                    if user.role != 'personal_user' or user.account_type != 'personal' or user.organization_id or user.branch_id:
+                    if (
+                        user.role != 'personal_user'
+                        or user.account_type != 'personal'
+                        or user.organization_id
+                        or user.branch_id
+                        or not user.is_active
+                        or user.archived_at is not None
+                    ):
                         raise serializers.ValidationError({
                             'existing_user_id': 'حساب انتخاب‌شده دیگر شرایط حساب شخصی معتبر را ندارد'
                         })
