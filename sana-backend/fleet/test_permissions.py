@@ -1359,3 +1359,107 @@ class BranchManagerConflictingTenantBindingTests(TestCase):
         )
 
         self.assertEqual(branch_manager_organization_id(manager), organization.pk)
+
+class InactiveBranchManagerAccessRevocationTests(TestCase):
+    def test_inactive_branch_revokes_all_branch_scoped_contract_and_fleet_reads(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from rest_framework.test import APIClient
+        from accounts.models import User
+        from fleet.models import (
+            Device, DeviceCustomerAccessPeriod, Driver,
+            DriverVehicleAssignment, Vehicle, VehicleType,
+        )
+        from organizations.models import (
+            Branch, Organization, Subscription, SubscriptionDevice,
+        )
+
+        organization = Organization.objects.create(
+            name='Inactive Branch Access Tenant',
+            code='INACTIVE-BR-ACCESS-ORG',
+        )
+        branch = Branch.objects.create(
+            organization=organization,
+            name='Inactive Access Branch',
+            code='INACTIVE-BR-ACCESS',
+            status='inactive',
+        )
+        manager = User.objects.create_user(
+            username='inactive_branch_access_manager',
+            password='test-password',
+            role='branch_manager',
+            account_type='organization',
+            organization=organization,
+            branch=branch,
+        )
+
+        vehicle_type = VehicleType.objects.create(
+            name='Inactive Branch Vehicle Type',
+            organization=organization,
+        )
+        vehicle = Vehicle.objects.create(
+            plate='88الف888',
+            organization=organization,
+            branch=branch,
+            vehicle_type=vehicle_type,
+        )
+        driver = Driver.objects.create(
+            first_name='Inactive',
+            last_name='Branch Driver',
+            mobile='09120000888',
+            organization=organization,
+            branch=branch,
+        )
+        DriverVehicleAssignment.objects.create(
+            driver=driver,
+            vehicle=vehicle,
+            started_at=timezone.now() - timedelta(days=1),
+        )
+
+        today = timezone.localdate()
+        subscription = Subscription.objects.create(
+            contract_number='INACTIVE-BR-ACCESS-CONTRACT',
+            customer_type='organization',
+            organization=organization,
+            start_date=today - timedelta(days=5),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        device = Device.objects.create(
+            imei='860000000009888',
+            organization=organization,
+            branch=branch,
+            vehicle=vehicle,
+        )
+        SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=device,
+            start_date=subscription.start_date,
+            end_date=subscription.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=device,
+            organization=organization,
+            branch=branch,
+            subscription=subscription,
+            started_at=timezone.now() - timedelta(hours=1),
+        )
+
+        client = APIClient()
+        client.force_authenticate(user=manager)
+
+        def rows(response):
+            self.assertEqual(response.status_code, 200, response.data)
+            return response.data.get('results', response.data) if isinstance(response.data, dict) else response.data
+
+        self.assertEqual(rows(client.get('/api/vehicle-types/')), [])
+        self.assertEqual(rows(client.get('/api/vehicles/')), [])
+        self.assertEqual(rows(client.get('/api/drivers/')), [])
+        self.assertEqual(rows(client.get('/api/driver-vehicle-assignments/')), [])
+        self.assertEqual(rows(client.get('/api/devices/')), [])
+        self.assertEqual(rows(client.get('/api/subscriptions/')), [])
+        self.assertEqual(rows(client.get('/api/subscription-devices/')), [])
+        self.assertEqual(rows(client.get('/api/subscription-payments/')), [])
+        self.assertEqual(client.get(f'/api/branches/{branch.pk}/').status_code, 404)
+        self.assertEqual(client.get(f'/api/subscriptions/{subscription.pk}/').status_code, 404)
+
