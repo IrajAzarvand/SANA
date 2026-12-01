@@ -2111,6 +2111,7 @@ const changeFieldLabels = {
   payment_date: 'تاریخ پرداخت',
   notes: 'یادداشت قرارداد',
   status: 'وضعیت قرارداد',
+  schedule: 'نسخه برنامه اقساط',
 };
 
 const entityLabels = {
@@ -2118,6 +2119,8 @@ const entityLabels = {
   User: 'اطلاعات مشتری',
   Subscription: 'اطلاعات قرارداد',
   SubscriptionPayment: 'اطلاعات پرداخت',
+  SubscriptionPaymentAllocation: 'تخصیص دریافتی',
+  SubscriptionInstallmentPlan: 'برنامه اقساط',
   SubscriptionDevice: 'دستگاه قرارداد',
 };
 
@@ -2152,6 +2155,62 @@ function formatOperationDateTime(value) {
 function getChangeDisplay(change) {
   const entityLabel = entityLabels[change.entity_type] || change.entity_type || 'اطلاعات';
   const fieldLabel = changeFieldLabels[change.field_name] || change.field_name || 'تغییر';
+
+  if (change.entity_type === 'SubscriptionPaymentAllocation') {
+    let allocation = null;
+    try {
+      allocation = JSON.parse(change.new_value || '');
+    } catch {
+      allocation = null;
+    }
+    if (allocation) {
+      const target = allocation.allocation_type === 'contract_advance'
+        ? 'پیش‌پرداخت قرارداد'
+        : `قسط ${allocation.installment_number ?? '—'}`;
+      const amount = Number(allocation.amount || 0).toLocaleString('fa-IR');
+      const remaining = Number(allocation.unallocated_after || 0).toLocaleString('fa-IR');
+      return {
+        label: `تخصیص دریافتی #${allocation.payment_id}`,
+        oldValue: 'بدون تخصیص جدید',
+        newValue: `${target} · ${amount} ریال · اعتبار باقی‌مانده ${remaining} ریال`,
+        entityLabel,
+      };
+    }
+  }
+
+  if (change.entity_type === 'SubscriptionInstallmentPlan' && change.field_name === 'schedule') {
+    const formatPlan = (raw) => {
+      if (!raw) return 'بدون برنامه فعال یا بدون مانده قابل تقسیط';
+      let plan = null;
+      try {
+        plan = JSON.parse(raw);
+      } catch {
+        return String(raw);
+      }
+      if (!plan) return 'بدون برنامه فعال یا بدون مانده قابل تقسیط';
+      const amount = Number(plan.scheduled_amount || 0).toLocaleString('fa-IR');
+      const installments = (plan.installments || []).map((item) => {
+        const installmentAmount = Number(item.amount || 0).toLocaleString('fa-IR');
+        const paidAmount = Number(item.allocated_amount || 0).toLocaleString('fa-IR');
+        const dueDate = toJalali(item.due_date) || item.due_date;
+        return `قسط ${item.number}: ${installmentAmount} ریال، پرداخت‌شده ${paidAmount} ریال، سررسید ${dueDate}`;
+      }).join('؛ ');
+      return [
+        `نسخه ${plan.version}`,
+        `مبلغ قابل تقسیط ${amount} ریال`,
+        `${plan.installment_count} قسط`,
+        `فاصله ${plan.interval_months} ماه`,
+        installments,
+      ].filter(Boolean).join(' · ');
+    };
+    return {
+      label: fieldLabel,
+      oldValue: formatPlan(change.old_value),
+      newValue: formatPlan(change.new_value),
+      entityLabel,
+    };
+  }
+
   return {
     label: fieldLabel,
     oldValue: formatChangeValue(change.old_value, change.field_name),
