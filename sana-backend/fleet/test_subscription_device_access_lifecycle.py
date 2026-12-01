@@ -45,7 +45,6 @@ class SubscriptionDeviceAccessLifecycleTests(TestCase):
             device=self.device,
             start_date=self.subscription.start_date,
             end_date=self.subscription.end_date,
-            uses_contract_dates=True,
         )
         SubscriptionDevice.objects.filter(pk=self.link.pk).update(
             assigned_at=self.now - timedelta(hours=1),
