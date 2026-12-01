@@ -541,11 +541,12 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 notes=notes,
             )
 
-            # Only inherited device windows follow a contract renewal. Custom
-            # assignment windows remain unchanged and retain their own history.
+            # A device whose window exactly matched the old contract window
+            # inherits the renewal. Any different window is a per-device override.
             auto_links = subscription.subscription_devices.filter(
                 unassigned_at__isnull=True,
-                uses_contract_dates=True,
+                start_date=subscription.start_date,
+                end_date=subscription.end_date,
             ).exclude(id__in=remove_ids).order_by('pk')
             for link in auto_links:
                 if link.end_date != new_end_date:
@@ -573,7 +574,6 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                         'device': device_id,
                         'start_date': item.get('start_date', subscription.start_date),
                         'end_date': item.get('end_date', new_end_date),
-                        'uses_contract_dates': item.get('uses_contract_dates'),
                     }
                 )
                 device_serializer.is_valid(raise_exception=True)
@@ -741,12 +741,13 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     )
                     setattr(subscription, field, new_value)
 
-            # Inherited device windows follow the contract. Custom windows remain
-            # untouched and must fit completely inside the new contract period.
+            # A device inherits contract date changes only while its current
+            # window exactly matches the contract's original window. Custom windows
+            # remain untouched and must fit inside the revised contract period.
             for link in subscription.subscription_devices.filter(unassigned_at__isnull=True).exclude(
                 id__in=remove_device_ids
             ).order_by('pk'):
-                if link.uses_contract_dates:
+                if link.start_date == operation.old_start_date and link.end_date == operation.old_end_date:
                     for field_name, new_value in (
                         ('start_date', new_start),
                         ('end_date', new_end),
@@ -783,7 +784,6 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                         'device': device_id,
                         'start_date': item.get('start_date', new_start),
                         'end_date': item.get('end_date', new_end),
-                        'uses_contract_dates': item.get('uses_contract_dates'),
                     }
                 )
                 device_serializer.is_valid(raise_exception=True)
