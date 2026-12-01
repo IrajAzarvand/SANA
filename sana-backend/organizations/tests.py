@@ -3579,7 +3579,8 @@ class ContractDeviceDateInheritanceTests(TestCase):
     def test_contract_edit_updates_inherited_device_dates_and_records_history(self):
         contract, link = self._create_contract_with_link(True)
         new_start = self.today - timedelta(days=20)
-        new_end = self.today + timedelta(days=80)
+        # Editing may correct/shorten a period, but extensions belong to renewal.
+        new_end = self.today + timedelta(days=30)
 
         response = self._modify(contract, new_start, new_end)
 
@@ -3601,7 +3602,8 @@ class ContractDeviceDateInheritanceTests(TestCase):
         contract, link = self._create_contract_with_link(False)
         custom_dates = (link.start_date, link.end_date)
         new_start = self.today - timedelta(days=20)
-        new_end = self.today + timedelta(days=80)
+        # Keep this as a non-extension edit; extension is covered by renew tests.
+        new_end = self.today + timedelta(days=30)
 
         response = self._modify(contract, new_start, new_end)
 
