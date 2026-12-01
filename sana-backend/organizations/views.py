@@ -2,6 +2,7 @@ from django.utils import timezone
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 from datetime import timedelta
+import json
 from rest_framework import viewsets, filters, status, serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -490,11 +491,18 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         if not isinstance(notes, str):
             raise serializers.ValidationError({'notes': 'یادداشت باید متن باشد.'})
         add_devices = request.data.get('add_devices', [])
-        if add_devices is None:
-            add_devices = []
+        if add_devices not in (None, []):
+            raise serializers.ValidationError({
+                'add_devices': 'در تمدید، مجموعه دستگاه‌های قرارداد تغییر نمی‌کند؛ افزودن دستگاه را پس از تمدید از عملیات مستقل انجام دهید.'
+            })
         remove_ids = _validated_positive_id_list(
             request.data.get('remove_device_ids', []), 'remove_device_ids'
         )
+        if remove_ids:
+            raise serializers.ValidationError({
+                'remove_device_ids': 'در تمدید، مجموعه دستگاه‌های قرارداد تغییر نمی‌کند؛ حذف دستگاه را پس از تمدید از عملیات مستقل انجام دهید.'
+            })
+        add_devices = []
         payments = request.data.get('payments', [])
         if not isinstance(payments, list) or any(not isinstance(item, dict) for item in payments):
             raise serializers.ValidationError({'payments': 'فهرست پرداخت‌ها نامعتبر است.'})
@@ -515,7 +523,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             )
 
         with transaction.atomic():
-            _lock_subscription_devices(subscription, add_devices)
+            _lock_subscription_devices(subscription)
             subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
             # Recheck after acquiring the row lock to prevent a concurrent
             # cancellation from racing with renewal.
@@ -528,6 +536,17 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 raise serializers.ValidationError({
                     'new_end_date': 'تاریخ پایان جدید باید بعد از تاریخ پایان فعلی و در آینده باشد'
                 })
+            old_effective_status = subscription.computed_status
+            renewed_stored_status = (
+                'active' if subscription.status == 'expired' else subscription.status
+            )
+            if renewed_stored_status in {'suspended', 'cancelled', 'expired'}:
+                new_effective_status = renewed_stored_status
+            elif subscription.start_date > timezone.localdate():
+                new_effective_status = 'pending'
+            else:
+                new_effective_status = 'active'
+
             operation = SubscriptionOperation.objects.create(
                 subscription=subscription,
                 operation_type='renew',
@@ -536,10 +555,54 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 new_start_date=subscription.start_date,
                 old_end_date=subscription.end_date,
                 new_end_date=new_end_date,
-                old_status=subscription.status,
-                new_status=subscription.status,
+                old_status=old_effective_status,
+                new_status=new_effective_status,
                 notes=notes,
             )
+
+            # Record the exact device/branch/vehicle set present at the old expiry date.
+            from fleet.models import DeviceCustomerAccessPeriod, DeviceLifecycleEvent
+            old_end_date = subscription.end_date
+            expiry_links = subscription.subscription_devices.filter(
+                assigned_at__date__lte=old_end_date,
+                start_date__lte=old_end_date,
+                end_date__gte=old_end_date,
+            ).filter(
+                Q(unassigned_at__isnull=True) | Q(unassigned_at__date__gte=old_end_date)
+            ).select_related('device__device_model', 'device__vehicle').order_by('pk')
+            for link in expiry_links:
+                access_period = DeviceCustomerAccessPeriod.objects.filter(
+                    device_id=link.device_id,
+                    subscription=subscription,
+                    started_at__date__lte=old_end_date,
+                ).filter(
+                    Q(ended_at__isnull=True) | Q(ended_at__date__gte=old_end_date)
+                ).select_related('branch').order_by('-started_at', '-pk').first()
+                vehicle_event = DeviceLifecycleEvent.objects.filter(
+                    device_id=link.device_id,
+                    event_date__date__lte=old_end_date,
+                    vehicle__isnull=False,
+                ).select_related('vehicle').order_by('-event_date', '-pk').first()
+                vehicle = vehicle_event.vehicle if vehicle_event else link.device.vehicle
+                snapshot = {
+                    'device_id': link.device_id,
+                    'device_imei': link.device.imei,
+                    'device_model': link.device.device_model.name if link.device.device_model else None,
+                    'device_start_date': link.start_date.isoformat(),
+                    'device_end_date': link.end_date.isoformat(),
+                    'branch_id': access_period.branch_id if access_period else None,
+                    'branch_name': access_period.branch.name if access_period and access_period.branch else None,
+                    'vehicle_id': vehicle.pk if vehicle else None,
+                    'vehicle_plate': vehicle.plate if vehicle else None,
+                    'as_of': old_end_date.isoformat(),
+                }
+                SubscriptionOperationChange.objects.create(
+                    operation=operation,
+                    entity_type='SubscriptionExpirySnapshot',
+                    field_name=str(link.pk),
+                    old_value=json.dumps(snapshot, ensure_ascii=False),
+                    new_value='',
+                )
 
             # A device whose window exactly matched the old contract window
             # inherits the renewal. Any different window is a per-device override.
@@ -561,48 +624,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     link.save(update_fields=['end_date'])
 
             subscription.end_date = new_end_date
-            subscription.save(update_fields=['end_date', 'updated_at'])
-
-            # دستگاه‌های جدید
-            for item in add_devices:
-                device_id = item.get('device_id')
-                if not device_id:
-                    raise serializers.ValidationError({'add_devices': 'device_id الزامی است'})
-                device_serializer = SubscriptionDeviceSerializer(
-                    data={
-                        'subscription': subscription.id,
-                        'device': device_id,
-                        'start_date': item.get('start_date', subscription.start_date),
-                        'end_date': item.get('end_date', new_end_date),
-                    }
-                )
-                device_serializer.is_valid(raise_exception=True)
-                link = device_serializer.save()
-                link.added_by_operation = operation
-                link.save(update_fields=['added_by_operation'])
-
-            # دستگاه‌های حذف‌شده
-            for link_id in remove_ids:
-                link = subscription.subscription_devices.filter(
-                    id=link_id, unassigned_at__isnull=True
-                ).first()
-                if not link:
-                    raise serializers.ValidationError(
-                        {'remove_device_ids': f'دستگاه قرارداد با شناسه {link_id} یافت نشد'}
-                    )
-                link.unassigned_at = timezone.now()
-                link.removed_by_operation = operation
-                link.save(update_fields=['unassigned_at', 'removed_by_operation'])
-                _close_customer_access(link.device)
-                record_device_lifecycle_event(
-                    device=link.device,
-                    event_type='removed_from_contract',
-                    performed_by=request.user,
-                    subscription=subscription,
-                    organization=subscription.organization,
-                    user=subscription.user,
-                    description=f'دستگاه از قرارداد {subscription.contract_number} خارج شد؛ مالکیت دستگاه حفظ شد.',
-                )
+            if subscription.status != renewed_stored_status:
+                subscription.status = renewed_stored_status
+                subscription.save(update_fields=['end_date', 'status', 'updated_at'])
+            else:
+                subscription.save(update_fields=['end_date', 'updated_at'])
 
             # پرداخت‌های مربوط به همین تمدید
             for item in payments:
@@ -902,7 +928,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         subscription = self.get_object()
         with transaction.atomic():
             subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
-            if subscription.status in {'cancelled', 'expired'} or subscription.end_date < timezone.localdate():
+            if subscription.computed_status == 'expired' or subscription.status in {'cancelled', 'expired'}:
                 return Response(
                     {'detail': 'قرارداد لغوشده یا منقضی‌شده قابل تعلیق نیست.'},
                     status=status.HTTP_409_CONFLICT,
@@ -912,9 +938,15 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     {'detail': 'این قرارداد از قبل در وضعیت تعلیق قرار دارد.'},
                     status=status.HTTP_409_CONFLICT,
                 )
+            reason = request.data.get('notes', request.data.get('reason', ''))
+            if not isinstance(reason, str) or not reason.strip():
+                raise serializers.ValidationError({
+                    'notes': 'ثبت دلیل تعلیق الزامی است.'
+                })
             operation = SubscriptionOperation.objects.create(
                 subscription=subscription, operation_type='suspend',
-                performed_by=request.user, old_status=subscription.status, new_status='suspended'
+                performed_by=request.user, old_status=subscription.status,
+                new_status='suspended', notes=reason.strip(),
             )
             subscription.status = 'suspended'
             subscription.save(update_fields=['status', 'updated_at'])
@@ -954,6 +986,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             if subscription.status == 'cancelled':
                 return Response(
                     {'detail': 'این قرارداد قبلاً لغو شده است.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if subscription.computed_status == 'expired':
+                return Response(
+                    {'detail': 'قرارداد منقضی‌شده نیازی به لغو ندارد و وضعیت آن حفظ می‌شود.'},
                     status=status.HTTP_409_CONFLICT,
                 )
             operation = SubscriptionOperation.objects.create(

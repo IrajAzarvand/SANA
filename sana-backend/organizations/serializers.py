@@ -586,7 +586,8 @@ class SubscriptionOperationChangeSerializer(serializers.ModelSerializer):
 class SubscriptionOperationSerializer(serializers.ModelSerializer):
     operation_type_display = serializers.CharField(source='get_operation_type_display', read_only=True)
     performed_by_name = serializers.SerializerMethodField()
-    changes = SubscriptionOperationChangeSerializer(many=True, read_only=True)
+    changes = serializers.SerializerMethodField()
+    association_snapshot = serializers.SerializerMethodField()
     added_devices = serializers.SerializerMethodField()
     removed_devices = serializers.SerializerMethodField()
     payments = SubscriptionPaymentSerializer(many=True, read_only=True)
@@ -597,10 +598,63 @@ class SubscriptionOperationSerializer(serializers.ModelSerializer):
             'id', 'subscription', 'operation_type', 'operation_type_display',
             'performed_at', 'performed_by', 'performed_by_name',
             'old_start_date', 'new_start_date', 'old_end_date', 'new_end_date',
-            'old_status', 'new_status', 'notes', 'changes',
+            'old_status', 'new_status', 'notes', 'changes', 'association_snapshot',
             'added_devices', 'removed_devices', 'payments',
         ]
         read_only_fields = ['id', 'performed_at', 'performed_by']
+
+    def get_changes(self, obj):
+        return SubscriptionOperationChangeSerializer(
+            obj.changes.exclude(entity_type='SubscriptionExpirySnapshot'),
+            many=True,
+            context=self.context,
+        ).data
+
+    def get_association_snapshot(self, obj):
+        import json
+
+        request = self.context.get('request')
+        user = request.user if request else None
+        subscription = obj.subscription
+        # This is immutable history belonging to the contract's customer.
+        # Current device authorization is intentionally not used here: it ends
+        # when a contract expires or a device is later removed/transferred.
+        can_view_snapshot = bool(
+            user
+            and getattr(user, 'is_authenticated', False)
+            and (
+                getattr(user, 'is_site_admin', False)
+                or (
+                    getattr(user, 'is_main_user', False)
+                    and subscription.organization_id
+                    and user.organization_id == subscription.organization_id
+                )
+                or (
+                    getattr(user, 'is_personal_user', False)
+                    and subscription.user_id
+                    and user.pk == subscription.user_id
+                )
+            )
+        )
+
+        snapshots = []
+        for change in obj.changes.filter(entity_type='SubscriptionExpirySnapshot').order_by('id'):
+            try:
+                snapshot = json.loads(change.old_value)
+            except (TypeError, ValueError):
+                continue
+            if not can_view_snapshot:
+                snapshot.update({
+                    'device_id': None,
+                    'device_imei': None,
+                    'device_model': None,
+                    'branch_id': None,
+                    'branch_name': None,
+                    'vehicle_id': None,
+                    'vehicle_plate': None,
+                })
+            snapshots.append(snapshot)
+        return snapshots
 
     def _serialize_device_links(self, links):
         from fleet.serializers import _device_vehicle_visible_to_user

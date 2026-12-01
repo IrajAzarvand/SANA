@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   ArrowRight, Building2, User as UserIcon, Package, CreditCard,
   Pencil, Trash2, Plus, Hash, Phone, MapPin,
-  RotateCw, Ban, CheckCircle2, AlertTriangle, XCircle, RefreshCw,
+  RotateCw, Ban, CheckCircle2, AlertTriangle, XCircle,
   History,
 } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
@@ -95,18 +95,12 @@ export default function SubscriptionDetail() {
   const [renewSections, setRenewSections] = useState({
     info: true,
     customer: false,
-    devices: false,
     payments: false,
   });
 
   const toggleRenewSection = (section) => {
     setRenewSections((prev) => ({ ...prev, [section]: !prev[section] }));
   };
-  const [renewNewDevice, setRenewNewDevice] = useState({
-    device_id: '',
-    start_date: '',
-    end_date: '',
-  });
   const [renewPaymentDraft, setRenewPaymentDraft] = useState({
     amount: '',
     payment_date: todayGregorian(),
@@ -120,8 +114,6 @@ export default function SubscriptionDetail() {
       setRenewForm({
         new_end_date: subscription.end_date,
         notes: '',
-        add_devices: [],
-        remove_device_ids: [],
         payments: [],
         customer_changes: {},
       });
@@ -354,11 +346,6 @@ export default function SubscriptionDetail() {
       customer_changes: {},
     });
     setRenewCustomer(customerDefaults);
-    setRenewNewDevice({
-      device_id: '',
-      start_date: subscription.start_date,
-      end_date: subscription.end_date,
-    });
     setRenewPaymentDraft({
       amount: '',
       payment_date: todayGregorian(),
@@ -438,8 +425,6 @@ export default function SubscriptionDetail() {
       setRenewForm({
         new_end_date: '',
         notes: '',
-        add_devices: [],
-        remove_device_ids: [],
         payments: [],
         customer_changes: {},
       });
@@ -453,41 +438,6 @@ export default function SubscriptionDetail() {
     } finally {
       setSaving(false);
     }
-  };
-
-  const toggleRenewDeviceRemoval = (linkId) => {
-    setRenewForm((prev) => ({
-      ...prev,
-      remove_device_ids: prev.remove_device_ids.includes(linkId)
-        ? prev.remove_device_ids.filter((id) => id !== linkId)
-        : [...prev.remove_device_ids, linkId],
-    }));
-  };
-
-  const addRenewDevice = () => {
-    if (!renewNewDevice.device_id) {
-      setActionError('برای افزودن دستگاه، یک دستگاه انتخاب کنید.');
-      return;
-    }
-
-    const alreadyAdded = renewForm.add_devices.some(
-      (item) => Number(item.device_id) === Number(renewNewDevice.device_id)
-    );
-    if (alreadyAdded) {
-      setActionError('این دستگاه قبلاً برای تمدید انتخاب شده است.');
-      return;
-    }
-
-    setRenewForm((prev) => ({
-      ...prev,
-      add_devices: [...prev.add_devices, { ...renewNewDevice, device_id: Number(renewNewDevice.device_id) }],
-    }));
-    setRenewNewDevice({
-      device_id: '',
-      start_date: subscription.start_date,
-      end_date: renewForm.new_end_date || subscription.end_date,
-    });
-    setActionError('');
   };
 
   const addRenewPayment = () => {
@@ -513,13 +463,21 @@ export default function SubscriptionDetail() {
 
   // ═══ تغییر وضعیت ═══
   const handleStatusChange = async (action) => {
-    if (!confirm('آیا از تغییر وضعیت قرارداد اطمینان دارید؟')) return;
+    let payload;
+    if (action === 'suspend') {
+      const reason = window.prompt('دلیل تعلیق قرارداد را وارد کنید:');
+      if (reason === null || !reason.trim()) return;
+      payload = { notes: reason.trim() };
+    } else if (!confirm('آیا از فعال‌سازی مجدد قرارداد اطمینان دارید؟')) {
+      return;
+    }
     try {
-      await subscriptionsAPI[action](id);
+      await subscriptionsAPI[action](id, payload);
       refetch();
     } catch (err) {
       console.error('Error:', err);
-      alert('خطا در انجام عملیات');
+      const message = err.response?.data?.notes || err.response?.data?.detail || 'خطا در انجام عملیات';
+      alert(Array.isArray(message) ? message[0] : message);
     }
   };
 
@@ -791,16 +749,15 @@ export default function SubscriptionDetail() {
           <div className="flex items-center gap-2 flex-wrap">
             <Button variant="secondary" icon={Pencil} onClick={openEditModal}>ویرایش قرارداد</Button>
             <Button variant="secondary" icon={RotateCw} onClick={openRenewModal}>تمدید</Button>
-            {subscription.status === 'active' && (
+            {['active', 'pending'].includes(subscription.status) && (
               <Button variant="secondary" icon={Ban} onClick={() => handleStatusChange('suspend')}>تعلیق</Button>
             )}
-            {subscription.status === 'suspended' && (
+            {subscription.status === 'suspended' && daysLeft >= 0 && (
               <Button variant="secondary" icon={CheckCircle2} onClick={() => handleStatusChange('activate')}>فعال‌سازی</Button>
             )}
-            {subscription.status === 'expired' && (
-              <Button variant="secondary" icon={RefreshCw} onClick={() => handleStatusChange('activate')}>فعال‌سازی مجدد</Button>
+            {['active', 'pending', 'suspended'].includes(subscription.status) && (
+              <Button variant="danger" icon={XCircle} onClick={() => setCancelModalOpen(true)}>لغو قرارداد</Button>
             )}
-            <Button variant="danger" icon={XCircle} onClick={() => setCancelModalOpen(true)}>لغو قرارداد</Button>
           </div>
         )}
       </div>
@@ -1222,6 +1179,7 @@ export default function SubscriptionDetail() {
               const removedDevices = operation.removed_devices || [];
               const payments = operation.payments || [];
               const changes = operation.changes || [];
+              const associationSnapshot = operation.association_snapshot || [];
 
               return (
                 <details key={operation.id} className="group border border-border-base rounded-xl bg-bg-base overflow-hidden">
@@ -1324,6 +1282,25 @@ export default function SubscriptionDetail() {
                               </div>
                             );
                           })}
+                        </div>
+                      </div>
+                    )}
+
+                    {associationSnapshot.length > 0 && (
+                      <div>
+                        <div className="text-[10px] font-medium text-text-muted mb-2">تصویر ارتباط دستگاه‌ها در زمان پایان قرارداد قبلی</div>
+                        <div className="space-y-2">
+                          {associationSnapshot.map((item) => (
+                            <div key={item.device_id} className="p-3 rounded-xl border border-border-base bg-bg-elevated">
+                              <div className="text-xs font-mono text-text-primary">{item.device_imei || 'دستگاه بدون دسترسی'}</div>
+                              <div className="text-[10px] text-text-muted mt-1">
+                                {item.device_model || 'بدون مدل'} · شعبه: {item.branch_name || '—'} · خودرو: {item.vehicle_plate || '—'}
+                              </div>
+                              <div className="text-[10px] text-text-muted mt-1">
+                                بازه اتصال: {toJalali(item.device_start_date)} تا {toJalali(item.device_end_date)} · تاریخ تصویر: {toJalali(item.as_of)}
+                              </div>
+                            </div>
+                          ))}
                         </div>
                       </div>
                     )}
@@ -1602,10 +1579,6 @@ export default function SubscriptionDetail() {
               value={renewForm.new_end_date}
               onChange={(val) => {
                 setRenewForm({ ...renewForm, new_end_date: val });
-                setRenewNewDevice((prev) => ({
-                  ...prev,
-                  end_date: prev.end_date === renewForm.new_end_date ? val : prev.end_date,
-                }));
               }}
               minDate={subscription.end_date}
               required
@@ -1657,116 +1630,6 @@ export default function SubscriptionDetail() {
                 <Input label="موبایل" value={renewCustomer.mobile || ''} onChange={(e) => setRenewCustomer({ ...renewCustomer, mobile: e.target.value })} />
                 <Input label="کد ملی" value={renewCustomer.national_id || ''} onChange={(e) => setRenewCustomer({ ...renewCustomer, national_id: e.target.value })} />
                 <Input label="آدرس" value={renewCustomer.address || ''} onChange={(e) => setRenewCustomer({ ...renewCustomer, address: e.target.value })} />
-              </div>
-            )}
-          
-              </div>
-            )}
-          </div>
-
-          <div className="border border-border-base rounded-card overflow-hidden">
-            <button
-              type="button"
-              onClick={() => toggleRenewSection('devices')}
-              className="w-full flex items-center justify-between gap-4 p-4 text-right hover:bg-bg-hover transition-colors"
-            >
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold text-text-primary">دستگاه‌های قرارداد</h3>
-                <p className="text-[11px] text-text-muted mt-1">می‌توانید هم‌زمان دستگاه اضافه یا از قرارداد خارج کنید.</p>
-              </div>
-              <span className="text-text-muted text-lg leading-none flex-shrink-0">{renewSections.devices ? '−' : '+'}</span>
-            </button>
-            {renewSections.devices && (
-              <div className="px-4 pb-4 space-y-4">
-
-
-            {(subscription.devices || []).length > 0 ? (
-              <div className="space-y-2">
-                {subscription.devices.map((d) => {
-                  const marked = renewForm.remove_device_ids.includes(d.id);
-                  return (
-                    <label key={d.id} className={`flex items-center gap-3 p-3 rounded-field border ${marked ? 'border-danger/40 bg-danger/5' : 'border-border-base bg-bg-base'} cursor-pointer`}>
-                      <input
-                        type="checkbox"
-                        checked={marked}
-                        onChange={() => toggleRenewDeviceRemoval(d.id)}
-                        className="accent-danger"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-xs font-mono text-text-primary">{d.device_imei}</div>
-                        <div className="text-[10px] text-text-muted">{d.device_model || '—'} · پایان {toJalali(d.end_date)}</div>
-                      </div>
-                      <span className={`text-[10px] ${marked ? 'text-danger' : 'text-text-muted'}`}>
-                        {marked ? 'حذف می‌شود' : 'باقی می‌ماند'}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-xs text-text-muted">این قرارداد در حال حاضر دستگاه فعالی ندارد.</p>
-            )}
-
-            <div className="p-3 bg-bg-base border border-border-base rounded-field space-y-3">
-              <div className="text-xs font-medium text-text-secondary">افزودن دستگاه از انبار</div>
-              <Select
-                label="دستگاه"
-                placeholder="انتخاب دستگاه انبار..."
-                value={renewNewDevice.device_id}
-                onChange={(e) => setRenewNewDevice({ ...renewNewDevice, device_id: e.target.value })}
-                options={warehouseOptions.filter((option) => !renewForm.add_devices.some((item) => Number(item.device_id) === Number(option.value)))}
-              />
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <JalaliDatePicker
-                  label="شروع دستگاه"
-                  value={renewNewDevice.start_date}
-                  minDate={subscription.start_date}
-                  maxDate={renewForm.new_end_date}
-                  onChange={(val) => setRenewNewDevice((prev) => ({
-                    ...prev,
-                    start_date: val,
-                    end_date: prev.end_date && val && prev.end_date < val ? '' : prev.end_date,
-                  }))}
-                  required
-                />
-                <JalaliDatePicker
-                  label="پایان دستگاه"
-                  value={renewNewDevice.end_date}
-                  minDate={renewNewDevice.start_date || subscription.start_date}
-                  maxDate={renewForm.new_end_date}
-                  onChange={(val) => setRenewNewDevice({ ...renewNewDevice, end_date: val })}
-                  required
-                />
-              </div>
-              <Button type="button" size="sm" variant="secondary" icon={Plus} onClick={addRenewDevice}>
-                افزودن به تمدید
-              </Button>
-            </div>
-
-            {renewForm.add_devices.length > 0 && (
-              <div className="space-y-2">
-                <div className="text-xs font-medium text-text-secondary">دستگاه‌های انتخاب‌شده برای افزودن</div>
-                {renewForm.add_devices.map((item, index) => {
-                  const device = (warehouseDevices || []).find((d) => Number(d.id) === Number(item.device_id));
-                  return (
-                    <div key={`${item.device_id}-${index}`} className="flex items-center gap-3 p-3 bg-bg-base border border-border-base rounded-field">
-                      <div className="flex-1">
-                        <div className="text-xs font-mono">{device?.imei || item.device_id}</div>
-                        <div className="text-[10px] text-text-muted">{toJalali(item.start_date)} تا {toJalali(item.end_date)}</div>
-                      </div>
-                      <button
-                        type="button"
-                        className="p-1.5 text-text-muted hover:text-danger"
-                        onClick={() => setRenewForm((prev) => ({
-                          ...prev,
-                          add_devices: prev.add_devices.filter((_, i) => i !== index),
-                        }))}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  );
-                })}
               </div>
             )}
           
@@ -2175,16 +2038,16 @@ export default function SubscriptionDetail() {
                 با لغو قرارداد:
               </p>
               <ul className="text-xs text-text-secondary leading-relaxed mt-2 space-y-1 list-disc list-inside">
-                <li>تمام دستگاه‌های این قرارداد به انبار برگردانده می‌شوند</li>
+                <li>دسترسی دستگاه‌های متصل به این قرارداد پایان می‌یابد</li>
                 <li>وضعیت قرارداد به «لغو‌شده» تغییر می‌کند</li>
-                <li>سوابق قرارداد برای تاریخچه حفظ می‌شود</li>
-                <li>این عملیات قابل بازگشت است (می‌توانید مجدداً فعال کنید)</li>
+                <li>سوابق قرارداد و عملیات مالی برای تاریخچه حفظ می‌شود</li>
+                <li>لغو نهایی است و امکان فعال‌سازی مجدد وجود ندارد؛ در صورت نیاز باید قرارداد جدید ثبت شود</li>
               </ul>
             </div>
           </div>
 
           <p className="text-sm text-text-secondary">
-            آیا از لغو قرارداد
+            آیا از لغو نهایی قرارداد
             <span className="font-mono font-bold text-text-primary mx-1">
               {toPersianDigits(subscription.contract_number)}
             </span>

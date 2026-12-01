@@ -81,7 +81,7 @@ class SubscriptionDeviceAccessLifecycleTests(TestCase):
 
         response = self.client.post(
             f'/api/subscriptions/{self.subscription.pk}/suspend/',
-            {},
+            {'notes': 'تعلیق برای آزمون چرخه دسترسی'},
             format='json',
         )
 
@@ -104,7 +104,7 @@ class SubscriptionDeviceAccessLifecycleTests(TestCase):
     def test_activation_restores_access_using_the_same_assignment_history(self):
         suspend_response = self.client.post(
             f'/api/subscriptions/{self.subscription.pk}/suspend/',
-            {},
+            {'notes': 'تعلیق برای آزمون چرخه دسترسی'},
             format='json',
         )
         self.assertEqual(suspend_response.status_code, 200, suspend_response.data)
@@ -200,7 +200,7 @@ class SubscriptionDeviceAccessLifecycleTests(TestCase):
     def test_renewal_keeps_suspended_contract_suspended_and_access_revoked(self):
         suspend_response = self.client.post(
             f'/api/subscriptions/{self.subscription.pk}/suspend/',
-            {},
+            {'notes': 'تعلیق برای آزمون چرخه دسترسی'},
             format='json',
         )
         self.assertEqual(suspend_response.status_code, 200, suspend_response.data)
