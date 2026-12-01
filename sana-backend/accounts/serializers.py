@@ -11,7 +11,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from .models import User, UserSession
 from organizations.models import Branch, Organization
 from .session_utils import get_idle_timeout, get_session_lifetime, touch_session
-from .user_assignment import validate_user_assignment
+from .user_assignment import validate_branch_manager_slot, validate_user_assignment
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -152,6 +152,13 @@ class UserCreateSerializer(serializers.ModelSerializer):
                 branch,
                 require_active=True,
             )
+        except DjangoValidationError as exc:
+            detail = getattr(exc, 'message_dict', None) or exc.messages
+            raise serializers.ValidationError(detail) from exc
+
+        try:
+            if validated_data['role'] == 'branch_manager':
+                validate_branch_manager_slot(branch)
         except DjangoValidationError as exc:
             detail = getattr(exc, 'message_dict', None) or exc.messages
             raise serializers.ValidationError(detail) from exc
@@ -311,6 +318,13 @@ class UserUpdateSerializer(serializers.ModelSerializer):
             except DjangoValidationError as exc:
                 detail = getattr(exc, 'message_dict', None) or exc.messages
                 raise serializers.ValidationError(detail) from exc
+            try:
+                if resulting_role == 'branch_manager':
+                    validate_branch_manager_slot(resulting_branch, user_id=instance.pk)
+            except DjangoValidationError as exc:
+                detail = getattr(exc, 'message_dict', None) or exc.messages
+                raise serializers.ValidationError(detail) from exc
+
             validated_data['organization'] = resulting_organization
             validated_data['branch'] = resulting_branch
 
