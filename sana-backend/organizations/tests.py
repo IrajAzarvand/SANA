@@ -2304,11 +2304,29 @@ class SubscriptionRenewalAssociationSnapshotTests(TestCase):
             plate='88ب888',
             organization=self.organization,
         )
+        self.current_vehicle = Vehicle.objects.create(
+            plate='99ت999',
+            organization=self.organization,
+        )
         self.device = Device.objects.create(
             imei='999999999999991',
             organization=self.organization,
-            vehicle=self.vehicle,
+            vehicle=self.current_vehicle,
             management_status='installed',
+        )
+        DeviceLifecycleEvent.objects.create(
+            device=self.device,
+            event_type='transferred',
+            event_date=timezone.now() - timedelta(days=5),
+            subscription=self.subscription,
+            vehicle=self.vehicle,
+        )
+        DeviceLifecycleEvent.objects.create(
+            device=self.device,
+            event_type='transferred',
+            event_date=timezone.now() + timedelta(days=31),
+            subscription=self.subscription,
+            vehicle=self.current_vehicle,
         )
         self.link = SubscriptionDevice.objects.create(
             subscription=self.subscription,
