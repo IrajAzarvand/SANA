@@ -700,7 +700,7 @@ function DevicesTab() {
         onOperationSaved={refetch}
       />}
 
-      {isMainUser && (
+      {(isMainUser || isSiteAdmin) && (
         <Modal
           open={Boolean(branchModalDevice)}
           onClose={closeBranchModal}
@@ -750,6 +750,7 @@ function DevicesTab() {
                 {branchModalDevice.branch
                   ? 'اگر تاریخ پایان را خالی بگذارید، پایان فعلی تخصیص حفظ می‌شود. با انتخاب «خروج از شعبه»، دسترسی شعبه فوراً پایان می‌یابد.'
                   : 'تخصیص فقط برای قرارداد فعال انجام می‌شود. پس از پایان تاریخ انتخاب‌شده، دسترسی سازمانی دوباره برقرار خواهد شد.'}
+                {branchModalDevice.vehicle_id || branchModalDevice.vehicle ? ' شعبه خودروی متصل نیز در همین عملیات و به‌صورت هم‌زمان تغییر می‌کند.' : ''}
               </p>
             </form>
           )}
