@@ -3076,7 +3076,6 @@ class ContractDeviceDateInheritanceTests(TestCase):
                 'device_id': self.device.pk,
                 'start_date': start.isoformat(),
                 'end_date': end.isoformat(),
-                'uses_contract_dates': True,
             }],
             'payments': [],
         }
@@ -3084,7 +3083,7 @@ class ContractDeviceDateInheritanceTests(TestCase):
         return payload
 
     @patch('organizations.serializers.record_device_lifecycle_event')
-    def test_wizard_accepts_future_contract_dates_and_device_inherits_them(self, _record_event):
+    def test_wizard_accepts_future_contract_dates_and_device_defaults_to_full_window(self, _record_event):
         serializer = SubscriptionWizardSerializer(data=self._wizard_payload())
         self.assertTrue(serializer.is_valid(), serializer.errors)
         contract = serializer.save()
@@ -3094,33 +3093,7 @@ class ContractDeviceDateInheritanceTests(TestCase):
         self.assertEqual(contract.end_date, self.today + timedelta(days=395))
         self.assertEqual(link.start_date, contract.start_date)
         self.assertEqual(link.end_date, contract.end_date)
-        self.assertTrue(link.uses_contract_dates)
         self.assertEqual(contract.computed_status, 'pending')
-
-    @patch('organizations.serializers.record_device_lifecycle_event')
-    def test_wizard_accepts_historical_contract_dates(self, _record_event):
-        device = Device.objects.create(
-            imei='860000000009992',
-            management_status='warehouse',
-        )
-        start = self.today - timedelta(days=90)
-        end = self.today - timedelta(days=10)
-        payload = self._wizard_payload(
-            contract_number='PRS-CONTRACT-DATE-HISTORY',
-            start_date=start.isoformat(),
-            end_date=end.isoformat(),
-            devices=[{
-                'device_id': device.pk,
-                'start_date': start.isoformat(),
-                'end_date': end.isoformat(),
-                'uses_contract_dates': True,
-            }],
-        )
-        serializer = SubscriptionWizardSerializer(data=payload)
-        self.assertTrue(serializer.is_valid(), serializer.errors)
-        contract = serializer.save()
-        self.assertEqual(contract.computed_status, 'expired')
-        self.assertTrue(contract.subscription_devices.get().uses_contract_dates)
 
     @patch('organizations.serializers.record_device_lifecycle_event')
     def test_wizard_preserves_explicit_custom_device_window(self, _record_event):
@@ -3128,19 +3101,16 @@ class ContractDeviceDateInheritanceTests(TestCase):
         payload['devices'][0].update({
             'start_date': (self.today + timedelta(days=60)).isoformat(),
             'end_date': (self.today + timedelta(days=120)).isoformat(),
-            'uses_contract_dates': False,
         })
         serializer = SubscriptionWizardSerializer(data=payload)
         self.assertTrue(serializer.is_valid(), serializer.errors)
         contract = serializer.save()
         link = contract.subscription_devices.get()
 
-        self.assertFalse(link.uses_contract_dates)
         self.assertEqual(link.start_date, self.today + timedelta(days=60))
         self.assertEqual(link.end_date, self.today + timedelta(days=120))
 
-    @patch('organizations.serializers.record_device_lifecycle_event')
-    def test_device_serializer_defaults_assignment_to_full_contract_window(self, _record_event):
+    def test_device_serializer_defaults_assignment_to_full_contract_window(self):
         contract = Subscription.objects.create(
             contract_number='PRS-CONTRACT-DEVICE-DEFAULT',
             customer_type='personal',
@@ -3158,11 +3128,26 @@ class ContractDeviceDateInheritanceTests(TestCase):
 
         self.assertEqual(link.start_date, contract.start_date)
         self.assertEqual(link.end_date, contract.end_date)
-        self.assertTrue(link.uses_contract_dates)
 
-    def _create_contract_with_link(self, uses_contract_dates, start_offset=-10, end_offset=40):
+    def test_device_cannot_be_attached_to_an_expired_contract(self):
         contract = Subscription.objects.create(
-            contract_number=f'PRS-DATE-MODIFY-{uses_contract_dates}-{start_offset}-{end_offset}',
+            contract_number='PRS-CONTRACT-DEVICE-EXPIRED',
+            customer_type='personal',
+            user=self.user,
+            start_date=self.today - timedelta(days=90),
+            end_date=self.today - timedelta(days=1),
+        )
+        from organizations.serializers import SubscriptionDeviceSerializer
+        serializer = SubscriptionDeviceSerializer(data={
+            'subscription': contract.pk,
+            'device': self.device.pk,
+        })
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('subscription', serializer.errors)
+
+    def _create_contract_with_link(self, inherits_contract_dates, start_offset=-10, end_offset=40):
+        contract = Subscription.objects.create(
+            contract_number=f'PRS-DATE-MODIFY-{inherits_contract_dates}-{start_offset}-{end_offset}',
             customer_type='personal',
             user=self.user,
             start_date=self.today + timedelta(days=start_offset),
@@ -3175,9 +3160,8 @@ class ContractDeviceDateInheritanceTests(TestCase):
         link = SubscriptionDevice.objects.create(
             subscription=contract,
             device=device,
-            start_date=contract.start_date if uses_contract_dates else self.today,
-            end_date=contract.end_date if uses_contract_dates else self.today + timedelta(days=10),
-            uses_contract_dates=uses_contract_dates,
+            start_date=contract.start_date if inherits_contract_dates else self.today,
+            end_date=contract.end_date if inherits_contract_dates else self.today + timedelta(days=10),
         )
         return contract, link
 
@@ -3198,7 +3182,7 @@ class ContractDeviceDateInheritanceTests(TestCase):
             format='json',
         )
 
-    def test_renewal_extends_only_inherited_device_windows(self):
+    def test_renewal_extends_only_device_windows_matching_old_contract_window(self):
         contract, inherited_link = self._create_contract_with_link(True)
         custom_device = Device.objects.create(
             imei='860000000019993',
@@ -3209,7 +3193,6 @@ class ContractDeviceDateInheritanceTests(TestCase):
             device=custom_device,
             start_date=self.today,
             end_date=self.today + timedelta(days=10),
-            uses_contract_dates=False,
         )
         new_end = self.today + timedelta(days=80)
         client = APIClient()
@@ -3226,8 +3209,6 @@ class ContractDeviceDateInheritanceTests(TestCase):
         custom_link.refresh_from_db()
         self.assertEqual(inherited_link.end_date, new_end)
         self.assertEqual(custom_link.end_date, self.today + timedelta(days=10))
-        self.assertTrue(inherited_link.uses_contract_dates)
-        self.assertFalse(custom_link.uses_contract_dates)
 
     def test_contract_edit_updates_inherited_device_dates_and_records_history(self):
         contract, link = self._create_contract_with_link(True)
@@ -3261,7 +3242,6 @@ class ContractDeviceDateInheritanceTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         link.refresh_from_db()
         self.assertEqual((link.start_date, link.end_date), custom_dates)
-        self.assertFalse(link.uses_contract_dates)
 
     def test_contract_edit_rejects_new_window_excluding_custom_device_dates(self):
         contract, link = self._create_contract_with_link(False)
