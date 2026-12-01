@@ -406,7 +406,7 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
         if start_date < subscription.start_date or end_date > subscription.end_date:
             raise serializers.ValidationError({'start_date': 'بازه اختصاص دستگاه باید داخل بازه قرارداد باشد.'})
 
-        if 'uses_contract_dates' in data:
+        if data.get('uses_contract_dates') is not None:
             follows_contract = data['uses_contract_dates']
         elif self.instance is not None:
             follows_contract = (
