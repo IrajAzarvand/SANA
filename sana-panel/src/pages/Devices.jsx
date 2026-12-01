@@ -136,7 +136,7 @@ function DevicesTab() {
   );
 
   useEffect(() => {
-    if (!isMainUser) return undefined;
+    if (!isMainUser && !isSiteAdmin) return undefined;
     let cancelled = false;
     fetchAllPages(branchesAPI.list)
       .then((rows) => {
@@ -153,7 +153,7 @@ function DevicesTab() {
         if (!cancelled) setBranchLoading(false);
       });
     return () => { cancelled = true; };
-  }, [isMainUser]);
+  }, [isMainUser, isSiteAdmin]);
 
   // Keep the device table current while it is open; pause background polling
   // when the browser tab is hidden to avoid unnecessary API traffic.
@@ -193,6 +193,13 @@ function DevicesTab() {
       return true;
     });
   }, [devices, search, filterStatus, filterWarehouse, isSiteAdmin]);
+
+  const availableBranchOptions = useMemo(() => {
+    if (!branchModalDevice?.subscription_organization_id) return [];
+    return branchOptions.filter((branch) => (
+      String(branch.organization) === String(branchModalDevice.subscription_organization_id)
+    ));
+  }, [branchOptions, branchModalDevice]);
 
   const statusOptions = useMemo(() => {
     return Object.entries(managementStatusMap).filter(([value]) => !['sold', 'retired'].includes(value)).map(([value, { label }]) => ({
@@ -414,7 +421,7 @@ function DevicesTab() {
   const getMenuItems = (device) => {
     const items = [];
 
-    if (isMainUser && device.subscription_id) {
+    if ((isMainUser || isSiteAdmin) && device.subscription_id && device.subscription_organization_id) {
       items.push({
         label: device.branch ? 'تغییر یا خروج از شعبه' : 'تخصیص به شعبه',
         icon: GitBranch,
@@ -701,7 +708,7 @@ function DevicesTab() {
           footer={(
             <>
               <Button variant="secondary" onClick={closeBranchModal} disabled={branchSaving}>انصراف</Button>
-              <Button type="submit" form="device-branch-form" disabled={branchSaving || (!branchModalDevice?.branch && (branchLoading || !branchOptions.length))}>
+              <Button type="submit" form="device-branch-form" disabled={branchSaving || (!branchModalDevice?.branch && (branchLoading || !availableBranchOptions.length))}>
                 {branchSaving ? 'در حال ذخیره...' : 'ذخیره تخصیص'}
               </Button>
             </>
@@ -722,12 +729,12 @@ function DevicesTab() {
                   disabled={branchSaving || (branchLoading && !branchModalDevice.branch)}
                   options={[
                     ...(branchModalDevice.branch ? [{ value: '', label: 'خروج از شعبه و بازگشت به دسترسی سازمانی' }] : [{ value: '', label: 'انتخاب شعبه فعال' }]),
-                    ...branchOptions.map((branch) => ({ value: String(branch.id), label: branch.name })),
+                    ...availableBranchOptions.map((branch) => ({ value: String(branch.id), label: isSiteAdmin && branch.organization_name ? branch.organization_name + ' — ' + branch.name : branch.name })),
                   ]}
                 />
                 {branchLoading && <p className="text-[11px] text-text-muted">در حال دریافت شعبه‌ها...</p>}
                 {branchLoadError && <p className="text-[11px] text-danger">{branchLoadError}</p>}
-                {!branchLoading && !branchLoadError && !branchOptions.length && <p className="text-[11px] text-warning">شعبه فعالی برای سازمان ثبت نشده است.</p>}
+                {!branchLoading && !branchLoadError && !availableBranchOptions.length && <p className="text-[11px] text-warning">شعبه فعالی برای شرکت مشتری این دستگاه ثبت نشده است.</p>}
               </div>
               {branchModalValue && (
                 <JalaliDatePicker
