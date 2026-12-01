@@ -45,7 +45,7 @@ class UserAdmin(BaseUserAdmin):
         except ValidationError:
             raise
 
-        if obj.role == 'branch_manager':
+        if obj.role == 'branch_manager' and obj.archived_at is None:
             validate_branch_manager_slot(obj.branch, user_id=obj.pk if change else None)
 
         if obj.archived_at and obj.is_active:
