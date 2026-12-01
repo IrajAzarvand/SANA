@@ -828,6 +828,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
     customer_name = serializers.SerializerMethodField()
 
     # اطلاعات قرارداد مرتبط با دستگاه (فعال یا تاریخی)
+    subscription_organization_id = serializers.SerializerMethodField()
     subscription_id = serializers.SerializerMethodField()
     subscription_number = serializers.SerializerMethodField()
     subscription_end_date = serializers.SerializerMethodField()
@@ -852,6 +853,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
             'current_holder_organization_name', 'current_holder_user_name',
             'customer_name',
             'vehicle_plate',
+            'subscription_organization_id',
             'subscription_id', 'subscription_number', 'subscription_end_date',
             'subscription_device_type', 'subscription_device_type_display',
             'replacement_device_id', 'replacement_device_imei', 'replacement_relation_direction',
@@ -911,6 +913,12 @@ class DeviceListSerializer(serializers.ModelSerializer):
 
         obj._display_subscription_link_cache = result
         return result
+
+    def get_subscription_organization_id(self, obj):
+        link = self._display_subscription_link(obj)
+        if not link or not link.subscription_id:
+            return None
+        return link.subscription.organization_id
 
     def get_subscription_id(self, obj):
         link = self._display_subscription_link(obj)
