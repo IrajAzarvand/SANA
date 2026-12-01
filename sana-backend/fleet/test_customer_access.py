@@ -2766,9 +2766,14 @@ class OrganizationDeviceBranchChangeApiTests(TestCase):
                 ended_at__isnull=True,
             ).exists()
         )
+        self.old_fallback.refresh_from_db()
+        self.assertEqual(
+            self.old_fallback.ended_at,
+            self.old_fallback.started_at,
+        )
         self.assertEqual(
             DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
-            2,
+            3,
         )
 
     def test_change_branch_allows_same_branch_as_connected_vehicle(self):
