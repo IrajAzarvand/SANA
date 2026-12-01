@@ -81,6 +81,7 @@ export default function SubscriptionDetail() {
   const [editAddDeviceModalOpen, setEditAddDeviceModalOpen] = useState(false);
   const [editDevicePickerModalOpen, setEditDevicePickerModalOpen] = useState(false);
   const [editCustomerLoading, setEditCustomerLoading] = useState(false);
+  const [editCustomerLoadFailed, setEditCustomerLoadFailed] = useState(false);
   const [renewModalOpen, setRenewModalOpen] = useState(false);
   const [renewForm, setRenewForm] = useState({
     new_end_date: '',
@@ -199,6 +200,7 @@ export default function SubscriptionDetail() {
     setEditCustomer(customerDefaults);
     setEditNewDevice({ device_id: '', start_date: subscription.start_date, end_date: subscription.end_date });
     setActionError('');
+    setEditCustomerLoadFailed(false);
     setEditCustomerLoading(true);
     setEditModalOpen(true);
 
@@ -216,10 +218,13 @@ export default function SubscriptionDetail() {
           first_name: user.first_name || '', last_name: user.last_name || '', mobile: user.mobile || '',
           national_id: user.national_id || '', address: user.address || '',
         });
+      } else {
+        throw new Error('شناسه مشتری برای بارگذاری اطلاعات کامل در دسترس نیست.');
       }
     } catch (err) {
       console.error('Error loading customer details for edit:', err);
-      setActionError('اطلاعات مشتری برای ویرایش کامل بارگذاری نشد.');
+      setEditCustomerLoadFailed(true);
+      setActionError('اطلاعات مشتری برای ویرایش کامل بارگذاری نشد. فرم را ببندید و دوباره باز کنید؛ تا زمان بارگذاری موفق، ذخیره تغییرات غیرفعال است.');
     } finally {
       setEditCustomerLoading(false);
     }
@@ -227,6 +232,10 @@ export default function SubscriptionDetail() {
 
   const handleModify = async (e) => {
     e.preventDefault();
+    if (editCustomerLoading || editCustomerLoadFailed) {
+      setActionError('تا زمان بارگذاری موفق اطلاعات کامل مشتری، امکان ذخیره ویرایش وجود ندارد.');
+      return;
+    }
     if (!editForm.start_date || !editForm.end_date || editForm.start_date > editForm.end_date) {
       setActionError('بازه تاریخ قرارداد نامعتبر است.');
       return;
@@ -1403,7 +1412,7 @@ export default function SubscriptionDetail() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setEditModalOpen(false)} disabled={saving}>انصراف</Button>
-            <Button type="submit" form="edit-form" disabled={saving || editCustomerLoading}>
+            <Button type="submit" form="edit-form" disabled={saving || editCustomerLoading || editCustomerLoadFailed}>
               {saving ? 'در حال ذخیره...' : 'ذخیره تغییرات'}
             </Button>
           </>
