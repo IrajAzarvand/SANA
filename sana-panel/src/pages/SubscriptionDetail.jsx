@@ -191,20 +191,14 @@ export default function SubscriptionDetail() {
     setEditModalOpen(true);
 
     try {
-      if (isOrg) {
-        if (!subscription.organization) {
-          throw new Error('شناسه سازمان مشتری برای بارگذاری اطلاعات کامل در دسترس نیست.');
-        }
+      if (isOrg && subscription.organization) {
         const org = await organizationsAPI.get(subscription.organization);
         setEditCustomer({
           name: org.name || '', code: org.code || '', registration_number: org.registration_number || '',
           economy_code: org.economy_code || '', phone: org.phone || '', email: org.email || '',
           address: org.address || '', website: org.website || '',
         });
-      } else {
-        if (!subscription.user) {
-          throw new Error('شناسه مشتری شخصی برای بارگذاری اطلاعات کامل در دسترس نیست.');
-        }
+      } else if (!isOrg && subscription.user) {
         const user = await usersAPI.get(subscription.user);
         setEditCustomer({
           first_name: user.first_name || '', last_name: user.last_name || '', mobile: user.mobile || '',
@@ -318,7 +312,7 @@ export default function SubscriptionDetail() {
     }));
   };
 
-  const openRenewModal = async () => {
+  const openRenewModal = useCallback(async () => {
     const customerDefaults = isOrg
       ? {
           name: subscription.organization_name || '',
@@ -359,7 +353,10 @@ export default function SubscriptionDetail() {
     setRenewModalOpen(true);
 
     try {
-      if (isOrg && subscription.organization) {
+      if (isOrg) {
+        if (!subscription.organization) {
+          throw new Error('شناسه سازمان مشتری برای بارگذاری اطلاعات کامل در دسترس نیست.');
+        }
         const org = await organizationsAPI.get(subscription.organization);
         setRenewCustomer({
           name: org.name || '',
@@ -371,7 +368,10 @@ export default function SubscriptionDetail() {
           address: org.address || '',
           website: org.website || '',
         });
-      } else if (!isOrg && subscription.user) {
+      } else {
+        if (!subscription.user) {
+          throw new Error('شناسه مشتری شخصی برای بارگذاری اطلاعات کامل در دسترس نیست.');
+        }
         const user = await usersAPI.get(subscription.user);
         setRenewCustomer({
           first_name: user.first_name || '',
@@ -388,7 +388,7 @@ export default function SubscriptionDetail() {
     } finally {
       setRenewCustomerLoading(false);
     }
-  };
+  }, [isOrg, subscription]);
 
   // Deep-link renewal requests must use the same guarded customer-loading path.
   useEffect(() => {
