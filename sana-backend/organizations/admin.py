@@ -120,7 +120,7 @@ class SubscriptionAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
-    @admin.display(description='وضعیت مؤثر', ordering='status')
+    @admin.display(description='وضعیت مؤثر')
     def effective_status_display(self, obj):
         return obj.computed_status
 
