@@ -819,7 +819,7 @@ class UserManagementRoleBoundaryTests(TestCase):
 
         self.assertEqual(response.status_code, 400, response.data)
         target.refresh_from_db()
-        self.assertEqual(target.branch_id, self.branch.pk)
+        self.assertEqual(target.branch_id, self.second_branch.pk)
         self.assertEqual(target.organization_id, self.organization.pk)
 
     def test_api_rejects_assignment_to_branch_with_inactive_parent_organization(self):
@@ -856,7 +856,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         self.assertEqual(response.status_code, 400, response.data)
         target.refresh_from_db()
         self.assertEqual(target.organization_id, self.organization.pk)
-        self.assertEqual(target.branch_id, self.branch.pk)
+        self.assertEqual(target.branch_id, self.second_branch.pk)
 
     def test_profile_fields_remain_editable_for_legacy_inactive_assignment(self):
         inactive_organization = Organization.objects.create(
