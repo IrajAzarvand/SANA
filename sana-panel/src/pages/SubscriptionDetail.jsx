@@ -2157,12 +2157,13 @@ function getChangeDisplay(change) {
   const fieldLabel = changeFieldLabels[change.field_name] || change.field_name || 'تغییر';
 
   if (change.entity_type === 'SubscriptionPaymentAllocation') {
-    let allocation = null;
-    try {
-      allocation = JSON.parse(change.new_value || '');
-    } catch {
-      allocation = null;
-    }
+    const allocation = (() => {
+      try {
+        return JSON.parse(change.new_value || '');
+      } catch {
+        return null;
+      }
+    })();
     if (allocation) {
       const target = allocation.allocation_type === 'contract_advance'
         ? 'پیش‌پرداخت قرارداد'
@@ -2181,12 +2182,14 @@ function getChangeDisplay(change) {
   if (change.entity_type === 'SubscriptionInstallmentPlan' && change.field_name === 'schedule') {
     const formatPlan = (raw) => {
       if (!raw) return 'بدون برنامه فعال یا بدون مانده قابل تقسیط';
-      let plan = null;
-      try {
-        plan = JSON.parse(raw);
-      } catch {
-        return String(raw);
-      }
+      const plan = (() => {
+        try {
+          return JSON.parse(raw);
+        } catch {
+          return null;
+        }
+      })();
+      if (!plan) return String(raw);
       if (!plan) return 'بدون برنامه فعال یا بدون مانده قابل تقسیط';
       const amount = Number(plan.scheduled_amount || 0).toLocaleString('fa-IR');
       const installments = (plan.installments || []).map((item) => {
