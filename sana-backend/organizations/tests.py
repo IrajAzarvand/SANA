@@ -2366,6 +2366,45 @@ class SubscriptionRenewalAssociationSnapshotTests(TestCase):
         self.assertEqual(snapshot[0]['as_of'], self.original_end_date.isoformat())
 
 
+    def test_company_manager_can_view_expiry_snapshot_after_device_access_ends(self):
+        from types import SimpleNamespace
+        from organizations.serializers import SubscriptionOperationSerializer
+
+        new_end_date = timezone.localdate() + timedelta(days=90)
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/renew/',
+            {'new_end_date': new_end_date.isoformat()},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+
+        # Simulate the device being removed after renewal. Current operational
+        # access is gone, but the historical contract snapshot remains visible
+        # to the manager of the organization that owned this contract.
+        self.link.unassigned_at = timezone.now()
+        self.link.save(update_fields=['unassigned_at'])
+        self.access.ended_at = timezone.now()
+        self.access.save(update_fields=['ended_at'])
+
+        manager = User.objects.create_user(
+            username='renew-snapshot-company-manager',
+            password='test-password-123',
+            role='main_user',
+            account_type='organization',
+            organization=self.organization,
+        )
+        operation = self.subscription.operations.get(operation_type='renew')
+        serialized = SubscriptionOperationSerializer(
+            operation,
+            context={'request': SimpleNamespace(user=manager)},
+        ).data
+
+        self.assertEqual(len(serialized['association_snapshot']), 1)
+        snapshot = serialized['association_snapshot'][0]
+        self.assertEqual(snapshot['device_imei'], self.device.imei)
+        self.assertEqual(snapshot['branch_name'], self.branch.name)
+        self.assertEqual(snapshot['vehicle_plate'], self.vehicle.plate)
+
 class SubscriptionActivationLifecycleTests(TestCase):
     def setUp(self):
         self.client = APIClient()
