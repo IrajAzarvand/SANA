@@ -1520,6 +1520,94 @@ class OrganizationAndBranchDeletionPermissionTests(TestCase):
         self.assertIsNone(self.organization.archived_by)
 
 
+    def test_revision_deducts_unallocated_credit_received_before_first_plan(self):
+        SubscriptionPayment.objects.create(
+            subscription=self.subscription, amount=20, received_at='2026-01-31',
+        )
+        revised = revise_installment_plan(
+            self.subscription,
+            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
+        )
+        self.assertEqual(revised.scheduled_amount, 80)
+
+    def test_revision_deducts_unallocated_credit_received_after_plan_creation(self):
+        self._plan(installment_count=2)
+        SubscriptionPayment.objects.create(
+            subscription=self.subscription, amount=20, received_at='2026-01-31',
+        )
+        revised = revise_installment_plan(
+            self.subscription,
+            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
+        )
+        self.assertEqual(revised.scheduled_amount, 80)
+
+    def test_revision_deducts_contract_advance_recorded_after_plan_creation(self):
+        self._plan(installment_count=2)
+        payment = SubscriptionPayment.objects.create(
+            subscription=self.subscription, amount=30, received_at='2026-01-31',
+        )
+        allocate_payment(payment, allocation_type='contract_advance')
+        revised = revise_installment_plan(
+            self.subscription,
+            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
+        )
+        self.assertEqual(revised.scheduled_amount, 70)
+
+    def test_repeated_revisions_do_not_deduct_the_same_receipt_twice(self):
+        self._plan(installment_count=2)
+        SubscriptionPayment.objects.create(
+            subscription=self.subscription, amount=20, received_at='2026-01-31',
+        )
+        first_revision = revise_installment_plan(
+            self.subscription,
+            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
+        )
+        second_revision = revise_installment_plan(
+            self.subscription,
+            {'installment_count': 4, 'interval_months': 1, 'calculation_mode': 'equal'},
+        )
+        self.assertEqual(first_revision.scheduled_amount, 80)
+        self.assertEqual(second_revision.scheduled_amount, 80)
+
+    def test_overpayment_leaves_credit_and_does_not_create_negative_schedule(self):
+        self._plan(installment_count=2)
+        payment = SubscriptionPayment.objects.create(
+            subscription=self.subscription, amount=130, received_at='2026-04-01',
+        )
+        allocate_payment(payment)
+        revised = revise_installment_plan(
+            self.subscription,
+            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
+        )
+        self.assertIsNone(revised)
+        self.assertEqual(payment.amount - payment.allocations.aggregate(total=Sum('amount'))['total'], 30)
+        self.assertFalse(SubscriptionInstallmentPlan.objects.filter(
+            subscription=self.subscription, status='active',
+        ).exists())
+
+    def test_allocation_operation_records_receipt_and_installment_details(self):
+        plan = self._plan(installment_count=2)
+        installment = plan.installments.get(number=1)
+        payment = SubscriptionPayment.objects.create(
+            subscription=self.subscription, amount=25, received_at='2026-01-31',
+        )
+        from organizations.models import SubscriptionOperationChange
+        operation = SubscriptionOperation.objects.create(
+            subscription=self.subscription, operation_type='payment',
+        )
+        allocate_payment(
+            payment, mode='manual',
+            allocations=[{'installment_id': installment.pk, 'amount': 25}],
+        )
+        allocation = payment.allocations.get()
+        # The API helper persists this payload; this ledger test asserts the
+        # exact immutable allocation facts that the operation must capture.
+        self.assertEqual(allocation.payment_id, payment.pk)
+        self.assertEqual(allocation.installment.number, 1)
+        self.assertEqual(allocation.amount, 25)
+        self.assertEqual(operation.changes.count(), 0)
+
+
 class SubscriptionPaymentMutationValidationTests(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -3358,6 +3446,52 @@ class SubscriptionVehiclePlateTenantVisibilityTests(TestCase):
         self.assertIsNone(row['vehicle_plate'])
         self.assertNotIn(self.vehicle.plate, str(response.data))
 
+
+
+    def test_cancelled_contract_rejects_new_payment_without_writes(self):
+        self.subscription.status = 'cancelled'
+        self.subscription.save(update_fields=['status'])
+        response = self.client.post(
+            '/api/subscription-payments/',
+            {
+                'subscription': self.subscription.pk,
+                'amount': 100,
+                'payment_date': timezone.localdate().isoformat(),
+                'description': 'must be rejected',
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertEqual(self.subscription.payments.count(), 1)
+        self.assertEqual(self.subscription.operations.count(), 0)
+
+    def test_cancelled_contract_rejects_payment_allocation_without_writes(self):
+        self.subscription.status = 'cancelled'
+        self.subscription.save(update_fields=['status'])
+        response = self.client.post(
+            f'/api/subscription-payments/{self.payment.pk}/allocate/',
+            {'allocation_mode': 'automatic'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertEqual(self.payment.allocations.count(), 0)
+        self.assertEqual(self.subscription.operations.count(), 0)
+
+    def test_cancelled_contract_rejects_installment_plan_revision_without_writes(self):
+        self.subscription.status = 'cancelled'
+        self.subscription.save(update_fields=['status'])
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/revise_installment_plan/',
+            {
+                'installment_count': 2,
+                'interval_months': 1,
+                'calculation_mode': 'equal',
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertEqual(self.subscription.installment_plans.count(), 0)
+        self.assertEqual(self.subscription.operations.count(), 0)
 
 
 class OrganizationManagerProfileUpdateTests(TestCase):

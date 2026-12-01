@@ -897,6 +897,43 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         subscription = self.get_object()
         with transaction.atomic():
             subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            if subscription.status == 'cancelled':
+                return Response(
+                    {'detail': 'برنامه اقساط قرارداد لغوشده قابل بازتنظیم نیست.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            from .models import SubscriptionInstallmentPlan
+            import json
+            previous_plan = SubscriptionInstallmentPlan.objects.filter(
+                subscription=subscription, status='active',
+            ).prefetch_related('installments__allocations').first()
+
+            def plan_snapshot(plan):
+                if not plan:
+                    return None
+                return {
+                    'version': plan.version,
+                    'scheduled_amount': str(plan.scheduled_amount),
+                    'installment_count': plan.installment_count,
+                    'interval_months': plan.interval_months,
+                    'calculation_mode': plan.calculation_mode,
+                    'surplus_policy': plan.surplus_policy,
+                    'installments': [
+                        {
+                            'id': item.pk,
+                            'number': item.number,
+                            'amount': str(item.amount),
+                            'due_date': item.due_date.isoformat(),
+                            'allocated_amount': str(sum(
+                                (allocation.amount for allocation in item.allocations.all()),
+                                start=__import__('decimal').Decimal('0'),
+                            )),
+                        }
+                        for item in plan.installments.filter(status='active').order_by('number')
+                    ],
+                }
+
+            old_plan_snapshot = plan_snapshot(previous_plan)
             operation = SubscriptionOperation.objects.create(
                 subscription=subscription,
                 operation_type='modify',
@@ -905,12 +942,12 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 new_start_date=subscription.start_date,
                 old_end_date=subscription.end_date,
                 new_end_date=subscription.end_date,
-                old_status=subscription.status,
-                new_status=subscription.status,
-                notes='بازتنظیم برنامه اقساط؛ اقساط پرداخت‌شده و تخصیص‌های قبلی حفظ شدند.',
+                old_status=subscription.computed_status,
+                new_status=subscription.computed_status,
+                notes='بازتنظیم برنامه اقساط بر اساس مانده واقعی پس از کسر تمام دریافتی‌های قرارداد؛ نسخه‌های قبلی حفظ شدند.',
             )
             old_price = subscription.price
-            revise_installment_plan(
+            new_plan = revise_installment_plan(
                 subscription,
                 request.data,
                 created_by=request.user,
@@ -924,6 +961,13 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     old_value=str(old_price),
                     new_value=str(subscription.price),
                 )
+            SubscriptionOperationChange.objects.create(
+                operation=operation,
+                entity_type='SubscriptionInstallmentPlan',
+                field_name='schedule',
+                old_value=json.dumps(old_plan_snapshot, ensure_ascii=False, default=str) if old_plan_snapshot else '',
+                new_value=json.dumps(plan_snapshot(new_plan), ensure_ascii=False, default=str) if new_plan else '',
+            )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
     @action(detail=True, methods=['get'])
@@ -1211,6 +1255,36 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
 # SubscriptionPayment
 # ═══════════════════════════════════════════════
 
+def _record_payment_allocation_changes(operation, payment):
+    """Persist immutable allocation details in the contract operation history."""
+    from decimal import Decimal
+    from django.db.models import Sum
+    from .models import SubscriptionPaymentAllocation
+    import json
+
+    allocations = payment.allocations.select_related('installment').order_by('created_at', 'pk')
+    total_allocated = allocations.aggregate(total=Sum('amount'))['total'] or Decimal('0')
+    unallocated_after = max(Decimal(payment.amount) - total_allocated, Decimal('0'))
+    for allocation in allocations:
+        payload = {
+            'payment_id': payment.pk,
+            'allocation_id': allocation.pk,
+            'allocation_type': allocation.allocation_type,
+            'installment_id': allocation.installment_id,
+            'installment_number': allocation.installment.number if allocation.installment else None,
+            'amount': str(allocation.amount),
+            'created_at': allocation.created_at.isoformat(),
+            'unallocated_after': str(unallocated_after),
+        }
+        SubscriptionOperationChange.objects.create(
+            operation=operation,
+            entity_type='SubscriptionPaymentAllocation',
+            field_name=f'allocation:{allocation.pk}',
+            old_value='',
+            new_value=json.dumps(payload, ensure_ascii=False),
+        )
+
+
 class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
     queryset = SubscriptionPayment.objects.select_related('subscription').all()
     serializer_class = SubscriptionPaymentSerializer
@@ -1249,14 +1323,21 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
         allocation_mode = request.data.get('allocation_mode', 'automatic')
         allocations = request.data.get('allocations')
         with transaction.atomic():
+            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            if subscription.status == 'cancelled':
+                return Response(
+                    {'detail': 'برای قرارداد لغوشده امکان ثبت دریافتی جدید وجود ندارد.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
             operation = SubscriptionOperation.objects.create(
                 subscription=subscription,
                 operation_type='payment',
                 performed_by=request.user,
                 old_end_date=subscription.end_date,
                 new_end_date=subscription.end_date,
+                notes=f'ثبت دریافتی به مبلغ {serializer.validated_data["amount"]}',
             )
-            instance = serializer.save(operation=operation)
+            instance = serializer.save(subscription=subscription, operation=operation)
             if allocation_mode == 'contract_advance':
                 from decimal import Decimal
                 from django.db.models import Sum
@@ -1278,6 +1359,7 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
                     mode=allocation_mode,
                     allocations=allocations,
                 )
+            _record_payment_allocation_changes(operation, instance)
         return Response(self.get_serializer(instance).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
@@ -1289,12 +1371,21 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
         allocation_mode = request.data.get('allocation_mode', 'automatic')
         allocations = request.data.get('allocations')
         with transaction.atomic():
-            SubscriptionOperation.objects.create(
-                subscription=payment.subscription,
+            subscription = Subscription.objects.select_for_update().get(pk=payment.subscription_id)
+            if subscription.status == 'cancelled':
+                return Response(
+                    {'detail': 'برای قرارداد لغوشده امکان تخصیص مجدد دریافتی وجود ندارد.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            payment = SubscriptionPayment.objects.select_for_update().get(
+                pk=payment.pk, subscription=subscription,
+            )
+            operation = SubscriptionOperation.objects.create(
+                subscription=subscription,
                 operation_type='payment',
                 performed_by=request.user,
-                old_end_date=payment.subscription.end_date,
-                new_end_date=payment.subscription.end_date,
+                old_end_date=subscription.end_date,
+                new_end_date=subscription.end_date,
                 notes=f'تخصیص مجدد دریافتی شماره {payment.id}',
             )
             allocate_payment(
@@ -1302,6 +1393,7 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
                 mode=allocation_mode,
                 allocations=allocations,
             )
+            _record_payment_allocation_changes(operation, payment)
         payment.refresh_from_db()
         return Response(self.get_serializer(payment).data)
 
