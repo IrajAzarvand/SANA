@@ -5,9 +5,12 @@ from django.db.models import F
 def mark_existing_contract_date_links(apps, schema_editor):
     SubscriptionDevice = apps.get_model('organizations', 'SubscriptionDevice')
     db_alias = schema_editor.connection.alias
-    SubscriptionDevice.objects.using(db_alias).filter(
+    matching_ids = SubscriptionDevice.objects.using(db_alias).filter(
         start_date=F('subscription__start_date'),
         end_date=F('subscription__end_date'),
+    ).values_list('pk', flat=True)
+    SubscriptionDevice.objects.using(db_alias).filter(
+        pk__in=matching_ids,
     ).update(uses_contract_dates=True)
 
 
