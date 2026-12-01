@@ -2182,14 +2182,15 @@ function getChangeDisplay(change) {
   if (change.entity_type === 'SubscriptionInstallmentPlan' && change.field_name === 'schedule') {
     const formatPlan = (raw) => {
       if (!raw) return 'بدون برنامه فعال یا بدون مانده قابل تقسیط';
-      const plan = (() => {
+      const parsedPlan = (() => {
         try {
-          return JSON.parse(raw);
+          return { ok: true, value: JSON.parse(raw) };
         } catch {
-          return null;
+          return { ok: false, value: null };
         }
       })();
-      if (!plan) return String(raw);
+      if (!parsedPlan.ok) return String(raw);
+      const plan = parsedPlan.value;
       if (!plan) return 'بدون برنامه فعال یا بدون مانده قابل تقسیط';
       const amount = Number(plan.scheduled_amount || 0).toLocaleString('fa-IR');
       const installments = (plan.installments || []).map((item) => {
