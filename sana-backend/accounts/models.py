@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 
@@ -132,6 +133,13 @@ class User(AbstractBaseUser, PermissionsMixin):
     class Meta:
         verbose_name = 'کاربر'
         verbose_name_plural = 'کاربران'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['branch'],
+                condition=Q(role='branch_manager', branch__isnull=False),
+                name='accounts_one_branch_manager_per_branch',
+            ),
+        ]
 
     def delete(self, *args, **kwargs):
         from django.core.exceptions import ValidationError
