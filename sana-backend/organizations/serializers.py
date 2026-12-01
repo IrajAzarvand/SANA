@@ -717,6 +717,38 @@ class SubscriptionOperationSerializer(serializers.ModelSerializer):
 # Subscription
 # ═══════════════════════════════════════════════
 
+def _subscription_due_balances(obj):
+    """Return net overdue/future balances after applying unallocated contract credit."""
+    from decimal import Decimal
+    from django.db.models import Sum
+
+    plan = obj.installment_plans.filter(status='active').first()
+    if not plan:
+        return Decimal('0'), Decimal('0')
+
+    today = timezone.localdate()
+    overdue = Decimal('0')
+    future = Decimal('0')
+    for installment in plan.installments.filter(status='active'):
+        allocated = installment.allocations.aggregate(value=Sum('amount'))['value'] or Decimal('0')
+        remaining = max(Decimal(installment.amount) - allocated, Decimal('0'))
+        if installment.due_date < today:
+            overdue += remaining
+        else:
+            future += remaining
+
+    receipts = obj.payments.aggregate(value=Sum('amount'))['value'] or Decimal('0')
+    allocations = SubscriptionPaymentAllocation.objects.filter(
+        payment__subscription=obj
+    ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
+    credit = max(Decimal(receipts) - Decimal(allocations), Decimal('0'))
+
+    overdue_credit = min(overdue, credit)
+    overdue -= overdue_credit
+    future = max(future - max(credit - overdue_credit, Decimal('0')), Decimal('0'))
+    return overdue, future
+
+
 class SubscriptionSerializer(serializers.ModelSerializer):
     """سریالایزر کامل قرارداد با nested"""
 
@@ -807,14 +839,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
         return self.get_total_payment_amount(obj)
 
     def get_future_payment_amount(self, obj):
-        today = timezone.localdate()
-        plan = obj.installment_plans.filter(status='active').first()
-        if not plan:
-            return 0
-        return sum(
-            max(installment.amount - (installment.allocations.aggregate(total=Sum('amount'))['total'] or 0), 0)
-            for installment in plan.installments.filter(status='active', due_date__gt=today)
-        )
+        return self.get_future_due_balance(obj)
 
     def get_outstanding_payment_amount(self, obj):
         return max(obj.price - self.get_total_payment_amount(obj), 0)
@@ -827,25 +852,11 @@ class SubscriptionSerializer(serializers.ModelSerializer):
         plans = obj.installment_plans.prefetch_related('installments__allocations').order_by('-version')
         return SubscriptionInstallmentPlanSerializer(plans, many=True).data
 
-    def _remaining_by_due(self, obj, overdue):
-        from django.db.models import Sum
-        today = timezone.localdate()
-        plan = obj.installment_plans.filter(status='active').first()
-        if not plan:
-            return 0
-        qs = plan.installments.filter(status='active')
-        qs = qs.filter(due_date__lt=today) if overdue else qs.filter(due_date__gte=today)
-        total = 0
-        for installment in qs:
-            allocated = installment.allocations.aggregate(value=Sum('amount'))['value'] or 0
-            total += max(installment.amount - allocated, 0)
-        return total
-
     def get_overdue_balance(self, obj):
-        return self._remaining_by_due(obj, True)
+        return _subscription_due_balances(obj)[0]
 
     def get_future_due_balance(self, obj):
-        return self._remaining_by_due(obj, False)
+        return _subscription_due_balances(obj)[1]
 
     def get_unallocated_credit(self, obj):
         from django.db.models import Sum
@@ -901,37 +912,16 @@ class SubscriptionListSerializer(serializers.ModelSerializer):
         return self.get_total_payment_amount(obj)
 
     def get_future_payment_amount(self, obj):
-        plan = obj.installment_plans.filter(status='active').first()
-        if not plan:
-            return 0
-        return sum(
-            max(item.amount - (item.allocations.aggregate(value=Sum('amount'))['value'] or 0), 0)
-            for item in plan.installments.filter(status='active', due_date__gt=timezone.localdate())
-        )
+        return self.get_future_due_balance(obj)
 
     def get_outstanding_payment_amount(self, obj):
         return max(obj.price - self.get_total_payment_amount(obj), 0)
 
     def get_overdue_balance(self, obj):
-        from django.db.models import Sum
-        plan = obj.installment_plans.filter(status='active').first()
-        if not plan:
-            return 0
-        return sum(
-            max(item.amount - (item.allocations.aggregate(value=Sum('amount'))['value'] or 0), 0)
-            for item in plan.installments.filter(status='active', due_date__lt=timezone.localdate())
-        )
+        return _subscription_due_balances(obj)[0]
 
     def get_future_due_balance(self, obj):
-        from django.db.models import Sum
-        plan = obj.installment_plans.filter(status='active').first()
-        if not plan:
-            return 0
-        total = 0
-        for item in plan.installments.filter(status='active', due_date__gte=timezone.localdate()):
-            allocated = item.allocations.aggregate(value=Sum('amount'))['value'] or 0
-            total += max(item.amount - allocated, 0)
-        return total
+        return _subscription_due_balances(obj)[1]
 
     def get_unallocated_credit(self, obj):
         from django.db.models import Sum
