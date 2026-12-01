@@ -894,6 +894,72 @@ class SubscriptionInstallmentLedgerTests(TestCase):
         self.assertEqual(revised_installment.due_date, second.due_date)
 
 
+    def test_revision_deducts_unallocated_credit_received_before_first_plan(self):
+        SubscriptionPayment.objects.create(
+            subscription=self.subscription, amount=20, received_at='2026-01-31',
+        )
+        revised = revise_installment_plan(
+            self.subscription,
+            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
+        )
+        self.assertEqual(revised.scheduled_amount, 80)
+
+    def test_revision_deducts_unallocated_credit_received_after_plan_creation(self):
+        self._plan(installment_count=2)
+        SubscriptionPayment.objects.create(
+            subscription=self.subscription, amount=20, received_at='2026-01-31',
+        )
+        revised = revise_installment_plan(
+            self.subscription,
+            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
+        )
+        self.assertEqual(revised.scheduled_amount, 80)
+
+    def test_revision_deducts_contract_advance_recorded_after_plan_creation(self):
+        self._plan(installment_count=2)
+        payment = SubscriptionPayment.objects.create(
+            subscription=self.subscription, amount=30, received_at='2026-01-31',
+        )
+        allocate_payment(payment, allocation_type='contract_advance')
+        revised = revise_installment_plan(
+            self.subscription,
+            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
+        )
+        self.assertEqual(revised.scheduled_amount, 70)
+
+    def test_repeated_revisions_do_not_deduct_the_same_receipt_twice(self):
+        self._plan(installment_count=2)
+        SubscriptionPayment.objects.create(
+            subscription=self.subscription, amount=20, received_at='2026-01-31',
+        )
+        first_revision = revise_installment_plan(
+            self.subscription,
+            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
+        )
+        second_revision = revise_installment_plan(
+            self.subscription,
+            {'installment_count': 4, 'interval_months': 1, 'calculation_mode': 'equal'},
+        )
+        self.assertEqual(first_revision.scheduled_amount, 80)
+        self.assertEqual(second_revision.scheduled_amount, 80)
+
+    def test_overpayment_leaves_credit_and_does_not_create_negative_schedule(self):
+        self._plan(installment_count=2)
+        payment = SubscriptionPayment.objects.create(
+            subscription=self.subscription, amount=130, received_at='2026-04-01',
+        )
+        allocate_payment(payment)
+        revised = revise_installment_plan(
+            self.subscription,
+            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
+        )
+        self.assertIsNone(revised)
+        self.assertEqual(payment.amount - payment.allocations.aggregate(total=Sum('amount'))['total'], 30)
+        self.assertFalse(SubscriptionInstallmentPlan.objects.filter(
+            subscription=self.subscription, status='active',
+        ).exists())
+
+
 class PersonalSubscriptionReadOnlyAccessTests(TestCase):
     def test_contract_number_lookup_is_limited_to_site_and_company_managers(self):
         self.client.force_authenticate(user=self.personal_user)
@@ -1297,72 +1363,6 @@ class PersonalSubscriptionReadOnlyAccessTests(TestCase):
         self.own_subscription.refresh_from_db()
         self.assertEqual(self.own_subscription.status, 'active')
         self.assertEqual(self.own_subscription.notes, '')
-
-
-    def test_revision_deducts_unallocated_credit_received_before_first_plan(self):
-        SubscriptionPayment.objects.create(
-            subscription=self.subscription, amount=20, received_at='2026-01-31',
-        )
-        revised = revise_installment_plan(
-            self.subscription,
-            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
-        )
-        self.assertEqual(revised.scheduled_amount, 80)
-
-    def test_revision_deducts_unallocated_credit_received_after_plan_creation(self):
-        self._plan(installment_count=2)
-        SubscriptionPayment.objects.create(
-            subscription=self.subscription, amount=20, received_at='2026-01-31',
-        )
-        revised = revise_installment_plan(
-            self.subscription,
-            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
-        )
-        self.assertEqual(revised.scheduled_amount, 80)
-
-    def test_revision_deducts_contract_advance_recorded_after_plan_creation(self):
-        self._plan(installment_count=2)
-        payment = SubscriptionPayment.objects.create(
-            subscription=self.subscription, amount=30, received_at='2026-01-31',
-        )
-        allocate_payment(payment, allocation_type='contract_advance')
-        revised = revise_installment_plan(
-            self.subscription,
-            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
-        )
-        self.assertEqual(revised.scheduled_amount, 70)
-
-    def test_repeated_revisions_do_not_deduct_the_same_receipt_twice(self):
-        self._plan(installment_count=2)
-        SubscriptionPayment.objects.create(
-            subscription=self.subscription, amount=20, received_at='2026-01-31',
-        )
-        first_revision = revise_installment_plan(
-            self.subscription,
-            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
-        )
-        second_revision = revise_installment_plan(
-            self.subscription,
-            {'installment_count': 4, 'interval_months': 1, 'calculation_mode': 'equal'},
-        )
-        self.assertEqual(first_revision.scheduled_amount, 80)
-        self.assertEqual(second_revision.scheduled_amount, 80)
-
-    def test_overpayment_leaves_credit_and_does_not_create_negative_schedule(self):
-        self._plan(installment_count=2)
-        payment = SubscriptionPayment.objects.create(
-            subscription=self.subscription, amount=130, received_at='2026-04-01',
-        )
-        allocate_payment(payment)
-        revised = revise_installment_plan(
-            self.subscription,
-            {'installment_count': 2, 'interval_months': 1, 'calculation_mode': 'equal'},
-        )
-        self.assertIsNone(revised)
-        self.assertEqual(payment.amount - payment.allocations.aggregate(total=Sum('amount'))['total'], 30)
-        self.assertFalse(SubscriptionInstallmentPlan.objects.filter(
-            subscription=self.subscription, status='active',
-        ).exists())
 
 
 class OrganizationAndBranchDeletionPermissionTests(TestCase):
