@@ -23,6 +23,7 @@ from .serializers import (
     CustomTokenObtainPairSerializer,
 )
 from .permissions import IsSiteAdminOrReadOnly, IsMainUserOrSiteAdmin
+from .user_assignment import validate_branch_manager_slot
 
 from organizations.models import (
     SubscriptionDevice,
@@ -281,6 +282,17 @@ class UserViewSet(viewsets.ModelViewSet):
         tenant_is_active = not organization or organization.status == 'active'
         if branch and branch.status != 'active':
             tenant_is_active = False
+
+        # An archived branch manager no longer occupies the branch's manager
+        # slot. Do not restore that appointment if another manager has since
+        # been appointed to the same branch.
+        if user.role == 'branch_manager':
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            try:
+                validate_branch_manager_slot(branch, user_id=user.pk)
+            except DjangoValidationError as exc:
+                detail = getattr(exc, 'message_dict', None) or exc.messages
+                raise ValidationError(detail) from exc
 
         # Restore the account record even if its tenant is inactive, but never
         # reactivate access until both organization and branch are active.
