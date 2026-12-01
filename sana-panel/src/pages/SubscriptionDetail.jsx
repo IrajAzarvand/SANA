@@ -484,7 +484,7 @@ export default function SubscriptionDetail() {
     }));
     setRenewNewDevice({
       device_id: '',
-      start_date: subscription.end_date,
+      start_date: subscription.start_date,
       end_date: renewForm.new_end_date || subscription.end_date,
     });
     setActionError('');
@@ -1438,8 +1438,34 @@ export default function SubscriptionDetail() {
           <div className="border border-border-base rounded-card p-4 space-y-4">
             <h3 className="text-sm font-semibold text-text-primary">اطلاعات قرارداد</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <JalaliDatePicker label="تاریخ شروع قرارداد" value={editForm.start_date} onChange={(val) => setEditForm((prev) => ({...prev, start_date: val, end_date: prev.end_date && val && prev.end_date < val ? '' : prev.end_date}))} required />
-              <JalaliDatePicker label="تاریخ پایان قرارداد" value={editForm.end_date} minDate={editForm.start_date} onChange={(val) => setEditForm({...editForm, end_date: val})} required />
+              <JalaliDatePicker
+                label="تاریخ شروع قرارداد"
+                value={editForm.start_date}
+                onChange={(val) => {
+                  const nextEnd = editForm.end_date && val && editForm.end_date < val ? '' : editForm.end_date;
+                  setEditNewDevice((prev) => (
+                    prev.start_date === editForm.start_date && prev.end_date === editForm.end_date
+                      ? { ...prev, start_date: val, end_date: nextEnd }
+                      : prev
+                  ));
+                  setEditForm((prev) => ({ ...prev, start_date: val, end_date: nextEnd }));
+                }}
+                required
+              />
+              <JalaliDatePicker
+                label="تاریخ پایان قرارداد"
+                value={editForm.end_date}
+                minDate={editForm.start_date}
+                onChange={(val) => {
+                  setEditNewDevice((prev) => (
+                    prev.start_date === editForm.start_date && prev.end_date === editForm.end_date
+                      ? { ...prev, end_date: val }
+                      : prev
+                  ));
+                  setEditForm((prev) => ({ ...prev, end_date: val }));
+                }}
+                required
+              />
             </div>
             <Input label="یادداشت قرارداد" value={editForm.notes} onChange={(e) => setEditForm({...editForm, notes: e.target.value})} />
           </div>
