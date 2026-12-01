@@ -357,7 +357,7 @@ export default function SubscriptionDetail() {
     setRenewNewDevice({
       device_id: '',
       start_date: subscription.start_date,
-      end_date: renewForm.new_end_date || subscription.end_date,
+      end_date: subscription.end_date,
     });
     setRenewPaymentDraft({
       amount: '',
@@ -1604,7 +1604,7 @@ export default function SubscriptionDetail() {
                 setRenewForm({ ...renewForm, new_end_date: val });
                 setRenewNewDevice((prev) => ({
                   ...prev,
-                  end_date: prev.end_date === subscription.end_date ? val : prev.end_date,
+                  end_date: prev.end_date === renewForm.new_end_date ? val : prev.end_date,
                 }));
               }}
               minDate={subscription.end_date}
