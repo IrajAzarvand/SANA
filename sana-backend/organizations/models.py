@@ -345,11 +345,6 @@ class SubscriptionDevice(models.Model):
     # تاریخ‌های خود دستگاه
     start_date = models.DateField(verbose_name='تاریخ شروع دستگاه')
     end_date = models.DateField(verbose_name='تاریخ پایان دستگاه')
-    uses_contract_dates = models.BooleanField(
-        default=False,
-        verbose_name='پیروی از تاریخ‌های قرارداد',
-        help_text='در صورت فعال بودن، بازه دستگاه با تغییر بازه قرارداد همگام می‌شود.',
-    )
 
     # تاریخ‌های فنی
     assigned_at = models.DateTimeField(auto_now_add=True, verbose_name='تاریخ اتصال')
