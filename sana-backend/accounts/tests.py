@@ -178,6 +178,66 @@ class ContractExpirationAccessTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
 
+    def test_inactive_organization_blocks_existing_manager_access_and_refresh_until_reactivated(self):
+        self.subscription.end_date = self.today + timedelta(days=10)
+        self.subscription.save(update_fields=['end_date'])
+        refresh = self.authenticate_as(self.organization_user)
+
+        self.organization.status = 'inactive'
+        self.organization.save(update_fields=['status'])
+
+        denied_api = self.client.get('/api/users/me/')
+        self.assertEqual(denied_api.status_code, 401)
+
+        denied_refresh = self.client.post(
+            '/api/auth/refresh/', {'refresh': refresh}, format='json'
+        )
+        self.assertEqual(denied_refresh.status_code, 400)
+        self.assertIn('detail', denied_refresh.data)
+
+        # The account and session are preserved; reactivation restores access.
+        self.organization.status = 'active'
+        self.organization.save(update_fields=['status'])
+        restored_api = self.client.get('/api/users/me/')
+        self.assertEqual(restored_api.status_code, 200, restored_api.data)
+
+    def test_inactive_parent_organization_blocks_branch_manager_access_and_refresh_until_reactivated(self):
+        branch = Branch.objects.create(
+            organization=self.organization,
+            name='Inactive Tenant Access Branch',
+            code='INACTIVE-TENANT-ACCESS-BRANCH',
+        )
+        branch_manager = User.objects.create_user(
+            username='inactive_tenant_branch_manager',
+            password='test-password-123',
+            account_type='organization',
+            role='branch_manager',
+            organization=self.organization,
+            branch=branch,
+        )
+        self.subscription.end_date = self.today + timedelta(days=10)
+        self.subscription.save(update_fields=['end_date'])
+        refresh = self.authenticate_as(branch_manager)
+
+        self.organization.status = 'inactive'
+        self.organization.save(update_fields=['status'])
+
+        denied_api = self.client.get('/api/users/me/')
+        self.assertEqual(denied_api.status_code, 401)
+
+        denied_refresh = self.client.post(
+            '/api/auth/refresh/', {'refresh': refresh}, format='json'
+        )
+        self.assertEqual(denied_refresh.status_code, 400)
+        self.assertIn('detail', denied_refresh.data)
+
+        # Branch membership cannot bypass the parent organization's status.
+        self.organization.status = 'active'
+        self.organization.save(update_fields=['status'])
+        restored_api = self.client.get('/api/users/me/')
+        self.assertEqual(restored_api.status_code, 200, restored_api.data)
+
+
 class UsernameAvailabilityTests(TestCase):
     def setUp(self):
         self.client = APIClient()
