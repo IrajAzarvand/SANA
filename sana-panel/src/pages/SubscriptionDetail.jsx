@@ -757,7 +757,7 @@ export default function SubscriptionDetail() {
             {['active', 'pending'].includes(subscription.status) && (
               <Button variant="secondary" icon={Ban} onClick={() => handleStatusChange('suspend')}>تعلیق</Button>
             )}
-            {subscription.status === 'suspended' && (
+            {subscription.status === 'suspended' && daysLeft >= 0 && (
               <Button variant="secondary" icon={CheckCircle2} onClick={() => handleStatusChange('activate')}>فعال‌سازی</Button>
             )}
             {['active', 'pending', 'suspended'].includes(subscription.status) && (
