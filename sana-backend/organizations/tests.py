@@ -960,6 +960,36 @@ class SubscriptionInstallmentLedgerTests(TestCase):
         ).exists())
 
 
+    def test_pre_plan_receipt_is_not_deducted_twice_from_existing_schedule_balance(self):
+        SubscriptionPayment.objects.create(
+            subscription=self.subscription, amount=20, received_at='2026-01-31',
+        )
+        plan = create_installment_plan(
+            self.subscription,
+            {
+                'scheduled_amount': 80,
+                'installment_count': 2,
+                'interval_months': 1,
+                'calculation_mode': 'equal',
+            },
+        )
+        from organizations.serializers import _subscription_due_balances
+        overdue, future = _subscription_due_balances(self.subscription)
+        self.assertEqual(overdue + future, 80)
+
+    def test_post_plan_contract_advance_reduces_active_schedule_balance(self):
+        plan = self._plan(installment_count=2)
+        payment = SubscriptionPayment.objects.create(
+            subscription=self.subscription, amount=20, received_at='2026-04-01',
+        )
+        allocate_payment(payment, allocation_type='contract_advance')
+        from organizations.serializers import _subscription_due_balances
+        overdue, future = _subscription_due_balances(self.subscription)
+        self.assertEqual(overdue + future, 80)
+
+
+
+
 class PersonalSubscriptionReadOnlyAccessTests(TestCase):
     def test_contract_number_lookup_is_limited_to_site_and_company_managers(self):
         self.client.force_authenticate(user=self.personal_user)

@@ -737,11 +737,19 @@ def _subscription_due_balances(obj):
         else:
             future += remaining
 
-    receipts = obj.payments.aggregate(value=Sum('amount'))['value'] or Decimal('0')
-    allocations = SubscriptionPaymentAllocation.objects.filter(
-        payment__subscription=obj
+    # The active schedule already reflects receipts that existed when it
+    # was created. Only later receipts can reduce its displayed remaining debt.
+    post_plan_receipts = obj.payments.filter(
+        created_at__gt=plan.created_at,
     ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
-    credit = max(Decimal(receipts) - Decimal(allocations), Decimal('0'))
+    applied_to_active_plan = SubscriptionPaymentAllocation.objects.filter(
+        payment__subscription=obj,
+        installment__plan=plan,
+    ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
+    credit = max(
+        Decimal(post_plan_receipts) - Decimal(applied_to_active_plan),
+        Decimal('0'),
+    )
 
     overdue_credit = min(overdue, credit)
     overdue -= overdue_credit
