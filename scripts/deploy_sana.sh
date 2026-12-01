@@ -48,6 +48,35 @@ check_production_port() {
     echo "Production port $PRODUCTION_PORT is correctly owned by PID $service_pid."
 }
 
+ensure_production_security_env() {
+    echo "Validating required production secrets..."
+
+    for key in SECRET_KEY DB_PASSWORD ALLOWED_HOSTS; do
+        if ! sudo grep -Eq "^${key}=.+" "$BACKEND_ENV"; then
+            fail "Required non-empty ${key} is missing from $BACKEND_ENV. Add it securely before deploying."
+        fi
+    done
+
+    # Keep existing secret values untouched. Replace only the security flags,
+    # atomically, so both systemd and one-shot deployment commands read the
+    # same production-safe configuration after this point.
+    local temp_env
+    temp_env="$(sudo mktemp "${BACKEND_ENV}.XXXXXX")"
+    sudo awk '!/^(DEBUG|SECURE_SSL_REDIRECT|SESSION_COOKIE_SECURE|CSRF_COOKIE_SECURE|SECURE_HSTS_SECONDS)=/' "$BACKEND_ENV" |
+        sudo tee "$temp_env" >/dev/null
+    printf '%s\n' \
+        'DEBUG=False' \
+        'SECURE_SSL_REDIRECT=True' \
+        'SESSION_COOKIE_SECURE=True' \
+        'CSRF_COOKIE_SECURE=True' \
+        'SECURE_HSTS_SECONDS=31536000' |
+        sudo tee -a "$temp_env" >/dev/null
+    sudo chmod --reference="$BACKEND_ENV" "$temp_env"
+    sudo chown --reference="$BACKEND_ENV" "$temp_env"
+    sudo mv -f "$temp_env" "$BACKEND_ENV"
+    echo "Production DEBUG, HTTPS redirects, secure cookies, and HSTS are enforced."
+}
+
 rollback() {
     local rc=$?
     if [[ "$rc" -ne 0 ]]; then
@@ -87,6 +116,7 @@ REPO_ROOT="$(pwd)"
 git remote get-url origin | grep -q 'IrajAzarvand/SANA' || fail "Unexpected Git remote."
 
 [[ -f "$BACKEND_ENV" ]] || fail "Production backend environment file is missing."
+ensure_production_security_env
 check_production_port
 [[ -f "sana-backend/requirements-production.lock" ]] || fail "Production requirements lock is missing."
 [[ -f "sana-panel/package-lock.json" ]] || fail "Frontend package-lock.json is missing."

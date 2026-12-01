@@ -40,7 +40,9 @@ class DatabaseConfig:
         port = _parse_int_env("SANA_GPS_DB_PORT", _DEFAULT_DB_PORT, minimum=1, maximum=65535)
         name = os.getenv("SANA_GPS_DB_NAME", "").strip()
         user = os.getenv("SANA_GPS_DB_USER", "sana_user").strip()
-        password = os.getenv("SANA_GPS_DB_PASSWORD", os.getenv("DB_PASSWORD", "sana_password_123"))
+        # The GPS service may use its dedicated variable or inherit the shared
+        # DB_PASSWORD from its protected EnvironmentFile. Never use a code default.
+        password = os.getenv("SANA_GPS_DB_PASSWORD", os.getenv("DB_PASSWORD", ""))
         if not name:
             raise ConfigurationError("SANA_GPS_DB_NAME must not be empty")
         if not user:
@@ -48,7 +50,7 @@ class DatabaseConfig:
         if user != "sana_user":
             raise ConfigurationError("SANA_GPS_DB_USER must be 'sana_user'")
         if not password:
-            raise ConfigurationError("SANA_GPS_DB_PASSWORD must not be empty")
+            raise ConfigurationError("SANA_GPS_DB_PASSWORD or DB_PASSWORD must be configured")
         pool_min_size = _parse_int_env("SANA_GPS_DB_POOL_MIN", _DEFAULT_DB_POOL_MIN, minimum=1)
         pool_max_size = _parse_int_env("SANA_GPS_DB_POOL_MAX", _DEFAULT_DB_POOL_MAX, minimum=1)
         if pool_min_size > pool_max_size:
