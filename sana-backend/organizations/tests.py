@@ -3039,6 +3039,8 @@ class ContractDeviceDateInheritanceTests(TestCase):
         self.user = User.objects.create_user(
             username='contract-date-owner',
             password='Original-Password-123',
+            first_name='Contract',
+            last_name='Date Owner',
             role='personal_user',
             account_type='personal',
         )
