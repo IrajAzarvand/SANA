@@ -541,12 +541,23 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 notes=notes,
             )
 
-            # تمدید قرارداد باید وضعیت فعلی دستگاه‌های متصل را هم به پایان جدید منتقل کند.
-            # چون end_date قرارداد از آخرین دستگاه فعال نیز محاسبه می‌شود،
-            # اگر این کار انجام نشود، با ذخیره/تغییر بعدی ممکن است تاریخ تمدیدشده دوباره به تاریخ قبلی برگردد.
-            subscription.subscription_devices.filter(
-                unassigned_at__isnull=True
-            ).exclude(id__in=remove_ids).update(end_date=new_end_date)
+            # Only inherited device windows follow a contract renewal. Custom
+            # assignment windows remain unchanged and retain their own history.
+            auto_links = subscription.subscription_devices.filter(
+                unassigned_at__isnull=True,
+                uses_contract_dates=True,
+            ).exclude(id__in=remove_ids).order_by('pk')
+            for link in auto_links:
+                if link.end_date != new_end_date:
+                    SubscriptionOperationChange.objects.create(
+                        operation=operation,
+                        entity_type='SubscriptionDevice',
+                        field_name=f'{link.pk}.end_date',
+                        old_value=str(link.end_date),
+                        new_value=str(new_end_date),
+                    )
+                    link.end_date = new_end_date
+                    link.save(update_fields=['end_date'])
 
             subscription.end_date = new_end_date
             subscription.save(update_fields=['end_date', 'updated_at'])
@@ -729,13 +740,33 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     )
                     setattr(subscription, field, new_value)
 
-            # اگر بازه قرارداد تغییر کرده، دستگاه‌های فعال باید همچنان داخل آن باشند.
+            # Inherited device windows follow the contract. Custom windows remain
+            # untouched and must fit completely inside the new contract period.
             for link in subscription.subscription_devices.filter(unassigned_at__isnull=True).exclude(
                 id__in=remove_device_ids
-            ):
-                if link.start_date < new_start or link.end_date > new_end:
+            ).order_by('pk'):
+                if link.uses_contract_dates:
+                    for field_name, new_value in (
+                        ('start_date', new_start),
+                        ('end_date', new_end),
+                    ):
+                        old_value = getattr(link, field_name)
+                        if old_value != new_value:
+                            SubscriptionOperationChange.objects.create(
+                                operation=operation,
+                                entity_type='SubscriptionDevice',
+                                field_name=f'{link.pk}.{field_name}',
+                                old_value=str(old_value),
+                                new_value=str(new_value),
+                            )
+                            setattr(link, field_name, new_value)
+                    link.save(update_fields=['start_date', 'end_date'])
+                elif link.start_date < new_start or link.end_date > new_end:
                     raise serializers.ValidationError({
-                        'contract_changes': 'بازه جدید قرارداد با تاریخ یکی از دستگاه‌های فعال سازگار نیست'
+                        'contract_changes': (
+                            f'بازه جدید قرارداد با تاریخ سفارشی دستگاه {link.device.imei} سازگار نیست. '
+                            'ابتدا تاریخ اختصاص دستگاه را اصلاح کنید.'
+                        )
                     })
 
             subscription.save()
