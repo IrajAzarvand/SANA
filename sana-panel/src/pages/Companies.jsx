@@ -107,7 +107,15 @@ export default function Companies() {
     setSaving(true);
     try {
       if (editingOrganization) {
-        await organizationsAPI.update(editingOrganization.id, form);
+        const payload = isSiteAdmin ? form : {
+          name: form.name,
+          registration_number: form.registration_number,
+          economy_code: form.economy_code,
+          phone: form.phone,
+          email: form.email,
+          address: form.address,
+        };
+        await organizationsAPI.patch(editingOrganization.id, payload);
       } else {
         await organizationsAPI.create(form);
       }
@@ -307,6 +315,24 @@ export default function Companies() {
         });
       }
     } else {
+      items.push({
+        label: 'ویرایش مشخصات شرکت',
+        icon: Pencil,
+        onClick: () => {
+          setEditingOrganization(org);
+          setForm({
+            name: org.name || '',
+            code: org.code || '',
+            registration_number: org.registration_number || '',
+            economy_code: org.economy_code || '',
+            phone: org.phone || '',
+            email: org.email || '',
+            address: org.address || '',
+            status: org.status || 'active',
+          });
+          setModalOpen(true);
+        },
+      });
       items.push({ label: 'مشاهده جزئیات', icon: Eye, onClick: () => handleViewOrganization(org) });
     }
 
@@ -513,8 +539,8 @@ export default function Companies() {
         </div>
       </Modal>
 
-      {/* مودال افزودن */}
-      {isSiteAdmin && (
+      {/* مودال ثبت و ویرایش مشخصات شرکت */}
+      {modalOpen && (
         <Modal
           open={modalOpen}
           onClose={closeCompanyModal}
@@ -540,13 +566,15 @@ export default function Companies() {
                 placeholder="نام کامل شرکت"
                 required
               />
-              <Input
-                label="کد شرکت"
-                value={form.code}
-                onChange={(e) => setForm({ ...form, code: e.target.value })}
-                placeholder="مثلاً SMP-001"
-                required
-              />
+              {isSiteAdmin && (
+                <Input
+                  label="کد شرکت"
+                  value={form.code}
+                  onChange={(e) => setForm({ ...form, code: e.target.value })}
+                  placeholder="مثلاً SMP-001"
+                  required
+                />
+              )}
               <Input
                 label="شماره ثبت"
                 value={form.registration_number}
