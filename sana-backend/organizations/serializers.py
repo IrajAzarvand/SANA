@@ -269,6 +269,10 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
             'is_active', 'is_expired', 'days_until_expiry',
         ]
         read_only_fields = ['id', 'assigned_at', 'unassigned_at']
+        extra_kwargs = {
+            'start_date': {'required': False},
+            'end_date': {'required': False},
+        }
 
     def _is_site_admin(self):
         request = self.context.get('request')
@@ -390,9 +394,22 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
         return None
 
     def validate(self, data):
+        # Device assignment dates default to the full contract window.
+        subscription = data.get('subscription') or getattr(self.instance, 'subscription', None)
+        if subscription is None:
+            raise serializers.ValidationError({'subscription': 'قرارداد الزامی است.'})
+        start_date = data.get('start_date', getattr(self.instance, 'start_date', subscription.start_date))
+        end_date = data.get('end_date', getattr(self.instance, 'end_date', subscription.end_date))
+        if start_date > end_date:
+            raise serializers.ValidationError({'end_date': 'تاریخ پایان دستگاه باید بعد از تاریخ شروع باشد.'})
+        if start_date < subscription.start_date or end_date > subscription.end_date:
+            raise serializers.ValidationError({'start_date': 'بازه اختصاص دستگاه باید داخل بازه قرارداد باشد.'})
+
+        data['start_date'] = start_date
+        data['end_date'] = end_date
+
         # چک کن دستگاه قبلاً توی قرارداد فعال دیگه نباشه
         device = data.get('device')
-        subscription = data.get('subscription')
         if device and self.instance is None:
             active_link = device.subscription_links.filter(unassigned_at__isnull=True).first()
             if active_link:

@@ -3032,3 +3032,253 @@ class OrganizationStatusManagementTests(TestCase):
         self.organization.refresh_from_db()
         self.assertEqual(self.organization.status, 'active')
 
+
+
+class ContractDeviceDateInheritanceTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='contract-date-owner',
+            password='Original-Password-123',
+            first_name='Contract',
+            last_name='Date Owner',
+            role='personal_user',
+            account_type='personal',
+        )
+        self.admin = User.objects.create_user(
+            username='contract-date-site-admin',
+            password='test-password',
+            role='site_admin',
+            account_type='admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.device = Device.objects.create(
+            imei='860000000009991',
+            management_status='warehouse',
+        )
+        self.today = timezone.localdate()
+
+    def _wizard_payload(self, **overrides):
+        start = self.today + timedelta(days=30)
+        end = self.today + timedelta(days=395)
+        payload = {
+            'customer_type': 'personal',
+            'existing_user_id': self.user.pk,
+            'username': self.user.username,
+            'first_name': self.user.first_name,
+            'last_name': self.user.last_name,
+            'mobile': '09120000000',
+            'contract_number': 'PRS-CONTRACT-DATE-INHERITANCE',
+            'start_date': start.isoformat(),
+            'end_date': end.isoformat(),
+            'price': '1000000',
+            'devices': [{
+                'device_id': self.device.pk,
+                'start_date': start.isoformat(),
+                'end_date': end.isoformat(),
+            }],
+            'payments': [],
+        }
+        payload.update(overrides)
+        return payload
+
+    @patch('organizations.serializers.record_device_lifecycle_event')
+    def test_wizard_accepts_future_contract_dates_and_device_defaults_to_full_window(self, _record_event):
+        serializer = SubscriptionWizardSerializer(data=self._wizard_payload())
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        contract = serializer.save()
+        link = contract.subscription_devices.get()
+
+        self.assertEqual(contract.start_date, self.today + timedelta(days=30))
+        self.assertEqual(contract.end_date, self.today + timedelta(days=395))
+        self.assertEqual(link.start_date, contract.start_date)
+        self.assertEqual(link.end_date, contract.end_date)
+        self.assertEqual(contract.computed_status, 'pending')
+
+    @patch('organizations.serializers.record_device_lifecycle_event')
+    def test_wizard_accepts_past_contract_start_with_future_end(self, _record_event):
+        start = self.today - timedelta(days=30)
+        end = self.today + timedelta(days=180)
+        payload = self._wizard_payload(
+            contract_number='PRS-CONTRACT-DATE-STARTED',
+            start_date=start.isoformat(),
+            end_date=end.isoformat(),
+            devices=[{
+                'device_id': self.device.pk,
+                'start_date': start.isoformat(),
+                'end_date': end.isoformat(),
+            }],
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        contract = serializer.save()
+        link = contract.subscription_devices.get()
+
+        self.assertEqual(contract.start_date, start)
+        self.assertEqual(contract.end_date, end)
+        self.assertEqual(contract.computed_status, 'active')
+        self.assertEqual((link.start_date, link.end_date), (start, end))
+
+    @patch('organizations.serializers.record_device_lifecycle_event')
+    def test_wizard_preserves_explicit_custom_device_window(self, _record_event):
+        payload = self._wizard_payload()
+        payload['devices'][0].update({
+            'start_date': (self.today + timedelta(days=60)).isoformat(),
+            'end_date': (self.today + timedelta(days=120)).isoformat(),
+        })
+        serializer = SubscriptionWizardSerializer(data=payload)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        contract = serializer.save()
+        link = contract.subscription_devices.get()
+
+        self.assertEqual(link.start_date, self.today + timedelta(days=60))
+        self.assertEqual(link.end_date, self.today + timedelta(days=120))
+
+    def test_device_serializer_defaults_assignment_to_full_contract_window(self):
+        contract = Subscription.objects.create(
+            contract_number='PRS-CONTRACT-DEVICE-DEFAULT',
+            customer_type='personal',
+            user=self.user,
+            start_date=self.today - timedelta(days=5),
+            end_date=self.today + timedelta(days=60),
+        )
+        from organizations.serializers import SubscriptionDeviceSerializer
+        serializer = SubscriptionDeviceSerializer(data={
+            'subscription': contract.pk,
+            'device': self.device.pk,
+        })
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        link = serializer.save()
+
+        self.assertEqual(link.start_date, contract.start_date)
+        self.assertEqual(link.end_date, contract.end_date)
+
+    def test_device_cannot_be_attached_to_an_expired_contract(self):
+        contract = Subscription.objects.create(
+            contract_number='PRS-CONTRACT-DEVICE-EXPIRED',
+            customer_type='personal',
+            user=self.user,
+            start_date=self.today - timedelta(days=90),
+            end_date=self.today - timedelta(days=1),
+        )
+        from organizations.serializers import SubscriptionDeviceSerializer
+        serializer = SubscriptionDeviceSerializer(data={
+            'subscription': contract.pk,
+            'device': self.device.pk,
+        })
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('subscription', serializer.errors)
+
+    def _create_contract_with_link(self, inherits_contract_dates, start_offset=-10, end_offset=40):
+        contract = Subscription.objects.create(
+            contract_number=f'PRS-DATE-MODIFY-{inherits_contract_dates}-{start_offset}-{end_offset}',
+            customer_type='personal',
+            user=self.user,
+            start_date=self.today + timedelta(days=start_offset),
+            end_date=self.today + timedelta(days=end_offset),
+        )
+        device = Device.objects.create(
+            imei=f'86000000001{abs(start_offset):04d}',
+            management_status='installed',
+        )
+        link = SubscriptionDevice.objects.create(
+            subscription=contract,
+            device=device,
+            start_date=contract.start_date if inherits_contract_dates else self.today,
+            end_date=contract.end_date if inherits_contract_dates else self.today + timedelta(days=10),
+        )
+        return contract, link
+
+    def _modify(self, contract, new_start, new_end):
+        client = APIClient()
+        client.force_authenticate(user=self.admin)
+        return client.post(
+            f'/api/subscriptions/{contract.pk}/modify/',
+            {
+                'contract_changes': {
+                    'start_date': new_start.isoformat(),
+                    'end_date': new_end.isoformat(),
+                },
+                'payment_changes': [],
+                'add_devices': [],
+                'remove_device_ids': [],
+            },
+            format='json',
+        )
+
+    def test_renewal_extends_only_device_windows_matching_old_contract_window(self):
+        contract, inherited_link = self._create_contract_with_link(True)
+        custom_device = Device.objects.create(
+            imei='860000000019993',
+            management_status='installed',
+        )
+        custom_link = SubscriptionDevice.objects.create(
+            subscription=contract,
+            device=custom_device,
+            start_date=self.today,
+            end_date=self.today + timedelta(days=10),
+        )
+        new_end = self.today + timedelta(days=80)
+        client = APIClient()
+        client.force_authenticate(user=self.admin)
+
+        response = client.post(
+            f'/api/subscriptions/{contract.pk}/renew/',
+            {'new_end_date': new_end.isoformat()},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        inherited_link.refresh_from_db()
+        custom_link.refresh_from_db()
+        self.assertEqual(inherited_link.end_date, new_end)
+        self.assertEqual(custom_link.end_date, self.today + timedelta(days=10))
+
+    def test_contract_edit_updates_inherited_device_dates_and_records_history(self):
+        contract, link = self._create_contract_with_link(True)
+        new_start = self.today - timedelta(days=20)
+        new_end = self.today + timedelta(days=80)
+
+        response = self._modify(contract, new_start, new_end)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        link.refresh_from_db()
+        contract.refresh_from_db()
+        self.assertEqual((link.start_date, link.end_date), (new_start, new_end))
+        self.assertEqual((contract.start_date, contract.end_date), (new_start, new_end))
+        from organizations.models import SubscriptionOperationChange
+        self.assertEqual(
+            SubscriptionOperationChange.objects.filter(
+                operation__subscription=contract,
+                entity_type='SubscriptionDevice',
+            ).count(),
+            2,
+        )
+
+    def test_contract_edit_preserves_custom_device_dates(self):
+        contract, link = self._create_contract_with_link(False)
+        custom_dates = (link.start_date, link.end_date)
+        new_start = self.today - timedelta(days=20)
+        new_end = self.today + timedelta(days=80)
+
+        response = self._modify(contract, new_start, new_end)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        link.refresh_from_db()
+        self.assertEqual((link.start_date, link.end_date), custom_dates)
+
+    def test_contract_edit_rejects_new_window_excluding_custom_device_dates(self):
+        contract, link = self._create_contract_with_link(False)
+        original_dates = (contract.start_date, contract.end_date, link.start_date, link.end_date)
+        new_start = self.today + timedelta(days=2)
+        new_end = self.today + timedelta(days=5)
+
+        response = self._modify(contract, new_start, new_end)
+
+        self.assertEqual(response.status_code, 400, response.data)
+        contract.refresh_from_db()
+        link.refresh_from_db()
+        self.assertEqual(
+            (contract.start_date, contract.end_date, link.start_date, link.end_date),
+            original_dates,
+        )
