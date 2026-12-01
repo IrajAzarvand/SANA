@@ -2272,16 +2272,18 @@ class OrganizationDeviceBranchAssignmentApiTests(TestCase):
         self.assertEqual(self.device.branch_id, self.branch.pk)
         self.assertEqual(vehicle.branch_id, self.branch.pk)
         self.assertEqual(self.device.vehicle_id, vehicle.pk)
+        self.original_period.refresh_from_db()
+        self.assertIsNotNone(self.original_period.ended_at)
         self.assertTrue(
             DeviceCustomerAccessPeriod.objects.filter(
-                pk=self.original_period.pk,
-                ended_at__isnull=True,
+                device=self.device,
                 branch=self.branch,
+                ended_at__isnull=True,
             ).exists()
         )
         self.assertEqual(
             DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
-            1,
+            2,
         )
 
     def test_assign_branch_allows_matching_connected_vehicle_branch(self):
