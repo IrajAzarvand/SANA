@@ -35,8 +35,8 @@ export const subscriptionsAPI = {
     return response.data;
   },
 
-  suspend: async (id) => {
-    const response = await apiClient.post(`/subscriptions/${id}/suspend/`);
+  suspend: async (id, data = {}) => {
+    const response = await apiClient.post(`/subscriptions/${id}/suspend/`, data);
     return response.data;
   },
 
