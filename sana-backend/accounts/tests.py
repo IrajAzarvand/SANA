@@ -602,6 +602,11 @@ class PanelNotificationTests(TestCase):
             name='Other Branch',
             code='NOTIF-BR-002',
         )
+        self.conflicting_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Conflicting Assignment Branch',
+            code='NOTIF-BR-CONFLICT',
+        )
         self.admin = User.objects.create_user(
             username='notifications-admin',
             password='test-password-123',
@@ -688,7 +693,7 @@ class PanelNotificationTests(TestCase):
             account_type='organization',
             role='branch_manager',
             organization=self.other_organization,
-            branch=self.branch,
+            branch=self.conflicting_branch,
         )
 
         self.client.force_authenticate(user=conflicting_manager)
