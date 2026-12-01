@@ -3598,6 +3598,23 @@ class ContractDeviceDateInheritanceTests(TestCase):
             2,
         )
 
+    def test_contract_edit_records_effective_status_change_from_active_to_pending(self):
+        contract, _link = self._create_contract_with_link(
+            True, start_offset=-10, end_offset=40
+        )
+        self.assertEqual(contract.computed_status, 'active')
+        new_start = self.today + timedelta(days=5)
+        new_end = self.today + timedelta(days=30)
+
+        response = self._modify(contract, new_start, new_end)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        operation = contract.operations.get(operation_type='modify')
+        self.assertEqual(operation.old_status, 'active')
+        self.assertEqual(operation.new_status, 'pending')
+        contract.refresh_from_db()
+        self.assertEqual(contract.computed_status, 'pending')
+
     def test_contract_edit_preserves_custom_device_dates(self):
         contract, link = self._create_contract_with_link(False)
         custom_dates = (link.start_date, link.end_date)
