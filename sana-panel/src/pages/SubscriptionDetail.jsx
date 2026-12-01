@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   ArrowRight, Building2, User as UserIcon, Package, CreditCard,
   Pencil, Trash2, Plus, Hash, Phone, MapPin,
-  RotateCw, Ban, CheckCircle2, AlertTriangle, XCircle, RefreshCw,
+  RotateCw, Ban, CheckCircle2, AlertTriangle, XCircle,
   History,
 } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
@@ -346,11 +346,6 @@ export default function SubscriptionDetail() {
       customer_changes: {},
     });
     setRenewCustomer(customerDefaults);
-    setRenewNewDevice({
-      device_id: '',
-      start_date: subscription.start_date,
-      end_date: subscription.end_date,
-    });
     setRenewPaymentDraft({
       amount: '',
       payment_date: todayGregorian(),
@@ -1584,10 +1579,6 @@ export default function SubscriptionDetail() {
               value={renewForm.new_end_date}
               onChange={(val) => {
                 setRenewForm({ ...renewForm, new_end_date: val });
-                setRenewNewDevice((prev) => ({
-                  ...prev,
-                  end_date: prev.end_date === renewForm.new_end_date ? val : prev.end_date,
-                }));
               }}
               minDate={subscription.end_date}
               required
