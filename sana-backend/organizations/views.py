@@ -945,7 +945,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 })
             operation = SubscriptionOperation.objects.create(
                 subscription=subscription, operation_type='suspend',
-                performed_by=request.user, old_status=subscription.status,
+                performed_by=request.user, old_status=subscription.computed_status,
                 new_status='suspended', notes=reason.strip(),
             )
             subscription.status = 'suspended'
@@ -968,12 +968,14 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     {'detail': 'قرارداد منقضی‌شده از مسیر فعال‌سازی عادی قابل بازگشت نیست.'},
                     status=status.HTTP_409_CONFLICT,
                 )
-            operation = SubscriptionOperation.objects.create(
-                subscription=subscription, operation_type='activate',
-                performed_by=request.user, old_status=subscription.status, new_status='active'
-            )
+            old_effective_status = subscription.computed_status
             subscription.status = 'active'
             subscription.save(update_fields=['status', 'updated_at'])
+            operation = SubscriptionOperation.objects.create(
+                subscription=subscription, operation_type='activate',
+                performed_by=request.user, old_status=old_effective_status,
+                new_status=subscription.computed_status,
+            )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
@@ -995,7 +997,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 )
             operation = SubscriptionOperation.objects.create(
                 subscription=subscription, operation_type='cancel',
-                performed_by=request.user, old_status=subscription.status, new_status='cancelled'
+                performed_by=request.user, old_status=subscription.computed_status, new_status='cancelled'
             )
             subscription.status = 'cancelled'
             subscription.save(update_fields=['status', 'updated_at'])
