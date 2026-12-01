@@ -586,7 +586,8 @@ class SubscriptionOperationChangeSerializer(serializers.ModelSerializer):
 class SubscriptionOperationSerializer(serializers.ModelSerializer):
     operation_type_display = serializers.CharField(source='get_operation_type_display', read_only=True)
     performed_by_name = serializers.SerializerMethodField()
-    changes = SubscriptionOperationChangeSerializer(many=True, read_only=True)
+    changes = serializers.SerializerMethodField()
+    association_snapshot = serializers.SerializerMethodField()
     added_devices = serializers.SerializerMethodField()
     removed_devices = serializers.SerializerMethodField()
     payments = SubscriptionPaymentSerializer(many=True, read_only=True)
@@ -597,10 +598,51 @@ class SubscriptionOperationSerializer(serializers.ModelSerializer):
             'id', 'subscription', 'operation_type', 'operation_type_display',
             'performed_at', 'performed_by', 'performed_by_name',
             'old_start_date', 'new_start_date', 'old_end_date', 'new_end_date',
-            'old_status', 'new_status', 'notes', 'changes',
+            'old_status', 'new_status', 'notes', 'changes', 'association_snapshot',
             'added_devices', 'removed_devices', 'payments',
         ]
         read_only_fields = ['id', 'performed_at', 'performed_by']
+
+    def get_changes(self, obj):
+        return SubscriptionOperationChangeSerializer(
+            obj.changes.exclude(entity_type='SubscriptionExpirySnapshot'),
+            many=True,
+            context=self.context,
+        ).data
+
+    def get_association_snapshot(self, obj):
+        import json
+        from fleet.models import Device
+
+        request = self.context.get('request')
+        user = request.user if request else None
+        if user and getattr(user, 'is_site_admin', False):
+            visible_device_ids = None
+        elif user and getattr(user, 'is_authenticated', False):
+            from fleet.customer_access import authorized_devices_for_user
+            visible_device_ids = set(
+                authorized_devices_for_user(user).values_list('pk', flat=True)
+            )
+        else:
+            visible_device_ids = set()
+
+        snapshots = []
+        for change in obj.changes.filter(entity_type='SubscriptionExpirySnapshot').order_by('id'):
+            try:
+                snapshot = json.loads(change.old_value)
+            except (TypeError, ValueError):
+                continue
+            device_id = snapshot.get('device_id')
+            if visible_device_ids is not None and device_id not in visible_device_ids:
+                snapshot.update({'device_imei': None, 'device_model': None, 'vehicle_plate': None})
+            elif device_id:
+                device = Device.objects.filter(pk=device_id).select_related('vehicle').first()
+                if device and user and not getattr(user, 'is_site_admin', False):
+                    from fleet.serializers import _device_vehicle_visible_to_user
+                    if not _device_vehicle_visible_to_user(device, user):
+                        snapshot['vehicle_plate'] = None
+            snapshots.append(snapshot)
+        return snapshots
 
     def _serialize_device_links(self, links):
         from fleet.serializers import _device_vehicle_visible_to_user
