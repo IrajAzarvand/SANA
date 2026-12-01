@@ -2706,7 +2706,7 @@ class OrganizationDeviceBranchChangeApiTests(TestCase):
             ).filter(device=self.device).exists()
         )
 
-    def test_change_branch_rejects_branch_different_from_connected_vehicle(self):
+    def test_change_branch_moves_connected_vehicle_and_device_together(self):
         vehicle = Vehicle.objects.create(
             organization=self.organization,
             branch=self.old_branch,
@@ -2722,18 +2722,22 @@ class OrganizationDeviceBranchChangeApiTests(TestCase):
             format='json',
         )
 
-        self.assertEqual(response.status_code, 409, response.data)
+        self.assertEqual(response.status_code, 201, response.data)
         self.device.refresh_from_db()
-        self.assertEqual(self.device.branch_id, self.old_branch.pk)
-        self.assertEqual(self.device.vehicle_id, vehicle.pk)
+        vehicle.refresh_from_db()
         self.old_period.refresh_from_db()
-        self.assertGreater(self.old_period.ended_at, timezone.now())
-        self.assertFalse(
-            DeviceCustomerAccessPeriod.objects.filter(
-                device=self.device,
-                branch=self.new_branch,
-                started_at__gte=timezone.now(),
-            ).exists()
+        new_period = DeviceCustomerAccessPeriod.objects.get(
+            pk=response.data['access_period_id']
+        )
+        self.assertEqual(self.device.branch_id, self.new_branch.pk)
+        self.assertEqual(vehicle.branch_id, self.new_branch.pk)
+        self.assertEqual(self.device.vehicle_id, vehicle.pk)
+        self.assertLessEqual(self.old_period.ended_at, timezone.now())
+        self.assertEqual(new_period.branch_id, self.new_branch.pk)
+        self.assertIsNone(new_period.ended_at)
+        self.assertEqual(
+            DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
+            2,
         )
 
     def test_change_branch_can_clear_branch_and_connected_vehicle_together(self):
