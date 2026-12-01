@@ -14,7 +14,9 @@ def validate_branch_manager_slot(branch, *, user_id=None):
 
     from .models import User
 
-    managers = User.objects.filter(role='branch_manager', branch_id=branch.pk)
+    managers = User.objects.filter(
+        role='branch_manager', branch_id=branch.pk, archived_at__isnull=True
+    )
     if user_id is not None:
         managers = managers.exclude(pk=user_id)
     if managers.exists():
