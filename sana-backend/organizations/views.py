@@ -573,6 +573,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                         'device': device_id,
                         'start_date': item.get('start_date', subscription.start_date),
                         'end_date': item.get('end_date', new_end_date),
+                        'uses_contract_dates': item.get('uses_contract_dates'),
                     }
                 )
                 device_serializer.is_valid(raise_exception=True)
@@ -782,6 +783,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                         'device': device_id,
                         'start_date': item.get('start_date', new_start),
                         'end_date': item.get('end_date', new_end),
+                        'uses_contract_dates': item.get('uses_contract_dates'),
                     }
                 )
                 device_serializer.is_valid(raise_exception=True)
