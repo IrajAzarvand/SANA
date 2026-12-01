@@ -1983,6 +1983,118 @@ class BranchDeletionDataIntegrityTests(TestCase):
         self.assertTrue(Branch.objects.filter(pk=self.branch.pk).exists())
 
 
+class BranchDetailAccessTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(
+            name='Branch Detail Organization',
+            code='BRANCH-DETAIL-ORG',
+        )
+        self.other_organization = Organization.objects.create(
+            name='Foreign Branch Detail Organization',
+            code='BRANCH-DETAIL-FOREIGN',
+        )
+        self.branch = Branch.objects.create(
+            organization=self.organization,
+            name='Branch Detail Office',
+            code='BRANCH-DETAIL-001',
+            phone='02112345678',
+            address='نشانی کامل شعبه',
+        )
+        self.foreign_branch = Branch.objects.create(
+            organization=self.other_organization,
+            name='Foreign Detail Office',
+            code='BRANCH-DETAIL-002',
+            phone='02187654321',
+            address='نشانی شرکت دیگر',
+        )
+        self.site_admin = User.objects.create_user(
+            username='branch_detail_site_admin',
+            password='test-password',
+            role='site_admin',
+            account_type='admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.company_manager = User.objects.create_user(
+            username='branch_detail_company_manager',
+            password='test-password',
+            role='main_user',
+            account_type='organization',
+            organization=self.organization,
+        )
+        self.branch_manager = User.objects.create_user(
+            username='branch_detail_branch_manager',
+            password='test-password',
+            role='branch_manager',
+            account_type='organization',
+            branch=self.branch,
+        )
+        self.foreign_manager = User.objects.create_user(
+            username='branch_detail_foreign_manager',
+            password='test-password',
+            role='main_user',
+            account_type='organization',
+            organization=self.other_organization,
+        )
+        self.personal_user = User.objects.create_user(
+            username='branch_detail_personal_user',
+            password='test-password',
+            role='personal_user',
+            account_type='personal',
+        )
+        self.client = APIClient()
+
+    def test_site_admin_can_read_complete_branch_details(self):
+        self.client.force_authenticate(user=self.site_admin)
+        response = self.client.get(f'/api/branches/{self.branch.pk}/')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['name'], self.branch.name)
+        self.assertEqual(response.data['code'], self.branch.code)
+        self.assertEqual(response.data['phone'], self.branch.phone)
+        self.assertEqual(response.data['address'], self.branch.address)
+        self.assertEqual(response.data['organization_name'], self.organization.name)
+
+    def test_company_manager_can_read_complete_details_of_own_branch(self):
+        self.client.force_authenticate(user=self.company_manager)
+        response = self.client.get(f'/api/branches/{self.branch.pk}/')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['phone'], self.branch.phone)
+        self.assertEqual(response.data['address'], self.branch.address)
+        self.assertEqual(response.data['organization_name'], self.organization.name)
+
+    def test_branch_manager_can_read_complete_details_of_assigned_branch(self):
+        self.client.force_authenticate(user=self.branch_manager)
+        response = self.client.get(f'/api/branches/{self.branch.pk}/')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['phone'], self.branch.phone)
+        self.assertEqual(response.data['address'], self.branch.address)
+        self.assertIsNone(response.data['organization'])
+        self.assertIsNone(response.data['organization_name'])
+
+    def test_company_manager_cannot_read_foreign_branch_details_by_id(self):
+        self.client.force_authenticate(user=self.company_manager)
+        response = self.client.get(f'/api/branches/{self.foreign_branch.pk}/')
+
+        self.assertEqual(response.status_code, 404)
+        self.foreign_branch.refresh_from_db()
+        self.assertEqual(self.foreign_branch.address, 'نشانی شرکت دیگر')
+
+    def test_branch_manager_cannot_read_another_branch_details_by_id(self):
+        self.client.force_authenticate(user=self.branch_manager)
+        response = self.client.get(f'/api/branches/{self.foreign_branch.pk}/')
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_personal_user_cannot_read_branch_details(self):
+        self.client.force_authenticate(user=self.personal_user)
+        response = self.client.get(f'/api/branches/{self.branch.pk}/')
+
+        self.assertEqual(response.status_code, 404)
+
+
 class SubscriptionCustomerProfileChangeTests(TestCase):
     def setUp(self):
         from organizations.views import _apply_customer_profile_changes
