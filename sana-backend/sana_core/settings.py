@@ -10,11 +10,13 @@ from decouple import config
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = config('SECRET_KEY', default='django-insecure-sana-dev-key-change-in-production-!!!')
-
-# SECURITY WARNING: don't run with debug turned on in production!
+# Keep development diagnostics enabled by default; deployment explicitly sets
+# DEBUG=False in the protected production environment file.
 DEBUG = config('DEBUG', default=True, cast=bool)
+
+# Never fall back to a source-controlled signing key. Each environment must
+# provide its own stable, randomly generated key.
+SECRET_KEY = config('SECRET_KEY')
 
 ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1,192.168.1.132', cast=lambda v: [s.strip() for s in v.split(',')])
 
@@ -87,7 +89,8 @@ DATABASES = {
         'ENGINE': 'django.contrib.gis.db.backends.postgis',
         'NAME': config('DB_NAME', default='sana_db'),
         'USER': config('DB_USER', default='sana_user'),
-        'PASSWORD': config('DB_PASSWORD', default='sana_password_123'),
+        # No built-in database password: provide it through the environment.
+        'PASSWORD': config('DB_PASSWORD'),
         'HOST': config('DB_HOST', default='localhost'),
         'PORT': config('DB_PORT', default='5432'),
     },
@@ -199,10 +202,14 @@ CSRF_TRUSTED_ORIGINS = config(
     cast=lambda v: [s.strip() for s in v.split(',') if s.strip()]
 )
 
-SECURE_SSL_REDIRECT = config('SECURE_SSL_REDIRECT', default=False, cast=bool)
-SESSION_COOKIE_SECURE = config('SESSION_COOKIE_SECURE', default=False, cast=bool)
-CSRF_COOKIE_SECURE = config('CSRF_COOKIE_SECURE', default=False, cast=bool)
+# Development remains convenient when DEBUG=True. Production deployment
+# explicitly sets all three flags to True in /etc/sana-backend.env.
+SECURE_SSL_REDIRECT = config('SECURE_SSL_REDIRECT', default=not DEBUG, cast=bool)
+SESSION_COOKIE_SECURE = config('SESSION_COOKIE_SECURE', default=not DEBUG, cast=bool)
+CSRF_COOKIE_SECURE = config('CSRF_COOKIE_SECURE', default=not DEBUG, cast=bool)
 
+# HSTS is enabled for one year by the production deployment script. Keep
+# includeSubDomains and preload disabled until every subdomain is HTTPS-ready.
 SECURE_HSTS_SECONDS = config('SECURE_HSTS_SECONDS', default=0, cast=int)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = config(
     'SECURE_HSTS_INCLUDE_SUBDOMAINS', default=False, cast=bool
