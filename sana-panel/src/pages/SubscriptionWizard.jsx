@@ -119,7 +119,7 @@ export default function SubscriptionWizard() {
           next.end_date = '';
         }
         next.devices = f.devices.map((device) => (
-          device.uses_contract_dates
+          (device.start_date === f.start_date && device.end_date === f.end_date)
             ? { ...device, start_date: next.start_date, end_date: next.end_date }
             : device
         ));
@@ -913,7 +913,6 @@ function Step4({ form, updateForm }) {
           device_model: device.device_model_name || '',
           start_date: form.start_date,
           end_date: form.end_date,
-          uses_contract_dates: true,
         },
       ]);
     }
@@ -923,8 +922,8 @@ function Step4({ form, updateForm }) {
     updateForm('devices', form.devices.map((d) =>
       d.device_id === deviceId
         ? key === 'start_date'
-          ? { ...d, start_date: value, uses_contract_dates: false, end_date: d.end_date && value && d.end_date < value ? '' : d.end_date }
-          : { ...d, [key]: value, uses_contract_dates: false }
+          ? { ...d, start_date: value, end_date: d.end_date && value && d.end_date < value ? '' : d.end_date }
+          : { ...d, [key]: value }
         : d
     ));
   };
@@ -942,7 +941,6 @@ function Step4({ form, updateForm }) {
         device_model: newDevice.device_model_name || '',
         start_date: form.start_date,
         end_date: form.end_date,
-        uses_contract_dates: true,
       },
     ]);
   };
