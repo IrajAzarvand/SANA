@@ -1,4 +1,6 @@
 from django.contrib import admin
+from django.db.models import Q
+from django.utils import timezone
 from .models import (
     Organization,
     Branch,
@@ -58,6 +60,40 @@ class SubscriptionPaymentInline(admin.TabularInline):
         return False
 
 
+class EffectiveSubscriptionStatusFilter(admin.SimpleListFilter):
+    title = 'وضعیت مؤثر قرارداد'
+    parameter_name = 'effective_status'
+
+    def lookups(self, request, model_admin):
+        return (
+            ('active', 'فعال'),
+            ('pending', 'در انتظار شروع'),
+            ('suspended', 'تعلیق‌شده'),
+            ('expired', 'منقضی‌شده'),
+            ('cancelled', 'لغوشده'),
+        )
+
+    def queryset(self, request, queryset):
+        value = self.value()
+        today = timezone.localdate()
+        if value == 'expired':
+            return queryset.filter(
+                Q(status='expired')
+                | Q(status='active', end_date__lt=today)
+            )
+        if value == 'pending':
+            return queryset.filter(
+                status='active', start_date__gt=today, end_date__gte=today
+            )
+        if value == 'active':
+            return queryset.filter(
+                status='active', start_date__lte=today, end_date__gte=today
+            )
+        if value in {'suspended', 'cancelled'}:
+            return queryset.filter(status=value)
+        return queryset
+
+
 @admin.register(Subscription)
 class SubscriptionAdmin(admin.ModelAdmin):
     list_display = [
@@ -66,11 +102,11 @@ class SubscriptionAdmin(admin.ModelAdmin):
         'customer_type',
         'start_date',
         'end_date',
-        'status',
+        'effective_status_display',
         'price',
         'days_until_expiry_display',
     ]
-    list_filter = ['status', 'customer_type', 'start_date', 'end_date']
+    list_filter = [EffectiveSubscriptionStatusFilter, 'customer_type', 'start_date', 'end_date']
     search_fields = ['contract_number', 'organization__name', 'user__username']
     ordering = ['-created_at']
     inlines = [SubscriptionDeviceInline, SubscriptionPaymentInline]
@@ -83,6 +119,10 @@ class SubscriptionAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+    @admin.display(description='وضعیت مؤثر', ordering='status')
+    def effective_status_display(self, obj):
+        return obj.computed_status
 
     def days_until_expiry_display(self, obj):
         d = obj.days_until_expiry
