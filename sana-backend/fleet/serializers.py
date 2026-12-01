@@ -302,8 +302,10 @@ class VehicleSerializer(serializers.ModelSerializer):
             if (
                 self.instance is not None
                 and self.instance.organization_id is not None
-                and organization is not None
-                and organization.pk != self.instance.organization_id
+                and (
+                    organization is None
+                    or organization.pk != self.instance.organization_id
+                )
             ):
                 raise serializers.ValidationError({
                     'organization': 'شرکت مالک خودرو پس از ثبت قابل تغییر نیست.'
