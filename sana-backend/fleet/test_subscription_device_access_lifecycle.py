@@ -168,6 +168,10 @@ class SubscriptionDeviceAccessLifecycleTests(TestCase):
         expired_end_date = timezone.localdate() - timedelta(days=1)
         self.subscription.end_date = expired_end_date
         self.subscription.save(update_fields=['end_date'])
+        # Simulate natural expiry: the inherited device window ends with the
+        # contract, so both dates remain aligned before the renewal is applied.
+        self.link.end_date = expired_end_date
+        self.link.save(update_fields=['end_date'])
         self.assertFalse(self.has_branch_access())
 
         renewed_end_date = (timezone.localdate() + timedelta(days=30)).isoformat()
