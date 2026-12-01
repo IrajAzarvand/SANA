@@ -2492,12 +2492,18 @@ class SubscriptionActivationLifecycleTests(TestCase):
 
     def test_suspended_unexpired_contract_can_be_reactivated(self):
         contract = self.make_contract('ACTIVATE-SUSPENDED', 'suspended')
+        contract.start_date = self.today + timedelta(days=3)
+        contract.save(update_fields=['start_date'])
         response = self.client.post(
             f'/api/subscriptions/{contract.pk}/activate/', {}, format='json'
         )
         self.assertEqual(response.status_code, 200)
         contract.refresh_from_db()
+        operation = contract.operations.get(operation_type='activate')
         self.assertEqual(contract.status, 'active')
+        self.assertEqual(contract.computed_status, 'pending')
+        self.assertEqual(operation.old_status, 'suspended')
+        self.assertEqual(operation.new_status, 'pending')
 
     def test_pending_contract_can_be_suspended_with_required_reason_and_stays_suspended(self):
         contract = self.make_contract('SUSPEND-PENDING-START', 'active')
@@ -2518,6 +2524,8 @@ class SubscriptionActivationLifecycleTests(TestCase):
         contract.refresh_from_db()
         operation = contract.operations.get(operation_type='suspend')
         self.assertEqual(contract.status, 'suspended')
+        self.assertEqual(operation.old_status, 'pending')
+        self.assertEqual(operation.new_status, 'suspended')
         self.assertEqual(operation.notes, 'در انتظار تکمیل مدارک')
         self.assertEqual(operation.performed_by, self.admin)
         self.assertIsNotNone(operation.performed_at)
@@ -2546,7 +2554,10 @@ class SubscriptionActivationLifecycleTests(TestCase):
         )
         self.assertEqual(response.status_code, 200, response.data)
         contract.refresh_from_db()
+        operation = contract.operations.get(operation_type='cancel')
         self.assertEqual(contract.status, 'cancelled')
+        self.assertEqual(operation.old_status, 'pending')
+        self.assertEqual(operation.new_status, 'cancelled')
 
     def test_suspended_expired_contract_cannot_be_reactivated(self):
         contract = self.make_contract('ACTIVATE-SUSPENDED-EXPIRED', 'suspended', end_offset=-1)
@@ -2614,6 +2625,64 @@ class SubscriptionActivationLifecycleTests(TestCase):
         self.assertEqual(response.status_code, 409)
         contract.refresh_from_db()
         self.assertEqual(contract.status, 'suspended')
+
+
+class SubscriptionAdminEffectiveStatusTests(TestCase):
+    def setUp(self):
+        from django.test import RequestFactory
+        from django.contrib import admin
+        from organizations.admin import (
+            EffectiveSubscriptionStatusFilter,
+            SubscriptionAdmin,
+        )
+        self.RequestFactory = RequestFactory
+        self.Filter = EffectiveSubscriptionStatusFilter
+        self.admin_view = SubscriptionAdmin(Subscription, admin.site)
+
+    def test_admin_displays_computed_status_instead_of_stored_status(self):
+        today = timezone.localdate()
+        user = User.objects.create_user(
+            username='admin-pending-status-user',
+            password='test-password-123',
+            account_type='personal',
+            role='personal_user',
+        )
+        contract = Subscription.objects.create(
+            contract_number='ADMIN-EFFECTIVE-PENDING',
+            customer_type='personal',
+            user=user,
+            start_date=today + timedelta(days=2),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        self.assertEqual(contract.status, 'active')
+        self.assertEqual(
+            self.admin_view.effective_status_display(contract), 'pending'
+        )
+
+    def test_admin_filter_uses_effective_date_based_status(self):
+        today = timezone.localdate()
+        user = User.objects.create_user(
+            username='admin-filter-pending-user',
+            password='test-password-123',
+            account_type='personal',
+            role='personal_user',
+        )
+        pending = Subscription.objects.create(
+            contract_number='ADMIN-FILTER-PENDING',
+            customer_type='personal',
+            user=user,
+            start_date=today + timedelta(days=2),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        request = self.RequestFactory().get(
+            '/admin/organizations/subscription/', {'effective_status': 'pending'}
+        )
+        filtered = self.Filter(
+            request, request.GET, Subscription, self.admin_view
+        ).queryset(request, Subscription.objects.all())
+        self.assertEqual(list(filtered.values_list('pk', flat=True)), [pending.pk])
 
 
 class SubscriptionComputedStatusFilterTests(TestCase):
