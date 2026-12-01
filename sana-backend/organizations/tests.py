@@ -1752,18 +1752,40 @@ class SubscriptionDeviceCustomerAccessClosureTests(TestCase):
             1,
         )
 
-    def test_renew_closes_access_when_device_is_removed(self):
+    def test_renew_rejects_device_removal_without_changing_expiry_associations(self):
         new_end_date = timezone.localdate() + timedelta(days=180)
-        with patch('organizations.views.record_device_lifecycle_event'):
-            response = self.client.post(
-                f'/api/subscriptions/{self.subscription.pk}/renew/',
-                {'new_end_date': new_end_date.isoformat(), 'remove_device_ids': [self.link.pk]},
-                format='json',
-            )
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/renew/',
+            {'new_end_date': new_end_date.isoformat(), 'remove_device_ids': [self.link.pk]},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+        self.subscription.refresh_from_db()
+        self.link.refresh_from_db()
+        self.access.refresh_from_db()
+        self.assertEqual(self.subscription.end_date, timezone.localdate() + timedelta(days=90))
+        self.assertIsNone(self.link.unassigned_at)
+        self.assertIsNone(self.access.ended_at)
+        self.assertFalse(self.subscription.operations.filter(operation_type='renew').exists())
 
-        self.assertEqual(response.status_code, 200, response.data)
-        self._assert_access_closed_and_history_preserved()
-        self.assertEqual(self.link.removed_by_operation.operation_type, 'renew')
+    def test_renew_rejects_device_addition(self):
+        new_end_date = timezone.localdate() + timedelta(days=180)
+        new_device = Device.objects.create(imei='888888888888882')
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/renew/',
+            {
+                'new_end_date': new_end_date.isoformat(),
+                'add_devices': [{
+                    'device_id': new_device.pk,
+                    'start_date': self.subscription.start_date.isoformat(),
+                    'end_date': new_end_date.isoformat(),
+                }],
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(SubscriptionDevice.objects.filter(device=new_device).exists())
+        self.assertFalse(self.subscription.operations.filter(operation_type='renew').exists())
 
     def test_modify_can_shorten_contract_when_outgoing_device_is_removed(self):
         new_end_date = timezone.localdate() + timedelta(days=10)
@@ -2247,6 +2269,143 @@ class SubscriptionCustomerProfileChangeTests(TestCase):
         self.assertFalse(self.operation.changes.exists())
 
 
+class SubscriptionRenewalAssociationSnapshotTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.admin = User.objects.create_user(
+            username='renew-snapshot-admin',
+            password='test-password-123',
+            account_type='admin',
+            role='site_admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_authenticate(user=self.admin)
+        today = timezone.localdate()
+        self.organization = Organization.objects.create(
+            name='Renewal Snapshot Org',
+            code='RENEW-SNAPSHOT-ORG',
+        )
+        self.branch = Branch.objects.create(
+            organization=self.organization,
+            name='Snapshot Branch',
+            code='SNAPSHOT-BR',
+        )
+        self.subscription = Subscription.objects.create(
+            contract_number='RENEW-SNAPSHOT-001',
+            customer_type='organization',
+            organization=self.organization,
+            start_date=today - timedelta(days=30),
+            end_date=today + timedelta(days=30),
+            price=1000,
+        )
+        self.original_end_date = self.subscription.end_date
+        self.device = Device.objects.create(
+            imei='999999999999991',
+            owner_organization=self.organization,
+            management_status='installed',
+        )
+        self.link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=self.device,
+            start_date=self.subscription.start_date,
+            end_date=self.subscription.end_date,
+        )
+        self.access = DeviceCustomerAccessPeriod.objects.create(
+            device=self.device,
+            organization=self.organization,
+            subscription=self.subscription,
+            branch=self.branch,
+            started_at=timezone.now() - timedelta(days=20),
+            reason='contract_assignment',
+        )
+
+    def test_renewal_keeps_device_set_and_records_expiry_branch_snapshot(self):
+        new_end_date = timezone.localdate() + timedelta(days=90)
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/renew/',
+            {'new_end_date': new_end_date.isoformat()},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.subscription.refresh_from_db()
+        self.link.refresh_from_db()
+        self.assertEqual(self.subscription.end_date, new_end_date)
+        self.assertIsNone(self.link.unassigned_at)
+        self.assertEqual(self.link.end_date, new_end_date)
+        snapshot = response.data['operations'][0]['association_snapshot']
+        self.assertEqual(len(snapshot), 1)
+        self.assertEqual(snapshot[0]['device_id'], self.device.pk)
+        self.assertEqual(snapshot[0]['branch_id'], self.branch.pk)
+        self.assertEqual(snapshot[0]['branch_name'], self.branch.name)
+        self.assertEqual(snapshot[0]['as_of'], self.original_end_date.isoformat())
+
+
+class SubscriptionRenewalAssociationSnapshotTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.admin = User.objects.create_user(
+            username='renew-snapshot-admin',
+            password='test-password-123',
+            account_type='admin',
+            role='site_admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_authenticate(user=self.admin)
+        today = timezone.localdate()
+        self.organization = Organization.objects.create(name='Renewal Snapshot Org', code='RENEW-SNAPSHOT-ORG')
+        self.branch = Branch.objects.create(organization=self.organization, name='Snapshot Branch', code='SNAPSHOT-BR')
+        self.subscription = Subscription.objects.create(
+            contract_number='RENEW-SNAPSHOT-001',
+            customer_type='organization',
+            organization=self.organization,
+            start_date=today - timedelta(days=30),
+            end_date=today + timedelta(days=30),
+            price=1000,
+        )
+        self.original_end_date = self.subscription.end_date
+        self.device = Device.objects.create(
+            imei='999999999999991',
+            owner_organization=self.organization,
+            management_status='installed',
+        )
+        self.link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=self.device,
+            start_date=self.subscription.start_date,
+            end_date=self.subscription.end_date,
+        )
+        self.access = DeviceCustomerAccessPeriod.objects.create(
+            device=self.device,
+            organization=self.organization,
+            subscription=self.subscription,
+            branch=self.branch,
+            started_at=timezone.now() - timedelta(days=20),
+            reason='contract_assignment',
+        )
+
+    def test_renewal_keeps_device_set_and_records_expiry_branch_snapshot(self):
+        new_end_date = timezone.localdate() + timedelta(days=90)
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/renew/',
+            {'new_end_date': new_end_date.isoformat()},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.subscription.refresh_from_db()
+        self.link.refresh_from_db()
+        self.assertEqual(self.subscription.end_date, new_end_date)
+        self.assertIsNone(self.link.unassigned_at)
+        self.assertEqual(self.link.end_date, new_end_date)
+        snapshot = response.data['operations'][0]['association_snapshot']
+        self.assertEqual(len(snapshot), 1)
+        self.assertEqual(snapshot[0]['device_id'], self.device.pk)
+        self.assertEqual(snapshot[0]['branch_id'], self.branch.pk)
+        self.assertEqual(snapshot[0]['branch_name'], self.branch.name)
+        self.assertEqual(snapshot[0]['as_of'], self.original_end_date.isoformat())
+
+
 class SubscriptionActivationLifecycleTests(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -2321,6 +2480,122 @@ class SubscriptionActivationLifecycleTests(TestCase):
         self.assertEqual(response.status_code, 200)
         contract.refresh_from_db()
         self.assertEqual(contract.status, 'active')
+
+    def test_pending_contract_can_be_suspended_with_required_reason_and_stays_suspended(self):
+        contract = self.make_contract('SUSPEND-PENDING-START', 'active')
+        contract.start_date = self.today + timedelta(days=2)
+        contract.save(update_fields=['start_date'])
+        missing_reason = self.client.post(
+            f'/api/subscriptions/{contract.pk}/suspend/', {}, format='json'
+        )
+        self.assertEqual(missing_reason.status_code, 400)
+        self.assertEqual(contract.operations.count(), 0)
+
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/suspend/',
+            {'notes': 'در انتظار تکمیل مدارک'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        contract.refresh_from_db()
+        operation = contract.operations.get(operation_type='suspend')
+        self.assertEqual(contract.status, 'suspended')
+        self.assertEqual(operation.notes, 'در انتظار تکمیل مدارک')
+        self.assertEqual(operation.performed_by, self.admin)
+        self.assertIsNotNone(operation.performed_at)
+
+        contract.start_date = self.today
+        contract.save(update_fields=['start_date'])
+        self.assertEqual(contract.computed_status, 'suspended')
+
+    def test_expired_contract_cannot_be_cancelled(self):
+        contract = self.make_contract('CANCEL-COMPUTED-EXPIRED', 'active', end_offset=-1)
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/cancel/', {}, format='json'
+        )
+        self.assertEqual(response.status_code, 409)
+        contract.refresh_from_db()
+        self.assertEqual(contract.status, 'active')
+        self.assertEqual(contract.computed_status, 'expired')
+        self.assertFalse(contract.operations.filter(operation_type='cancel').exists())
+
+    def test_pending_contract_can_be_cancelled(self):
+        contract = self.make_contract('CANCEL-PENDING-START', 'active')
+        contract.start_date = self.today + timedelta(days=2)
+        contract.save(update_fields=['start_date'])
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/cancel/', {}, format='json'
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        contract.refresh_from_db()
+        self.assertEqual(contract.status, 'cancelled')
+
+    def test_suspended_expired_contract_cannot_be_reactivated(self):
+        contract = self.make_contract('ACTIVATE-SUSPENDED-EXPIRED', 'suspended', end_offset=-1)
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/activate/', {}, format='json'
+        )
+        self.assertEqual(response.status_code, 409)
+        contract.refresh_from_db()
+        self.assertEqual(contract.status, 'suspended')
+
+    def test_pending_contract_can_be_suspended_with_required_reason_and_stays_suspended(self):
+        contract = self.make_contract('SUSPEND-PENDING-START', 'active')
+        contract.start_date = self.today + timedelta(days=2)
+        contract.save(update_fields=['start_date'])
+        missing_reason = self.client.post(
+            f'/api/subscriptions/{contract.pk}/suspend/', {}, format='json'
+        )
+        self.assertEqual(missing_reason.status_code, 400)
+        self.assertEqual(contract.operations.count(), 0)
+
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/suspend/',
+            {'notes': 'در انتظار تکمیل مدارک'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        contract.refresh_from_db()
+        operation = contract.operations.get(operation_type='suspend')
+        self.assertEqual(contract.status, 'suspended')
+        self.assertEqual(operation.notes, 'در انتظار تکمیل مدارک')
+        self.assertEqual(operation.performed_by, self.admin)
+        self.assertIsNotNone(operation.performed_at)
+
+        contract.start_date = self.today
+        contract.save(update_fields=['start_date'])
+        self.assertEqual(contract.computed_status, 'suspended')
+
+    def test_expired_contract_cannot_be_cancelled(self):
+        contract = self.make_contract('CANCEL-COMPUTED-EXPIRED', 'active', end_offset=-1)
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/cancel/', {}, format='json'
+        )
+        self.assertEqual(response.status_code, 409)
+        contract.refresh_from_db()
+        self.assertEqual(contract.status, 'active')
+        self.assertEqual(contract.computed_status, 'expired')
+        self.assertFalse(contract.operations.filter(operation_type='cancel').exists())
+
+    def test_pending_contract_can_be_cancelled(self):
+        contract = self.make_contract('CANCEL-PENDING-START', 'active')
+        contract.start_date = self.today + timedelta(days=2)
+        contract.save(update_fields=['start_date'])
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/cancel/', {}, format='json'
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        contract.refresh_from_db()
+        self.assertEqual(contract.status, 'cancelled')
+
+    def test_suspended_expired_contract_cannot_be_reactivated(self):
+        contract = self.make_contract('ACTIVATE-SUSPENDED-EXPIRED', 'suspended', end_offset=-1)
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/activate/', {}, format='json'
+        )
+        self.assertEqual(response.status_code, 409)
+        contract.refresh_from_db()
+        self.assertEqual(contract.status, 'suspended')
 
 
 class SubscriptionComputedStatusFilterTests(TestCase):
