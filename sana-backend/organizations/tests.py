@@ -3137,6 +3137,29 @@ class ContractDeviceDateInheritanceTests(TestCase):
         self.assertEqual(link.start_date, self.today + timedelta(days=60))
         self.assertEqual(link.end_date, self.today + timedelta(days=120))
 
+    @patch('organizations.serializers.record_device_lifecycle_event')
+    def test_device_serializer_defaults_assignment_to_full_contract_window(self, _record_event):
+        contract = Subscription.objects.create(
+            contract_number='PRS-CONTRACT-DEVICE-DEFAULT',
+            customer_type='personal',
+            user=self.user,
+            start_date=self.today - timedelta(days=5),
+            end_date=self.today + timedelta(days=60),
+        )
+        serializer = __import__(
+            'organizations.serializers',
+            fromlist=['SubscriptionDeviceSerializer'],
+        ).SubscriptionDeviceSerializer(data={
+            'subscription': contract.pk,
+            'device': self.device.pk,
+        })
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        link = serializer.save()
+
+        self.assertEqual(link.start_date, contract.start_date)
+        self.assertEqual(link.end_date, contract.end_date)
+        self.assertTrue(link.uses_contract_dates)
+
     def _create_contract_with_link(self, uses_contract_dates, start_offset=-10, end_offset=40):
         contract = Subscription.objects.create(
             contract_number=f'PRS-DATE-MODIFY-{uses_contract_dates}-{start_offset}-{end_offset}',
