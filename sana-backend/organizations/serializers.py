@@ -612,19 +612,30 @@ class SubscriptionOperationSerializer(serializers.ModelSerializer):
 
     def get_association_snapshot(self, obj):
         import json
-        from fleet.models import Device
 
         request = self.context.get('request')
         user = request.user if request else None
-        if user and getattr(user, 'is_site_admin', False):
-            visible_device_ids = None
-        elif user and getattr(user, 'is_authenticated', False):
-            from fleet.customer_access import authorized_devices_for_user
-            visible_device_ids = set(
-                authorized_devices_for_user(user).values_list('pk', flat=True)
+        subscription = obj.subscription
+        # This is immutable history belonging to the contract's customer.
+        # Current device authorization is intentionally not used here: it ends
+        # when a contract expires or a device is later removed/transferred.
+        can_view_snapshot = bool(
+            user
+            and getattr(user, 'is_authenticated', False)
+            and (
+                getattr(user, 'is_site_admin', False)
+                or (
+                    getattr(user, 'is_main_user', False)
+                    and subscription.organization_id
+                    and user.organization_id == subscription.organization_id
+                )
+                or (
+                    getattr(user, 'is_personal_user', False)
+                    and subscription.user_id
+                    and user.pk == subscription.user_id
+                )
             )
-        else:
-            visible_device_ids = set()
+        )
 
         snapshots = []
         for change in obj.changes.filter(entity_type='SubscriptionExpirySnapshot').order_by('id'):
@@ -632,16 +643,16 @@ class SubscriptionOperationSerializer(serializers.ModelSerializer):
                 snapshot = json.loads(change.old_value)
             except (TypeError, ValueError):
                 continue
-            device_id = snapshot.get('device_id')
-            if visible_device_ids is not None and device_id not in visible_device_ids:
-                snapshot.update({'device_imei': None, 'device_model': None, 'vehicle_id': None, 'vehicle_plate': None})
-            elif device_id:
-                device = Device.objects.filter(pk=device_id).select_related('vehicle').first()
-                if device and user and not getattr(user, 'is_site_admin', False):
-                    from fleet.serializers import _device_vehicle_visible_to_user
-                    if not _device_vehicle_visible_to_user(device, user):
-                        snapshot['vehicle_id'] = None
-                        snapshot['vehicle_plate'] = None
+            if not can_view_snapshot:
+                snapshot.update({
+                    'device_id': None,
+                    'device_imei': None,
+                    'device_model': None,
+                    'branch_id': None,
+                    'branch_name': None,
+                    'vehicle_id': None,
+                    'vehicle_plate': None,
+                })
             snapshots.append(snapshot)
         return snapshots
 
