@@ -135,7 +135,6 @@ export default function SubscriptionDetail() {
     device: '',
     start_date: '',
     end_date: '',
-    uses_contract_dates: true,
   });
 
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
@@ -206,7 +205,7 @@ export default function SubscriptionDetail() {
       }])),
     });
     setEditCustomer(customerDefaults);
-    setEditNewDevice({ device_id: '', start_date: subscription.start_date, end_date: subscription.end_date, uses_contract_dates: true });
+    setEditNewDevice({ device_id: '', start_date: subscription.start_date, end_date: subscription.end_date });
     setActionError('');
     setEditCustomerLoading(true);
     setEditModalOpen(true);
@@ -299,9 +298,11 @@ export default function SubscriptionDetail() {
       setActionError('برای افزودن دستگاه، یک دستگاه انتخاب کنید.');
       return;
     }
-    const deviceDates = editNewDevice.uses_contract_dates
-      ? { start_date: editForm.start_date, end_date: editForm.end_date, uses_contract_dates: true }
-      : { start_date: editNewDevice.start_date, end_date: editNewDevice.end_date, uses_contract_dates: false };
+    const deviceDates = (
+      editNewDevice.start_date === subscription.start_date
+      && editNewDevice.end_date === subscription.end_date
+    ) ? { start_date: editForm.start_date, end_date: editForm.end_date }
+      : { start_date: editNewDevice.start_date, end_date: editNewDevice.end_date };
     if (deviceDates.start_date < editForm.start_date || deviceDates.end_date > editForm.end_date) {
       setActionError('تاریخ دستگاه باید داخل بازه قرارداد باشد.');
       return;
@@ -310,7 +311,7 @@ export default function SubscriptionDetail() {
       ...prev,
       add_devices: [...prev.add_devices, { ...editNewDevice, ...deviceDates, device_id: Number(editNewDevice.device_id) }],
     }));
-    setEditNewDevice({ device_id: '', start_date: editForm.start_date, end_date: editForm.end_date, uses_contract_dates: true });
+    setEditNewDevice({ device_id: '', start_date: editForm.start_date, end_date: editForm.end_date });
     setActionError('');
   };
 
@@ -355,8 +356,8 @@ export default function SubscriptionDetail() {
     setRenewCustomer(customerDefaults);
     setRenewNewDevice({
       device_id: '',
-      start_date: subscription.end_date,
-      end_date: subscription.end_date,
+      start_date: subscription.start_date,
+      end_date: renewForm.new_end_date || subscription.end_date,
     });
     setRenewPaymentDraft({
       amount: '',
@@ -548,7 +549,6 @@ export default function SubscriptionDetail() {
         device: Number(deviceForm.device),
         start_date: deviceForm.start_date || subscription.start_date,
         end_date: deviceForm.end_date || subscription.end_date,
-        uses_contract_dates: deviceForm.uses_contract_dates !== false,
       });
       setDeviceModalOpen(false);
       setDeviceForm({ device: '', start_date: '', end_date: '' });
@@ -1868,8 +1868,8 @@ export default function SubscriptionDetail() {
             options={warehouseOptions.filter((option) => !editForm.add_devices.some((item) => Number(item.device_id) === Number(option.value)))}
           />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <JalaliDatePicker label="شروع دستگاه" value={editNewDevice.start_date} minDate={editForm.start_date} maxDate={editForm.end_date || null} onChange={(val) => setEditNewDevice((prev) => ({...prev, uses_contract_dates: false, start_date: val, end_date: prev.end_date && val && prev.end_date < val ? '' : prev.end_date}))} required />
-            <JalaliDatePicker label="پایان دستگاه" value={editNewDevice.end_date} minDate={editNewDevice.start_date || editForm.start_date} maxDate={editForm.end_date || null} onChange={(val) => setEditNewDevice({...editNewDevice,uses_contract_dates:false,end_date:val})} required />
+            <JalaliDatePicker label="شروع دستگاه" value={editNewDevice.start_date} minDate={editForm.start_date} maxDate={editForm.end_date || null} onChange={(val) => setEditNewDevice((prev) => ({...prev, start_date: val, end_date: prev.end_date && val && prev.end_date < val ? '' : prev.end_date}))} required />
+            <JalaliDatePicker label="پایان دستگاه" value={editNewDevice.end_date} minDate={editNewDevice.start_date || editForm.start_date} maxDate={editForm.end_date || null} onChange={(val) => setEditNewDevice({...editNewDevice,end_date:val})} required />
           </div>
         </div>
       </Modal>
@@ -1884,8 +1884,7 @@ export default function SubscriptionDetail() {
             device_id: newDevice.id,
             start_date: editForm.start_date,
             end_date: editForm.end_date,
-            uses_contract_dates: true,
-          });
+                  });
           setActionError('');
         }}
       />
@@ -1935,7 +1934,7 @@ export default function SubscriptionDetail() {
             value={deviceForm.start_date || subscription.start_date}
             minDate={subscription.start_date}
             maxDate={subscription.end_date}
-            onChange={(val) => setDeviceForm((prev) => ({ ...prev, uses_contract_dates: false, start_date: val, end_date: prev.end_date && val && prev.end_date < val ? '' : prev.end_date }))}
+            onChange={(val) => setDeviceForm((prev) => ({ ...prev, start_date: val, end_date: prev.end_date && val && prev.end_date < val ? '' : prev.end_date }))}
             required
           />
           <JalaliDatePicker
@@ -1943,7 +1942,7 @@ export default function SubscriptionDetail() {
             value={deviceForm.end_date || subscription.end_date}
             minDate={deviceForm.start_date || subscription.start_date}
             maxDate={subscription.end_date}
-            onChange={(val) => setDeviceForm({ ...deviceForm, uses_contract_dates: false, end_date: val })}
+            onChange={(val) => setDeviceForm({ ...deviceForm, end_date: val })}
             required
           />
         </form>
