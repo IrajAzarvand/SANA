@@ -962,3 +962,68 @@ class UserManagementRoleBoundaryTests(TestCase):
                     branch=self.branch,
                 )
 
+
+
+    def test_company_manager_can_archive_own_branch_manager_and_appoint_replacement(self):
+        session = UserSession.objects.create(
+            user=self.branch_manager,
+            expires_at=timezone.now() + timedelta(hours=2),
+        )
+        self.client.force_authenticate(self.company_manager)
+
+        archived = self.client.post(
+            f'/api/users/{self.branch_manager.pk}/archive/', {}, format='json'
+        )
+        self.assertEqual(archived.status_code, 200, archived.data)
+        self.branch_manager.refresh_from_db()
+        session.refresh_from_db()
+        self.assertIsNotNone(self.branch_manager.archived_at)
+        self.assertFalse(self.branch_manager.is_active)
+        self.assertIsNotNone(session.revoked_at)
+
+        replacement = self.client.post('/api/users/', {
+            'username': 'company-appointed-replacement',
+            'password': 'test-password-123',
+            'account_type': 'organization',
+            'role': 'branch_manager',
+            'branch': self.branch.pk,
+        }, format='json')
+        self.assertEqual(replacement.status_code, 201, replacement.data)
+        self.assertEqual(replacement.data['branch'], self.branch.pk)
+        self.assertEqual(
+            User.objects.filter(
+                branch=self.branch, role='branch_manager', archived_at__isnull=True
+            ).count(),
+            1,
+        )
+
+    def test_company_manager_cannot_restore_archived_manager_after_replacement(self):
+        self.client.force_authenticate(self.company_manager)
+        archived = self.client.post(
+            f'/api/users/{self.branch_manager.pk}/archive/', {}, format='json'
+        )
+        self.assertEqual(archived.status_code, 200, archived.data)
+
+        replacement = self.client.post('/api/users/', {
+            'username': 'restore-conflict-replacement',
+            'password': 'test-password-123',
+            'account_type': 'organization',
+            'role': 'branch_manager',
+            'branch': self.branch.pk,
+        }, format='json')
+        self.assertEqual(replacement.status_code, 201, replacement.data)
+
+        restored = self.client.post(
+            f'/api/users/{self.branch_manager.pk}/restore/?archived=true',
+            {},
+            format='json',
+        )
+        self.assertEqual(restored.status_code, 400, restored.data)
+        self.branch_manager.refresh_from_db()
+        self.assertIsNotNone(self.branch_manager.archived_at)
+        self.assertFalse(self.branch_manager.is_active)
+        self.assertFalse(
+            User.objects.filter(
+                pk=self.branch_manager.pk, archived_at__isnull=True
+            ).exists()
+        )
