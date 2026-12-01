@@ -252,6 +252,7 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
     management_status = serializers.SerializerMethodField()
     management_status_display = serializers.SerializerMethodField()
     replacement_relation = serializers.SerializerMethodField()
+    uses_contract_dates = serializers.BooleanField(required=False, allow_null=True, default=None)
     is_active = serializers.BooleanField(read_only=True)
     is_expired = serializers.BooleanField(read_only=True)
     days_until_expiry = serializers.IntegerField(read_only=True)
