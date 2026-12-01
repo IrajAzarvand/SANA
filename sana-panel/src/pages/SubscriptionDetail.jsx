@@ -73,6 +73,8 @@ export default function SubscriptionDetail() {
   const { data: subscription, loading, error, refetch } =
     useApi(fetchSubscription, [id]);
 
+  const isOrg = subscription?.customer_type === 'organization';
+
   // ═══ State مودال‌ها ═══
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editForm, setEditForm] = useState({ start_date: '', end_date: '', notes: '', remove_device_ids: [], add_devices: [], remove_added_device_indices: [], payment_changes: {} });
@@ -393,6 +395,7 @@ export default function SubscriptionDetail() {
   // Deep-link renewal requests must use the same guarded customer-loading path.
   useEffect(() => {
     if (isSiteAdmin && searchParams.get('renew') === 'true' && subscription && subscription.status !== 'cancelled') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       openRenewModal();
       setSearchParams({}, { replace: true });
     }
@@ -716,7 +719,6 @@ export default function SubscriptionDetail() {
   if (!subscription) return null;
 
   const st = statusMap[subscription.status] || statusMap.expired;
-  const isOrg = subscription.customer_type === 'organization';
   const daysLeft = subscription.days_until_expiry;
   const isCancelled = subscription.status === 'cancelled';
 
