@@ -4,7 +4,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from .models import User, UserSession
-from .user_assignment import validate_user_assignment
+from .user_assignment import validate_branch_manager_slot, validate_user_assignment
 from organizations.models import Branch, Organization
 
 
@@ -44,6 +44,9 @@ class UserAdmin(BaseUserAdmin):
             )
         except ValidationError:
             raise
+
+        if obj.role == 'branch_manager':
+            validate_branch_manager_slot(obj.branch, user_id=obj.pk if change else None)
 
         if obj.archived_at and obj.is_active:
             raise ValidationError({
