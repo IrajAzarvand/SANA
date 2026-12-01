@@ -634,12 +634,13 @@ class SubscriptionOperationSerializer(serializers.ModelSerializer):
                 continue
             device_id = snapshot.get('device_id')
             if visible_device_ids is not None and device_id not in visible_device_ids:
-                snapshot.update({'device_imei': None, 'device_model': None, 'vehicle_plate': None})
+                snapshot.update({'device_imei': None, 'device_model': None, 'vehicle_id': None, 'vehicle_plate': None})
             elif device_id:
                 device = Device.objects.filter(pk=device_id).select_related('vehicle').first()
                 if device and user and not getattr(user, 'is_site_admin', False):
                     from fleet.serializers import _device_vehicle_visible_to_user
                     if not _device_vehicle_visible_to_user(device, user):
+                        snapshot['vehicle_id'] = None
                         snapshot['vehicle_plate'] = None
             snapshots.append(snapshot)
         return snapshots
