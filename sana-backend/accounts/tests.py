@@ -1261,7 +1261,8 @@ class PersonalAndTenantFinancialNotificationTests(TestCase):
         self.client.force_authenticate(user=self.admin)
 
         suspended = self.client.post(
-            f'/api/subscriptions/{contract.pk}/suspend/', {}, format='json'
+            f'/api/subscriptions/{contract.pk}/suspend/',
+            {'notes': 'تعلیق برای آزمون اعلان‌ها'}, format='json'
         )
         self.assertEqual(suspended.status_code, 200, suspended.data)
         self.assertEqual(suspended.data['status'], 'suspended')
