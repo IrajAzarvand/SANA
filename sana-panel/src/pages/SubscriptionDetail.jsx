@@ -73,6 +73,8 @@ export default function SubscriptionDetail() {
   const { data: subscription, loading, error, refetch } =
     useApi(fetchSubscription, [id]);
 
+  const isOrg = subscription?.customer_type === 'organization';
+
   // ═══ State مودال‌ها ═══
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editForm, setEditForm] = useState({ start_date: '', end_date: '', notes: '', remove_device_ids: [], add_devices: [], remove_added_device_indices: [], payment_changes: {} });
@@ -93,6 +95,7 @@ export default function SubscriptionDetail() {
   });
   const [renewCustomer, setRenewCustomer] = useState({});
   const [renewCustomerLoading, setRenewCustomerLoading] = useState(false);
+  const [renewCustomerLoadFailed, setRenewCustomerLoadFailed] = useState(false);
   const [renewSections, setRenewSections] = useState({
     info: true,
     customer: false,
@@ -107,21 +110,6 @@ export default function SubscriptionDetail() {
     payment_date: todayGregorian(),
     description: '',
   });
-
-  // Open the renewal modal when the URL requests it.
-  useEffect(() => {
-    if (isSiteAdmin && searchParams.get('renew') === 'true' && subscription && subscription.status !== 'cancelled') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setRenewForm({
-        new_end_date: subscription.end_date,
-        notes: '',
-        payments: [],
-        customer_changes: {},
-      });
-      setRenewModalOpen(true);
-      setSearchParams({}, { replace: true });
-    }
-  }, [isSiteAdmin, subscription, searchParams, setSearchParams]);
 
   const [deviceModalOpen, setDeviceModalOpen] = useState(false);
   const [deviceForm, setDeviceForm] = useState({
@@ -326,7 +314,7 @@ export default function SubscriptionDetail() {
     }));
   };
 
-  const openRenewModal = async () => {
+  const openRenewModal = useCallback(async () => {
     const customerDefaults = isOrg
       ? {
           name: subscription.organization_name || '',
@@ -355,6 +343,7 @@ export default function SubscriptionDetail() {
       customer_changes: {},
     });
     setRenewCustomer(customerDefaults);
+    setRenewCustomerLoadFailed(false);
     setRenewPaymentDraft({
       amount: '',
       payment_date: todayGregorian(),
@@ -366,7 +355,10 @@ export default function SubscriptionDetail() {
     setRenewModalOpen(true);
 
     try {
-      if (isOrg && subscription.organization) {
+      if (isOrg) {
+        if (!subscription.organization) {
+          throw new Error('شناسه سازمان مشتری برای بارگذاری اطلاعات کامل در دسترس نیست.');
+        }
         const org = await organizationsAPI.get(subscription.organization);
         setRenewCustomer({
           name: org.name || '',
@@ -378,7 +370,10 @@ export default function SubscriptionDetail() {
           address: org.address || '',
           website: org.website || '',
         });
-      } else if (!isOrg && subscription.user) {
+      } else {
+        if (!subscription.user) {
+          throw new Error('شناسه مشتری شخصی برای بارگذاری اطلاعات کامل در دسترس نیست.');
+        }
         const user = await usersAPI.get(subscription.user);
         setRenewCustomer({
           first_name: user.first_name || '',
@@ -390,14 +385,29 @@ export default function SubscriptionDetail() {
       }
     } catch (err) {
       console.error('Error loading customer details for renewal:', err);
-      setActionError('اطلاعات کامل مشتری برای ویرایش بارگذاری نشد. سایر بخش‌های تمدید قابل استفاده هستند.');
+      setRenewCustomerLoadFailed(true);
+      setActionError('اطلاعات کامل مشتری بارگذاری نشد. فرم تمدید را ببندید و دوباره باز کنید؛ تا زمان بارگذاری موفق، ثبت تمدید غیرفعال است.');
     } finally {
       setRenewCustomerLoading(false);
     }
-  };
+  }, [isOrg, subscription]);
+
+  // Deep-link renewal requests must use the same guarded customer-loading path.
+  useEffect(() => {
+    if (isSiteAdmin && searchParams.get('renew') === 'true' && subscription && subscription.status !== 'cancelled') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      openRenewModal();
+      setSearchParams({}, { replace: true });
+    }
+  }, [isSiteAdmin, subscription, searchParams, setSearchParams, openRenewModal]);
 
   const handleRenew = async (e) => {
     e.preventDefault();
+
+    if (renewCustomerLoading || renewCustomerLoadFailed) {
+      setActionError('تا زمان بارگذاری موفق اطلاعات کامل مشتری، امکان ثبت تمدید وجود ندارد.');
+      return;
+    }
 
     if (!renewForm.new_end_date || renewForm.new_end_date <= subscription.end_date) {
       setActionError('تاریخ پایان جدید باید بعد از تاریخ پایان فعلی باشد.');
@@ -709,7 +719,6 @@ export default function SubscriptionDetail() {
   if (!subscription) return null;
 
   const st = statusMap[subscription.status] || statusMap.expired;
-  const isOrg = subscription.customer_type === 'organization';
   const daysLeft = subscription.days_until_expiry;
   const isCancelled = subscription.status === 'cancelled';
 
@@ -1555,7 +1564,7 @@ export default function SubscriptionDetail() {
             <Button variant="secondary" onClick={() => setRenewModalOpen(false)} disabled={saving}>
               انصراف
             </Button>
-            <Button type="submit" form="renew-form" disabled={saving || renewCustomerLoading}>
+            <Button type="submit" form="renew-form" disabled={saving || renewCustomerLoading || renewCustomerLoadFailed}>
               {saving ? 'در حال ذخیره...' : 'ثبت تمدید'}
             </Button>
           </>
@@ -1621,6 +1630,8 @@ export default function SubscriptionDetail() {
 
             {renewCustomerLoading ? (
               <LoadingSpinner />
+            ) : renewCustomerLoadFailed ? (
+              <p className="text-sm text-danger">بارگذاری اطلاعات مشتری ناموفق بود. برای جلوگیری از پاک شدن اطلاعات قبلی، ثبت تمدید تا بارگذاری موفق غیرفعال است.</p>
             ) : isOrg ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Input label="نام سازمان" value={renewCustomer.name || ''} onChange={(e) => setRenewCustomer({ ...renewCustomer, name: e.target.value })} />
