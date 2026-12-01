@@ -363,7 +363,13 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
     queryset = Subscription.objects.select_related('organization', 'user').all()
     permission_classes = [IsAuthenticated]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ['contract_number', 'organization__name', 'user__username']
+    search_fields = [
+        'contract_number',
+        'organization__name',
+        'user__username',
+        'user__first_name',
+        'user__last_name',
+    ]
     ordering_fields = ['created_at', 'end_date', 'start_date']
 
     def get_serializer_class(self):
