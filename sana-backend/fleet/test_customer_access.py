@@ -2892,3 +2892,234 @@ class OrganizationDeviceBranchChangeApiTests(TestCase):
         self.assertEqual(response.status_code, 403, response.data)
         self.old_period.refresh_from_db()
         self.assertGreater(self.old_period.ended_at, timezone.now())
+
+
+class SiteAdminDeviceBranchAssignmentApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.today = timezone.localdate()
+        self.organization_a = Organization.objects.create(
+            name='Device Branch Company A',
+            code='DEVICE-BRANCH-COMP-A',
+        )
+        self.organization_b = Organization.objects.create(
+            name='Device Branch Company B',
+            code='DEVICE-BRANCH-COMP-B',
+        )
+        self.branch_a1 = Branch.objects.create(
+            organization=self.organization_a,
+            name='Company A Branch 1',
+            code='DEVICE-BRANCH-A1',
+        )
+        self.branch_a2 = Branch.objects.create(
+            organization=self.organization_a,
+            name='Company A Branch 2',
+            code='DEVICE-BRANCH-A2',
+        )
+        self.branch_b = Branch.objects.create(
+            organization=self.organization_b,
+            name='Company B Branch',
+            code='DEVICE-BRANCH-B1',
+        )
+        self.manager = User.objects.create_user(
+            username='device_branch_company_manager',
+            password='test-password',
+            role='main_user',
+            account_type='organization',
+            organization=self.organization_a,
+        )
+        self.site_admin = User.objects.create_user(
+            username='device_branch_site_admin',
+            password='test-password',
+            role='site_admin',
+            account_type='admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.device = Device.objects.create(
+            imei='860000000009981',
+            organization=self.organization_a,
+            management_status='installed',
+        )
+        self.subscription = Subscription.objects.create(
+            contract_number='DEVICE-BRANCH-SITE-ADMIN-CONTRACT',
+            customer_type='organization',
+            organization=self.organization_a,
+            start_date=self.today - timedelta(days=5),
+            end_date=self.today + timedelta(days=30),
+            status='active',
+        )
+        self.link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=self.device,
+            start_date=self.subscription.start_date,
+            end_date=self.subscription.end_date,
+        )
+        self.period = DeviceCustomerAccessPeriod.objects.create(
+            device=self.device,
+            organization=self.organization_a,
+            subscription=self.subscription,
+            branch=None,
+            started_at=timezone.now() - timedelta(days=1),
+        )
+
+    def post_as(self, user, path, payload):
+        self.client.force_authenticate(user=user)
+        return self.client.post(path, payload, format='json')
+
+    def test_site_admin_can_assign_device_to_any_company_customer_branch(self):
+        response = self.post_as(
+            self.site_admin,
+            f'/api/devices/{self.device.pk}/assign-branch/',
+            {'branch_id': self.branch_a1.pk},
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.device.refresh_from_db()
+        self.period.refresh_from_db()
+        self.assertEqual(self.device.organization_id, self.organization_a.pk)
+        self.assertEqual(self.device.branch_id, self.branch_a1.pk)
+        self.assertIsNotNone(self.period.ended_at)
+        new_period = DeviceCustomerAccessPeriod.objects.get(
+            pk=response.data['access_period_id']
+        )
+        self.assertEqual(new_period.organization_id, self.organization_a.pk)
+        self.assertEqual(new_period.branch_id, self.branch_a1.pk)
+
+    def test_site_admin_cannot_assign_device_to_another_company_branch(self):
+        response = self.post_as(
+            self.site_admin,
+            f'/api/devices/{self.device.pk}/assign-branch/',
+            {'branch_id': self.branch_b.pk},
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.device.refresh_from_db()
+        self.period.refresh_from_db()
+        self.assertIsNone(self.device.branch_id)
+        self.assertIsNone(self.period.ended_at)
+        self.assertFalse(
+            DeviceCustomerAccessPeriod.objects.filter(
+                device=self.device,
+                branch=self.branch_b,
+            ).exists()
+        )
+
+    def test_site_admin_can_move_device_between_branches_of_same_company(self):
+        self.client.force_authenticate(user=self.manager)
+        initial = self.client.post(
+            f'/api/devices/{self.device.pk}/assign-branch/',
+            {'branch_id': self.branch_a1.pk},
+            format='json',
+        )
+        self.assertEqual(initial.status_code, 201, initial.data)
+
+        response = self.post_as(
+            self.site_admin,
+            f'/api/devices/{self.device.pk}/change-branch/',
+            {'branch_id': self.branch_a2.pk},
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.organization_id, self.organization_a.pk)
+        self.assertEqual(self.device.branch_id, self.branch_a2.pk)
+        new_period = DeviceCustomerAccessPeriod.objects.get(
+            pk=response.data['access_period_id']
+        )
+        self.assertEqual(new_period.organization_id, self.organization_a.pk)
+        self.assertEqual(new_period.branch_id, self.branch_a2.pk)
+
+    def test_site_admin_cannot_move_device_to_another_company_branch(self):
+        self.client.force_authenticate(user=self.manager)
+        initial = self.client.post(
+            f'/api/devices/{self.device.pk}/assign-branch/',
+            {'branch_id': self.branch_a1.pk},
+            format='json',
+        )
+        self.assertEqual(initial.status_code, 201, initial.data)
+
+        response = self.post_as(
+            self.site_admin,
+            f'/api/devices/{self.device.pk}/change-branch/',
+            {'branch_id': self.branch_b.pk},
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.branch_a1.pk)
+        self.assertFalse(
+            DeviceCustomerAccessPeriod.objects.filter(
+                device=self.device,
+                branch=self.branch_b,
+            ).exists()
+        )
+
+    def test_site_admin_can_clear_device_branch_without_changing_ownership(self):
+        self.client.force_authenticate(user=self.manager)
+        initial = self.client.post(
+            f'/api/devices/{self.device.pk}/assign-branch/',
+            {'branch_id': self.branch_a1.pk},
+            format='json',
+        )
+        self.assertEqual(initial.status_code, 201, initial.data)
+
+        response = self.post_as(
+            self.site_admin,
+            f'/api/devices/{self.device.pk}/change-branch/',
+            {'branch_id': None},
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.organization_id, self.organization_a.pk)
+        self.assertIsNone(self.device.branch_id)
+        new_period = DeviceCustomerAccessPeriod.objects.get(
+            pk=response.data['access_period_id']
+        )
+        self.assertEqual(new_period.organization_id, self.organization_a.pk)
+        self.assertIsNone(new_period.branch_id)
+
+    def test_site_admin_cannot_assign_device_without_active_organization_access(self):
+        self.period.delete()
+        response = self.post_as(
+            self.site_admin,
+            f'/api/devices/{self.device.pk}/assign-branch/',
+            {'branch_id': self.branch_a1.pk},
+        )
+
+        self.assertEqual(response.status_code, 409, response.data)
+        self.device.refresh_from_db()
+        self.assertIsNone(self.device.branch_id)
+
+    def test_company_manager_cannot_assign_device_to_foreign_company_branch(self):
+        response = self.post_as(
+            self.manager,
+            f'/api/devices/{self.device.pk}/assign-branch/',
+            {'branch_id': self.branch_b.pk},
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.device.refresh_from_db()
+        self.assertIsNone(self.device.branch_id)
+        self.assertIsNone(self.period.ended_at)
+
+    def test_company_manager_cannot_change_device_to_foreign_company_branch(self):
+        self.client.force_authenticate(user=self.manager)
+        initial = self.client.post(
+            f'/api/devices/{self.device.pk}/assign-branch/',
+            {'branch_id': self.branch_a1.pk},
+            format='json',
+        )
+        self.assertEqual(initial.status_code, 201, initial.data)
+
+        response = self.post_as(
+            self.manager,
+            f'/api/devices/{self.device.pk}/change-branch/',
+            {'branch_id': self.branch_b.pk},
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.branch_a1.pk)
+
