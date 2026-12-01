@@ -2300,9 +2300,14 @@ class SubscriptionRenewalAssociationSnapshotTests(TestCase):
             price=1000,
         )
         self.original_end_date = self.subscription.end_date
+        self.vehicle = Vehicle.objects.create(
+            plate='88ب888',
+            organization=self.organization,
+        )
         self.device = Device.objects.create(
             imei='999999999999991',
             owner_organization=self.organization,
+            vehicle=self.vehicle,
             management_status='installed',
         )
         self.link = SubscriptionDevice.objects.create(
@@ -2338,71 +2343,8 @@ class SubscriptionRenewalAssociationSnapshotTests(TestCase):
         self.assertEqual(snapshot[0]['device_id'], self.device.pk)
         self.assertEqual(snapshot[0]['branch_id'], self.branch.pk)
         self.assertEqual(snapshot[0]['branch_name'], self.branch.name)
-        self.assertEqual(snapshot[0]['as_of'], self.original_end_date.isoformat())
-
-
-class SubscriptionRenewalAssociationSnapshotTests(TestCase):
-    def setUp(self):
-        self.client = APIClient()
-        self.admin = User.objects.create_user(
-            username='renew-snapshot-admin',
-            password='test-password-123',
-            account_type='admin',
-            role='site_admin',
-            is_staff=True,
-            is_superuser=True,
-        )
-        self.client.force_authenticate(user=self.admin)
-        today = timezone.localdate()
-        self.organization = Organization.objects.create(name='Renewal Snapshot Org', code='RENEW-SNAPSHOT-ORG')
-        self.branch = Branch.objects.create(organization=self.organization, name='Snapshot Branch', code='SNAPSHOT-BR')
-        self.subscription = Subscription.objects.create(
-            contract_number='RENEW-SNAPSHOT-001',
-            customer_type='organization',
-            organization=self.organization,
-            start_date=today - timedelta(days=30),
-            end_date=today + timedelta(days=30),
-            price=1000,
-        )
-        self.original_end_date = self.subscription.end_date
-        self.device = Device.objects.create(
-            imei='999999999999991',
-            owner_organization=self.organization,
-            management_status='installed',
-        )
-        self.link = SubscriptionDevice.objects.create(
-            subscription=self.subscription,
-            device=self.device,
-            start_date=self.subscription.start_date,
-            end_date=self.subscription.end_date,
-        )
-        self.access = DeviceCustomerAccessPeriod.objects.create(
-            device=self.device,
-            organization=self.organization,
-            subscription=self.subscription,
-            branch=self.branch,
-            started_at=timezone.now() - timedelta(days=20),
-            reason='contract_assignment',
-        )
-
-    def test_renewal_keeps_device_set_and_records_expiry_branch_snapshot(self):
-        new_end_date = timezone.localdate() + timedelta(days=90)
-        response = self.client.post(
-            f'/api/subscriptions/{self.subscription.pk}/renew/',
-            {'new_end_date': new_end_date.isoformat()},
-            format='json',
-        )
-        self.assertEqual(response.status_code, 200, response.data)
-        self.subscription.refresh_from_db()
-        self.link.refresh_from_db()
-        self.assertEqual(self.subscription.end_date, new_end_date)
-        self.assertIsNone(self.link.unassigned_at)
-        self.assertEqual(self.link.end_date, new_end_date)
-        snapshot = response.data['operations'][0]['association_snapshot']
-        self.assertEqual(len(snapshot), 1)
-        self.assertEqual(snapshot[0]['device_id'], self.device.pk)
-        self.assertEqual(snapshot[0]['branch_id'], self.branch.pk)
-        self.assertEqual(snapshot[0]['branch_name'], self.branch.name)
+        self.assertEqual(snapshot[0]['vehicle_id'], self.vehicle.pk)
+        self.assertEqual(snapshot[0]['vehicle_plate'], self.vehicle.plate)
         self.assertEqual(snapshot[0]['as_of'], self.original_end_date.isoformat())
 
 
