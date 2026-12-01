@@ -1787,6 +1787,55 @@ class SubscriptionDeviceCustomerAccessClosureTests(TestCase):
         self.assertFalse(SubscriptionDevice.objects.filter(device=new_device).exists())
         self.assertFalse(self.subscription.operations.filter(operation_type='renew').exists())
 
+    def test_modify_rejects_cancelled_contract_without_mutating_it(self):
+        with patch('organizations.views.record_device_lifecycle_event'):
+            cancel_response = self.client.post(
+                f'/api/subscriptions/{self.subscription.pk}/cancel/',
+                {},
+                format='json',
+            )
+        self.assertEqual(cancel_response.status_code, 200, cancel_response.data)
+        self.subscription.refresh_from_db()
+        original_end_date = self.subscription.end_date
+        original_notes = self.subscription.notes
+        original_operation_count = self.subscription.operations.count()
+
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/modify/',
+            {
+                'contract_changes': {
+                    'end_date': (original_end_date - timedelta(days=1)).isoformat(),
+                    'notes': 'تلاش برای ویرایش قرارداد لغوشده',
+                },
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 409, response.data)
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.status, 'cancelled')
+        self.assertEqual(self.subscription.end_date, original_end_date)
+        self.assertEqual(self.subscription.notes, original_notes)
+        self.assertEqual(self.subscription.operations.count(), original_operation_count)
+
+    def test_modify_rejects_end_date_extension_and_requires_renewal(self):
+        original_end_date = self.subscription.end_date
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/modify/',
+            {
+                'contract_changes': {
+                    'end_date': (original_end_date + timedelta(days=30)).isoformat(),
+                },
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.end_date, original_end_date)
+        self.assertFalse(self.subscription.operations.filter(operation_type='modify').exists())
+        self.assertFalse(self.subscription.operations.filter(operation_type='renew').exists())
+
     def test_modify_can_shorten_contract_when_outgoing_device_is_removed(self):
         new_end_date = timezone.localdate() + timedelta(days=10)
         with patch('organizations.views.record_device_lifecycle_event'):
