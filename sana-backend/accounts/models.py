@@ -136,7 +136,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         constraints = [
             models.UniqueConstraint(
                 fields=['branch'],
-                condition=Q(role='branch_manager', branch__isnull=False),
+                condition=Q(role='branch_manager', branch__isnull=False, archived_at__isnull=True),
                 name='accounts_one_branch_manager_per_branch',
             ),
         ]
