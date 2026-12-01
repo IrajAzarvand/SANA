@@ -124,7 +124,7 @@ export default function Companies() {
       setEditingOrganization(null);
       setForm({
         name: '', code: '', registration_number: '', economy_code: '',
-        phone: '', email: '', address: '', status: 'active',
+        phone: '', email: '', address: '', website: '', status: 'active',
       });
       refetch();
     } catch (err) {
