@@ -2734,10 +2734,25 @@ class OrganizationDeviceBranchChangeApiTests(TestCase):
         self.assertEqual(self.device.vehicle_id, vehicle.pk)
         self.assertLessEqual(self.old_period.ended_at, timezone.now())
         self.assertEqual(new_period.branch_id, self.new_branch.pk)
-        self.assertIsNone(new_period.ended_at)
+        self.assertEqual(
+            timezone.localtime(new_period.ended_at).date(),
+            self.assignment_end,
+        )
+        self.old_fallback.refresh_from_db()
+        self.assertEqual(self.old_fallback.ended_at, self.old_fallback.started_at)
+        new_fallback = DeviceCustomerAccessPeriod.objects.get(
+            device=self.device,
+            reason='branch_assignment_end',
+            started_at__gt=timezone.now(),
+            ended_at__isnull=True,
+        )
+        self.assertEqual(
+            timezone.localtime(new_fallback.started_at).date(),
+            self.assignment_end + timedelta(days=1),
+        )
         self.assertEqual(
             DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
-            2,
+            4,
         )
 
     def test_change_branch_can_clear_branch_and_connected_vehicle_together(self):
