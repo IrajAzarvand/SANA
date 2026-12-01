@@ -10,7 +10,7 @@ from accounts.models import User
 from fleet.models import Device, DeviceCustomerAccessPeriod, DeviceLifecycleEvent, Vehicle
 from fleet.customer_access import active_customer_access_periods
 from fleet.device_operations import _close_active_link, _open_customer_access, execute_device_operation
-from fleet.serializers import BranchManagerDeviceSerializer, DeviceSerializer
+from fleet.serializers import BranchManagerDeviceSerializer, DeviceListSerializer, DeviceSerializer
 from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
 
 
@@ -2985,6 +2985,56 @@ class SiteAdminDeviceBranchAssignmentApiTests(TestCase):
         )
         self.assertEqual(new_period.organization_id, self.organization_a.pk)
         self.assertEqual(new_period.branch_id, self.branch_a1.pk)
+
+    def test_site_admin_can_assign_device_for_a_different_customer_company(self):
+        device_b = Device.objects.create(
+            imei='860000000009982',
+            organization=self.organization_b,
+            management_status='installed',
+        )
+        subscription_b = Subscription.objects.create(
+            contract_number='DEVICE-BRANCH-COMPANY-B-CONTRACT',
+            customer_type='organization',
+            organization=self.organization_b,
+            start_date=self.today - timedelta(days=5),
+            end_date=self.today + timedelta(days=30),
+            status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=subscription_b,
+            device=device_b,
+            start_date=subscription_b.start_date,
+            end_date=subscription_b.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=device_b,
+            organization=self.organization_b,
+            subscription=subscription_b,
+            branch=None,
+            started_at=timezone.now() - timedelta(days=1),
+        )
+
+        response = self.post_as(
+            self.site_admin,
+            f'/api/devices/{device_b.pk}/assign-branch/',
+            {'branch_id': self.branch_b.pk},
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        device_b.refresh_from_db()
+        self.assertEqual(device_b.organization_id, self.organization_b.pk)
+        self.assertEqual(device_b.branch_id, self.branch_b.pk)
+
+    def test_device_list_exposes_active_customer_organization_for_branch_picker(self):
+        payload = DeviceListSerializer(
+            self.device,
+            context={'request': SimpleNamespace(user=self.site_admin)},
+        ).data
+
+        self.assertEqual(
+            payload['subscription_organization_id'],
+            self.organization_a.pk,
+        )
 
     def test_site_admin_cannot_assign_device_to_another_company_branch(self):
         response = self.post_as(
