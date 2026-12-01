@@ -238,14 +238,8 @@ def allocate_payment(payment, mode='automatic', allocations=None, allocation_typ
 
 
 def revise_installment_plan(subscription, data, created_by=None):
-    """Create a new schedule from the real remaining contract balance.
-
-    Every receipt reduces this contract's debt, regardless of whether it has
-    already been allocated to an installment. Allocation rows remain immutable
-    and historical schedule versions are never rewritten.
-    """
+    """Create a new schedule version containing only the unpaid/revised contract balance."""
     from django.db.models import Sum
-    from .models import SubscriptionPayment
 
     with transaction.atomic():
         locked_subscription = subscription.__class__.objects.select_for_update().get(pk=subscription.pk)
@@ -254,10 +248,7 @@ def revise_installment_plan(subscription, data, created_by=None):
             status='active',
         ).first()
 
-        received_total = SubscriptionPayment.objects.filter(
-            subscription=locked_subscription,
-        ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
-        allocated_total = SubscriptionPaymentAllocation.objects.filter(
+        applied_total = SubscriptionPaymentAllocation.objects.filter(
             payment__subscription=locked_subscription,
         ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
 
@@ -270,33 +261,48 @@ def revise_installment_plan(subscription, data, created_by=None):
                 raise ValidationError({'contract_price': 'مبلغ جدید قرارداد نامعتبر است'})
             if new_price <= 0 or new_price != new_price.to_integral_value():
                 raise ValidationError({'contract_price': 'مبلغ قرارداد باید عدد صحیح و بیشتر از صفر باشد'})
-            if new_price < allocated_total:
+            if new_price < applied_total:
                 raise ValidationError({
-                    'contract_price': 'مبلغ قرارداد نمی‌تواند از مبالغی که قبلاً تخصیص یافته کمتر باشد'
+                    'contract_price': 'مبلغ قرارداد نمی‌تواند از مبالغی که قبلاً به قرارداد یا اقساط تخصیص یافته کمتر باشد'
                 })
             locked_subscription.price = new_price
             locked_subscription.save(update_fields=['price'])
+            outstanding = new_price - applied_total
+        elif current_plan:
+            outstanding = Decimal('0')
+            unpaid_installments = []
+            for installment in current_plan.installments.filter(status='active').order_by('due_date', 'number'):
+                remaining = installment_remaining_amount(installment)
+                if remaining > 0:
+                    outstanding += remaining
+                    unpaid_installments.append(installment)
+            default_first_due = unpaid_installments[0].due_date if unpaid_installments else None
+        else:
+            outstanding = max(Decimal(locked_subscription.price) - applied_total, Decimal('0'))
+            default_first_due = None
 
-        # This is deliberately based on all receipts, not only allocations:
-        # unallocated receipts are credit against this contract's debt too.
-        outstanding = max(Decimal(locked_subscription.price) - received_total, Decimal('0'))
-
-        unpaid_installments = []
-        if current_plan:
+        if price_changed and current_plan:
             unpaid_installments = [
                 item for item in current_plan.installments.filter(status='active').order_by('due_date', 'number')
                 if installment_remaining_amount(item) > 0
             ]
-        default_first_due = unpaid_installments[0].due_date if unpaid_installments else None
+            default_first_due = unpaid_installments[0].due_date if unpaid_installments else None
+        elif price_changed:
+            default_first_due = None
 
         if outstanding <= 0:
-            if current_plan:
+            if price_changed and current_plan:
                 current_plan.status = 'superseded'
                 current_plan.save(update_fields=['status'])
                 current_plan.installments.filter(status='active').update(status='superseded')
-            return None
+                return None
+            if price_changed and not current_plan:
+                return None
+            raise ValidationError({'installment_plan': 'مانده قابل تقسیطی برای ایجاد برنامه جدید وجود ندارد'})
 
         first_due_date = data.get('first_due_date') or default_first_due
+        if price_changed and current_plan and first_due_date is None:
+            raise ValidationError({'first_due_date': 'برای مبلغ جدید پس از تسویه برنامه قبلی، سررسید اولین قسط را مشخص کنید'})
         if first_due_date is None:
             try:
                 interval = int(data.get('interval_months') or 1)

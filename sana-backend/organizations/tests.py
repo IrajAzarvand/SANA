@@ -1585,27 +1585,6 @@ class OrganizationAndBranchDeletionPermissionTests(TestCase):
             subscription=self.subscription, status='active',
         ).exists())
 
-    def test_allocation_operation_records_receipt_and_installment_details(self):
-        plan = self._plan(installment_count=2)
-        installment = plan.installments.get(number=1)
-        payment = SubscriptionPayment.objects.create(
-            subscription=self.subscription, amount=25, received_at='2026-01-31',
-        )
-        from organizations.models import SubscriptionOperationChange
-        operation = SubscriptionOperation.objects.create(
-            subscription=self.subscription, operation_type='payment',
-        )
-        allocate_payment(
-            payment, mode='manual',
-            allocations=[{'installment_id': installment.pk, 'amount': 25}],
-        )
-        allocation = payment.allocations.get()
-        # The API helper persists this payload; this ledger test asserts the
-        # exact immutable allocation facts that the operation must capture.
-        self.assertEqual(allocation.payment_id, payment.pk)
-        self.assertEqual(allocation.installment.number, 1)
-        self.assertEqual(allocation.amount, 25)
-        self.assertEqual(operation.changes.count(), 0)
 
 
 class SubscriptionPaymentMutationValidationTests(TestCase):
@@ -3447,6 +3426,40 @@ class SubscriptionVehiclePlateTenantVisibilityTests(TestCase):
         self.assertNotIn(self.vehicle.plate, str(response.data))
 
 
+
+    def test_payment_allocation_api_records_receipt_and_installment_details(self):
+        plan = create_installment_plan(
+            self.subscription,
+            {
+                'scheduled_amount': 1000,
+                'installment_count': 2,
+                'interval_months': 1,
+                'calculation_mode': 'equal',
+                'surplus_policy': 'credit',
+            },
+        )
+        installment = plan.installments.get(number=1)
+        response = self.client.post(
+            f'/api/subscription-payments/{self.payment.pk}/allocate/',
+            {
+                'allocation_mode': 'manual',
+                'allocations': [{'installment_id': installment.pk, 'amount': 100}],
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        operation = self.subscription.operations.get(operation_type='payment')
+        change = operation.changes.get(
+            entity_type='SubscriptionPaymentAllocation',
+            field_name__startswith='allocation:',
+        )
+        import json
+        details = json.loads(change.new_value)
+        self.assertEqual(details['payment_id'], self.payment.pk)
+        self.assertEqual(details['installment_id'], installment.pk)
+        self.assertEqual(details['installment_number'], 1)
+        self.assertEqual(details['amount'], '100')
+        self.assertEqual(details['unallocated_after'], '400')
 
     def test_cancelled_contract_rejects_new_payment_without_writes(self):
         self.subscription.status = 'cancelled'

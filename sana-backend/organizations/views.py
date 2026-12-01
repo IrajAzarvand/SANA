@@ -1255,16 +1255,17 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
 # SubscriptionPayment
 # ═══════════════════════════════════════════════
 
-def _record_payment_allocation_changes(operation, payment):
-    """Persist immutable allocation details in the contract operation history."""
+def _record_payment_allocation_changes(operation, payment, previously_recorded_ids=None):
+    """Persist only newly-created immutable allocation details in operation history."""
     from decimal import Decimal
     from django.db.models import Sum
-    from .models import SubscriptionPaymentAllocation
     import json
 
     allocations = payment.allocations.select_related('installment').order_by('created_at', 'pk')
     total_allocated = allocations.aggregate(total=Sum('amount'))['total'] or Decimal('0')
     unallocated_after = max(Decimal(payment.amount) - total_allocated, Decimal('0'))
+    if previously_recorded_ids:
+        allocations = allocations.exclude(pk__in=previously_recorded_ids)
     for allocation in allocations:
         payload = {
             'payment_id': payment.pk,
@@ -1380,6 +1381,9 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
             payment = SubscriptionPayment.objects.select_for_update().get(
                 pk=payment.pk, subscription=subscription,
             )
+            previously_recorded_ids = list(
+                payment.allocations.values_list('pk', flat=True)
+            )
             operation = SubscriptionOperation.objects.create(
                 subscription=subscription,
                 operation_type='payment',
@@ -1393,7 +1397,9 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
                 mode=allocation_mode,
                 allocations=allocations,
             )
-            _record_payment_allocation_changes(operation, payment)
+            _record_payment_allocation_changes(
+                operation, payment, previously_recorded_ids=previously_recorded_ids,
+            )
         payment.refresh_from_db()
         return Response(self.get_serializer(payment).data)
 
