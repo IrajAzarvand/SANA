@@ -602,11 +602,6 @@ class PanelNotificationTests(TestCase):
             name='Other Branch',
             code='NOTIF-BR-002',
         )
-        self.conflicting_branch = Branch.objects.create(
-            organization=self.organization,
-            name='Conflicting Assignment Branch',
-            code='NOTIF-BR-CONFLICT',
-        )
         self.admin = User.objects.create_user(
             username='notifications-admin',
             password='test-password-123',
@@ -687,13 +682,18 @@ class PanelNotificationTests(TestCase):
         self.assertIn('Main Branch', branch_events[0]['message'])
 
     def test_conflicting_branch_manager_binding_receives_no_branch_notifications(self):
+        conflicting_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Conflicting Assignment Branch',
+            code='NOTIF-BR-CONFLICT-1',
+        )
         conflicting_manager = User.objects.create_user(
             username='notifications-conflicting-branch',
             password='test-password-123',
             account_type='organization',
             role='branch_manager',
             organization=self.other_organization,
-            branch=self.conflicting_branch,
+            branch=conflicting_branch,
         )
 
         self.client.force_authenticate(user=conflicting_manager)
@@ -703,13 +703,18 @@ class PanelNotificationTests(TestCase):
         self.assertEqual(response.data['results'], [])
 
     def test_main_user_notifications_exclude_conflicting_branch_manager(self):
+        conflicting_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Conflicting Direct Assignment Branch',
+            code='NOTIF-BR-CONFLICT-2',
+        )
         conflicting_manager = User.objects.create_user(
             username='notifications-conflicting-direct-tenant',
             password='test-password-123',
             account_type='organization',
             role='branch_manager',
             organization=self.other_organization,
-            branch=self.conflicting_branch,
+            branch=conflicting_branch,
         )
 
         self.client.force_authenticate(user=self.main_user)
