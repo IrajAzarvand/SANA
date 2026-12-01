@@ -807,7 +807,7 @@ class UserManagementRoleBoundaryTests(TestCase):
             role='branch_manager',
             account_type='organization',
             organization=self.organization,
-            branch=self.branch,
+            branch=self.second_branch,
         )
 
         self.client.force_authenticate(self.admin)
@@ -840,7 +840,7 @@ class UserManagementRoleBoundaryTests(TestCase):
             role='branch_manager',
             account_type='organization',
             organization=self.organization,
-            branch=self.branch,
+            branch=self.second_branch,
         )
 
         self.client.force_authenticate(self.admin)
