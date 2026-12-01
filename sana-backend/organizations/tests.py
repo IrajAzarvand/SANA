@@ -2306,7 +2306,7 @@ class SubscriptionRenewalAssociationSnapshotTests(TestCase):
         )
         self.device = Device.objects.create(
             imei='999999999999991',
-            owner_organization=self.organization,
+            organization=self.organization,
             vehicle=self.vehicle,
             management_status='installed',
         )
