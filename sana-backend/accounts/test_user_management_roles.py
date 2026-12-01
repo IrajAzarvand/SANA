@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.test import TestCase, RequestFactory
 from django.contrib import admin as django_admin
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -21,6 +22,9 @@ class UserManagementRoleBoundaryTests(TestCase):
         )
         self.other_branch = Branch.objects.create(
             organization=self.other_organization, name='Other Branch', code='ROLE-BRANCH-2'
+        )
+        self.second_branch = Branch.objects.create(
+            organization=self.organization, name='Second Role Test Branch', code='ROLE-BRANCH-SECOND'
         )
         self.admin = User.objects.create_user(
             username='role-admin', password='test-password-123',
@@ -103,7 +107,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         User.objects.create_user(
             username='another-branch-user', password='test-password-123',
             role='branch_manager', account_type='organization',
-            organization=self.organization, branch=self.branch,
+            organization=self.organization, branch=self.second_branch,
         )
         self.client.force_authenticate(self.branch_manager)
         response = self.client.get('/api/users/')
@@ -114,7 +118,7 @@ class UserManagementRoleBoundaryTests(TestCase):
     def test_company_manager_can_manage_legacy_branch_user_without_organization_fk(self):
         legacy_user = User.objects.create_user(
             username='legacy-branch-user', password='test-password-123',
-            role='branch_manager', account_type='organization', branch=self.branch,
+            role='branch_manager', account_type='organization', branch=self.second_branch,
         )
         self.client.force_authenticate(self.company_manager)
         listed = self.client.get('/api/users/')
@@ -152,7 +156,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         target = User.objects.create_user(
             username='archive-target', password='test-password-123',
             role='branch_manager', account_type='organization',
-            organization=self.organization, branch=self.branch,
+            organization=self.organization, branch=self.second_branch,
         )
         archive_response = self.client.post(f'/api/users/{target.id}/archive/', {}, format='json')
         self.assertEqual(archive_response.status_code, 403)
@@ -174,7 +178,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         target = User.objects.create_user(
             username='deactivate-target', password='test-password-123',
             role='branch_manager', account_type='organization',
-            organization=self.organization, branch=self.branch,
+            organization=self.organization, branch=self.second_branch,
         )
         session = UserSession.objects.create(
             user=target, expires_at=timezone.now() + timedelta(hours=2),
@@ -210,7 +214,7 @@ class UserManagementRoleBoundaryTests(TestCase):
             'password': 'test-password-123',
             'account_type': 'organization',
             'role': 'branch_manager',
-            'branch': self.branch.id,
+            'branch': self.second_branch.id,
         }, format='json')
         self.assertEqual(allowed.status_code, 201)
         self.assertEqual(allowed.data['organization'], self.organization.id)
@@ -229,7 +233,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         target = User.objects.create_user(
             username='archive-me', password='test-password-123',
             role='branch_manager', account_type='organization',
-            organization=self.organization, branch=self.branch,
+            organization=self.organization, branch=self.second_branch,
         )
         session = UserSession.objects.create(
             user=target, expires_at=timezone.now() + timedelta(hours=2),
@@ -418,12 +422,12 @@ class UserManagementRoleBoundaryTests(TestCase):
 
     def test_company_manager_branch_transfer_revokes_user_sessions(self):
         other_branch = Branch.objects.create(
-            organization=self.organization, name='Second Branch', code='ROLE-BRANCH-3'
+            organization=self.organization, name='Third Branch', code='ROLE-BRANCH-3'
         )
         target = User.objects.create_user(
             username='branch-transfer-session-target', password='test-password-123',
             role='branch_manager', account_type='organization',
-            organization=self.organization, branch=self.branch,
+            organization=self.organization, branch=self.second_branch,
         )
         session = UserSession.objects.create(
             user=target, expires_at=timezone.now() + timedelta(hours=2),
@@ -446,7 +450,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         target = User.objects.create_user(
             username='admin-ui-branch-transfer', password='test-password-123',
             role='branch_manager', account_type='organization',
-            organization=self.organization, branch=self.branch,
+            organization=self.organization, branch=self.second_branch,
         )
         other_branch = Branch.objects.create(
             organization=self.organization, name='Admin UI Second Branch', code='ROLE-BRANCH-4'
@@ -517,7 +521,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         target = User.objects.create_user(
             username='archived-admin-ui-target', password='test-password-123',
             role='branch_manager', account_type='organization',
-            organization=self.organization, branch=self.branch,
+            organization=self.organization, branch=self.second_branch,
         )
         target.is_active = False
         target.archived_at = timezone.now()
@@ -535,7 +539,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         target = User.objects.create_user(
             username='archived-api-reactivation-target', password='test-password-123',
             role='branch_manager', account_type='organization',
-            organization=self.organization, branch=self.branch,
+            organization=self.organization, branch=self.second_branch,
         )
         target.is_active = False
         target.archived_at = timezone.now()
@@ -576,7 +580,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         another = User.objects.create_user(
             username='other-branch-user-detail', password='test-password-123',
             role='branch_manager', account_type='organization',
-            organization=self.organization, branch=self.branch,
+            organization=self.organization, branch=self.second_branch,
         )
         self.client.force_authenticate(self.branch_manager)
         response = self.client.get(f'/api/users/{another.id}/')
@@ -803,7 +807,7 @@ class UserManagementRoleBoundaryTests(TestCase):
             role='branch_manager',
             account_type='organization',
             organization=self.organization,
-            branch=self.branch,
+            branch=self.second_branch,
         )
 
         self.client.force_authenticate(self.admin)
@@ -815,7 +819,7 @@ class UserManagementRoleBoundaryTests(TestCase):
 
         self.assertEqual(response.status_code, 400, response.data)
         target.refresh_from_db()
-        self.assertEqual(target.branch_id, self.branch.pk)
+        self.assertEqual(target.branch_id, self.second_branch.pk)
         self.assertEqual(target.organization_id, self.organization.pk)
 
     def test_api_rejects_assignment_to_branch_with_inactive_parent_organization(self):
@@ -836,7 +840,7 @@ class UserManagementRoleBoundaryTests(TestCase):
             role='branch_manager',
             account_type='organization',
             organization=self.organization,
-            branch=self.branch,
+            branch=self.second_branch,
         )
 
         self.client.force_authenticate(self.admin)
@@ -852,7 +856,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         self.assertEqual(response.status_code, 400, response.data)
         target.refresh_from_db()
         self.assertEqual(target.organization_id, self.organization.pk)
-        self.assertEqual(target.branch_id, self.branch.pk)
+        self.assertEqual(target.branch_id, self.second_branch.pk)
 
     def test_profile_fields_remain_editable_for_legacy_inactive_assignment(self):
         inactive_organization = Organization.objects.create(
@@ -879,4 +883,82 @@ class UserManagementRoleBoundaryTests(TestCase):
         target.refresh_from_db()
         self.assertEqual(target.email, 'updated-legacy@example.com')
         self.assertEqual(target.organization_id, inactive_organization.pk)
+
+    def test_api_rejects_second_branch_manager_for_same_branch(self):
+        self.client.force_authenticate(self.admin)
+        response = self.client.post('/api/users/', {
+            'username': 'duplicate-branch-manager',
+            'password': 'test-password-123',
+            'account_type': 'organization',
+            'role': 'branch_manager',
+            'organization': self.organization.id,
+            'branch': self.branch.id,
+        }, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(User.objects.filter(username='duplicate-branch-manager').exists())
+
+    def test_api_rejects_promoting_another_user_to_occupied_branch_manager(self):
+        candidate = User.objects.create_user(
+            username='candidate-branch-manager',
+            password='test-password-123',
+            role='main_user',
+            account_type='organization',
+            organization=self.organization,
+        )
+        self.client.force_authenticate(self.admin)
+        response = self.client.patch(
+            f'/api/users/{candidate.pk}/',
+            {'role': 'branch_manager', 'account_type': 'organization', 'branch': self.branch.pk},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+        candidate.refresh_from_db()
+        self.assertEqual(candidate.role, 'main_user')
+        self.assertIsNone(candidate.branch_id)
+
+    def test_replacing_branch_manager_requires_removing_previous_assignment_first(self):
+        self.client.force_authenticate(self.admin)
+        released = self.client.patch(
+            f'/api/users/{self.branch_manager.pk}/',
+            {'role': 'main_user', 'account_type': 'organization', 'branch': None},
+            format='json',
+        )
+        self.assertEqual(released.status_code, 200, released.data)
+
+        appointed = self.client.post('/api/users/', {
+            'username': 'replacement-branch-manager',
+            'password': 'test-password-123',
+            'account_type': 'organization',
+            'role': 'branch_manager',
+            'organization': self.organization.id,
+            'branch': self.branch.id,
+        }, format='json')
+        self.assertEqual(appointed.status_code, 201, appointed.data)
+
+    def test_django_admin_rejects_second_branch_manager_for_same_branch(self):
+        request = RequestFactory().post('/admin/accounts/user/add/')
+        request.user = self.admin
+        model_admin = UserAdmin(User, django_admin.site)
+        target = User(
+            username='duplicate-admin-branch-manager',
+            role='branch_manager',
+            account_type='organization',
+            organization=self.organization,
+            branch=self.branch,
+        )
+        with self.assertRaises(DjangoValidationError):
+            model_admin.save_model(request, target, form=None, change=False)
+        self.assertFalse(User.objects.filter(username=target.username).exists())
+
+    def test_database_constraint_rejects_second_branch_manager(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                User.objects.create_user(
+                    username='duplicate-db-branch-manager',
+                    password='test-password-123',
+                    role='branch_manager',
+                    account_type='organization',
+                    organization=self.organization,
+                    branch=self.branch,
+                )
 

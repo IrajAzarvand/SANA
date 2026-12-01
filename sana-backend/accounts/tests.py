@@ -682,13 +682,18 @@ class PanelNotificationTests(TestCase):
         self.assertIn('Main Branch', branch_events[0]['message'])
 
     def test_conflicting_branch_manager_binding_receives_no_branch_notifications(self):
+        conflicting_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Conflicting Assignment Branch',
+            code='NOTIF-BR-CONFLICT-1',
+        )
         conflicting_manager = User.objects.create_user(
             username='notifications-conflicting-branch',
             password='test-password-123',
             account_type='organization',
             role='branch_manager',
             organization=self.other_organization,
-            branch=self.branch,
+            branch=conflicting_branch,
         )
 
         self.client.force_authenticate(user=conflicting_manager)
@@ -698,13 +703,18 @@ class PanelNotificationTests(TestCase):
         self.assertEqual(response.data['results'], [])
 
     def test_main_user_notifications_exclude_conflicting_branch_manager(self):
+        conflicting_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Conflicting Direct Assignment Branch',
+            code='NOTIF-BR-CONFLICT-2',
+        )
         conflicting_manager = User.objects.create_user(
             username='notifications-conflicting-direct-tenant',
             password='test-password-123',
             account_type='organization',
             role='branch_manager',
             organization=self.other_organization,
-            branch=self.branch,
+            branch=conflicting_branch,
         )
 
         self.client.force_authenticate(user=self.main_user)
@@ -784,12 +794,18 @@ class PanelNotificationTests(TestCase):
         self.assertTrue(all(item['is_read'] for item in refreshed.data['results']))
 
     def test_organization_user_receives_notifications_when_another_user_is_updated(self):
+        colleague_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Colleague Branch',
+            code='NOTIF-BR-COLLEAGUE',
+        )
         colleague = User.objects.create_user(
             username='notifications-colleague',
             password='test-password-123',
             account_type='organization',
             role='branch_manager',
-            branch=self.branch,
+            organization=self.organization,
+            branch=colleague_branch,
         )
         User.objects.filter(pk=colleague.pk).update(
             updated_at=timezone.now() + timedelta(seconds=2)
@@ -1331,8 +1347,18 @@ class OrganizationRelatedUsersQueryTests(TestCase):
         self.assertEqual(results, [])
 
     def test_conflicting_organization_and_branch_relations_do_not_leak_users(self):
-        mismatched_user = User.objects.create_user(username='related-users-mismatch', password='test-password-123', account_type='organization', role='branch_manager', organization=self.other_organization, branch=self.branch)
-        reverse_mismatch_user = User.objects.create_user(username='related-users-reverse-mismatch', password='test-password-123', account_type='organization', role='branch_manager', organization=self.organization, branch=self.other_branch)
+        mismatch_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Mismatch Branch',
+            code='RELATED-USERS-MISMATCH-BR',
+        )
+        reverse_mismatch_branch = Branch.objects.create(
+            organization=self.other_organization,
+            name='Reverse Mismatch Branch',
+            code='RELATED-USERS-REVERSE-MISMATCH-BR',
+        )
+        mismatched_user = User.objects.create_user(username='related-users-mismatch', password='test-password-123', account_type='organization', role='branch_manager', organization=self.other_organization, branch=mismatch_branch)
+        reverse_mismatch_user = User.objects.create_user(username='related-users-reverse-mismatch', password='test-password-123', account_type='organization', role='branch_manager', organization=self.organization, branch=reverse_mismatch_branch)
         response = self.client.get('/api/users/', {'organization': self.organization.pk})
         self.assertEqual(response.status_code, 200, response.data)
         results = response.data['results'] if isinstance(response.data, dict) else response.data

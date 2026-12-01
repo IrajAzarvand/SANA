@@ -7,6 +7,22 @@ validator before persisting an account.
 from django.core.exceptions import ValidationError
 
 
+def validate_branch_manager_slot(branch, *, user_id=None):
+    """Ensure a branch has at most one account assigned as its manager."""
+    if branch is None:
+        return
+
+    from .models import User
+
+    managers = User.objects.filter(role='branch_manager', branch_id=branch.pk)
+    if user_id is not None:
+        managers = managers.exclude(pk=user_id)
+    if managers.exists():
+        raise ValidationError({
+            'branch': 'این شعبه مدیر دارد؛ ابتدا مدیر فعلی را از سمت مدیریت این شعبه خارج کنید.'
+        })
+
+
 ROLE_ACCOUNT_TYPES = {
     'site_admin': 'admin',
     'main_user': 'organization',

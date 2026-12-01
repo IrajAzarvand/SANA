@@ -463,13 +463,18 @@ class MainUserDashboardLegacyUserCountTests(TestCase):
             name='Conflicting User Count Org',
             code='CONFLICT-USER-COUNT',
         )
+        conflicting_branch = Branch.objects.create(
+            organization=organization,
+            name='Conflicting Assignment Branch',
+            code='CONFLICT-USER-COUNT-BR',
+        )
         User.objects.create_user(
             username='conflicting_count_branch_manager',
             password='test-password',
             role='branch_manager',
             account_type='organization',
             organization=conflicting_organization,
-            branch=branch,
+            branch=conflicting_branch,
         )
 
         self.client = APIClient()
