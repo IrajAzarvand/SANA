@@ -2318,6 +2318,89 @@ class SubscriptionCustomerProfileChangeTests(TestCase):
         self.assertFalse(self.operation.changes.exists())
 
 
+class SubscriptionRenewalCustomerProfilePreservationTests(TestCase):
+    """Renewal without customer edits must leave shared customer profiles untouched."""
+
+    def setUp(self):
+        today = timezone.localdate()
+        self.client = APIClient()
+        admin = User.objects.create_user(
+            username='renew-profile-admin',
+            password='test-password-123',
+            account_type='admin',
+            role='site_admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_authenticate(user=admin)
+        self.organization = Organization.objects.create(
+            name='Renewal Profile Organization',
+            code='RENEW-PROFILE-ORG',
+            phone='02112345678',
+            email='renewal-org@example.com',
+            address='نشانی سازمان',
+            website='https://renewal-org.example.com',
+        )
+        self.personal_customer = User.objects.create_user(
+            username='renew-profile-personal',
+            password='test-password-123',
+            account_type='personal',
+            role='personal_user',
+            first_name='مشتری',
+            last_name='شخصی',
+            mobile='09121112233',
+            national_id='0012345678',
+            address='نشانی شخصی',
+        )
+        self.organization_contract = Subscription.objects.create(
+            contract_number='RENEW-PROFILE-ORG-001',
+            customer_type='organization',
+            organization=self.organization,
+            start_date=today - timedelta(days=30),
+            end_date=today + timedelta(days=30),
+            price=1000,
+        )
+        self.personal_contract = Subscription.objects.create(
+            contract_number='RENEW-PROFILE-PER-001',
+            customer_type='personal',
+            user=self.personal_customer,
+            start_date=today - timedelta(days=30),
+            end_date=today + timedelta(days=30),
+            price=1000,
+        )
+        self.new_end_date = today + timedelta(days=90)
+
+    def _renew_without_customer_changes(self, subscription):
+        return self.client.post(
+            f'/api/subscriptions/{subscription.pk}/renew/',
+            {'new_end_date': self.new_end_date.isoformat()},
+            format='json',
+        )
+
+    def test_renewal_without_customer_changes_preserves_organization_profile(self):
+        response = self._renew_without_customer_changes(self.organization_contract)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.name, 'Renewal Profile Organization')
+        self.assertEqual(self.organization.code, 'RENEW-PROFILE-ORG')
+        self.assertEqual(self.organization.phone, '02112345678')
+        self.assertEqual(self.organization.email, 'renewal-org@example.com')
+        self.assertEqual(self.organization.address, 'نشانی سازمان')
+        self.assertEqual(self.organization.website, 'https://renewal-org.example.com')
+
+    def test_renewal_without_customer_changes_preserves_personal_profile(self):
+        response = self._renew_without_customer_changes(self.personal_contract)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.personal_customer.refresh_from_db()
+        self.assertEqual(self.personal_customer.first_name, 'مشتری')
+        self.assertEqual(self.personal_customer.last_name, 'شخصی')
+        self.assertEqual(self.personal_customer.mobile, '09121112233')
+        self.assertEqual(self.personal_customer.national_id, '0012345678')
+        self.assertEqual(self.personal_customer.address, 'نشانی شخصی')
+
+
 class SubscriptionRenewalAssociationSnapshotTests(TestCase):
     def setUp(self):
         self.client = APIClient()
