@@ -52,7 +52,7 @@ ensure_production_security_env() {
     echo "Validating required production secrets..."
 
     for key in SECRET_KEY DB_PASSWORD ALLOWED_HOSTS; do
-        if ! sudo grep -Eq "^\${key}=.+" "$BACKEND_ENV"; then
+        if ! sudo grep -Eq "^${key}=.+" "$BACKEND_ENV"; then
             fail "Required non-empty ${key} is missing from $BACKEND_ENV. Add it securely before deploying."
         fi
     done
