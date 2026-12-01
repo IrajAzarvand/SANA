@@ -2647,6 +2647,7 @@ class OrganizationManagerProfileUpdateTests(TestCase):
             phone='02111111111',
             email='old@example.com',
             address='نشانی قبلی',
+            website='https://old.example.com',
         )
         self.other_organization = Organization.objects.create(
             name='Foreign Manager Profile Organization',
@@ -2679,6 +2680,7 @@ class OrganizationManagerProfileUpdateTests(TestCase):
                 'phone': '02122222222',
                 'email': 'new@example.com',
                 'address': 'نشانی جدید',
+                'website': 'https://new.example.com',
             },
             format='json',
         )
@@ -2691,6 +2693,7 @@ class OrganizationManagerProfileUpdateTests(TestCase):
         self.assertEqual(self.organization.phone, '02122222222')
         self.assertEqual(self.organization.email, 'new@example.com')
         self.assertEqual(self.organization.address, 'نشانی جدید')
+        self.assertEqual(self.organization.website, 'https://new.example.com')
 
     def test_company_manager_cannot_change_organization_code_or_status(self):
         self.client.force_authenticate(user=self.manager)
@@ -2742,3 +2745,61 @@ class OrganizationManagerProfileUpdateTests(TestCase):
             self.organization.name,
             'Manager Profile Organization',
         )
+
+class OrganizationStatusManagementTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(
+            name='Status Management Organization',
+            code='STATUS-MGMT-ORG',
+        )
+        self.site_admin = User.objects.create_user(
+            username='organization-status-site-admin',
+            password='test-password',
+            role='site_admin',
+            account_type='admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.manager = User.objects.create_user(
+            username='organization-status-manager',
+            password='test-password',
+            role='main_user',
+            account_type='organization',
+            organization=self.organization,
+        )
+        self.client = APIClient()
+
+    def test_site_admin_can_set_organization_inactive_and_active(self):
+        self.client.force_authenticate(user=self.site_admin)
+
+        inactive_response = self.client.patch(
+            f'/api/organizations/{self.organization.pk}/',
+            {'status': 'inactive'},
+            format='json',
+        )
+        self.assertEqual(inactive_response.status_code, 200, inactive_response.data)
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.status, 'inactive')
+
+        active_response = self.client.patch(
+            f'/api/organizations/{self.organization.pk}/',
+            {'status': 'active'},
+            format='json',
+        )
+        self.assertEqual(active_response.status_code, 200, active_response.data)
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.status, 'active')
+
+    def test_company_manager_cannot_change_organization_status(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            f'/api/organizations/{self.organization.pk}/',
+            {'status': 'inactive'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.status, 'active')
+

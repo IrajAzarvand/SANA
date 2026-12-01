@@ -69,7 +69,7 @@ export default function Companies() {
   const [deleteName, setDeleteName] = useState('');
   const [form, setForm] = useState({
     name: '', code: '', registration_number: '', economy_code: '',
-    phone: '', email: '', address: '', status: 'active',
+    phone: '', email: '', address: '', website: '', status: 'active',
   });
   const [saving, setSaving] = useState(false);
 
@@ -98,7 +98,7 @@ export default function Companies() {
   const closeCompanyModal = () => {
     setModalOpen(false);
     setEditingOrganization(null);
-    setForm({ name: '', code: '', registration_number: '', economy_code: '', phone: '', email: '', address: '', status: 'active' });
+    setForm({ name: '', code: '', registration_number: '', economy_code: '', phone: '', email: '', address: '', website: '', status: 'active' });
   };
 
   // افزودن سازمان
@@ -114,6 +114,7 @@ export default function Companies() {
           phone: form.phone,
           email: form.email,
           address: form.address,
+          website: form.website,
         };
         await organizationsAPI.patch(editingOrganization.id, payload);
       } else {
@@ -123,7 +124,7 @@ export default function Companies() {
       setEditingOrganization(null);
       setForm({
         name: '', code: '', registration_number: '', economy_code: '',
-        phone: '', email: '', address: '', status: 'active',
+        phone: '', email: '', address: '', website: '', status: 'active',
       });
       refetch();
     } catch (err) {
@@ -301,6 +302,7 @@ export default function Companies() {
               phone: org.phone || '',
               email: org.email || '',
               address: org.address || '',
+              website: org.website || '',
               status: org.status || 'active',
             });
             setModalOpen(true);
@@ -328,6 +330,7 @@ export default function Companies() {
             phone: org.phone || '',
             email: org.email || '',
             address: org.address || '',
+            website: org.website || '',
             status: org.status || 'active',
           });
           setModalOpen(true);
@@ -367,7 +370,7 @@ export default function Companies() {
           isSiteAdmin ? (
             <Button icon={Plus} onClick={() => {
                 setEditingOrganization(null);
-                setForm({ name: '', code: '', registration_number: '', economy_code: '', phone: '', email: '', address: '', status: 'active' });
+                setForm({ name: '', code: '', registration_number: '', economy_code: '', phone: '', email: '', address: '', website: '', status: 'active' });
                 setModalOpen(true);
               }}>
               افزودن شرکت
@@ -484,6 +487,7 @@ export default function Companies() {
                 ['کد اقتصادی', detailOrganization.economy_code],
                 ['تلفن', detailOrganization.phone],
                 ['ایمیل', detailOrganization.email],
+                ['وب‌سایت', detailOrganization.website],
                 ['وضعیت', detailOrganization.status === 'active' ? 'فعال' : detailOrganization.status === 'archived' ? 'بایگانی‌شده' : detailOrganization.status === 'suspended' ? 'تعلیق‌شده' : 'غیرفعال'],
                 ['آدرس', detailOrganization.address],
               ].map(([label, value]) => <div key={label} className="rounded-lg border border-border-base p-3"><div className="text-xs text-text-muted">{label}</div><div className="mt-1 text-text-primary break-words">{value || '—'}</div></div>)}
@@ -604,6 +608,27 @@ export default function Companies() {
               onChange={(e) => setForm({ ...form, address: e.target.value })}
               placeholder="آدرس کامل"
             />
+            <Input
+              label="وب‌سایت"
+              value={form.website}
+              onChange={(e) => setForm({ ...form, website: e.target.value })}
+              placeholder="https://example.com"
+            />
+            {isSiteAdmin && editingOrganization && (
+              <div>
+                <label htmlFor="organization-status" className="mb-1 block text-sm font-medium text-text-secondary">وضعیت شرکت</label>
+                <select
+                  id="organization-status"
+                  value={form.status}
+                  onChange={(e) => setForm({ ...form, status: e.target.value })}
+                  className="w-full rounded-field border border-border-base bg-bg-base px-3 py-2 text-sm text-text-primary"
+                >
+                  <option value="active">فعال</option>
+                  <option value="inactive">غیرفعال</option>
+                  <option value="suspended">تعلیق‌شده</option>
+                </select>
+              </div>
+            )}
           </form>
         </Modal>
       )}
