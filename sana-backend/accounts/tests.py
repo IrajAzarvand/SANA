@@ -794,12 +794,17 @@ class PanelNotificationTests(TestCase):
         self.assertTrue(all(item['is_read'] for item in refreshed.data['results']))
 
     def test_organization_user_receives_notifications_when_another_user_is_updated(self):
+        colleague_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Colleague Branch',
+            code='NOTIF-BR-COLLEAGUE',
+        )
         colleague = User.objects.create_user(
             username='notifications-colleague',
             password='test-password-123',
             account_type='organization',
             role='branch_manager',
-            branch=self.branch,
+            branch=colleague_branch,
         )
         User.objects.filter(pk=colleague.pk).update(
             updated_at=timezone.now() + timedelta(seconds=2)
