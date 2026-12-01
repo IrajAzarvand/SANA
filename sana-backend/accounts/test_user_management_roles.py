@@ -214,7 +214,7 @@ class UserManagementRoleBoundaryTests(TestCase):
             'password': 'test-password-123',
             'account_type': 'organization',
             'role': 'branch_manager',
-            'branch': self.branch.id,
+            'branch': self.second_branch.id,
         }, format='json')
         self.assertEqual(allowed.status_code, 201)
         self.assertEqual(allowed.data['organization'], self.organization.id)
@@ -422,7 +422,7 @@ class UserManagementRoleBoundaryTests(TestCase):
 
     def test_company_manager_branch_transfer_revokes_user_sessions(self):
         other_branch = Branch.objects.create(
-            organization=self.organization, name='Second Branch', code='ROLE-BRANCH-3'
+            organization=self.organization, name='Third Branch', code='ROLE-BRANCH-3'
         )
         target = User.objects.create_user(
             username='branch-transfer-session-target', password='test-password-123',
@@ -435,7 +435,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         self.client.force_authenticate(self.company_manager)
         response = self.client.patch(
             f'/api/users/{target.id}/',
-            {'branch': self.branch.id},
+            {'branch': other_branch.id},
             format='json',
         )
         self.assertEqual(response.status_code, 200)
