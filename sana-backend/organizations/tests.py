@@ -2366,6 +2366,25 @@ class SubscriptionRenewalAssociationSnapshotTests(TestCase):
         self.assertEqual(snapshot[0]['as_of'], self.original_end_date.isoformat())
 
 
+    def test_explicitly_expired_contract_becomes_active_on_renewal_and_records_statuses(self):
+        self.subscription.status = 'expired'
+        self.subscription.save(update_fields=['status'])
+
+        new_end_date = timezone.localdate() + timedelta(days=90)
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/renew/',
+            {'new_end_date': new_end_date.isoformat()},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.subscription.refresh_from_db()
+        operation = self.subscription.operations.get(operation_type='renew')
+        self.assertEqual(self.subscription.status, 'active')
+        self.assertEqual(self.subscription.computed_status, 'active')
+        self.assertEqual(operation.old_status, 'expired')
+        self.assertEqual(operation.new_status, 'active')
+
     def test_company_manager_can_view_expiry_snapshot_after_device_access_ends(self):
         from types import SimpleNamespace
         from organizations.serializers import SubscriptionOperationSerializer
