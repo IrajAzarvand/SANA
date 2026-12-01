@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.utils import timezone
@@ -321,6 +322,35 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
             DeviceCustomerAccessPeriod.objects.filter(
                 device=self.device,
                 branch=self.target_branch,
+                ended_at__isnull=True,
+            ).exists()
+        )
+
+    def test_change_branch_rolls_back_vehicle_and_access_history_if_device_save_fails(self):
+        original_period_count = DeviceCustomerAccessPeriod.objects.filter(
+            device=self.device
+        ).count()
+
+        with patch.object(Device, 'save', side_effect=RuntimeError('simulated device write failure')):
+            with self.assertRaises(RuntimeError):
+                self.client.post(
+                    f'/api/devices/{self.device.pk}/change-branch/',
+                    {'branch_id': self.target_branch.pk},
+                    format='json',
+                )
+
+        self.device.refresh_from_db()
+        self.source_vehicle.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.source_branch.pk)
+        self.assertEqual(self.source_vehicle.branch_id, self.source_branch.pk)
+        self.assertEqual(
+            DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
+            original_period_count,
+        )
+        self.assertTrue(
+            DeviceCustomerAccessPeriod.objects.filter(
+                device=self.device,
+                branch=self.source_branch,
                 ended_at__isnull=True,
             ).exists()
         )
