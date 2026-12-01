@@ -2634,3 +2634,111 @@ class SubscriptionVehiclePlateTenantVisibilityTests(TestCase):
         self.assertEqual(row['device_imei'], self.device.imei)
         self.assertIsNone(row['vehicle_plate'])
         self.assertNotIn(self.vehicle.plate, str(response.data))
+
+
+
+class OrganizationManagerProfileUpdateTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(
+            name='Manager Profile Organization',
+            code='MGR-PROFILE-ORG',
+            registration_number='100',
+            economy_code='200',
+            phone='02111111111',
+            email='old@example.com',
+            address='نشانی قبلی',
+        )
+        self.other_organization = Organization.objects.create(
+            name='Foreign Manager Profile Organization',
+            code='MGR-PROFILE-FOREIGN',
+        )
+        self.manager = User.objects.create_user(
+            username='manager_profile_owner',
+            password='test-password',
+            role='main_user',
+            account_type='organization',
+            organization=self.organization,
+        )
+        self.personal_user = User.objects.create_user(
+            username='manager_profile_personal',
+            password='test-password',
+            role='personal_user',
+            account_type='personal',
+        )
+        self.client = APIClient()
+
+    def test_company_manager_can_update_editable_fields_of_own_organization(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            f'/api/organizations/{self.organization.pk}/',
+            {
+                'name': 'Updated Organization Name',
+                'registration_number': '300',
+                'economy_code': '400',
+                'phone': '02122222222',
+                'email': 'new@example.com',
+                'address': 'نشانی جدید',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.name, 'Updated Organization Name')
+        self.assertEqual(self.organization.registration_number, '300')
+        self.assertEqual(self.organization.economy_code, '400')
+        self.assertEqual(self.organization.phone, '02122222222')
+        self.assertEqual(self.organization.email, 'new@example.com')
+        self.assertEqual(self.organization.address, 'نشانی جدید')
+
+    def test_company_manager_cannot_change_organization_code_or_status(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            f'/api/organizations/{self.organization.pk}/',
+            {
+                'name': 'Safe Profile Update',
+                'code': 'ATTEMPTED-FOREIGN-CODE',
+                'status': 'archived',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.name, 'Safe Profile Update')
+        self.assertEqual(self.organization.code, 'MGR-PROFILE-ORG')
+        self.assertEqual(self.organization.status, 'active')
+
+    def test_company_manager_cannot_update_another_organizations_profile(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            f'/api/organizations/{self.other_organization.pk}/',
+            {'name': 'Unauthorized Change'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.other_organization.refresh_from_db()
+        self.assertEqual(
+            self.other_organization.name,
+            'Foreign Manager Profile Organization',
+        )
+
+    def test_personal_user_cannot_update_organization_profile(self):
+        self.client.force_authenticate(user=self.personal_user)
+
+        response = self.client.patch(
+            f'/api/organizations/{self.organization.pk}/',
+            {'name': 'Unauthorized Personal Change'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.organization.refresh_from_db()
+        self.assertEqual(
+            self.organization.name,
+            'Manager Profile Organization',
+        )
