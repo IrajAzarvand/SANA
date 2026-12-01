@@ -736,11 +736,21 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 payment.pk: (payment, payment_items[payment.pk])
                 for payment in locked_payments
             }
-            # Re-evaluate date bounds against the locked, current contract row.
+            # Re-evaluate all edit guards against the locked, current contract row.
+            if subscription.status == 'cancelled':
+                return Response(
+                    {'detail': 'قرارداد لغوشده نهایی است و امکان ویرایش ندارد.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
             new_start = parsed_contract.get('start_date', subscription.start_date)
             new_end = parsed_contract.get('end_date', subscription.end_date)
             if new_start > new_end:
                 raise serializers.ValidationError({'contract_changes': 'تاریخ شروع قرارداد باید قبل از تاریخ پایان باشد'})
+            if new_end > subscription.end_date:
+                raise serializers.ValidationError({
+                    'end_date': 'افزایش تاریخ پایان باید از مسیر تمدید قرارداد انجام شود.'
+                })
+            old_effective_status = subscription.computed_status
             operation = SubscriptionOperation.objects.create(
                 subscription=subscription,
                 operation_type='modify',
@@ -749,8 +759,8 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 new_start_date=new_start,
                 old_end_date=subscription.end_date,
                 new_end_date=new_end,
-                old_status=subscription.status,
-                new_status=subscription.status,
+                old_status=old_effective_status,
+                new_status=old_effective_status,
                 notes=notes,
             )
 
@@ -798,6 +808,8 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     })
 
             subscription.save()
+            operation.new_status = subscription.computed_status
+            operation.save(update_fields=['new_status'])
 
             # دستگاه‌های جدید
             for item in add_devices:

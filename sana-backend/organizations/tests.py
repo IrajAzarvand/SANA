@@ -1787,6 +1787,55 @@ class SubscriptionDeviceCustomerAccessClosureTests(TestCase):
         self.assertFalse(SubscriptionDevice.objects.filter(device=new_device).exists())
         self.assertFalse(self.subscription.operations.filter(operation_type='renew').exists())
 
+    def test_modify_rejects_cancelled_contract_without_mutating_it(self):
+        with patch('organizations.views.record_device_lifecycle_event'):
+            cancel_response = self.client.post(
+                f'/api/subscriptions/{self.subscription.pk}/cancel/',
+                {},
+                format='json',
+            )
+        self.assertEqual(cancel_response.status_code, 200, cancel_response.data)
+        self.subscription.refresh_from_db()
+        original_end_date = self.subscription.end_date
+        original_notes = self.subscription.notes
+        original_operation_count = self.subscription.operations.count()
+
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/modify/',
+            {
+                'contract_changes': {
+                    'end_date': (original_end_date - timedelta(days=1)).isoformat(),
+                    'notes': 'تلاش برای ویرایش قرارداد لغوشده',
+                },
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 409, response.data)
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.status, 'cancelled')
+        self.assertEqual(self.subscription.end_date, original_end_date)
+        self.assertEqual(self.subscription.notes, original_notes)
+        self.assertEqual(self.subscription.operations.count(), original_operation_count)
+
+    def test_modify_rejects_end_date_extension_and_requires_renewal(self):
+        original_end_date = self.subscription.end_date
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/modify/',
+            {
+                'contract_changes': {
+                    'end_date': (original_end_date + timedelta(days=30)).isoformat(),
+                },
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.end_date, original_end_date)
+        self.assertFalse(self.subscription.operations.filter(operation_type='modify').exists())
+        self.assertFalse(self.subscription.operations.filter(operation_type='renew').exists())
+
     def test_modify_can_shorten_contract_when_outgoing_device_is_removed(self):
         new_end_date = timezone.localdate() + timedelta(days=10)
         with patch('organizations.views.record_device_lifecycle_event'):
@@ -3599,7 +3648,8 @@ class ContractDeviceDateInheritanceTests(TestCase):
     def test_contract_edit_updates_inherited_device_dates_and_records_history(self):
         contract, link = self._create_contract_with_link(True)
         new_start = self.today - timedelta(days=20)
-        new_end = self.today + timedelta(days=80)
+        # Editing may correct/shorten a period, but extensions belong to renewal.
+        new_end = self.today + timedelta(days=30)
 
         response = self._modify(contract, new_start, new_end)
 
@@ -3617,11 +3667,46 @@ class ContractDeviceDateInheritanceTests(TestCase):
             2,
         )
 
+    def test_contract_edit_records_effective_status_change_from_active_to_pending(self):
+        contract, _link = self._create_contract_with_link(
+            True, start_offset=-10, end_offset=40
+        )
+        self.assertEqual(contract.computed_status, 'active')
+        new_start = self.today + timedelta(days=5)
+        new_end = self.today + timedelta(days=30)
+
+        response = self._modify(contract, new_start, new_end)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        operation = contract.operations.get(operation_type='modify')
+        self.assertEqual(operation.old_status, 'active')
+        self.assertEqual(operation.new_status, 'pending')
+        contract.refresh_from_db()
+        self.assertEqual(contract.computed_status, 'pending')
+
+    def test_contract_edit_records_effective_status_change_from_active_to_expired(self):
+        contract, _link = self._create_contract_with_link(
+            True, start_offset=-10, end_offset=40
+        )
+        self.assertEqual(contract.computed_status, 'active')
+        new_start = self.today - timedelta(days=10)
+        new_end = self.today - timedelta(days=1)
+
+        response = self._modify(contract, new_start, new_end)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        operation = contract.operations.get(operation_type='modify')
+        self.assertEqual(operation.old_status, 'active')
+        self.assertEqual(operation.new_status, 'expired')
+        contract.refresh_from_db()
+        self.assertEqual(contract.computed_status, 'expired')
+
     def test_contract_edit_preserves_custom_device_dates(self):
         contract, link = self._create_contract_with_link(False)
         custom_dates = (link.start_date, link.end_date)
         new_start = self.today - timedelta(days=20)
-        new_end = self.today + timedelta(days=80)
+        # Keep this as a non-extension edit; extension is covered by renew tests.
+        new_end = self.today + timedelta(days=30)
 
         response = self._modify(contract, new_start, new_end)
 
