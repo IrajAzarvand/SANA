@@ -26,44 +26,73 @@ class AppConfigTests(unittest.TestCase):
         self.assertEqual(config.traccar_sync_interval, 75.0)
         self.assertEqual(config.neshan_map_matching_api_key, "server-only-test-key")
 
-    def test_defaults_to_single_sana_user_database_login(self):
+    def test_requires_database_password_instead_of_using_a_code_default(self):
         with patch.dict(os.environ, {"SANA_GPS_DB_NAME": "sana_db"}, clear=True):
+            with self.assertRaisesRegex(ConfigurationError, "must be configured"):
+                AppConfig.from_env()
+
+    def test_accepts_shared_database_password_environment_variable(self):
+        env = {"SANA_GPS_DB_NAME": "sana_db", "DB_PASSWORD": "shared-secret"}
+        with patch.dict(os.environ, env, clear=True):
             config = AppConfig.from_env()
-        self.assertEqual(config.database.user, "sana_user")
-        self.assertEqual(config.database.password, "sana_password_123")
+        self.assertEqual(config.database.password, "shared-secret")
 
     def test_empty_neshan_key_disables_matching(self):
-        env = {"SANA_GPS_DB_NAME": "sana_db", "NESHAN_MAP_MATCHING_API_KEY": "   "}
+        env = {
+            "SANA_GPS_DB_NAME": "sana_db",
+            "SANA_GPS_DB_PASSWORD": "test-secret",
+            "NESHAN_MAP_MATCHING_API_KEY": "   ",
+        }
         with patch.dict(os.environ, env, clear=True):
             config = AppConfig.from_env()
         self.assertIsNone(config.neshan_map_matching_api_key)
 
     def test_rejects_unpaired_traccar_credentials(self):
-        env = {"SANA_GPS_DB_NAME": "sana_db", "SANA_GPS_TRACCAR_API_USERNAME": "api-user"}
+        env = {
+            "SANA_GPS_DB_NAME": "sana_db",
+            "SANA_GPS_DB_PASSWORD": "test-secret",
+            "SANA_GPS_TRACCAR_API_USERNAME": "api-user",
+        }
         with patch.dict(os.environ, env, clear=True):
             with self.assertRaisesRegex(ConfigurationError, "must be set together"):
                 AppConfig.from_env()
 
     def test_rejects_invalid_database_port(self):
-        env = {"SANA_GPS_DB_NAME": "sana_db", "SANA_GPS_DB_PORT": "abc"}
+        env = {
+            "SANA_GPS_DB_NAME": "sana_db",
+            "SANA_GPS_DB_PORT": "abc",
+        }
         with patch.dict(os.environ, env, clear=True):
             with self.assertRaisesRegex(ConfigurationError, "SANA_GPS_DB_PORT must be an integer"):
                 AppConfig.from_env()
 
     def test_rejects_non_finite_traccar_interval(self):
-        env = {"SANA_GPS_DB_NAME": "sana_db", "SANA_GPS_TRACCAR_SYNC_INTERVAL": "nan"}
+        env = {
+            "SANA_GPS_DB_NAME": "sana_db",
+            "SANA_GPS_DB_PASSWORD": "test-secret",
+            "SANA_GPS_TRACCAR_SYNC_INTERVAL": "nan",
+        }
         with patch.dict(os.environ, env, clear=True):
             with self.assertRaisesRegex(ConfigurationError, "must be a finite number"):
                 AppConfig.from_env()
 
     def test_rejects_invalid_pool_range(self):
-        env = {"SANA_GPS_DB_NAME": "sana_db", "SANA_GPS_DB_POOL_MIN": "8", "SANA_GPS_DB_POOL_MAX": "5"}
+        env = {
+            "SANA_GPS_DB_NAME": "sana_db",
+            "SANA_GPS_DB_PASSWORD": "test-secret",
+            "SANA_GPS_DB_POOL_MIN": "8",
+            "SANA_GPS_DB_POOL_MAX": "5",
+        }
         with patch.dict(os.environ, env, clear=True):
             with self.assertRaisesRegex(ConfigurationError, "must not exceed"):
                 AppConfig.from_env()
 
     def test_rejects_non_application_database_role(self):
-        env = {"SANA_GPS_DB_NAME": "sana_db", "SANA_GPS_DB_USER": "sana_migrator", "SANA_GPS_DB_PASSWORD": "secret"}
+        env = {
+            "SANA_GPS_DB_NAME": "sana_db",
+            "SANA_GPS_DB_USER": "sana_migrator",
+            "SANA_GPS_DB_PASSWORD": "secret",
+        }
         with patch.dict(os.environ, env, clear=True):
             with self.assertRaisesRegex(ConfigurationError, "must be 'sana_user'"):
                 AppConfig.from_env()
