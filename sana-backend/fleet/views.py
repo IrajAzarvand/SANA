@@ -1749,13 +1749,15 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     status=400,
                 )
 
+            vehicle = None
             if device.vehicle_id:
-                vehicle = Vehicle.objects.select_for_update().only(
-                    'pk', 'branch_id'
-                ).get(pk=device.vehicle_id)
-                if vehicle.branch_id is not None and vehicle.branch_id != branch.pk:
+                vehicle = Vehicle.objects.select_for_update().get(pk=device.vehicle_id)
+                if (
+                    vehicle.organization_id != current_period.organization_id
+                    or vehicle.owner_user_id is not None
+                ):
                     return Response(
-                        {'branch_id': 'شعبه دستگاه باید با شعبه خودروی متصل یکسان باشد.'},
+                        {'branch_id': 'خودروی متصل باید متعلق به سازمان مشتری فعلی دستگاه باشد.'},
                         status=409,
                     )
 
@@ -1809,6 +1811,16 @@ class DeviceViewSet(viewsets.ModelViewSet):
             )
             # Branch assignment changes operational location only. Legal
             # device ownership (Device.organization / owner_user) is untouched.
+            # A device attached to a vehicle moves as one unit. Both rows
+            # are locked in device -> vehicle order and updated in this transaction.
+            if vehicle is not None:
+                vehicle.branch = branch
+                vehicle.save(update_fields=['branch', 'updated_at'])
+            # Keep the vehicle and its attached device in the same branch.
+            # The access-period and both branch updates commit or roll back together.
+            if vehicle is not None:
+                vehicle.branch = branch
+                vehicle.save(update_fields=['branch', 'updated_at'])
             device.branch = branch
             device.save(update_fields=['branch', 'updated_at'])
 
@@ -1902,13 +1914,15 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         status=400,
                     )
 
+            vehicle = None
             if device.vehicle_id:
-                vehicle = Vehicle.objects.select_for_update().only(
-                    'pk', 'branch_id'
-                ).get(pk=device.vehicle_id)
-                if vehicle.branch_id is not None and vehicle.branch_id != getattr(branch, 'pk', None):
+                vehicle = Vehicle.objects.select_for_update().get(pk=device.vehicle_id)
+                if (
+                    vehicle.organization_id != current_period.organization_id
+                    or vehicle.owner_user_id is not None
+                ):
                     return Response(
-                        {'branch_id': 'شعبه دستگاه باید با شعبه خودروی متصل یکسان باشد.'},
+                        {'branch_id': 'خودروی متصل باید متعلق به سازمان مشتری فعلی دستگاه باشد.'},
                         status=409,
                     )
 
