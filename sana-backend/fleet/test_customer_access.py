@@ -2736,7 +2736,7 @@ class OrganizationDeviceBranchChangeApiTests(TestCase):
             ).exists()
         )
 
-    def test_change_branch_cannot_clear_branch_while_vehicle_has_one(self):
+    def test_change_branch_can_clear_branch_and_connected_vehicle_together(self):
         vehicle = Vehicle.objects.create(
             organization=self.organization,
             branch=self.old_branch,
@@ -2752,11 +2752,24 @@ class OrganizationDeviceBranchChangeApiTests(TestCase):
             format='json',
         )
 
-        self.assertEqual(response.status_code, 409, response.data)
+        self.assertEqual(response.status_code, 201, response.data)
         self.device.refresh_from_db()
-        self.assertEqual(self.device.branch_id, self.old_branch.pk)
+        vehicle.refresh_from_db()
+        self.assertIsNone(self.device.branch_id)
+        self.assertIsNone(vehicle.branch_id)
         self.old_period.refresh_from_db()
-        self.assertGreater(self.old_period.ended_at, timezone.now())
+        self.assertIsNotNone(self.old_period.ended_at)
+        self.assertTrue(
+            DeviceCustomerAccessPeriod.objects.filter(
+                device=self.device,
+                branch__isnull=True,
+                ended_at__isnull=True,
+            ).exists()
+        )
+        self.assertEqual(
+            DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
+            2,
+        )
 
     def test_change_branch_allows_same_branch_as_connected_vehicle(self):
         vehicle = Vehicle.objects.create(
