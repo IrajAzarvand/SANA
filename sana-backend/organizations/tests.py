@@ -2392,6 +2392,123 @@ class SubscriptionComputedStatusFilterTests(TestCase):
         self.assertEqual({item['id'] for item in results}, {self.active.pk})
 
 
+class SubscriptionListSearchTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.admin = User.objects.create_user(
+            username='contract-search-admin',
+            password='test-password-123',
+            account_type='admin',
+            role='site_admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_authenticate(user=self.admin)
+        today = timezone.localdate()
+
+        self.personal_user = User.objects.create_user(
+            username='contract-search-personal',
+            password='test-password-123',
+            first_name='آرمان',
+            last_name='رضایی',
+            account_type='personal',
+            role='personal_user',
+        )
+        self.personal_contract = Subscription.objects.create(
+            contract_number='SEARCH-PERSONAL-001',
+            customer_type='personal',
+            user=self.personal_user,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+
+        self.organization = Organization.objects.create(
+            name='شرکت جستجوی نمونه',
+            code='CONTRACT-SEARCH-ORG',
+        )
+        self.organization_contract = Subscription.objects.create(
+            contract_number='SEARCH-ORG-002',
+            customer_type='organization',
+            organization=self.organization,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+
+    def _search_ids(self, term, **filters):
+        response = self.client.get('/api/subscriptions/', {'search': term, **filters})
+        self.assertEqual(response.status_code, 200, response.data)
+        results = response.data.get('results', response.data)
+        return {item['id'] for item in results}
+
+    def test_search_matches_contract_number(self):
+        self.assertEqual(
+            self._search_ids('SEARCH-PERSONAL-001'),
+            {self.personal_contract.pk},
+        )
+
+    def test_search_matches_organization_name(self):
+        self.assertEqual(
+            self._search_ids('شرکت جستجوی نمونه'),
+            {self.organization_contract.pk},
+        )
+
+    def test_search_matches_personal_customer_full_name_and_username(self):
+        self.assertEqual(
+            self._search_ids('آرمان رضایی'),
+            {self.personal_contract.pk},
+        )
+        self.assertEqual(
+            self._search_ids('contract-search-personal'),
+            {self.personal_contract.pk},
+        )
+
+    def test_search_combines_with_status_and_customer_type_filters(self):
+        self.assertEqual(
+            self._search_ids(
+                'SEARCH', status='active', customer_type='personal',
+            ),
+            {self.personal_contract.pk},
+        )
+        self.assertEqual(
+            self._search_ids(
+                'SEARCH', status='active', customer_type='organization',
+            ),
+            {self.organization_contract.pk},
+        )
+
+    def test_company_manager_search_remains_scoped_to_own_organization(self):
+        foreign_org = Organization.objects.create(
+            name='شرکت خارجی جستجو',
+            code='CONTRACT-SEARCH-FOREIGN',
+        )
+        foreign_contract = Subscription.objects.create(
+            contract_number='SEARCH-FOREIGN-003',
+            customer_type='organization',
+            organization=foreign_org,
+            start_date=self.organization_contract.start_date,
+            end_date=self.organization_contract.end_date,
+            status='active',
+        )
+        manager = User.objects.create_user(
+            username='contract-search-manager',
+            password='test-password-123',
+            account_type='organization',
+            role='main_user',
+            organization=self.organization,
+        )
+        self.client.force_authenticate(user=manager)
+
+        response = self.client.get('/api/subscriptions/', {'search': 'SEARCH'})
+        self.assertEqual(response.status_code, 200, response.data)
+        results = response.data.get('results', response.data)
+        result_ids = {item['id'] for item in results}
+        self.assertIn(self.organization_contract.pk, result_ids)
+        self.assertNotIn(foreign_contract.pk, result_ids)
+        self.assertNotIn(self.personal_contract.pk, result_ids)
+
+
 class SubscriptionActiveDeviceCountTests(TestCase):
     def test_active_device_count_requires_active_contract_and_active_link_window(self):
         today = timezone.localdate()
