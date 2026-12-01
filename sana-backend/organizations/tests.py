@@ -3196,6 +3196,37 @@ class ContractDeviceDateInheritanceTests(TestCase):
             format='json',
         )
 
+    def test_renewal_extends_only_inherited_device_windows(self):
+        contract, inherited_link = self._create_contract_with_link(True)
+        custom_device = Device.objects.create(
+            imei='860000000019993',
+            management_status='installed',
+        )
+        custom_link = SubscriptionDevice.objects.create(
+            subscription=contract,
+            device=custom_device,
+            start_date=self.today,
+            end_date=self.today + timedelta(days=10),
+            uses_contract_dates=False,
+        )
+        new_end = self.today + timedelta(days=80)
+        client = APIClient()
+        client.force_authenticate(user=self.admin)
+
+        response = client.post(
+            f'/api/subscriptions/{contract.pk}/renew/',
+            {'new_end_date': new_end.isoformat()},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        inherited_link.refresh_from_db()
+        custom_link.refresh_from_db()
+        self.assertEqual(inherited_link.end_date, new_end)
+        self.assertEqual(custom_link.end_date, self.today + timedelta(days=10))
+        self.assertTrue(inherited_link.uses_contract_dates)
+        self.assertFalse(custom_link.uses_contract_dates)
+
     def test_contract_edit_updates_inherited_device_dates_and_records_history(self):
         contract, link = self._create_contract_with_link(True)
         new_start = self.today - timedelta(days=20)
