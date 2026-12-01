@@ -113,8 +113,17 @@ export default function SubscriptionWizard() {
   }, [form.customer_type]);
   const updateForm = (key, value) => {
     setForm((f) => {
-      if (key === 'start_date' && f.end_date && value && value > f.end_date) {
-        return { ...f, start_date: value, end_date: '' };
+      if (key === 'start_date' || key === 'end_date') {
+        const next = { ...f, [key]: value };
+        if (key === 'start_date' && next.end_date && value && value > next.end_date) {
+          next.end_date = '';
+        }
+        next.devices = f.devices.map((device) => (
+          device.uses_contract_dates
+            ? { ...device, start_date: next.start_date, end_date: next.end_date }
+            : device
+        ));
+        return next;
       }
       return { ...f, [key]: value };
     });
@@ -831,7 +840,6 @@ function Step3({ form, updateForm }) {
         <JalaliDatePicker
           label="تاریخ شروع"
           value={form.start_date}
-          maxDate={todayGregorian()}
           onChange={(val) => updateForm('start_date', val)}
           required
         />
@@ -839,7 +847,6 @@ function Step3({ form, updateForm }) {
           label="تاریخ پایان"
           value={form.end_date}
           minDate={form.start_date || null}
-          maxDate={todayGregorian()}
           onChange={(val) => updateForm('end_date', val)}
           required
         />
@@ -906,6 +913,7 @@ function Step4({ form, updateForm }) {
           device_model: device.device_model_name || '',
           start_date: form.start_date,
           end_date: form.end_date,
+          uses_contract_dates: true,
         },
       ]);
     }
@@ -915,8 +923,8 @@ function Step4({ form, updateForm }) {
     updateForm('devices', form.devices.map((d) =>
       d.device_id === deviceId
         ? key === 'start_date'
-          ? { ...d, start_date: value, end_date: d.end_date && value && d.end_date < value ? '' : d.end_date }
-          : { ...d, [key]: value }
+          ? { ...d, start_date: value, uses_contract_dates: false, end_date: d.end_date && value && d.end_date < value ? '' : d.end_date }
+          : { ...d, [key]: value, uses_contract_dates: false }
         : d
     ));
   };
@@ -934,6 +942,7 @@ function Step4({ form, updateForm }) {
         device_model: newDevice.device_model_name || '',
         start_date: form.start_date,
         end_date: form.end_date,
+        uses_contract_dates: true,
       },
     ]);
   };
@@ -1036,14 +1045,14 @@ function Step4({ form, updateForm }) {
                         label="تاریخ شروع دستگاه"
                         value={selectedData.start_date}
                         minDate={form.start_date}
-                        maxDate={form.end_date && form.end_date < todayGregorian() ? form.end_date : todayGregorian()}
+                        maxDate={form.end_date || null}
                         onChange={(val) => updateDeviceDates(device.id, 'start_date', val)}
                       />
                       <JalaliDatePicker
                         label="تاریخ پایان دستگاه"
                         value={selectedData.end_date}
                         minDate={selectedData.start_date || form.start_date}
-                        maxDate={form.end_date && form.end_date < todayGregorian() ? form.end_date : todayGregorian()}
+                        maxDate={form.end_date || null}
                         onChange={(val) => updateDeviceDates(device.id, 'end_date', val)}
                       />
                     </div>
