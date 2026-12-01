@@ -803,8 +803,8 @@ class PanelNotificationTests(TestCase):
             username='notifications-colleague',
             password='test-password-123',
             account_type='organization',
-            role='branch_manager',
-            branch=colleague_branch,
+            role='main_user',
+            organization=self.organization,
         )
         User.objects.filter(pk=colleague.pk).update(
             updated_at=timezone.now() + timedelta(seconds=2)
