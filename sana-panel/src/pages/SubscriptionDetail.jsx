@@ -299,13 +299,13 @@ export default function SubscriptionDetail() {
       setActionError('برای افزودن دستگاه، یک دستگاه انتخاب کنید.');
       return;
     }
-    if (editNewDevice.start_date < editForm.start_date || editNewDevice.end_date > editForm.end_date) {
-      setActionError('تاریخ دستگاه باید داخل بازه قرارداد باشد.');
-      return;
-    }
     const deviceDates = editNewDevice.uses_contract_dates
       ? { start_date: editForm.start_date, end_date: editForm.end_date, uses_contract_dates: true }
       : { start_date: editNewDevice.start_date, end_date: editNewDevice.end_date, uses_contract_dates: false };
+    if (deviceDates.start_date < editForm.start_date || deviceDates.end_date > editForm.end_date) {
+      setActionError('تاریخ دستگاه باید داخل بازه قرارداد باشد.');
+      return;
+    }
     setEditForm((prev) => ({
       ...prev,
       add_devices: [...prev.add_devices, { ...editNewDevice, ...deviceDates, device_id: Number(editNewDevice.device_id) }],
