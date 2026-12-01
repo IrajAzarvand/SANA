@@ -2246,7 +2246,7 @@ class OrganizationDeviceBranchAssignmentApiTests(TestCase):
             ).filter(device=self.device).exists()
         )
 
-    def test_assign_branch_rejects_branch_different_from_connected_vehicle(self):
+    def test_assign_branch_moves_connected_vehicle_and_device_together(self):
         vehicle_branch = Branch.objects.create(
             organization=self.organization,
             name='Vehicle Branch',
@@ -2266,21 +2266,22 @@ class OrganizationDeviceBranchAssignmentApiTests(TestCase):
             format='json',
         )
 
-        self.assertEqual(response.status_code, 409, response.data)
+        self.assertEqual(response.status_code, 201, response.data)
         self.device.refresh_from_db()
-        self.assertIsNone(self.device.branch_id)
+        vehicle.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.branch.pk)
+        self.assertEqual(vehicle.branch_id, self.branch.pk)
         self.assertEqual(self.device.vehicle_id, vehicle.pk)
         self.assertTrue(
             DeviceCustomerAccessPeriod.objects.filter(
                 pk=self.original_period.pk,
                 ended_at__isnull=True,
-            ).exists()
-        )
-        self.assertFalse(
-            DeviceCustomerAccessPeriod.objects.filter(
-                device=self.device,
                 branch=self.branch,
             ).exists()
+        )
+        self.assertEqual(
+            DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
+            1,
         )
 
     def test_assign_branch_allows_matching_connected_vehicle_branch(self):
