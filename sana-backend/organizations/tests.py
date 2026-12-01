@@ -2659,13 +2659,6 @@ class OrganizationManagerProfileUpdateTests(TestCase):
             account_type='organization',
             organization=self.organization,
         )
-        self.other_manager = User.objects.create_user(
-            username='manager_profile_foreign',
-            password='test-password',
-            role='main_user',
-            account_type='organization',
-            organization=self.other_organization,
-        )
         self.personal_user = User.objects.create_user(
             username='manager_profile_personal',
             password='test-password',
