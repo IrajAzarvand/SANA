@@ -709,7 +709,7 @@ class PanelNotificationTests(TestCase):
             account_type='organization',
             role='branch_manager',
             organization=self.other_organization,
-            branch=self.branch,
+            branch=self.conflicting_branch,
         )
 
         self.client.force_authenticate(user=self.main_user)
