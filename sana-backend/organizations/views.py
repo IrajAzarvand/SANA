@@ -553,9 +553,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             from fleet.models import DeviceCustomerAccessPeriod, DeviceLifecycleEvent
             old_end_date = subscription.end_date
             expiry_links = subscription.subscription_devices.filter(
-                unassigned_at__isnull=True,
+                assigned_at__date__lte=old_end_date,
                 start_date__lte=old_end_date,
                 end_date__gte=old_end_date,
+            ).filter(
+                Q(unassigned_at__isnull=True) | Q(unassigned_at__date__gte=old_end_date)
             ).select_related('device__device_model', 'device__vehicle').order_by('pk')
             for link in expiry_links:
                 access_period = DeviceCustomerAccessPeriod.objects.filter(
