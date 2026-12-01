@@ -22,6 +22,7 @@ export default function Branches() {
   const [deleteBranch, setDeleteBranch] = useState(null);
   const [deleteBranchName, setDeleteBranchName] = useState('');
   const [viewBranch, setViewBranch] = useState(null);
+  const [viewLoading, setViewLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     organization: '', name: '', code: '', phone: '', address: '', status: 'active',
@@ -113,6 +114,21 @@ export default function Branches() {
     setModalOpen(true);
   };
 
+  const handleView = async (branch) => {
+    setViewBranch(branch);
+    setViewLoading(true);
+    try {
+      const details = await branchesAPI.get(branch.id);
+      setViewBranch(details);
+    } catch (err) {
+      console.error('Error loading branch details:', err);
+      setViewBranch(null);
+      alert(err.response?.data?.detail || 'دریافت جزئیات شعبه انجام نشد.');
+    } finally {
+      setViewLoading(false);
+    }
+  };
+
   const handleDelete = (branch) => {
     setDeleteBranch(branch);
     setDeleteBranchName('');
@@ -154,13 +170,11 @@ export default function Branches() {
       });
     }
 
-    if (!isSiteAdmin && !isMainUser) {
-      items.push({
-        label: 'مشاهده جزئیات',
-        icon: Eye,
-        onClick: () => setViewBranch(branch),
-      });
-    }
+    items.push({
+      label: 'مشاهده جزئیات',
+      icon: Eye,
+      onClick: () => handleView(branch),
+    });
 
     return items;
   };
@@ -310,7 +324,9 @@ export default function Branches() {
 
       {/* جزئیات شعبه */}
       <Modal open={Boolean(viewBranch)} onClose={() => setViewBranch(null)} title={viewBranch ? `جزئیات شعبه: ${viewBranch.name}` : 'جزئیات شعبه'} size="md">
-        {viewBranch && (
+        {viewLoading ? (
+          <div className="py-8"><LoadingSpinner /></div>
+        ) : viewBranch && (
           <div className="space-y-4 text-sm">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
