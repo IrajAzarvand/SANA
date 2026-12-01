@@ -108,7 +108,7 @@ def _parse_int_env(name: str, default: int, *, minimum: int | None = None, maxim
     except ValueError as exc:
         raise ConfigurationError(f"{name} must be an integer") from exc
     if minimum is not None and value < minimum:
-        raise ConfigurationError(f"{name} must be an integer")
+        raise ConfigurationError(f"{name} must be at least {minimum}")
     if maximum is not None and value > maximum:
         raise ConfigurationError(f"{name} must be at most {maximum}")
     return value
