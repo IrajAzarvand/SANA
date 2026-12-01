@@ -536,6 +536,17 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 raise serializers.ValidationError({
                     'new_end_date': 'تاریخ پایان جدید باید بعد از تاریخ پایان فعلی و در آینده باشد'
                 })
+            old_effective_status = subscription.computed_status
+            renewed_stored_status = (
+                'active' if subscription.status == 'expired' else subscription.status
+            )
+            if renewed_stored_status in {'suspended', 'cancelled', 'expired'}:
+                new_effective_status = renewed_stored_status
+            elif subscription.start_date > timezone.localdate():
+                new_effective_status = 'pending'
+            else:
+                new_effective_status = 'active'
+
             operation = SubscriptionOperation.objects.create(
                 subscription=subscription,
                 operation_type='renew',
@@ -544,8 +555,8 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 new_start_date=subscription.start_date,
                 old_end_date=subscription.end_date,
                 new_end_date=new_end_date,
-                old_status=subscription.status,
-                new_status=subscription.status,
+                old_status=old_effective_status,
+                new_status=new_effective_status,
                 notes=notes,
             )
 
@@ -613,7 +624,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     link.save(update_fields=['end_date'])
 
             subscription.end_date = new_end_date
-            subscription.save(update_fields=['end_date', 'updated_at'])
+            if subscription.status != renewed_stored_status:
+                subscription.status = renewed_stored_status
+                subscription.save(update_fields=['end_date', 'status', 'updated_at'])
+            else:
+                subscription.save(update_fields=['end_date', 'updated_at'])
 
             # پرداخت‌های مربوط به همین تمدید
             for item in payments:
