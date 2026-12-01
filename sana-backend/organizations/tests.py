@@ -3146,10 +3146,8 @@ class ContractDeviceDateInheritanceTests(TestCase):
             start_date=self.today - timedelta(days=5),
             end_date=self.today + timedelta(days=60),
         )
-        serializer = __import__(
-            'organizations.serializers',
-            fromlist=['SubscriptionDeviceSerializer'],
-        ).SubscriptionDeviceSerializer(data={
+        from organizations.serializers import SubscriptionDeviceSerializer
+        serializer = SubscriptionDeviceSerializer(data={
             'subscription': contract.pk,
             'device': self.device.pk,
         })
