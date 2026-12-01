@@ -1649,21 +1649,51 @@ class DeviceViewSet(viewsets.ModelViewSet):
         output.sort(key=lambda item: item['device_id'])
         return Response(output)
 
+    def _current_organization_branch_period(self, device, user, now):
+        """Resolve the exact active organization access period for branch operations."""
+        if user.is_main_user:
+            organization_id = user.organization_id
+            if not organization_id:
+                return None
+            return active_customer_access_periods(
+                organization_id=organization_id,
+                now=now,
+            ).filter(device_id=device.pk).select_related(
+                'organization', 'subscription'
+            ).first()
+
+        if not user.is_site_admin:
+            return None
+
+        # Site admins may operate across tenants, but the tenant is derived
+        # from this device's latest current customer-access period, never
+        # from a client-supplied organization or branch identifier.
+        candidate = DeviceCustomerAccessPeriod.objects.filter(
+            device_id=device.pk,
+            started_at__lte=now,
+        ).filter(
+            Q(ended_at__isnull=True) | Q(ended_at__gte=now)
+        ).order_by('-started_at', '-id').first()
+        if candidate is None or candidate.organization_id is None:
+            return None
+
+        return active_customer_access_periods(
+            organization_id=candidate.organization_id,
+            now=now,
+        ).filter(pk=candidate.pk).select_related(
+            'organization', 'subscription'
+        ).first()
+
     @action(detail=True, methods=['post'], url_path='assign-branch')
     def assign_branch(self, request, pk=None):
-        """Assign an unbranched contract device to a branch for this organization."""
+        """Assign an unbranched organization-contract device to its customer's branch."""
         from datetime import datetime
         from django.utils.dateparse import parse_date
 
         user = request.user
-        if not user.is_main_user or not user.organization_id:
+        if not (user.is_site_admin or (user.is_main_user and user.organization_id)):
             return Response(
-                {'detail': 'فقط مدیر اصلی سازمان می‌تواند دستگاه را به شعبه اختصاص دهد.'},
-                status=403,
-            )
-        if user.organization.status != 'active':
-            return Response(
-                {'detail': 'سازمان غیرفعال است و امکان تخصیص دستگاه به شعبه وجود ندارد.'},
+                {'detail': 'فقط مدیر شرکت یا مدیر سایت می‌تواند دستگاه را به شعبه اختصاص دهد.'},
                 status=403,
             )
 
@@ -1684,8 +1714,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 )
 
         with transaction.atomic():
-            # The device row is the serialization point for concurrent branch
-            # assignments. The scoped get_object() prevents cross-tenant IDs.
             visible_device = self.get_object()
             device = Device.objects.select_for_update().get(pk=visible_device.pk)
             if device.branch_id is not None:
@@ -1694,17 +1722,33 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     status=409,
                 )
 
-            branch = user.organization.branches.select_for_update().filter(
+            now = timezone.now()
+            today = timezone.localdate(now)
+            current_period = self._current_organization_branch_period(device, user, now)
+            if (
+                current_period is None
+                or current_period.branch_id is not None
+                or current_period.subscription_id is None
+            ):
+                return Response(
+                    {'detail': 'دستگاه باید به قرارداد فعال سازمانی متصل و بدون شعبه باشد.'},
+                    status=409,
+                )
+            if current_period.organization.status != 'active':
+                return Response(
+                    {'detail': 'سازمان غیرفعال است و امکان تخصیص دستگاه به شعبه وجود ندارد.'},
+                    status=403,
+                )
+
+            branch = current_period.organization.branches.select_for_update().filter(
                 pk=branch_id, status='active'
             ).first()
             if branch is None:
                 return Response(
-                    {'branch_id': 'شعبه فعال و متعلق به سازمان شما یافت نشد.'},
+                    {'branch_id': 'شعبه فعال متعلق به سازمان مشتری دستگاه یافت نشد.'},
                     status=400,
                 )
 
-            # A vehicle with a branch constrains the device to that exact
-            # branch. An unbranched vehicle does not constrain device access.
             if device.vehicle_id:
                 vehicle = Vehicle.objects.select_for_update().only(
                     'pk', 'branch_id'
@@ -1714,21 +1758,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         {'branch_id': 'شعبه دستگاه باید با شعبه خودروی متصل یکسان باشد.'},
                         status=409,
                     )
-
-            now = timezone.now()
-            today = timezone.localdate(now)
-            current_period = active_customer_access_periods(
-                organization_id=user.organization_id,
-                now=now,
-            ).filter(
-                device_id=device.pk,
-                branch__isnull=True,
-            ).select_related('subscription').first()
-            if current_period is None or current_period.subscription_id is None:
-                return Response(
-                    {'detail': 'دستگاه باید به یک قرارداد فعال سازمان متصل و بدون شعبه باشد.'},
-                    status=409,
-                )
 
             link = SubscriptionDevice.objects.filter(
                 device_id=device.pk,
@@ -1765,8 +1794,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     datetime.combine(end_date + timedelta(days=1), datetime_time.min)
                 )
 
-            # Keep customer access continuous. The old unbranched period ends
-            # exactly when the branch assignment begins; history is immutable.
             DeviceCustomerAccessPeriod.objects.filter(
                 pk=current_period.pk, ended_at__isnull=True
             ).update(ended_at=now)
@@ -1780,13 +1807,11 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 ended_at=assignment_end,
                 reason='branch_assignment',
             )
+            # Branch assignment changes operational location only. Legal
+            # device ownership (Device.organization / owner_user) is untouched.
             device.branch = branch
             device.save(update_fields=['branch', 'updated_at'])
 
-            # If the manager selected an end date, schedule the device's
-            # organization-wide (no-branch) access period to resume afterwards.
-            # This avoids requiring a background scheduler to restore the
-            # main user's access when the branch allocation expires.
             fallback_period = None
             if fallback_start is not None:
                 fallback_period = DeviceCustomerAccessPeriod.objects.create(
@@ -1812,19 +1837,14 @@ class DeviceViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='change-branch')
     def change_branch(self, request, pk=None):
-        """Change or clear the current branch assignment without rewriting history."""
+        """Change or clear branch assignment only within the active customer organization."""
         from datetime import datetime
         from django.utils.dateparse import parse_date
 
         user = request.user
-        if not user.is_main_user or not user.organization_id:
+        if not (user.is_site_admin or (user.is_main_user and user.organization_id)):
             return Response(
-                {'detail': 'فقط مدیر اصلی سازمان می‌تواند تخصیص شعبه دستگاه را تغییر دهد.'},
-                status=403,
-            )
-        if user.organization.status != 'active':
-            return Response(
-                {'detail': 'سازمان غیرفعال است و امکان تغییر تخصیص شعبه وجود ندارد.'},
+                {'detail': 'فقط مدیر شرکت یا مدیر سایت می‌تواند تخصیص شعبه دستگاه را تغییر دهد.'},
                 status=403,
             )
 
@@ -1840,14 +1860,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 branch_id = int(raw_branch_id)
             except (TypeError, ValueError):
                 return Response({'branch_id': 'شناسه شعبه معتبر نیست.'}, status=400)
-            branch = user.organization.branches.filter(
-                pk=branch_id, status='active'
-            ).first()
-            if branch is None:
-                return Response(
-                    {'branch_id': 'شعبه فعال و متعلق به سازمان شما یافت نشد.'},
-                    status=400,
-                )
 
         raw_end_date = request.data.get('end_date')
         end_date = None
@@ -1862,24 +1874,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             visible_device = self.get_object()
             device = Device.objects.select_for_update().get(pk=visible_device.pk)
-            # Lock the related vehicle after the device, matching the lock order
-            # used by device operations.
-            if device.vehicle_id:
-                vehicle = Vehicle.objects.select_for_update().only(
-                    'pk', 'branch_id'
-                ).get(pk=device.vehicle_id)
-                if vehicle.branch_id is not None and vehicle.branch_id != getattr(branch, 'pk', None):
-                    return Response(
-                        {'branch_id': 'شعبه دستگاه باید با شعبه خودروی متصل یکسان باشد.'},
-                        status=409,
-                    )
             now = timezone.now()
             today = timezone.localdate(now)
-
-            current_period = active_customer_access_periods(
-                organization_id=user.organization_id,
-                now=now,
-            ).filter(device_id=device.pk).select_related('subscription').first()
+            current_period = self._current_organization_branch_period(device, user, now)
             if (
                 current_period is None
                 or current_period.branch_id is None
@@ -1889,6 +1886,31 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     {'detail': 'دستگاه در حال حاضر به شعبه‌ای تخصیص ندارد.'},
                     status=409,
                 )
+            if current_period.organization.status != 'active':
+                return Response(
+                    {'detail': 'سازمان غیرفعال است و امکان تغییر تخصیص شعبه وجود ندارد.'},
+                    status=403,
+                )
+
+            if raw_branch_id is not None:
+                branch = current_period.organization.branches.select_for_update().filter(
+                    pk=branch_id, status='active'
+                ).first()
+                if branch is None:
+                    return Response(
+                        {'branch_id': 'شعبه فعال متعلق به سازمان مشتری دستگاه یافت نشد.'},
+                        status=400,
+                    )
+
+            if device.vehicle_id:
+                vehicle = Vehicle.objects.select_for_update().only(
+                    'pk', 'branch_id'
+                ).get(pk=device.vehicle_id)
+                if vehicle.branch_id is not None and vehicle.branch_id != getattr(branch, 'pk', None):
+                    return Response(
+                        {'branch_id': 'شعبه دستگاه باید با شعبه خودروی متصل یکسان باشد.'},
+                        status=409,
+                    )
 
             link = SubscriptionDevice.objects.filter(
                 device_id=device.pk,
@@ -1904,8 +1926,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     status=409,
                 )
 
-            # An omitted end_date preserves the current branch allocation end.
-            # A supplied date explicitly replaces it.
             assignment_end_date = (
                 end_date if end_date is not None
                 else (
@@ -1935,9 +1955,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     datetime.combine(assignment_end_date + timedelta(days=1), datetime_time.min)
                 )
 
-            # Close the effective branch period now, then retire any scheduled
-            # no-branch fallback from the previous assignment. Keep both rows
-            # as history; the partial unique constraint permits only one open row.
             DeviceCustomerAccessPeriod.objects.filter(
                 pk=current_period.pk,
             ).update(ended_at=now)
