@@ -197,6 +197,156 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
         self.assertEqual(self.device.vehicle_id, self.source_vehicle.pk)
         self.assertEqual(self.device.branch_id, self.source_branch.pk)
 
+    def test_change_branch_moves_attached_vehicle_and_device_in_one_operation(self):
+        original_period = DeviceCustomerAccessPeriod.objects.get(
+            device=self.device,
+            ended_at__isnull=True,
+        )
+
+        response = self.client.post(
+            f'/api/devices/{self.device.pk}/change-branch/',
+            {'branch_id': self.target_branch.pk},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.device.refresh_from_db()
+        self.source_vehicle.refresh_from_db()
+        original_period.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.target_branch.pk)
+        self.assertEqual(self.source_vehicle.branch_id, self.target_branch.pk)
+        self.assertIsNotNone(original_period.ended_at)
+        self.assertTrue(
+            DeviceCustomerAccessPeriod.objects.filter(
+                device=self.device,
+                subscription=self.subscription,
+                branch=self.target_branch,
+                ended_at__isnull=True,
+            ).exists()
+        )
+        self.assertEqual(
+            DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
+            2,
+        )
+
+    def test_change_branch_rejects_foreign_branch_without_partial_vehicle_move(self):
+        foreign_organization = Organization.objects.create(
+            name='Foreign Device Move Organization',
+            code='DEVICE-MOVE-FOREIGN',
+        )
+        foreign_branch = Branch.objects.create(
+            organization=foreign_organization,
+            name='Foreign Branch',
+            code='DEVICE-MOVE-FOREIGN-BRANCH',
+            status='active',
+        )
+
+        response = self.client.post(
+            f'/api/devices/{self.device.pk}/change-branch/',
+            {'branch_id': foreign_branch.pk},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.device.refresh_from_db()
+        self.source_vehicle.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.source_branch.pk)
+        self.assertEqual(self.source_vehicle.branch_id, self.source_branch.pk)
+        self.assertEqual(
+            DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
+            1,
+        )
+        self.assertTrue(
+            DeviceCustomerAccessPeriod.objects.filter(
+                device=self.device,
+                branch=self.source_branch,
+                ended_at__isnull=True,
+            ).exists()
+        )
+
+    def test_clearing_branch_clears_attached_vehicle_branch_and_keeps_history(self):
+        original_period = DeviceCustomerAccessPeriod.objects.get(
+            device=self.device,
+            ended_at__isnull=True,
+        )
+
+        response = self.client.post(
+            f'/api/devices/{self.device.pk}/change-branch/',
+            {'branch_id': None},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.device.refresh_from_db()
+        self.source_vehicle.refresh_from_db()
+        original_period.refresh_from_db()
+        self.assertIsNone(self.device.branch_id)
+        self.assertIsNone(self.source_vehicle.branch_id)
+        self.assertIsNotNone(original_period.ended_at)
+        self.assertTrue(
+            DeviceCustomerAccessPeriod.objects.filter(
+                device=self.device,
+                subscription=self.subscription,
+                branch__isnull=True,
+                ended_at__isnull=True,
+            ).exists()
+        )
+        self.assertEqual(
+            DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
+            2,
+        )
+
+    def test_assign_branch_also_assigns_an_attached_unbranched_vehicle(self):
+        self.device.branch = None
+        self.device.save(update_fields=['branch'])
+        self.source_vehicle.branch = None
+        self.source_vehicle.save(update_fields=['branch'])
+        DeviceCustomerAccessPeriod.objects.filter(
+            device=self.device,
+            ended_at__isnull=True,
+        ).update(branch=None)
+
+        response = self.client.post(
+            f'/api/devices/{self.device.pk}/assign-branch/',
+            {'branch_id': self.target_branch.pk},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.device.refresh_from_db()
+        self.source_vehicle.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.target_branch.pk)
+        self.assertEqual(self.source_vehicle.branch_id, self.target_branch.pk)
+        self.assertTrue(
+            DeviceCustomerAccessPeriod.objects.filter(
+                device=self.device,
+                branch=self.target_branch,
+                ended_at__isnull=True,
+            ).exists()
+        )
+
+    def test_company_manager_can_move_attached_vehicle_and_device_within_own_company(self):
+        manager = User.objects.create_user(
+            username='device-move-company-manager',
+            password='test-password',
+            role='main_user',
+            account_type='organization',
+            organization=self.organization,
+        )
+        self.client.force_authenticate(user=manager)
+
+        response = self.client.post(
+            f'/api/devices/{self.device.pk}/change-branch/',
+            {'branch_id': self.target_branch.pk},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.device.refresh_from_db()
+        self.source_vehicle.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.target_branch.pk)
+        self.assertEqual(self.source_vehicle.branch_id, self.target_branch.pk)
+
     def test_personal_vehicle_filter_is_available_to_site_admin(self):
         personal_user = User.objects.create_user(
             username='device-move-personal-customer',
