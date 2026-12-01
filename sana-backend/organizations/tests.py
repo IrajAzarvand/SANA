@@ -1697,6 +1697,42 @@ class SubscriptionPaymentMutationValidationTests(TestCase):
         self.assertEqual(self.subscription.operations.count(), 0)
 
 
+    def test_payment_creation_records_initial_allocation_history(self):
+        plan = create_installment_plan(
+            self.subscription,
+            {
+                'scheduled_amount': 1000,
+                'installment_count': 2,
+                'interval_months': 1,
+                'calculation_mode': 'equal',
+                'surplus_policy': 'credit',
+            },
+        )
+        installment = plan.installments.get(number=1)
+        response = self.client.post(
+            '/api/subscription-payments/',
+            {
+                'subscription': self.subscription.pk,
+                'amount': 200,
+                'payment_date': timezone.localdate().isoformat(),
+                'allocation_mode': 'manual',
+                'allocations': [{'installment_id': installment.pk, 'amount': 100}],
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        operation = self.subscription.operations.get(operation_type='payment')
+        change = operation.changes.get(
+            entity_type='SubscriptionPaymentAllocation',
+            field_name__startswith='allocation:',
+        )
+        import json
+        details = json.loads(change.new_value)
+        self.assertEqual(details['payment_id'], response.data['id'])
+        self.assertEqual(details['installment_id'], installment.pk)
+        self.assertEqual(details['amount'], '100')
+        self.assertEqual(details['unallocated_after'], '100')
+
     def test_payment_allocation_api_records_receipt_and_installment_details(self):
         plan = create_installment_plan(
             self.subscription,
