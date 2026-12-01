@@ -2680,7 +2680,7 @@ class SubscriptionAdminEffectiveStatusTests(TestCase):
             '/admin/organizations/subscription/', {'effective_status': 'pending'}
         )
         filtered = self.Filter(
-            request, request.GET, Subscription, self.admin_view
+            request, request.GET.copy(), Subscription, self.admin_view
         ).queryset(request, Subscription.objects.all())
         self.assertEqual(list(filtered.values_list('pk', flat=True)), [pending.pk])
 
