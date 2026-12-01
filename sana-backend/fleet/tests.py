@@ -10,7 +10,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import User
 from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
-from .models import Device, DeviceAlertState, DeviceCustomerAccessPeriod, DeviceLifecycleEvent
+from .models import Device, DeviceAlertState, DeviceCustomerAccessPeriod, DeviceLifecycleEvent, Vehicle
 from types import SimpleNamespace
 
 from .traccar_api import TraccarAPIError, traccar_device_events, traccar_device_positions, traccar_devices
@@ -23,7 +23,8 @@ from .views import (
     traccar_position_protocol,
     traccar_position_timestamp,
 )
-from .serializers import DeviceListSerializer
+from .serializers import DeviceListSerializer, VehicleSerializer
+from .views import VehicleViewSet
 
 
 class TraccarHistoryDeviceIdCacheTests(SimpleTestCase):
@@ -1817,3 +1818,135 @@ class OrganizationReportContractLinkConsistencyTests(TestCase):
                 datetime.combine(timezone.localdate(), datetime.max.time())
             ).isoformat(),
         )
+
+
+class VehicleBranchCompanyBoundaryTests(TestCase):
+    def setUp(self):
+        self.company_a = Organization.objects.create(name='Company A', code='COMP-A')
+        self.company_b = Organization.objects.create(name='Company B', code='COMP-B')
+        self.branch_a = Branch.objects.create(
+            organization=self.company_a, name='Branch A', code='A-1'
+        )
+        self.branch_a2 = Branch.objects.create(
+            organization=self.company_a, name='Branch A2', code='A-2'
+        )
+        self.branch_b = Branch.objects.create(
+            organization=self.company_b, name='Branch B', code='B-1'
+        )
+        self.company_manager = User.objects.create_user(
+            username='vehicle_company_manager',
+            password='test-password',
+            role='main_user',
+            organization=self.company_a,
+        )
+        self.site_admin = User.objects.create_user(
+            username='vehicle_site_admin',
+            password='test-password',
+            role='site_admin',
+        )
+        self.factory = APIRequestFactory()
+
+    def post_vehicle(self, user, payload):
+        request = self.factory.post('/api/vehicles/', payload, format='json')
+        force_authenticate(request, user=user)
+        return VehicleViewSet.as_view({'post': 'create'})(request)
+
+    def patch_vehicle(self, user, vehicle, payload):
+        request = self.factory.patch(
+            f'/api/vehicles/{vehicle.pk}/', payload, format='json'
+        )
+        force_authenticate(request, user=user)
+        return VehicleViewSet.as_view({'patch': 'partial_update'})(
+            request, pk=vehicle.pk
+        )
+
+    def test_company_manager_can_assign_vehicle_to_own_company_branch(self):
+        response = self.post_vehicle(
+            self.company_manager,
+            {'plate': '11الف111', 'branch': self.branch_a.pk},
+        )
+
+        self.assertEqual(response.status_code, 201)
+        vehicle = Vehicle.objects.get(pk=response.data['id'])
+        self.assertEqual(vehicle.organization_id, self.company_a.pk)
+        self.assertEqual(vehicle.branch_id, self.branch_a.pk)
+
+    def test_company_manager_cannot_assign_vehicle_to_foreign_branch(self):
+        response = self.post_vehicle(
+            self.company_manager,
+            {'plate': '22ب222', 'branch': self.branch_b.pk},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Vehicle.objects.filter(plate='22ب222').exists())
+
+    def test_site_admin_can_assign_vehicle_to_any_company_branch(self):
+        response = self.post_vehicle(
+            self.site_admin,
+            {'plate': '33ج333', 'branch': self.branch_b.pk},
+        )
+
+        self.assertEqual(response.status_code, 201)
+        vehicle = Vehicle.objects.get(pk=response.data['id'])
+        self.assertEqual(vehicle.organization_id, self.company_b.pk)
+        self.assertEqual(vehicle.branch_id, self.branch_b.pk)
+
+    def test_site_admin_can_move_vehicle_between_branches_of_same_company(self):
+        vehicle = Vehicle.objects.create(
+            plate='44د444',
+            organization=self.company_a,
+            branch=self.branch_a,
+        )
+
+        response = self.patch_vehicle(
+            self.site_admin, vehicle, {'branch': self.branch_a2.pk}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        vehicle.refresh_from_db()
+        self.assertEqual(vehicle.organization_id, self.company_a.pk)
+        self.assertEqual(vehicle.branch_id, self.branch_a2.pk)
+
+    def test_site_admin_cannot_move_vehicle_to_another_company_branch(self):
+        vehicle = Vehicle.objects.create(
+            plate='55ه555',
+            organization=self.company_a,
+            branch=self.branch_a,
+        )
+
+        response = self.patch_vehicle(
+            self.site_admin, vehicle, {'branch': self.branch_b.pk}
+        )
+
+        self.assertEqual(response.status_code, 400)
+        vehicle.refresh_from_db()
+        self.assertEqual(vehicle.organization_id, self.company_a.pk)
+        self.assertEqual(vehicle.branch_id, self.branch_a.pk)
+
+    def test_site_admin_cannot_change_vehicle_owning_company(self):
+        vehicle = Vehicle.objects.create(
+            plate='66و666',
+            organization=self.company_a,
+        )
+
+        response = self.patch_vehicle(
+            self.site_admin,
+            vehicle,
+            {'organization': self.company_b.pk},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        vehicle.refresh_from_db()
+        self.assertEqual(vehicle.organization_id, self.company_a.pk)
+
+    def test_site_admin_can_assign_company_to_unowned_vehicle_via_branch(self):
+        vehicle = Vehicle.objects.create(plate='77ز777')
+
+        response = self.patch_vehicle(
+            self.site_admin, vehicle, {'branch': self.branch_b.pk}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        vehicle.refresh_from_db()
+        self.assertEqual(vehicle.organization_id, self.company_b.pk)
+        self.assertEqual(vehicle.branch_id, self.branch_b.pk)
