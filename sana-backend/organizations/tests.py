@@ -3096,6 +3096,30 @@ class ContractDeviceDateInheritanceTests(TestCase):
         self.assertEqual(contract.computed_status, 'pending')
 
     @patch('organizations.serializers.record_device_lifecycle_event')
+    def test_wizard_accepts_past_contract_start_with_future_end(self, _record_event):
+        start = self.today - timedelta(days=30)
+        end = self.today + timedelta(days=180)
+        payload = self._wizard_payload(
+            contract_number='PRS-CONTRACT-DATE-STARTED',
+            start_date=start.isoformat(),
+            end_date=end.isoformat(),
+            devices=[{
+                'device_id': self.device.pk,
+                'start_date': start.isoformat(),
+                'end_date': end.isoformat(),
+            }],
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        contract = serializer.save()
+        link = contract.subscription_devices.get()
+
+        self.assertEqual(contract.start_date, start)
+        self.assertEqual(contract.end_date, end)
+        self.assertEqual(contract.computed_status, 'active')
+        self.assertEqual((link.start_date, link.end_date), (start, end))
+
+    @patch('organizations.serializers.record_device_lifecycle_event')
     def test_wizard_preserves_explicit_custom_device_window(self, _record_event):
         payload = self._wizard_payload()
         payload['devices'][0].update({
