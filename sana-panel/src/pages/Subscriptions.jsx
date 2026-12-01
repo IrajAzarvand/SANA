@@ -40,7 +40,10 @@ export default function Subscriptions() {
   const filtered = useMemo(() => {
     if (!subscriptions) return [];
     return subscriptions.filter((s) => {
-      if (search && !s.contract_number.includes(search) && !s.customer_name?.includes(search)) return false;
+      const normalizedSearch = search.trim().toLocaleLowerCase();
+      const contractNumber = String(s.contract_number || '').toLocaleLowerCase();
+      const customerName = String(s.customer_name || '').toLocaleLowerCase();
+      if (normalizedSearch && !contractNumber.includes(normalizedSearch) && !customerName.includes(normalizedSearch)) return false;
       if (filterStatus && s.status !== filterStatus) return false;
       if (filterType && s.customer_type !== filterType) return false;
       return true;
