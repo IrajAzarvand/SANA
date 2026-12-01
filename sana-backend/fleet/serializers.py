@@ -278,20 +278,50 @@ class VehicleSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         request = self.context.get('request')
         user = request.user if request else None
+        current_organization = getattr(self.instance, 'organization', None)
+        organization = attrs.get('organization', current_organization)
         branch = attrs.get('branch', getattr(self.instance, 'branch', None))
+
         if user and user.is_main_user:
-            organization = attrs.get('organization', getattr(self.instance, 'organization', None))
             owner = attrs.get('owner_user', getattr(self.instance, 'owner_user', None))
             vehicle_type = attrs.get('vehicle_type', getattr(self.instance, 'vehicle_type', None))
             if organization and organization.pk != user.organization_id:
                 raise serializers.ValidationError({'organization': 'خودرو باید متعلق به سازمان خودتان باشد.'})
-            attrs['organization'] = user.organization
+            organization = user.organization
+            attrs['organization'] = organization
             if branch and branch.organization_id != user.organization_id:
                 raise serializers.ValidationError({'branch': 'شعبه انتخاب‌شده متعلق به سازمان شما نیست.'})
             if owner and owner.organization_id != user.organization_id:
                 raise serializers.ValidationError({'owner_user': 'مالک انتخاب‌شده متعلق به سازمان شما نیست.'})
             if vehicle_type and vehicle_type.organization_id not in (None, user.organization_id):
                 raise serializers.ValidationError({'vehicle_type': 'نوع خودرو متعلق به سازمان دیگری است.'})
+
+        elif user and user.is_site_admin:
+            # Site admins may manage every company, but a vehicle's legal
+            # organization cannot be changed after it has been assigned.
+            if (
+                self.instance is not None
+                and self.instance.organization_id is not None
+                and (
+                    organization is None
+                    or organization.pk != self.instance.organization_id
+                )
+            ):
+                raise serializers.ValidationError({
+                    'organization': 'شرکت مالک خودرو پس از ثبت قابل تغییر نیست.'
+                })
+
+            if branch is not None:
+                if organization is not None and branch.organization_id != organization.pk:
+                    raise serializers.ValidationError({
+                        'branch': 'شعبه انتخاب‌شده باید متعلق به شرکت مالک خودرو باشد.'
+                    })
+                # A branch selected for an unowned vehicle establishes its
+                # organization; later requests cannot move it to another one.
+                organization = branch.organization
+                attrs['organization'] = organization
+            elif organization is not None:
+                attrs['organization'] = organization
 
         # A branched vehicle must remain aligned with every attached device.
         # Clearing the vehicle branch removes this constraint.

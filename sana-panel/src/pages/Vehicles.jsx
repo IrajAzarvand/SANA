@@ -76,8 +76,13 @@ export default function Vehicles() {
 
   // آپشن‌ها
   const branchOptions = useMemo(() => {
-    return (branches || []).map((b) => ({ value: b.id, label: b.name }));
-  }, [branches]);
+    return (branches || []).map((b) => ({
+      value: b.id,
+      label: isSiteAdmin && b.organization_name
+        ? `${b.organization_name} — ${b.name}`
+        : b.name,
+    }));
+  }, [branches, isSiteAdmin]);
 
   const typeOptions = useMemo(() => {
     return (vehicleTypes || []).map((t) => ({ value: t.id, label: t.name }));
@@ -368,7 +373,7 @@ export default function Vehicles() {
               onChange={(e) => setForm({ ...form, vehicle_type: e.target.value })}
               options={typeOptions}
             />
-            {isMainUser && (
+            {(isMainUser || isSiteAdmin) && (
               <Select
                 label="شعبه (اختیاری)"
                 placeholder="انتخاب کنید..."
