@@ -23,7 +23,7 @@ from .views import (
     traccar_position_protocol,
     traccar_position_timestamp,
 )
-from .serializers import DeviceListSerializer, VehicleSerializer
+from .serializers import DeviceListSerializer
 from .views import VehicleViewSet
 
 
@@ -1950,3 +1950,33 @@ class VehicleBranchCompanyBoundaryTests(TestCase):
         vehicle.refresh_from_db()
         self.assertEqual(vehicle.organization_id, self.company_b.pk)
         self.assertEqual(vehicle.branch_id, self.branch_b.pk)
+
+    def test_company_manager_cannot_move_vehicle_to_foreign_company_branch(self):
+        vehicle = Vehicle.objects.create(
+            plate='88ح888',
+            organization=self.company_a,
+            branch=self.branch_a,
+        )
+
+        response = self.patch_vehicle(
+            self.company_manager, vehicle, {'branch': self.branch_b.pk}
+        )
+
+        self.assertEqual(response.status_code, 400)
+        vehicle.refresh_from_db()
+        self.assertEqual(vehicle.branch_id, self.branch_a.pk)
+
+    def test_site_admin_cannot_clear_existing_vehicle_company(self):
+        vehicle = Vehicle.objects.create(
+            plate='99ط999',
+            organization=self.company_a,
+            branch=self.branch_a,
+        )
+
+        response = self.patch_vehicle(
+            self.site_admin, vehicle, {'organization': None}
+        )
+
+        self.assertEqual(response.status_code, 400)
+        vehicle.refresh_from_db()
+        self.assertEqual(vehicle.organization_id, self.company_a.pk)
