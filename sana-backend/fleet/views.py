@@ -1816,11 +1816,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
             if vehicle is not None:
                 vehicle.branch = branch
                 vehicle.save(update_fields=['branch', 'updated_at'])
-            # Keep the vehicle and its attached device in the same branch.
-            # The access-period and both branch updates commit or roll back together.
-            if vehicle is not None:
-                vehicle.branch = branch
-                vehicle.save(update_fields=['branch', 'updated_at'])
             device.branch = branch
             device.save(update_fields=['branch', 'updated_at'])
 
@@ -1991,6 +1986,11 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 ended_at=assignment_end,
                 reason='branch_changed' if branch is not None else 'branch_cleared',
             )
+            # Move the attached vehicle and device together; the enclosing
+            # transaction also protects the access-period history.
+            if vehicle is not None:
+                vehicle.branch = branch
+                vehicle.save(update_fields=['branch', 'updated_at'])
             device.branch = branch
             device.save(update_fields=['branch', 'updated_at'])
 
