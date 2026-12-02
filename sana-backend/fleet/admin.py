@@ -27,7 +27,7 @@ class DeviceAdmin(admin.ModelAdmin):
     ]
     # Relationship and lifecycle state changes must pass through audited operations.
     readonly_fields = [
-        'organization', 'owner_user',
+        'imei', 'organization', 'owner_user',
         'current_holder_organization', 'current_holder_user',
         'branch', 'vehicle', 'management_status',
     ]
