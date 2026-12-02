@@ -426,7 +426,7 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
         self.assertIsNotNone(source_link.unassigned_at)
         self.assertEqual(replacement_link.start_date, today)
         self.assertEqual(replacement_link.end_date, source_end_date)
-        self.assertEqual(relation.replacement_date.date(), today)
+        self.assertEqual(timezone.localdate(relation.replacement_date), today)
         self.assertEqual(replacement_link.subscription.customer_type, 'personal')
 
     def test_followup_temporary_replacement_uses_original_device_window(self):
