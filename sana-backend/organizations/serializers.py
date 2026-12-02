@@ -350,6 +350,20 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
         def serialize_relation(relation, related, direction, label):
             if not related_is_visible(related):
                 return None
+            if direction == 'replacement':
+                source_link = relation.source_device.subscription_links.filter(
+                    subscription=obj.subscription,
+                    assigned_at__lte=relation.replacement_date,
+                ).order_by('-assigned_at', '-id').first()
+                if source_link is None:
+                    return None
+                replacement_end_date = source_link.end_date
+            else:
+                if relation.replacement_date < obj.assigned_at:
+                    return None
+                if obj.unassigned_at and relation.replacement_date > obj.unassigned_at:
+                    return None
+                replacement_end_date = obj.end_date
             return {
                 'direction': direction,
                 'label': label,
@@ -357,14 +371,7 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
                 'replacement_type_display': relation.get_replacement_type_display(),
                 'replacement_date': relation.replacement_date,
                 'replacement_start_date': timezone.localdate(relation.replacement_date),
-                'replacement_end_date': (
-                    relation.source_device.subscription_links.filter(
-                        subscription=obj.subscription,
-                        assigned_at__lte=relation.replacement_date,
-                    ).order_by('-assigned_at', '-id').values_list('end_date', flat=True).first()
-                    if direction == 'replacement'
-                    else obj.end_date
-                ),
+                'replacement_end_date': replacement_end_date,
                 'related_device_id': related.id,
                 'related_device_imei': related.imei,
                 'related_device_model': related.device_model.name if related.device_model else None,
