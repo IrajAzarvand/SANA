@@ -759,7 +759,7 @@ class DeviceArchivePolicyTests(TestCase):
             partial=True,
         )
         self.assertFalse(serializer.is_valid())
-        self.assertIn('دستگاه بایگانی‌شده', str(serializer.errors))
+        self.assertIn('دستگاه بایگانی‌شده', str(serializer.errors['non_field_errors'][0]))
 
     def test_device_archive_metadata_is_retained_when_restored(self):
         device = Device.objects.create(imei='860000000001103')
