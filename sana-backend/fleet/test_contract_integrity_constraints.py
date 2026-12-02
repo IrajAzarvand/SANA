@@ -130,6 +130,12 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn('organization', serializer.errors)
 
+    def test_device_admin_keeps_imei_read_only(self):
+        from django.contrib import admin
+
+        registered_admin = admin.site._registry[Device]
+        self.assertIn('imei', registered_admin.get_readonly_fields(None))
+
     def test_device_api_rejects_imei_change_after_registration(self):
         from fleet.serializers import DeviceSerializer
 
