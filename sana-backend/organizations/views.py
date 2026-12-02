@@ -925,7 +925,12 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                             'amount': str(item.amount),
                             'due_date': item.due_date.isoformat(),
                             'allocated_amount': str(sum(
-                                (allocation.amount for allocation in item.allocations.all()),
+                                (
+                                    allocation.amount
+                                    for allocation in item.allocations.filter(
+                                        payment__created_at__gt=plan.created_at,
+                                    )
+                                ),
                                 start=__import__('decimal').Decimal('0'),
                             )),
                         }
@@ -1262,11 +1267,16 @@ def _record_payment_allocation_changes(operation, payment, previously_recorded_i
     import json
 
     allocations = payment.allocations.select_related('installment').order_by('created_at', 'pk')
-    total_allocated = allocations.aggregate(total=Sum('amount'))['total'] or Decimal('0')
-    unallocated_after = max(Decimal(payment.amount) - total_allocated, Decimal('0'))
     if previously_recorded_ids:
+        prior_total = allocations.filter(pk__in=previously_recorded_ids).aggregate(
+            total=Sum('amount')
+        )['total'] or Decimal('0')
         allocations = allocations.exclude(pk__in=previously_recorded_ids)
+    else:
+        prior_total = Decimal('0')
+    unallocated_after = max(Decimal(payment.amount) - prior_total, Decimal('0'))
     for allocation in allocations:
+        unallocated_after = max(unallocated_after - Decimal(allocation.amount), Decimal('0'))
         payload = {
             'payment_id': payment.pk,
             'allocation_id': allocation.pk,
