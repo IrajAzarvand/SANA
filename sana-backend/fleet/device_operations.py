@@ -872,6 +872,7 @@ def execute_device_operation(
         replacement_device.save()
 
         if replacement_type == 'permanent_replacement':
+            _close_active_link(device, operation)
             _open_ownership(
                 replacement_device,
                 organization=replacement_device.organization,
