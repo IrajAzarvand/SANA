@@ -439,13 +439,14 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 ))
 
         if user.is_site_admin:
-            archived_filter = self.request.query_params.get('archived')
-            if archived_filter == 'true':
-                qs = qs.filter(archived_at__isnull=False)
-            elif archived_filter == 'all':
-                pass
-            else:
-                qs = qs.filter(archived_at__isnull=True)
+            if self.action == 'list':
+                archived_filter = self.request.query_params.get('archived')
+                if archived_filter == 'true':
+                    qs = qs.filter(is_archived=True)
+                elif archived_filter == 'all':
+                    pass
+                else:
+                    qs = qs.filter(is_archived=False)
         elif user.is_main_user and user.organization:
             now = timezone.now()
             qs = qs.filter(
@@ -2036,26 +2037,28 @@ class DeviceViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'برای بایگانی دستگاه، IMEI را دقیقاً در confirm_imei ارسال کنید.'}, status=400)
         with transaction.atomic():
             instance = Device.objects.select_for_update().get(pk=instance.pk)
-            if instance.archived_at is not None:
+            if instance.is_archived:
                 return Response({'detail': 'این دستگاه قبلاً بایگانی شده است.'}, status=409)
             has_open_contract_link = SubscriptionDevice.objects.filter(device=instance, unassigned_at__isnull=True).exists()
             has_open_access = DeviceCustomerAccessPeriod.objects.filter(device=instance, ended_at__isnull=True).exists()
             if (has_open_contract_link or has_open_access or instance.vehicle_id or instance.branch_id
                     or instance.current_holder_organization_id or instance.current_holder_user_id):
                 return Response({'detail': 'ابتدا دستگاه را از قرارداد، خودرو، شعبه و تحویل‌گیرنده فعلی به‌صورت رسمی آزاد کنید؛ سپس امکان بایگانی وجود دارد.'}, status=409)
+            instance.is_archived = True
             instance.archived_at = timezone.now()
             instance.archived_by = request.user
-            instance.save(update_fields=['archived_at', 'archived_by', 'updated_at'])
+            instance.save(update_fields=['is_archived', 'archived_at', 'archived_by', 'updated_at'])
         return Response(self.get_serializer(instance).data)
 
     @action(detail=True, methods=['post'], url_path='restore')
     def restore(self, request, pk=None):
         instance = self.get_object()
-        if instance.archived_at is None:
+        if not instance.is_archived:
             return Response({'detail': 'این دستگاه در وضعیت بایگانی نیست.'}, status=409)
-        instance.archived_at = None
-        instance.archived_by = None
-        instance.save(update_fields=['archived_at', 'archived_by', 'updated_at'])
+        instance.is_archived = False
+        instance.restored_at = timezone.now()
+        instance.restored_by = request.user
+        instance.save(update_fields=['is_archived', 'restored_at', 'restored_by', 'updated_at'])
         return Response(self.get_serializer(instance).data)
 
     def destroy(self, request, *args, **kwargs):
