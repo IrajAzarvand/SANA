@@ -154,9 +154,9 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             sim_number='09120000000',
         )
         model = DeviceModel.objects.create(
-            manufacturer='Teltonika',
-            name='FMB920',
-            code='FMB920',
+            manufacturer='SANA Test',
+            name='IMEI Edit Test Model',
+            code='IMEI-EDIT-TEST',
             protocol='teltonika',
             is_verified=True,
         )
