@@ -358,7 +358,7 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
                 'replacement_date': relation.replacement_date,
                 'replacement_start_date': timezone.localdate(relation.replacement_date),
                 'replacement_end_date': (
-                    device.subscription_links.filter(
+                    relation.source_device.subscription_links.filter(
                         subscription=obj.subscription,
                         assigned_at__lte=relation.replacement_date,
                     ).order_by('-assigned_at', '-id').values_list('end_date', flat=True).first()
