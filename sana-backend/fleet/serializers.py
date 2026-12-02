@@ -436,10 +436,10 @@ class DeviceSerializer(serializers.ModelSerializer):
             'management_status',
             'data_active',
             'installed_at',
-            'archived_at', 'archived_by',
+            'is_archived', 'archived_at', 'archived_by', 'restored_at', 'restored_by',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at', 'protocol', 'archived_at', 'archived_by']
+        read_only_fields = ['id', 'created_at', 'updated_at', 'protocol', 'is_archived', 'archived_at', 'archived_by', 'restored_at', 'restored_by']
         extra_kwargs = {
             'organization': {'required': False, 'allow_null': True},
             'owner_user': {'required': False, 'allow_null': True},
@@ -447,6 +447,8 @@ class DeviceSerializer(serializers.ModelSerializer):
         }
 
     def validate(self, attrs):
+        if self.instance is not None and self.instance.is_archived:
+            raise serializers.ValidationError('دستگاه بایگانی‌شده قابل ویرایش یا تخصیص نیست؛ ابتدا آن را بازگردانی کنید.')
         if (
             self.instance is not None
             and 'imei' in attrs
@@ -872,6 +874,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
             'data_inactive_reason',
             'last_data_received_at',
             'is_in_warehouse',
+            'is_archived', 'archived_at', 'archived_by', 'restored_at', 'restored_by',
             'created_at',
         ]
 
@@ -1246,6 +1249,8 @@ class DeviceLifecycleEventSerializer(serializers.ModelSerializer):
         device = data.get('device')
         event_type = data.get('event_type')
         subscription = data.get('subscription')
+        if device and device.is_archived:
+            raise serializers.ValidationError({'device': 'برای ثبت رویداد جدید، ابتدا دستگاه را از بایگانی خارج کنید.'})
         if event_type == 'assigned_to_contract' and not subscription:
             raise serializers.ValidationError({'subscription': 'برای اتصال به قرارداد، انتخاب قرارداد الزامی است'})
         if event_type == 'returned' and device and device.subscription_links.filter(unassigned_at__isnull=True).exists():
@@ -1308,6 +1313,8 @@ class DeviceReplacementRelationSerializer(serializers.ModelSerializer):
         return source_link.end_date if source_link else None
 
     def validate(self, data):
+        if any(device and device.is_archived for device in (data.get('source_device'), data.get('replacement_device'))):
+            raise serializers.ValidationError('برای ثبت جایگزینی، هر دو دستگاه باید از بایگانی خارج باشند.')
         if data.get('source_device') == data.get('replacement_device'):
             raise serializers.ValidationError({'replacement_device': 'دستگاه جایگزین نمی‌تواند همان دستگاه قبلی باشد.'})
         return data
@@ -1346,6 +1353,8 @@ class DeviceOperationSerializer(serializers.ModelSerializer):
         return obj.performed_by.full_name or obj.performed_by.username
 
     def validate(self, data):
+        if any(device and device.is_archived for device in (data.get('device'), data.get('replacement_device'))):
+            raise serializers.ValidationError('برای ثبت عملیات، دستگاه باید از بایگانی خارج باشد.')
         if data.get('replacement_device') and data['replacement_device'].pk == data['device'].pk:
             raise serializers.ValidationError({'replacement_device': 'دستگاه جایگزین نمی‌تواند همان دستگاه قبلی باشد.'})
         return data
