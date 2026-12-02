@@ -439,7 +439,13 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 ))
 
         if user.is_site_admin:
-            pass
+            archived_filter = self.request.query_params.get('archived')
+            if archived_filter == 'true':
+                qs = qs.filter(archived_at__isnull=False)
+            elif archived_filter == 'all':
+                pass
+            else:
+                qs = qs.filter(archived_at__isnull=True)
         elif user.is_main_user and user.organization:
             now = timezone.now()
             qs = qs.filter(
@@ -2018,28 +2024,42 @@ class DeviceViewSet(viewsets.ModelViewSet):
         }, status=201)
 
     def get_permissions(self):
-        if self.action in ['create', 'update', 'partial_update', 'destroy']:
+        if self.action in ['create', 'update', 'partial_update', 'archive', 'restore', 'destroy']:
             return [IsSiteAdmin()]
         return super().get_permissions()
 
-    def destroy(self, request, *args, **kwargs):
-        """Permanently delete a device after explicit IMEI confirmation."""
+    @action(detail=True, methods=['post'], url_path='archive')
+    def archive(self, request, pk=None):
         instance = self.get_object()
-        confirmed_imei = request.data.get('confirm_imei')
+        confirmed_imei = str(request.data.get('confirm_imei') or '').strip()
         if confirmed_imei != instance.imei:
-            return Response(
-                {'detail': 'برای حذف دستگاه، IMEI را دقیقاً در confirm_imei ارسال کن.'},
-                status=400,
-            )
+            return Response({'detail': 'برای بایگانی دستگاه، IMEI را دقیقاً در confirm_imei ارسال کنید.'}, status=400)
         with transaction.atomic():
-            # GPS raw telemetry is owned by Traccar; SANA has no GPS purge function.
-            # Remove operations referencing this device before deleting the fleet record.
-            DeviceOperation.objects.filter(
-                Q(device=instance) | Q(replacement_device=instance)
-            ).delete()
-            instance.delete()
+            instance = Device.objects.select_for_update().get(pk=instance.pk)
+            if instance.archived_at is not None:
+                return Response({'detail': 'این دستگاه قبلاً بایگانی شده است.'}, status=409)
+            has_open_contract_link = SubscriptionDevice.objects.filter(device=instance, unassigned_at__isnull=True).exists()
+            has_open_access = DeviceCustomerAccessPeriod.objects.filter(device=instance, ended_at__isnull=True).exists()
+            if (has_open_contract_link or has_open_access or instance.vehicle_id or instance.branch_id
+                    or instance.current_holder_organization_id or instance.current_holder_user_id):
+                return Response({'detail': 'ابتدا دستگاه را از قرارداد، خودرو، شعبه و تحویل‌گیرنده فعلی به‌صورت رسمی آزاد کنید؛ سپس امکان بایگانی وجود دارد.'}, status=409)
+            instance.archived_at = timezone.now()
+            instance.archived_by = request.user
+            instance.save(update_fields=['archived_at', 'archived_by', 'updated_at'])
+        return Response(self.get_serializer(instance).data)
 
-        return Response(status=204)
+    @action(detail=True, methods=['post'], url_path='restore')
+    def restore(self, request, pk=None):
+        instance = self.get_object()
+        if instance.archived_at is None:
+            return Response({'detail': 'این دستگاه در وضعیت بایگانی نیست.'}, status=409)
+        instance.archived_at = None
+        instance.archived_by = None
+        instance.save(update_fields=['archived_at', 'archived_by', 'updated_at'])
+        return Response(self.get_serializer(instance).data)
+
+    def destroy(self, request, *args, **kwargs):
+        return Response({'detail': 'حذف دائمی دستگاه مجاز نیست؛ از عملیات بایگانی استفاده کنید.'}, status=405)
 
 
 class DriverViewSet(viewsets.ModelViewSet):
