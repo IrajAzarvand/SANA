@@ -1834,8 +1834,14 @@ class SubscriptionPaymentMutationValidationTests(TestCase):
             },
         )
         installment = plan.installments.get(number=1)
+        payment = SubscriptionPayment.objects.create(
+            subscription=self.subscription,
+            amount=500,
+            received_at=timezone.localdate(),
+            description='Receipt after installment plan creation',
+        )
         response = self.client.post(
-            f'/api/subscription-payments/{self.payment.pk}/allocate/',
+            f'/api/subscription-payments/{payment.pk}/allocate/',
             {
                 'allocation_mode': 'manual',
                 'allocations': [{'installment_id': installment.pk, 'amount': 100}],
@@ -1850,7 +1856,7 @@ class SubscriptionPaymentMutationValidationTests(TestCase):
         )
         import json
         details = json.loads(change.new_value)
-        self.assertEqual(details['payment_id'], self.payment.pk)
+        self.assertEqual(details['payment_id'], payment.pk)
         self.assertEqual(details['installment_id'], installment.pk)
         self.assertEqual(details['installment_number'], 1)
         self.assertEqual(details['amount'], '100')
