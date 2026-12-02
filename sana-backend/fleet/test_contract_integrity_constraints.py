@@ -473,6 +473,57 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
         self.assertEqual(replacement_link.end_date, source_end_date)
         self.assertEqual(timezone.localdate(relation.replacement_date), today)
 
+    def test_followup_permanent_replacement_closes_original_contract_link(self):
+        from fleet.device_operations import execute_device_operation
+        from fleet.models import DeviceReplacementRelation
+
+        today = timezone.localdate()
+        source_end_date = today + timedelta(days=16)
+        source = Device.objects.create(
+            imei='860000000000985',
+            organization=self.other_organization,
+            current_holder_organization=self.organization,
+            management_status='in_repair',
+        )
+        source_link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=source,
+            start_date=self.subscription.start_date,
+            end_date=source_end_date,
+        )
+        replacement = Device.objects.create(
+            imei='860000000000986',
+            management_status='warehouse',
+        )
+
+        execute_device_operation(
+            device=source,
+            operation_type='permanent_replacement',
+            performed_by=None,
+            replacement_device=replacement,
+            subscription=self.subscription,
+            replacement_type='permanent_replacement',
+        )
+
+        source_link.refresh_from_db()
+        replacement_link = SubscriptionDevice.objects.get(
+            subscription=self.subscription,
+            device=replacement,
+        )
+        relation = DeviceReplacementRelation.objects.get(
+            source_device=source,
+            replacement_device=replacement,
+        )
+        self.assertIsNotNone(source_link.unassigned_at)
+        self.assertEqual(replacement_link.start_date, today)
+        self.assertEqual(replacement_link.end_date, source_end_date)
+        self.assertEqual(timezone.localdate(relation.replacement_date), today)
+        self.assertFalse(SubscriptionDevice.objects.filter(
+            subscription=self.subscription,
+            device=source,
+            unassigned_at__isnull=True,
+        ).exists())
+
     def test_future_contract_assignment_is_recorded_but_access_starts_on_contract_date(self):
         from fleet.customer_access import active_customer_access_periods
         from organizations.serializers import SubscriptionDeviceSerializer
