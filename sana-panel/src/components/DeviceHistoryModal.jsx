@@ -560,6 +560,10 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                               {relation.replacement_date ? toJalali(relation.replacement_date) : '—'}
                             </span>
                           </div>
+                          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-text-secondary">
+                            <span>شروع اتصال جایگزین: {relation.replacement_start_date ? toJalali(relation.replacement_start_date) : '—'}</span>
+                            <span>پایان اتصال: {relation.replacement_end_date ? toJalali(relation.replacement_end_date) : '—'}</span>
+                          </div>
                           {relation.description && (
                             <div className="text-xs text-text-secondary mt-2 leading-6">{relation.description}</div>
                           )}
