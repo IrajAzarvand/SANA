@@ -112,7 +112,12 @@ def create_installment_plan(subscription, data, created_by=None):
 
 
 def installment_allocated_amount(installment):
-    return installment.allocations.aggregate(total=Sum('amount'))['total'] or Decimal('0')
+    # Receipts that existed before this schedule was created were already
+    # deducted from its scheduled_amount; applying them to an installment
+    # must not reduce the same contract balance a second time.
+    return installment.allocations.filter(
+        payment__created_at__gt=installment.plan.created_at,
+    ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
 
 
 def installment_remaining_amount(installment):
@@ -170,6 +175,10 @@ def allocate_payment(payment, mode='automatic', allocations=None, allocation_typ
                 ).first()
                 if not installment:
                     raise ValidationError({'allocations': 'یکی از اقساط انتخاب‌شده معتبر یا فعال نیست'})
+                if locked_payment.created_at <= installment.plan.created_at:
+                    raise ValidationError({
+                        'allocations': 'این دریافتی پیش از ایجاد برنامه اقساط ثبت شده و قبلاً از بدهی قرارداد کسر شده است؛ تخصیص دوباره آن به قسط مجاز نیست'
+                    })
                 amount = Decimal(str(item.get('amount', 0)))
                 remaining = installment_remaining_amount(installment)
                 if amount <= 0 or amount != amount.to_integral_value() or amount > remaining:
@@ -196,6 +205,10 @@ def allocate_payment(payment, mode='automatic', allocations=None, allocation_typ
         ).first()
         if not active_plan:
             return
+        if locked_payment.created_at <= active_plan.created_at:
+            raise ValidationError({
+                'allocation_mode': 'این دریافتی پیش از ایجاد برنامه اقساط ثبت شده و قبلاً از بدهی قرارداد کسر شده است؛ تخصیص دوباره آن به قسط مجاز نیست'
+            })
 
         installments = SubscriptionInstallment.objects.select_for_update().filter(
             plan=active_plan,
