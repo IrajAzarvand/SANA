@@ -130,6 +130,52 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn('organization', serializer.errors)
 
+    def test_device_api_rejects_imei_change_after_registration(self):
+        from fleet.serializers import DeviceSerializer
+
+        device = Device.objects.create(imei='860000000000986')
+        serializer = DeviceSerializer(
+            instance=device,
+            data={'imei': '860000000000987'},
+            partial=True,
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('imei', serializer.errors)
+        device.refresh_from_db()
+        self.assertEqual(device.imei, '860000000000986')
+
+    def test_device_api_allows_other_edits_without_changing_imei(self):
+        from fleet.models import DeviceModel
+        from fleet.serializers import DeviceSerializer
+
+        device = Device.objects.create(
+            imei='860000000000988',
+            sim_number='09120000000',
+        )
+        model = DeviceModel.objects.create(
+            manufacturer='Teltonika',
+            name='FMB920',
+            code='FMB920',
+            protocol='teltonika',
+            is_verified=True,
+        )
+        serializer = DeviceSerializer(
+            instance=device,
+            data={
+                'imei': device.imei,
+                'sim_number': '09121111111',
+                'device_model': model.pk,
+            },
+            partial=True,
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        updated = serializer.save()
+        self.assertEqual(updated.imei, '860000000000988')
+        self.assertEqual(updated.sim_number, '09121111111')
+        self.assertEqual(updated.device_model_id, model.pk)
+
     def test_device_creation_cannot_preassign_holder_branch_or_vehicle(self):
         from fleet.models import Vehicle
         from fleet.serializers import DeviceSerializer
