@@ -549,7 +549,9 @@ class SubscriptionInstallmentSerializer(serializers.ModelSerializer):
 
     def get_paid_amount(self, obj):
         from django.db.models import Sum
-        return obj.allocations.aggregate(total=Sum('amount'))['total'] or 0
+        return obj.allocations.filter(
+            payment__created_at__gt=obj.plan.created_at,
+        ).aggregate(total=Sum('amount'))['total'] or 0
 
     def get_remaining_amount(self, obj):
         from .financial import installment_remaining_amount
@@ -730,7 +732,9 @@ def _subscription_due_balances(obj):
     overdue = Decimal('0')
     future = Decimal('0')
     for installment in plan.installments.filter(status='active'):
-        allocated = installment.allocations.aggregate(value=Sum('amount'))['value'] or Decimal('0')
+        allocated = installment.allocations.filter(
+            payment__created_at__gt=plan.created_at,
+        ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
         remaining = max(Decimal(installment.amount) - allocated, Decimal('0'))
         if installment.due_date < today:
             overdue += remaining
@@ -745,6 +749,7 @@ def _subscription_due_balances(obj):
     applied_to_active_plan = SubscriptionPaymentAllocation.objects.filter(
         payment__subscription=obj,
         installment__plan=plan,
+        payment__created_at__gt=plan.created_at,
     ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
     credit = max(
         Decimal(post_plan_receipts) - Decimal(applied_to_active_plan),
