@@ -727,3 +727,48 @@ class DeviceAssignmentValidationTests(TestCase):
                     start_date=self.subscription.start_date - timedelta(days=1),
                     end_date=self.subscription.end_date,
                 )
+
+
+class DeviceArchivePolicyTests(TestCase):
+    def test_archived_device_cannot_be_used_for_data_or_contract_assignment(self):
+        from fleet.models import Device
+        from fleet.device_operations import _validate_device_customer_assignment
+
+        device = Device.objects.create(
+            imei='860000000001101',
+            is_archived=True,
+            archived_at=timezone.now(),
+        )
+        self.assertFalse(device.is_data_active)
+        with self.assertRaises(ValidationError):
+            _validate_device_customer_assignment(device, object())
+
+    def test_archived_device_cannot_be_edited_through_device_serializer(self):
+        from fleet.serializers import DeviceSerializer
+
+        device = Device.objects.create(
+            imei='860000000001102',
+            is_archived=True,
+            archived_at=timezone.now(),
+        )
+        serializer = DeviceSerializer(
+            instance=device,
+            data={'sim_number': '09120000000'},
+            partial=True,
+        )
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('دستگاه بایگانی‌شده', str(serializer.errors))
+
+    def test_device_archive_metadata_is_retained_when_restored(self):
+        device = Device.objects.create(imei='860000000001103')
+        archived_at = timezone.now()
+        device.is_archived = True
+        device.archived_at = archived_at
+        device.save(update_fields=['is_archived', 'archived_at', 'updated_at'])
+        device.is_archived = False
+        device.restored_at = timezone.now()
+        device.save(update_fields=['is_archived', 'restored_at', 'updated_at'])
+        device.refresh_from_db()
+        self.assertFalse(device.is_archived)
+        self.assertEqual(device.archived_at, archived_at)
+        self.assertIsNotNone(device.restored_at)
