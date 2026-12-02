@@ -8,6 +8,8 @@ from accounts.models import User
 from fleet.models import Device, DeviceCustomerAccessPeriod, DeviceOwnershipHistory
 from fleet.device_operations import _add_to_subscription
 from rest_framework.exceptions import ValidationError
+from rest_framework.test import APIRequestFactory, force_authenticate
+from fleet.views import DeviceViewSet
 from organizations.models import Organization, Subscription, SubscriptionDevice
 
 
@@ -772,3 +774,95 @@ class DeviceArchivePolicyTests(TestCase):
         self.assertFalse(device.is_archived)
         self.assertEqual(device.archived_at, archived_at)
         self.assertIsNotNone(device.restored_at)
+
+
+class DeviceArchiveApiTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='device-archive-admin',
+            password='test-password',
+            account_type='admin',
+            role='site_admin',
+            is_staff=True,
+        )
+        self.device = Device.objects.create(imei='860000000001201')
+        self.factory = APIRequestFactory()
+
+    def call_action(self, action, data=None, user=None):
+        request = self.factory.post(
+            f'/devices/{self.device.pk}/{action}/',
+            data or {},
+            format='json',
+        )
+        force_authenticate(request, user=user or self.admin)
+        view = DeviceViewSet.as_view({'post': action})
+        return view(request, pk=self.device.pk)
+
+    def test_archive_requires_exact_imei_confirmation(self):
+        response = self.call_action('archive', {'confirm_imei': 'wrong-imei'})
+        self.assertEqual(response.status_code, 400)
+        self.device.refresh_from_db()
+        self.assertFalse(self.device.is_archived)
+
+    def test_archive_preserves_device_and_records_actor_and_time(self):
+        response = self.call_action('archive', {'confirm_imei': self.device.imei})
+        self.assertEqual(response.status_code, 200)
+        self.device.refresh_from_db()
+        self.assertTrue(self.device.is_archived)
+        self.assertIsNotNone(self.device.archived_at)
+        self.assertEqual(self.device.archived_by_id, self.admin.pk)
+        self.assertFalse(self.device.is_data_active)
+
+    def test_archive_is_blocked_while_contract_link_is_open(self):
+        organization = Organization.objects.create(
+            name='Device Archive Org',
+            code='DEVICE-ARCHIVE-ORG',
+        )
+        today = timezone.localdate()
+        subscription = Subscription.objects.create(
+            contract_number='DEVICE-ARCHIVE-CONTRACT',
+            customer_type='organization',
+            organization=organization,
+            start_date=today,
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=self.device,
+            start_date=today,
+            end_date=today + timedelta(days=30),
+        )
+        response = self.call_action('archive', {'confirm_imei': self.device.imei})
+        self.assertEqual(response.status_code, 409)
+        self.device.refresh_from_db()
+        self.assertFalse(self.device.is_archived)
+
+    def test_only_site_admin_can_archive_device(self):
+        user = User.objects.create_user(
+            username='device-archive-personal',
+            password='test-password',
+            account_type='personal',
+            role='personal_user',
+        )
+        response = self.call_action(
+            'archive',
+            {'confirm_imei': self.device.imei},
+            user=user,
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_restore_keeps_archive_audit_metadata(self):
+        archived_at = timezone.now()
+        self.device.is_archived = True
+        self.device.archived_at = archived_at
+        self.device.archived_by = self.admin
+        self.device.save(update_fields=['is_archived', 'archived_at', 'archived_by', 'updated_at'])
+        response = self.call_action('restore')
+        self.assertEqual(response.status_code, 200)
+        self.device.refresh_from_db()
+        self.assertFalse(self.device.is_archived)
+        self.assertEqual(self.device.archived_at, archived_at)
+        self.assertEqual(self.device.archived_by_id, self.admin.pk)
+        self.assertIsNotNone(self.device.restored_at)
+        self.assertEqual(self.device.restored_by_id, self.admin.pk)
