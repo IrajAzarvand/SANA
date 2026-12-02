@@ -194,8 +194,11 @@ class Device(models.Model):
     )
 
     installed_at = models.DateField(null=True, blank=True, verbose_name='تاریخ نصب')
-    archived_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان بایگانی')
-    archived_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='archived_devices', verbose_name='بایگانی‌کننده')
+    is_archived = models.BooleanField(default=False, db_index=True, verbose_name='بایگانی شده')
+    archived_at = models.DateTimeField(null=True, blank=True, verbose_name='آخرین زمان بایگانی')
+    archived_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='archived_devices', verbose_name='آخرین بایگانی‌کننده')
+    restored_at = models.DateTimeField(null=True, blank=True, verbose_name='آخرین زمان بازگردانی')
+    restored_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='restored_devices', verbose_name='آخرین بازگرداننده')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -249,7 +252,7 @@ class Device(models.Model):
     @property
     def is_data_active(self):
         """آیا آخرین تخصیص شروع‌شده، قرارداد و دستگاه اجازه دریافت داده می‌دهند؟"""
-        if self.archived_at is not None:
+        if self.is_archived:
             return False
         now = timezone.now()
         link = self.subscription_links.filter(
