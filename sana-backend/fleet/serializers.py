@@ -436,9 +436,10 @@ class DeviceSerializer(serializers.ModelSerializer):
             'management_status',
             'data_active',
             'installed_at',
+            'archived_at', 'archived_by',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at', 'protocol']
+        read_only_fields = ['id', 'created_at', 'updated_at', 'protocol', 'archived_at', 'archived_by']
         extra_kwargs = {
             'organization': {'required': False, 'allow_null': True},
             'owner_user': {'required': False, 'allow_null': True},
