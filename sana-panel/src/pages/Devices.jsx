@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { formatJalaliDateTime, todayGregorian } from '../utils/dateUtils';
 import {
-  Search, Plus, Cpu, Pencil, Trash2, Hash, Phone, History, Activity, Package, Truck, Wifi, WifiOff, MapPin, CarFront, Clock3, RefreshCw, GitBranch,
+  Search, Plus, Cpu, Pencil, Archive, RotateCcw, Hash, Phone, History, Activity, Package, Truck, Wifi, WifiOff, MapPin, CarFront, Clock3, RefreshCw, GitBranch,
 } from 'lucide-react';
 import Card from '../components/Card';
 import Badge from '../components/Badge';
@@ -99,6 +99,7 @@ function DevicesTab() {
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [filterWarehouse, setFilterWarehouse] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [editingDevice, setEditingDevice] = useState(null);
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -125,9 +126,9 @@ function DevicesTab() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const fetchDevices = useCallback(async () => {
-    const result = await devicesAPI.list();
+    const result = await devicesAPI.list(isSiteAdmin && showArchived ? { archived: 'true' } : {});
     return Array.isArray(result) ? result : result.results || [];
-  }, []);
+  }, [isSiteAdmin, showArchived]);
 
   const { data: devices, loading, error, refetch } = useApi(
     fetchDevices,
@@ -387,26 +388,29 @@ function DevicesTab() {
     }
   };
 
-  const handleDelete = async (device) => {
-    if (!window.confirm(
-      `هشدار: حذف دائمی دستگاه با IMEI ${device.imei} تمام سوابق و رویدادهای مرتبط را از دیتابیس حذف می‌کند. این کار قابل بازگشت نیست. ادامه می‌دهید؟`
-    )) return;
-
-    const confirmedImei = window.prompt(
-      `برای تأیید نهایی، IMEI دستگاه را دقیقاً وارد کنید:\n${device.imei}`
-    );
+  const handleArchive = async (device) => {
+    if (!window.confirm(`دستگاه ${device.imei} بایگانی می‌شود. سوابق آن حفظ خواهد شد و تا زمان بازگردانی قابل تخصیص یا استفاده عملیاتی نیست. ادامه می‌دهید؟`)) return;
+    const confirmedImei = window.prompt(`برای تأیید بایگانی، IMEI دستگاه را دقیقاً وارد کنید:\n${device.imei}`);
     if (confirmedImei === null || confirmedImei.trim() !== device.imei) {
-      alert('IMEI واردشده مطابقت ندارد؛ حذف انجام نشد.');
+      alert('IMEI واردشده مطابقت ندارد؛ بایگانی انجام نشد.');
       return;
     }
-
     try {
-      await devicesAPI.delete(device.id, confirmedImei.trim());
+      await devicesAPI.archive(device.id, confirmedImei.trim());
       await refetch();
     } catch (err) {
-      console.error('Error deleting device:', err);
-      const detail = err.response?.data?.detail;
-      alert(detail || 'خطا در حذف دستگاه؛ برای تشخیص، پاسخ درخواست DELETE را در Network بررسی کنید.');
+      const detail = err.response?.data?.detail || Object.values(err.response?.data || {}).flat().filter(Boolean).join(' ');
+      alert(detail || 'بایگانی دستگاه ناموفق بود.');
+    }
+  };
+
+  const handleRestore = async (device) => {
+    if (!window.confirm(`دستگاه ${device.imei} از بایگانی خارج شود؟ پس از بازگردانی امکان تخصیص مجدد آن وجود خواهد داشت.`)) return;
+    try {
+      await devicesAPI.restore(device.id);
+      await refetch();
+    } catch (err) {
+      alert(err.response?.data?.detail || 'بازگردانی دستگاه ناموفق بود.');
     }
   };
 
@@ -437,17 +441,12 @@ function DevicesTab() {
     }
 
     if (isSiteAdmin) {
-      items.push({
-        label: 'ویرایش',
-        icon: Pencil,
-        onClick: () => handleEdit(device),
-      });
-      items.push({
-        label: 'حذف',
-        icon: Trash2,
-        variant: 'danger',
-        onClick: () => handleDelete(device),
-      });
+      if (device.is_archived) {
+        items.push({ label: 'بازگردانی از بایگانی', icon: RotateCcw, onClick: () => handleRestore(device) });
+      } else {
+        items.push({ label: 'ویرایش', icon: Pencil, onClick: () => handleEdit(device) });
+        items.push({ label: 'بایگانی دستگاه', icon: Archive, variant: 'danger', onClick: () => handleArchive(device) });
+      }
     }
 
     return items;
@@ -504,6 +503,9 @@ function DevicesTab() {
               options={statusOptions}
             />
           </div>}
+          {isSiteAdmin && <div title="وضعیت بایگانی">
+            <Select value={showArchived ? 'archived' : 'active'} onChange={(e) => setShowArchived(e.target.value === 'archived')} options={[{ value: 'active', label: 'دستگاه‌های عادی' }, { value: 'archived', label: 'دستگاه‌های بایگانی‌شده' }]} />
+          </div>}
           {isSiteAdmin && <div title="محل استقرار">
             <Select
               value={filterWarehouse}
@@ -549,8 +551,8 @@ function DevicesTab() {
         {filtered.length === 0 ? (
           <EmptyState
             icon={Cpu}
-            title="دستگاهی یافت نشد"
-            description="هنوز دستگاهی ثبت نشده یا با فیلترهای فعلی مطابقت ندارد."
+            title={showArchived ? 'دستگاه بایگانی‌شده‌ای یافت نشد' : 'دستگاهی یافت نشد'}
+            description={showArchived ? 'در حال حاضر دستگاهی در بایگانی وجود ندارد.' : 'هنوز دستگاهی ثبت نشده یا با فیلترهای فعلی مطابقت ندارد.'}
           />
         ) : (
           <>
@@ -562,6 +564,7 @@ function DevicesTab() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 font-mono text-sm font-semibold text-text-primary"><Hash size={13} className="text-text-muted" />{d.imei}</div>
+                      {d.is_archived && <Badge variant="warning">بایگانی‌شده</Badge>}
                       <div className="mt-2">
                         <DeviceModelCell device={d} />
                       </div>
@@ -615,6 +618,7 @@ function DevicesTab() {
                         <div className="flex items-center gap-1.5 font-mono text-xs text-text-primary">
                           <Hash size={12} className="text-text-muted" />
                           {d.imei}
+                          {d.is_archived && <span className="mr-2"><Badge variant="warning">بایگانی‌شده</Badge></span>}
                         </div>
                       </td>
                       <td className="py-3 px-4">
