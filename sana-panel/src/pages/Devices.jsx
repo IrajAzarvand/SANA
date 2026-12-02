@@ -280,7 +280,6 @@ function DevicesTab() {
     setSaving(true);
     try {
       const payload = {
-        imei: editForm.imei.trim(),
         sim_number: editForm.sim_number.trim(),
       };
       // If detail loading failed, do not accidentally clear the existing model.
@@ -802,14 +801,15 @@ function DevicesTab() {
               </div>
             )}
 
-            <Input
-              label="شناسه دستگاه (IMEI)"
-              value={editForm.imei}
-              onChange={(e) => setEditForm({ ...editForm, imei: e.target.value })}
-              placeholder="IMEI دستگاه"
-              icon={Hash}
-              required
-            />
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-text-secondary">شناسه دستگاه (IMEI)</label>
+              <div className="flex items-center gap-2 rounded-field border border-border-base bg-bg-subtle px-3 py-2.5">
+                <Hash size={16} className="shrink-0 text-text-muted" />
+                <span className="font-mono text-sm text-text-primary" dir="ltr">{editingDevice?.imei || editForm.imei || '—'}</span>
+                <span className="mr-auto text-[11px] text-text-muted">ثابت</span>
+              </div>
+              <p className="text-[11px] text-text-muted">IMEI پس از ثبت دستگاه قابل تغییر نیست؛ این شناسه برای اتصال دستگاه به Traccar استفاده می‌شود.</p>
+            </div>
 
             <SearchablePicker
               label="برند"
@@ -849,7 +849,7 @@ function DevicesTab() {
             <div className="bg-info/10 border border-info/30 rounded-field p-3 flex items-start gap-2">
               <Package size={16} className="text-info flex-shrink-0 mt-0.5" />
               <p className="text-xs text-text-secondary leading-relaxed">
-                فقط شناسه دستگاه (IMEI) برای ثبت اجباری است. برند و مدل اختیاری‌اند؛ اگر Traccar مدل معتبر و قابل تطبیقی گزارش کند، سانا می‌تواند اطلاعات مدل را تکمیل کند. اگر Traccar مدل را گزارش نکند یا تطبیق مطمئن نباشد، اطلاعات خالی می‌ماند و حدس زده نمی‌شود. مدل انتخاب‌شده نیز قابل تغییر یا پاک کردن است.
+                شناسه IMEI پس از ثبت ثابت می‌ماند. برند و مدل اختیاری‌اند؛ اگر Traccar مدل معتبر و قابل تطبیقی گزارش کند، سانا می‌تواند اطلاعات مدل را تکمیل کند. اگر Traccar مدل را گزارش نکند یا تطبیق مطمئن نباشد، اطلاعات خالی می‌ماند و حدس زده نمی‌شود. مدل انتخاب‌شده همچنان قابل تغییر یا پاک کردن است.
               </p>
             </div>
           </form>
