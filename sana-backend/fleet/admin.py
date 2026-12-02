@@ -16,9 +16,9 @@ from .models import VehicleType, Vehicle, Device, Driver
 class DeviceAdmin(admin.ModelAdmin):
     list_display = [
         'imei', 'device_model', 'protocol', 'get_legal_owner',
-        'get_current_holder', 'vehicle', 'management_status', 'archived_at', 'created_at',
+        'get_current_holder', 'vehicle', 'management_status', 'is_archived', 'archived_at', 'archived_by', 'restored_at', 'restored_by', 'created_at',
     ]
-    list_filter = ['management_status', 'protocol', 'archived_at']
+    list_filter = ['management_status', 'protocol', 'is_archived']
     search_fields = ['imei', 'sim_number', 'device_model__manufacturer', 'device_model__name']
     ordering = ['-created_at']
     raw_id_fields = [
@@ -29,7 +29,7 @@ class DeviceAdmin(admin.ModelAdmin):
     readonly_fields = [
         'imei', 'organization', 'owner_user',
         'current_holder_organization', 'current_holder_user',
-        'branch', 'vehicle', 'management_status', 'archived_at', 'archived_by',
+        'branch', 'vehicle', 'management_status', 'is_archived', 'archived_at', 'archived_by', 'restored_at', 'restored_by',
     ]
 
     def has_add_permission(self, request):
