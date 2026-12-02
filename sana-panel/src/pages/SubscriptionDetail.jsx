@@ -47,6 +47,9 @@ const getContractDeviceStatus = (device, isSiteAdmin = false) => {
       ? 'جایگزین موقت'
       : 'جایگزین دائم';
     relationVariant = relation.replacement_type === 'temporary_repair' ? 'warning' : 'brand';
+  } else if (device.is_active && relation?.direction === 'replaced') {
+    relationLabel = 'اصلی - جایگزین شده';
+    relationVariant = 'info';
   } else if (device.is_active) {
     relationLabel = 'اصلی';
     relationVariant = 'info';

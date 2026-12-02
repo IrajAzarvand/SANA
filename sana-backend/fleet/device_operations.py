@@ -515,6 +515,25 @@ def _close_active_link(device, operation):
     return link
 
 
+def _replacement_assignment_window(source_device, subscription, replacement_date):
+    """Use the replaced device's contract window for its replacement link."""
+    source_link = source_device.subscription_links.filter(
+        subscription=subscription,
+        unassigned_at__isnull=True,
+    ).order_by('-assigned_at', '-id').first()
+    if source_link is None:
+        raise ValidationError({
+            'subscription': 'برای جایگزینی قراردادی، اتصال فعال دستگاه اصلی به همین قرارداد الزامی است.'
+        })
+
+    replacement_start_date = timezone.localdate(replacement_date)
+    if replacement_start_date < source_link.start_date or replacement_start_date > source_link.end_date:
+        raise ValidationError({
+            'replacement_device': 'تاریخ جایگزینی باید داخل بازه اتصال دستگاه اصلی باشد.'
+        })
+    return source_link, replacement_start_date, source_link.end_date
+
+
 def _add_to_subscription(device, subscription, operation, start_date=None, end_date=None):
     if not subscription:
         raise ValidationError({'target_subscription': 'انتخاب قرارداد مقصد الزامی است'})
@@ -687,10 +706,19 @@ def execute_device_operation(
             old_org = customer['organization']
             old_user = customer['user']
 
+            replacement_date = timezone.now()
+            source_link = None
+            replacement_start_date = replacement_end_date = None
+            if subscription:
+                source_link, replacement_start_date, replacement_end_date = (
+                    _replacement_assignment_window(device, subscription, replacement_date)
+                )
+
             DeviceReplacementRelation.objects.create(
                 source_device=device,
                 replacement_device=replacement_device,
                 replacement_type=replacement_type,
+                replacement_date=replacement_date,
                 description=description,
             )
 
@@ -724,7 +752,13 @@ def execute_device_operation(
                     reason='permanent_replacement',
                 )
             if subscription:
-                _add_to_subscription(replacement_device, subscription, operation)
+                _add_to_subscription(
+                    replacement_device,
+                    subscription,
+                    operation,
+                    start_date=replacement_start_date,
+                    end_date=replacement_end_date,
+                )
                 _open_customer_access(replacement_device, subscription=subscription, branch=old_branch, organization=old_org, user=old_user, reason='replacement')
 
             record_device_lifecycle_event(
@@ -809,10 +843,19 @@ def execute_device_operation(
         customer_org = customer['organization']
         customer_user = customer['user']
 
+        replacement_date = timezone.now()
+        source_link = None
+        replacement_start_date = replacement_end_date = None
+        if subscription:
+            source_link, replacement_start_date, replacement_end_date = (
+                _replacement_assignment_window(device, subscription, replacement_date)
+            )
+
         DeviceReplacementRelation.objects.create(
             source_device=device,
             replacement_device=replacement_device,
             replacement_type=replacement_type,
+            replacement_date=replacement_date,
             description=description or 'جایگزینی دستگاه در ادامه عملیات قبلی.',
         )
 
@@ -829,6 +872,7 @@ def execute_device_operation(
         replacement_device.save()
 
         if replacement_type == 'permanent_replacement':
+            _close_active_link(device, operation)
             _open_ownership(
                 replacement_device,
                 organization=replacement_device.organization,
@@ -837,7 +881,13 @@ def execute_device_operation(
             )
 
         if subscription:
-            _add_to_subscription(replacement_device, subscription, operation)
+            _add_to_subscription(
+                replacement_device,
+                subscription,
+                operation,
+                start_date=replacement_start_date,
+                end_date=replacement_end_date,
+            )
             _open_customer_access(
                 replacement_device,
                 subscription=subscription,
@@ -904,6 +954,13 @@ def execute_device_operation(
             _ensure_vehicle_available(old_vehicle, excluding_device_ids=(device.pk, replacement_device.pk))
         old_branch = device.branch
         customer = _current_customer(device, subscription)
+        replacement_date = timezone.now() if replacement_device else None
+        source_link = None
+        replacement_start_date = replacement_end_date = None
+        if replacement_device and subscription:
+            source_link, replacement_start_date, replacement_end_date = (
+                _replacement_assignment_window(device, subscription, replacement_date)
+            )
         _close_customer_access(device)
         old_org = customer['organization']
         old_user = customer['user']
@@ -956,7 +1013,13 @@ def execute_device_operation(
                 )
 
             if subscription:
-                _add_to_subscription(replacement_device, subscription, operation)
+                _add_to_subscription(
+                    replacement_device,
+                    subscription,
+                    operation,
+                    start_date=replacement_start_date,
+                    end_date=replacement_end_date,
+                )
                 _open_customer_access(
                     replacement_device,
                     subscription=subscription,
@@ -970,6 +1033,7 @@ def execute_device_operation(
                 source_device=device,
                 replacement_device=replacement_device,
                 replacement_type=replacement_type,
+                replacement_date=replacement_date,
                 description=description or 'جایگزینی دستگاه مفقود/سرقت‌شده.',
             )
             record_device_lifecycle_event(

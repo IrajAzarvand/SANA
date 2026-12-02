@@ -299,11 +299,12 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             vehicle=vehicle,
             management_status='installed',
         )
+        source_end_date = self.subscription.end_date - timedelta(days=7)
         SubscriptionDevice.objects.create(
             subscription=self.subscription,
             device=source,
             start_date=self.subscription.start_date,
-            end_date=self.subscription.end_date,
+            end_date=source_end_date,
         )
         DeviceCustomerAccessPeriod.objects.create(
             device=source,
@@ -346,6 +347,16 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             replacement_device=loaner,
         )
         self.assertIsNotNone(relation.returned_at)
+        replacement_link = SubscriptionDevice.objects.get(
+            subscription=self.subscription,
+            device=loaner,
+        )
+        self.assertEqual(replacement_link.start_date, timezone.localdate(relation.replacement_date))
+        self.assertEqual(replacement_link.end_date, source_end_date)
+        from fleet.serializers import DeviceReplacementRelationSerializer
+        serialized_relation = DeviceReplacementRelationSerializer(relation).data
+        self.assertEqual(str(serialized_relation['replacement_start_date']), str(timezone.localdate(relation.replacement_date)))
+        self.assertEqual(str(serialized_relation['replacement_end_date']), str(source_end_date))
         self.assertEqual(source.current_holder_organization_id, self.organization.id)
         self.assertTrue(DeviceCustomerAccessPeriod.objects.filter(
             device=source,
@@ -359,6 +370,158 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
         self.assertFalse(DeviceCustomerAccessPeriod.objects.filter(
             device=loaner,
             ended_at__isnull=True,
+        ).exists())
+
+    def test_permanent_replacement_uses_personal_primary_device_window(self):
+        from fleet.device_operations import execute_device_operation
+        from fleet.models import DeviceReplacementRelation
+
+        today = timezone.localdate()
+        subscription_end = today + timedelta(days=45)
+        subscription = Subscription.objects.create(
+            contract_number='INTEGRITY-PERSONAL-REPLACEMENT',
+            customer_type='personal',
+            user=self.personal_user,
+            start_date=today,
+            end_date=subscription_end,
+            status='active',
+        )
+        source_end_date = today + timedelta(days=18)
+        source = Device.objects.create(
+            imei='860000000000981',
+            owner_user=self.personal_user,
+            current_holder_user=self.personal_user,
+            management_status='installed',
+        )
+        source_link = SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=source,
+            start_date=today,
+            end_date=source_end_date,
+        )
+        replacement = Device.objects.create(
+            imei='860000000000982',
+            management_status='warehouse',
+        )
+
+        execute_device_operation(
+            device=source,
+            operation_type='return_for_repair',
+            performed_by=None,
+            replacement_device=replacement,
+            subscription=subscription,
+            replacement_type='permanent_replacement',
+            replacement_method='warranty',
+        )
+
+        source_link.refresh_from_db()
+        replacement_link = SubscriptionDevice.objects.get(
+            subscription=subscription,
+            device=replacement,
+        )
+        relation = DeviceReplacementRelation.objects.get(
+            source_device=source,
+            replacement_device=replacement,
+        )
+        self.assertIsNotNone(source_link.unassigned_at)
+        self.assertEqual(replacement_link.start_date, today)
+        self.assertEqual(replacement_link.end_date, source_end_date)
+        self.assertEqual(timezone.localdate(relation.replacement_date), today)
+        self.assertEqual(replacement_link.subscription.customer_type, 'personal')
+
+    def test_followup_temporary_replacement_uses_original_device_window(self):
+        from fleet.device_operations import execute_device_operation
+        from fleet.models import DeviceReplacementRelation
+
+        today = timezone.localdate()
+        source_end_date = today + timedelta(days=11)
+        source = Device.objects.create(
+            imei='860000000000983',
+            organization=self.other_organization,
+            current_holder_organization=self.organization,
+            management_status='in_repair',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=source,
+            start_date=self.subscription.start_date,
+            end_date=source_end_date,
+        )
+        replacement = Device.objects.create(
+            imei='860000000000984',
+            management_status='warehouse',
+        )
+
+        execute_device_operation(
+            device=source,
+            operation_type='temporary_replacement',
+            performed_by=None,
+            replacement_device=replacement,
+            subscription=self.subscription,
+            replacement_type='temporary_repair',
+        )
+
+        replacement_link = SubscriptionDevice.objects.get(
+            subscription=self.subscription,
+            device=replacement,
+        )
+        relation = DeviceReplacementRelation.objects.get(
+            source_device=source,
+            replacement_device=replacement,
+        )
+        self.assertEqual(replacement_link.start_date, today)
+        self.assertEqual(replacement_link.end_date, source_end_date)
+        self.assertEqual(timezone.localdate(relation.replacement_date), today)
+
+    def test_followup_permanent_replacement_closes_original_contract_link(self):
+        from fleet.device_operations import execute_device_operation
+        from fleet.models import DeviceReplacementRelation
+
+        today = timezone.localdate()
+        source_end_date = today + timedelta(days=16)
+        source = Device.objects.create(
+            imei='860000000000985',
+            organization=self.other_organization,
+            current_holder_organization=self.organization,
+            management_status='in_repair',
+        )
+        source_link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=source,
+            start_date=self.subscription.start_date,
+            end_date=source_end_date,
+        )
+        replacement = Device.objects.create(
+            imei='860000000000986',
+            management_status='warehouse',
+        )
+
+        execute_device_operation(
+            device=source,
+            operation_type='permanent_replacement',
+            performed_by=None,
+            replacement_device=replacement,
+            subscription=self.subscription,
+            replacement_type='permanent_replacement',
+        )
+
+        source_link.refresh_from_db()
+        replacement_link = SubscriptionDevice.objects.get(
+            subscription=self.subscription,
+            device=replacement,
+        )
+        relation = DeviceReplacementRelation.objects.get(
+            source_device=source,
+            replacement_device=replacement,
+        )
+        self.assertIsNotNone(source_link.unassigned_at)
+        self.assertEqual(replacement_link.start_date, today)
+        self.assertEqual(replacement_link.end_date, source_end_date)
+        self.assertEqual(timezone.localdate(relation.replacement_date), today)
+        self.assertFalse(SubscriptionDevice.objects.filter(
+            subscription=self.subscription,
+            device=source,
+            unassigned_at__isnull=True,
         ).exists())
 
     def test_future_contract_assignment_is_recorded_but_access_starts_on_contract_date(self):

@@ -1269,6 +1269,8 @@ class DeviceReplacementRelationSerializer(serializers.ModelSerializer):
     replacement_type_display = serializers.CharField(source='get_replacement_type_display', read_only=True)
     source_device_imei = serializers.CharField(source='source_device.imei', read_only=True)
     replacement_device_imei = serializers.CharField(source='replacement_device.imei', read_only=True)
+    replacement_start_date = serializers.SerializerMethodField()
+    replacement_end_date = serializers.SerializerMethodField()
 
     class Meta:
         model = DeviceReplacementRelation
@@ -1276,12 +1278,24 @@ class DeviceReplacementRelationSerializer(serializers.ModelSerializer):
             'id', 'source_device', 'source_device_imei',
             'replacement_device', 'replacement_device_imei',
             'replacement_type', 'replacement_type_display',
-            'replacement_date', 'description', 'created_at',
+            'replacement_date', 'replacement_start_date', 'replacement_end_date',
+            'description', 'created_at',
         ]
         read_only_fields = [
             'id', 'source_device_imei', 'replacement_device_imei',
             'replacement_type_display', 'created_at',
         ]
+
+    def get_replacement_start_date(self, obj):
+        return timezone.localdate(obj.replacement_date)
+
+    def get_replacement_end_date(self, obj):
+        # The source device's latest contract assignment at replacement time
+        # defines the replacement's end date, including historical closed links.
+        source_link = obj.source_device.subscription_links.filter(
+            assigned_at__lte=obj.replacement_date,
+        ).order_by('-assigned_at', '-id').first()
+        return source_link.end_date if source_link else None
 
     def validate(self, data):
         if data.get('source_device') == data.get('replacement_device'):

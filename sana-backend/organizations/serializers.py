@@ -340,49 +340,38 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
 
     def get_replacement_relation(self, obj):
         device = obj.device
-        request = self.context.get('request')
         is_admin = self._is_site_admin()
         if not self._can_view_device_details(obj):
             return None
 
         def related_is_visible(related_device):
-            if is_admin:
-                return True
-            return self._can_view_device_details(related_device)
+            return is_admin or self._can_view_device_details(related_device)
 
-        source_relations = list(device.replacement_relations_as_source.all())
-        for relation in source_relations:
-            related = relation.replacement_device
+        def serialize_relation(relation, related, direction, label):
             if not related_is_visible(related):
-                continue
+                return None
+            if direction == 'replacement':
+                source_link = relation.source_device.subscription_links.filter(
+                    subscription=obj.subscription,
+                    assigned_at__lte=relation.replacement_date,
+                ).order_by('-assigned_at', '-id').first()
+                if source_link is None:
+                    return None
+                replacement_end_date = source_link.end_date
+            else:
+                if relation.replacement_date < obj.assigned_at:
+                    return None
+                if obj.unassigned_at and relation.replacement_date > obj.unassigned_at:
+                    return None
+                replacement_end_date = obj.end_date
             return {
-                'direction': 'replaced',
-                'label': 'جایگزین شده',
-                'replacement_type': relation.replacement_type,
-                'replacement_type_display': relation.get_replacement_type_display(),
-                'related_device_id': related.id,
-                'related_device_imei': related.imei,
-                'related_device_model': related.device_model.name if related.device_model else None,
-                'related_device_sim': related.sim_number,
-                'related_device_status': related.management_status if is_admin else None,
-                'related_device_status_display': related.get_management_status_display() if is_admin else None,
-            }
-
-        replacement_relations = list(device.replacement_relations_as_replacement.all())
-        for relation in replacement_relations:
-            related = relation.source_device
-            if not related_is_visible(related):
-                continue
-            label = (
-                'جایگزین موقت'
-                if relation.replacement_type == 'temporary_repair'
-                else 'جایگزین دائم'
-            )
-            return {
-                'direction': 'replacement',
+                'direction': direction,
                 'label': label,
                 'replacement_type': relation.replacement_type,
                 'replacement_type_display': relation.get_replacement_type_display(),
+                'replacement_date': relation.replacement_date,
+                'replacement_start_date': timezone.localdate(relation.replacement_date),
+                'replacement_end_date': replacement_end_date,
                 'related_device_id': related.id,
                 'related_device_imei': related.imei,
                 'related_device_model': related.device_model.name if related.device_model else None,
@@ -390,6 +379,28 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
                 'related_device_status': related.management_status if is_admin else None,
                 'related_device_status_display': related.get_management_status_display() if is_admin else None,
             }
+
+        # An incoming relation makes this device a replacement, even if it was
+        # subsequently used as the source of another replacement.
+        for relation in device.replacement_relations_as_replacement.all():
+            result = serialize_relation(
+                relation,
+                relation.source_device,
+                'replacement',
+                'جایگزین موقت' if relation.replacement_type == 'temporary_repair' else 'جایگزین دائم',
+            )
+            if result:
+                return result
+
+        for relation in device.replacement_relations_as_source.all():
+            result = serialize_relation(
+                relation,
+                relation.replacement_device,
+                'replaced',
+                'دستگاه اصلی - جایگزین شده',
+            )
+            if result:
+                return result
 
         return None
 
