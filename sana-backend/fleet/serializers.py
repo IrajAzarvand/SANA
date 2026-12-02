@@ -446,6 +446,15 @@ class DeviceSerializer(serializers.ModelSerializer):
         }
 
     def validate(self, attrs):
+        if (
+            self.instance is not None
+            and 'imei' in attrs
+            and attrs['imei'] != self.instance.imei
+        ):
+            raise serializers.ValidationError({
+                'imei': 'شناسه IMEI پس از ثبت دستگاه قابل تغییر نیست؛ این شناسه برای اتصال پایدار به Traccar استفاده می‌شود.'
+            })
+
         protected_relationships = (
             'organization',
             'owner_user',
