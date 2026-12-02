@@ -1723,6 +1723,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             visible_device = self.get_object()
             device = Device.objects.select_for_update().get(pk=visible_device.pk)
+            if device.is_archived:
+                return Response({'detail': 'دستگاه بایگانی‌شده قابل تخصیص شعبه نیست.'}, status=409)
             if device.branch_id is not None:
                 return Response(
                     {'detail': 'این دستگاه قبلاً به شعبه‌ای اختصاص یافته است.'},
@@ -1888,6 +1890,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             visible_device = self.get_object()
             device = Device.objects.select_for_update().get(pk=visible_device.pk)
+            if device.is_archived:
+                return Response({'detail': 'دستگاه بایگانی‌شده قابل انتقال بین شعب نیست.'}, status=409)
             now = timezone.now()
             today = timezone.localdate(now)
             current_period = self._current_organization_branch_period(device, user, now)
