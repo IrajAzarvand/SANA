@@ -11,9 +11,9 @@ def preserve_legacy_operation_metadata(apps, schema_editor):
         if operation.outcome_action:
             details.append(f"تعیین تکلیف قدیمی: {operation.outcome_action}")
         if details:
-            prefix = "\\n".join(details)
+            prefix = "\n".join(details)
             operation.description = (
-                f"{operation.description}\\n{prefix}".strip()
+                f"{operation.description}\n{prefix}".strip()
                 if operation.description else prefix
             )
             operation.save(update_fields=['description'], using=database)
