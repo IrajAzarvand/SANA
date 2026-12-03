@@ -7,7 +7,6 @@ from datetime import datetime, timedelta, time as datetime_time
 import math
 from django.db import connection, transaction
 from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, Value
-from django.db.models.functions import Concat, Lower
 from rest_framework import viewsets, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -292,30 +291,7 @@ class DevicePagination(PageNumberPagination):
 
 
 class DeviceSearchFilter(filters.SearchFilter):
-    """Search SANA device fields and the transient model reported by Traccar."""
-
-    def filter_queryset(self, request, queryset, view):
-        search_terms = self.get_search_terms(request)
-        filtered = super().filter_queryset(request, queryset, view)
-        if not search_terms:
-            return filtered
-
-        traccar_by_imei = view._get_traccar_devices()
-        matching_imeis = [
-            imei
-            for imei, traccar_device in traccar_by_imei.items()
-            if all(
-                term.casefold() in str(traccar_device.get('model') or '').casefold()
-                for term in search_terms
-            )
-        ]
-        if not matching_imeis:
-            return filtered
-
-        return queryset.filter(
-            Q(pk__in=filtered.values('pk'))
-            | Q(imei__in=matching_imeis)
-        )
+    """Search only SANA-managed device identity and catalog fields."""
 
 
 class DeviceViewSet(viewsets.ModelViewSet):
@@ -589,73 +565,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
 
         return qs
 
-    @staticmethod
-    def _sync_models_from_traccar(devices, traccar_by_imei):
-        """Persist only exact, verified model matches explicitly reported by Traccar.
-
-        Traccar's device name is user-defined and is deliberately not treated as
-        hardware metadata. If model is absent or cannot be matched confidently,
-        the existing SANA model is left untouched.
-        """
-        reported_by_device = {}
-        reported_models = set()
-        for device in devices:
-            traccar_device = traccar_by_imei.get(str(device.imei).strip())
-            if not traccar_device:
-                continue
-            reported_model = " ".join(
-                str(traccar_device.get('model') or '').split()
-            ).lower()
-            if reported_model:
-                reported_by_device[device.pk] = (device, reported_model)
-                reported_models.add(reported_model)
-
-        # Avoid loading the entire verified catalog (currently thousands of
-        # rows) on every six-second device-list poll. Ask the database only
-        # for exact full-label or model-name candidates actually reported by
-        # the Traccar devices in this page.
-        if not reported_models:
-            return
-
-        catalog = list(
-            DeviceModel.objects.filter(
-                is_verified=True,
-                traccar_version=SUPPORTED_TRACCAR_VERSION,
-            )
-            .annotate(
-                normalized_full_label=Lower(
-                    Concat('manufacturer', Value(' '), 'name')
-                ),
-                normalized_name=Lower('name'),
-            )
-            .filter(
-                Q(normalized_full_label__in=reported_models)
-                | Q(normalized_name__in=reported_models)
-            )
-            .only('id', 'manufacturer', 'name')
-        )
-        full_labels = {}
-        models_by_name = {}
-        for model in catalog:
-            full_label = " ".join(
-                f"{model.manufacturer} {model.name}".split()
-            ).lower()
-            full_labels.setdefault(full_label, model)
-            name_key = " ".join(model.name.split()).lower()
-            models_by_name.setdefault(name_key, []).append(model)
-
-        for device, reported_model in reported_by_device.values():
-            # Full manufacturer + model is unambiguous. A model-only match is
-            # accepted only when that model name belongs to exactly one brand.
-            matched_model = full_labels.get(reported_model)
-            if matched_model is None:
-                candidates = models_by_name.get(reported_model, [])
-                if len(candidates) == 1:
-                    matched_model = candidates[0]
-            if matched_model and device.device_model_id != matched_model.id:
-                device.device_model = matched_model
-                device.save(update_fields=['device_model', 'updated_at'])
-
     def list(self, request, *args, **kwargs):
         """List authorized SANA devices and use Traccar for last-seen timestamps."""
         queryset = self.filter_queryset(self.get_queryset())
@@ -670,19 +579,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
 
         # Keep the device list available during a temporary Traccar outage.
         traccar_by_imei = self._get_traccar_devices()
-
-        # Keep Traccar's explicit model value as transient list metadata.
-        # It is not persisted: the verified SANA catalog remains the source
-        # of normalized manufacturer/model records.
-        for device in devices:
-            traccar_device = traccar_by_imei.get(str(device.imei).strip())
-            device.traccar_model = " ".join(
-                str((traccar_device or {}).get('model') or '').split()
-            ) or None
-
-        # Only explicit Traccar model metadata can update the SANA catalog link.
-        # User-defined Traccar device names are not considered model evidence.
-        self._sync_models_from_traccar(devices, traccar_by_imei)
 
         # /positions supplies serverTime: when Traccar received the position.
         # GPS-originated fixTime/deviceTime are deliberately not used for this field.
