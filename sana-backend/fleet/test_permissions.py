@@ -43,9 +43,19 @@ class DeviceManagementPermissionTests(SimpleTestCase):
     def test_device_mutations_require_site_admin(self):
         self.assert_mutations_require_site_admin(DeviceViewSet)
 
-    def test_device_history_and_replacement_mutations_require_site_admin(self):
-        self.assert_mutations_require_site_admin(DeviceLifecycleEventViewSet)
-        self.assert_mutations_require_site_admin(DeviceReplacementRelationViewSet)
+    def test_device_history_endpoints_are_read_only(self):
+        for view_class, expected_permission in (
+            (DeviceLifecycleEventViewSet, IsSiteAdmin),
+            (DeviceReplacementRelationViewSet, IsAuthenticated),
+        ):
+            with self.subTest(view=view_class.__name__):
+                view = view_class()
+                view.action = "list"
+                self.assertIsInstance(view.get_permissions()[0], expected_permission)
+                self.assertFalse(hasattr(view, "create"))
+                self.assertFalse(hasattr(view, "update"))
+                self.assertFalse(hasattr(view, "partial_update"))
+                self.assertFalse(hasattr(view, "destroy"))
 
     def test_device_operation_creation_requires_site_admin(self):
         self.assert_mutations_require_site_admin(DeviceOperationViewSet, ("create",))
