@@ -102,7 +102,9 @@ export default function Devices() {
 function DevicesTab() {
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
-  const [connectionFilter, setConnectionFilter] = useState('');\n  const [connectionPositions, setConnectionPositions] = useState([]);\n  const [connectionAvailable, setConnectionAvailable] = useState(null);
+  const [connectionFilter, setConnectionFilter] = useState('');
+  const [connectionPositions, setConnectionPositions] = useState([]);
+  const [connectionAvailable, setConnectionAvailable] = useState(null);
   const [filterWarehouse, setFilterWarehouse] = useState('');
   const [filterActive, setFilterActive] = useState('');
   const [filterOrganization, setFilterOrganization] = useState('');
