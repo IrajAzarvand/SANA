@@ -203,9 +203,7 @@ class Command(BaseCommand):
         with transaction.atomic():
             # Keep only the reviewed version-pinned catalog selectable. Older
             # rows remain in place for device/history foreign keys.
-            DeviceModel.objects.exclude(
-                traccar_version=SUPPORTED_TRACCAR_VERSION
-            ).update(is_verified=False)
+            DeviceModel.objects.update(is_verified=False)
 
             # Re-seed the immutable reviewed allowlist so an earlier run of the
             # old sync command cannot permanently downgrade these records.
