@@ -309,11 +309,10 @@ class DeviceSearchFilter(filters.SearchFilter):
         if not matching_imeis:
             return filtered
 
-        traccar_matches = queryset.filter(imei__in=matching_imeis)
-        matching_ids = filtered.values_list('pk', flat=True).union(
-            traccar_matches.values_list('pk', flat=True)
+        return queryset.filter(
+            Q(pk__in=filtered.values('pk'))
+            | Q(imei__in=matching_imeis)
         )
-        return queryset.filter(pk__in=matching_ids)
 
 
 class DeviceViewSet(viewsets.ModelViewSet):
