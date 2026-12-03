@@ -2122,7 +2122,7 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
             raise ValidationError('شرکت بایگانی شده و امکان ثبت تخصیص جدید ندارد.')
         serializer.save()
 
-class DeviceLifecycleEventViewSet(viewsets.ModelViewSet):
+class DeviceLifecycleEventViewSet(viewsets.ReadOnlyModelViewSet):
     """تاریخچه داخلی چرخه عمر دستگاه؛ فقط برای ادمین سایت."""
     queryset = DeviceLifecycleEvent.objects.select_related(
         'device', 'subscription', 'organization', 'user', 'vehicle', 'branch', 'performed_by'
