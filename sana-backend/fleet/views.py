@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.pagination import PageNumberPagination
 
 from .models import VehicleType, Vehicle, DeviceModel, Device, Driver, DeviceLifecycleEvent, DeviceReplacementRelation, DeviceOperation, DeviceCustomerAccessPeriod, DeviceAlertState, PersonalAlertPreference, DriverVehicleAssignment
 from .serializers import (
@@ -281,14 +282,61 @@ def _map_matched_positions_by_traccar_ids(position_ids):
         }
 
 
+class DevicePagination(PageNumberPagination):
+    page_size = 100
+    page_size_query_param = 'page_size'
+    max_page_size = 200
+
+
+class DeviceSearchFilter(filters.SearchFilter):
+    """Search SANA device fields and the transient model reported by Traccar."""
+
+    def filter_queryset(self, request, queryset, view):
+        search_terms = self.get_search_terms(request)
+        filtered = super().filter_queryset(request, queryset, view)
+        if not search_terms:
+            return filtered
+
+        traccar_by_imei = view._get_traccar_devices()
+        matching_imeis = [
+            imei
+            for imei, traccar_device in traccar_by_imei.items()
+            if all(
+                term.casefold() in str(traccar_device.get('model') or '').casefold()
+                for term in search_terms
+            )
+        ]
+        if not matching_imeis:
+            return filtered
+
+        return queryset.filter(
+            Q(pk__in=filtered.values('pk'))
+            | Q(imei__in=matching_imeis)
+        )
+
+
 class DeviceViewSet(viewsets.ModelViewSet):
     queryset = Device.objects.select_related('device_model', 'organization', 'branch', 'vehicle', 'owner_user').all()
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'device_list'
-    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ['imei', 'sim_number', 'device_model__manufacturer', 'device_model__name']
+    pagination_class = DevicePagination
+    filter_backends = [DeviceSearchFilter, filters.OrderingFilter]
+    search_fields = ['imei', 'sim_number', 'device_model__manufacturer', 'device_model__name', 'vehicle__plate']
     ordering_fields = ['created_at', 'imei']
+
+    def _get_traccar_devices(self):
+        """Fetch Traccar's device catalog at most once per list request."""
+        if not hasattr(self, '_traccar_devices_cache'):
+            try:
+                self._traccar_devices_cache = {
+                    str(item.get('uniqueId') or '').strip(): item
+                    for item in traccar_devices()
+                    if str(item.get('uniqueId') or '').strip()
+                }
+            except TraccarAPIError:
+                self._traccar_devices_cache = {}
+        return self._traccar_devices_cache
 
     def get_serializer_class(self):
         if self.request.user.is_branch_manager:
@@ -499,33 +547,39 @@ class DeviceViewSet(viewsets.ModelViewSet):
 
         # فیلتر «فقط انبار» — دستگاه‌هایی که هیچ اتصال فعالی به قرارداد ندارن
         in_warehouse = self.request.query_params.get('in_warehouse')
-        if in_warehouse == 'true':
+        if in_warehouse in {'true', 'false'}:
             active_links = SubscriptionDevice.objects.filter(
                 device=OuterRef('pk'),
                 unassigned_at__isnull=True,
             )
-            qs = qs.annotate(
-                has_active_link=Exists(active_links)
-            ).filter(
+            qs = qs.annotate(has_active_link=Exists(active_links))
+            warehouse_devices = Q(
                 management_status='warehouse',
                 has_active_link=False,
             )
+            qs = qs.filter(
+                warehouse_devices if in_warehouse == 'true' else ~warehouse_devices
+            )
 
-            
-        # فیلتر «فقط فعال» — دستگاه‌هایی که یه اتصال فعال به قرارداد دارن
+        # Filter by the effective active contract assignment, not merely by
+        # management_status or an open historical link.
         active = self.request.query_params.get('active')
-        if active == 'true':
+        if active in {'true', 'false'}:
             now = timezone.now()
             today = timezone.localdate(now)
-            qs = qs.filter(
-                subscription_links__unassigned_at__isnull=True,
-                subscription_links__assigned_at__lte=now,
-                subscription_links__start_date__lte=today,
-                subscription_links__end_date__gte=today,
-                subscription_links__subscription__status='active',
-                subscription_links__subscription__start_date__lte=today,
-                subscription_links__subscription__end_date__gte=today,
-            ).distinct()
+            active_links = SubscriptionDevice.objects.filter(
+                device=OuterRef('pk'),
+                unassigned_at__isnull=True,
+                assigned_at__lte=now,
+                start_date__lte=today,
+                end_date__gte=today,
+                subscription__status='active',
+                subscription__start_date__lte=today,
+                subscription__end_date__gte=today,
+            )
+            qs = qs.annotate(
+                has_active_assignment=Exists(active_links)
+            ).filter(has_active_assignment=(active == 'true'))
 
         if not user.is_site_admin:
             qs = qs.exclude(organization__status='archived')
@@ -608,16 +662,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
             device.last_data_received_at = None
             device.traccar_protocol = None
 
-        traccar_by_imei = {}
-        try:
-            traccar_by_imei = {
-                str(item.get('uniqueId') or '').strip(): item
-                for item in traccar_devices()
-                if str(item.get('uniqueId') or '').strip()
-            }
-        except TraccarAPIError:
-            # Keep the device list available during a temporary Traccar outage.
-            pass
+        # Keep the device list available during a temporary Traccar outage.
+        traccar_by_imei = self._get_traccar_devices()
 
         # Keep Traccar's explicit model value as transient list metadata.
         # It is not persisted: the verified SANA catalog remains the source

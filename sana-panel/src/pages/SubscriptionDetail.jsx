@@ -27,6 +27,7 @@ import { usersAPI } from '../api/services/fleet';
 import { useApi } from '../hooks/useApi';
 import { toJalali, toPersianDigits, todayGregorian } from '../utils/dateUtils';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { fetchAllPages } from '../utils/fetchAllPages';
 
 const statusMap = {
   active:    { label: 'فعال',          variant: 'success' },
@@ -152,8 +153,7 @@ export default function SubscriptionDetail() {
   // ═══ لیست دستگاه‌های انبار ═══
   const fetchWarehouseDevices = useCallback(async () => {
     if (!deviceModalOpen && !renewModalOpen && !editModalOpen) return [];
-    const result = await devicesAPI.list({ in_warehouse: 'true' });
-    return Array.isArray(result) ? result : result.results || [];
+    return fetchAllPages(devicesAPI.list, { in_warehouse: 'true', page_size: 200 });
   }, [deviceModalOpen, renewModalOpen, editModalOpen]);
 
   const { data: warehouseDevices, refetch: refetchWarehouseDevices } = useApi(

@@ -888,10 +888,10 @@ function Step4({ form, updateForm }) {
   const [search, setSearch] = useState('');
   const [addModalOpen, setAddModalOpen] = useState(false);
 
-  const fetchDevices = useCallback(async () => {
-    const result = await devicesAPI.list({ in_warehouse: 'true' });
-    return Array.isArray(result) ? result : result.results || [];
-  }, []);
+  const fetchDevices = useCallback(
+    () => fetchAllPages(devicesAPI.list, { in_warehouse: 'true', page_size: 200 }),
+    [],
+  );
 
   const { data: devices, loading, error, refetch } = useApi(fetchDevices, []);
 
