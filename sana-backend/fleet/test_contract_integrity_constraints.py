@@ -551,6 +551,10 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             ],
         )
         self.assertEqual(
+            [value for value, _label in DeviceOperation._meta.get_field('replacement_type').choices],
+            ['temporary_repair', 'permanent_replacement'],
+        )
+        self.assertEqual(
             [value for value, _label in DeviceOperation.REASON_CHOICES],
             ['repair', 'replacement', 'defective', 'other'],
         )
