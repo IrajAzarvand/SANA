@@ -31,7 +31,8 @@ class DeviceSearchAndFilterTests(TestCase):
         view.action = 'list'
         return view
 
-    def test_search_matches_vehicle_plate(self):
+    @patch('fleet.views.traccar_devices', return_value=[])
+    def test_search_matches_vehicle_plate(self, _traccar_devices_mock):
         vehicle = Vehicle.objects.create(plate='12الف345')
         matching = Device.objects.create(
             imei='860000000002101',
