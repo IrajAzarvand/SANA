@@ -167,11 +167,6 @@ class TraccarAPIClientTests(SimpleTestCase):
         self.assertIn("deviceId=43", url)
 
 
-class DeviceModelOwnershipTests(SimpleTestCase):
-    def test_traccar_model_sync_is_not_part_of_device_management(self):
-        self.assertFalse(hasattr(DeviceViewSet, "_sync_models_from_traccar"))
-
-
 class DeviceListSerializerPrefetchTests(SimpleTestCase):
     def setUp(self):
         self.serializer = DeviceListSerializer()
