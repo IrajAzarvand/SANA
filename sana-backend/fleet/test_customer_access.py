@@ -896,7 +896,7 @@ class DeviceActiveAssignmentSelectionTests(TestCase):
 
 
 class DispositionCustomerAccessTests(TestCase):
-    def test_disposition_transfer_moves_access_to_target_customer_without_branch(self):
+    def test_customer_transfer_moves_access_to_target_customer_without_branch(self):
         old_organization = Organization.objects.create(
             name='Disposition Old Organization',
             code='DISPOSITION-OLD-ORG',
@@ -925,7 +925,7 @@ class DispositionCustomerAccessTests(TestCase):
             imei='860000000001216',
             organization=old_organization,
             branch=old_branch,
-            management_status='ready',
+            management_status='installed',
         )
         today = timezone.localdate()
         old_subscription = Subscription.objects.create(
@@ -995,12 +995,12 @@ class DispositionCustomerAccessTests(TestCase):
             ).values_list('subscription_id', flat=True).get(),
             new_subscription.pk,
         )
-        disposition_event = DeviceLifecycleEvent.objects.get(
+        transfer_event = DeviceLifecycleEvent.objects.get(
             device=device,
             event_type='transferred',
         )
-        self.assertEqual(disposition_event.subscription_id, new_subscription.pk)
-        self.assertNotEqual(disposition_event.subscription_id, old_subscription.pk)
+        self.assertEqual(transfer_event.subscription_id, new_subscription.pk)
+        self.assertNotEqual(transfer_event.subscription_id, old_subscription.pk)
 
 class CustomerAccessTimelineAndContractTests(TestCase):
     def test_closing_device_assignment_closes_current_link_and_preserves_closed_history(self):
