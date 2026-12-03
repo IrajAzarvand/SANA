@@ -6,7 +6,7 @@ from django.utils.dateparse import parse_datetime
 from datetime import datetime, timedelta, time as datetime_time
 import math
 from django.db import connection, transaction
-from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, Value
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q
 from rest_framework import viewsets, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -290,17 +290,13 @@ class DevicePagination(PageNumberPagination):
     max_page_size = 200
 
 
-class DeviceSearchFilter(filters.SearchFilter):
-    """Search only SANA-managed device identity and catalog fields."""
-
-
 class DeviceViewSet(viewsets.ModelViewSet):
     queryset = Device.objects.select_related('device_model', 'organization', 'branch', 'vehicle', 'owner_user').all()
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'device_list'
     pagination_class = DevicePagination
-    filter_backends = [DeviceSearchFilter, filters.OrderingFilter]
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['imei', 'sim_number', 'device_model__manufacturer', 'device_model__name', 'vehicle__plate']
     ordering_fields = ['created_at', 'imei']
 
