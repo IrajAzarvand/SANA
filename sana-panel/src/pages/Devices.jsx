@@ -137,7 +137,7 @@ function DevicesTab() {
 
   const fetchDevices = useCallback(async () => {
     const params = { page_size: 200 };
-    if (!isPersonal && debouncedSearch) params.search = debouncedSearch;
+    if (debouncedSearch) params.search = debouncedSearch;
     if (isSiteAdmin && showArchived) params.archived = 'true';
     if (isSiteAdmin && filterStatus) params.management_status = filterStatus;
     if (isSiteAdmin && filterWarehouse) {
