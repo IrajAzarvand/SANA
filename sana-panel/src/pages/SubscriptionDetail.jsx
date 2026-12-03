@@ -153,8 +153,7 @@ export default function SubscriptionDetail() {
   // ═══ لیست دستگاه‌های انبار ═══
   const fetchWarehouseDevices = useCallback(async () => {
     if (!deviceModalOpen && !renewModalOpen && !editModalOpen) return [];
-    const result = await devicesAPI.list({ in_warehouse: 'true' });
-    return Array.isArray(result) ? result : result.results || [];
+    return fetchAllPages(devicesAPI.list, { in_warehouse: 'true', page_size: 200 });
   }, [deviceModalOpen, renewModalOpen, editModalOpen]);
 
   const { data: warehouseDevices, refetch: refetchWarehouseDevices } = useApi(
