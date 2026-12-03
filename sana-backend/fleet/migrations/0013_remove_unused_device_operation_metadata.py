@@ -4,12 +4,15 @@ from django.db import migrations
 def preserve_legacy_operation_metadata(apps, schema_editor):
     DeviceOperation = apps.get_model('fleet', 'DeviceOperation')
     database = schema_editor.connection.alias
+    operation_model = DeviceOperation
+    replacement_method_labels = dict(operation_model._meta.get_field('replacement_method').choices)
+    outcome_action_labels = dict(operation_model._meta.get_field('outcome_action').choices)
     for operation in DeviceOperation.objects.using(database).all().iterator():
         details = []
         if operation.replacement_method:
-            details.append(f"روش جایگزینی قدیمی: {operation.replacement_method}")
+            details.append(f"روش جایگزینی قبلی: {replacement_method_labels.get(operation.replacement_method, operation.replacement_method)}")
         if operation.outcome_action:
-            details.append(f"تعیین تکلیف قدیمی: {operation.outcome_action}")
+            details.append(f"تعیین تکلیف قبلی: {outcome_action_labels.get(operation.outcome_action, operation.outcome_action)}")
         if details:
             prefix = "\n".join(details)
             operation.description = (
