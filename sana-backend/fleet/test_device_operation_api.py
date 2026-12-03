@@ -420,3 +420,14 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
                     format='json',
                 )
                 self.assertEqual(response.status_code, 400, response.data)
+
+    def test_lifecycle_history_endpoint_is_read_only(self):
+        response = self.admin_client.post(
+            '/api/device-lifecycle-events/',
+            {
+                'device': self.device.pk,
+                'event_type': 'received',
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 405, response.data)
