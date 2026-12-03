@@ -53,6 +53,37 @@ def traccar_position_protocol(position):
     return str(position.get('protocol') or '').strip().lower()
 
 
+def traccar_connection_status(traccar_device, position, now, has_position):
+    """Classify connection independently from SANA management status.
+
+    A device without a position or a server receipt timestamp is unknown.
+    Only a known position can establish offline status.
+    """
+    if not traccar_device or not position or not has_position:
+        return 'unknown'
+
+    received_at = traccar_position_timestamp(position)
+    if received_at is None:
+        return 'unknown'
+    if timezone.is_naive(received_at):
+        received_at = timezone.make_aware(received_at)
+
+    age_seconds = (now - received_at).total_seconds()
+    if age_seconds < 0:
+        return 'unknown'
+    if age_seconds > 300 or str(traccar_device.get('status') or '').lower() == 'offline':
+        return 'offline'
+    if str(traccar_device.get('status') or '').lower() != 'online':
+        return 'unknown'
+
+    attributes = position.get('attributes') if isinstance(position.get('attributes'), dict) else {}
+    try:
+        speed_kmh = float(position.get('speed') or 0) * 1.852
+    except (TypeError, ValueError, OverflowError):
+        speed_kmh = 0
+    return 'moving' if attributes.get('motion') is True or speed_kmh >= 3 else 'stopped'
+
+
 def traccar_history_device_id(imei):
     """Resolve and briefly cache Traccar's internal device ID by exact IMEI.
 
@@ -1513,8 +1544,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
             position = position_by_traccar_id.get(traccar_id) if traccar_id is not None else None
 
             server_received_at = traccar_position_timestamp(position) if position else None
-            if server_received_at is None and traccar_device:
-                server_received_at = parse_datetime(str(traccar_device.get('lastUpdate') or ''))
             if server_received_at is not None and timezone.is_naive(server_received_at):
                 server_received_at = timezone.make_aware(server_received_at)
 
@@ -1561,15 +1590,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     latitude, longitude = match['latitude'], match['longitude']
 
             has_position = latitude is not None and longitude is not None
-            if not traccar_device:
-                status = 'unknown'
-            elif traccar_status == 'offline' or (server_received_at is not None and not fresh):
-                status = 'offline'
-            elif traccar_status != 'online' or not is_online or not has_position:
-                status = 'unknown'
-            else:
-                motion = attributes.get('motion')
-                status = 'moving' if motion is True or (speed_kmh is not None and speed_kmh >= 3) else 'stopped'
+            status = traccar_connection_status(
+                traccar_device, position, now, has_position
+            )
 
             output.append({
                 'device_id': device.pk,
