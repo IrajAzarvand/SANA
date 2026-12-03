@@ -23,7 +23,7 @@ from .views import (
     traccar_position_protocol,
     traccar_position_timestamp,
 )
-from .serializers import DeviceListSerializer
+from .serializers import BranchManagerDeviceSerializer, DeviceListSerializer
 from .views import VehicleViewSet
 
 
@@ -180,8 +180,6 @@ class DeviceListSerializerPrefetchTests(SimpleTestCase):
         self.assertNotIn('traccar_model', self.serializer.fields)
 
     def test_branch_manager_serializer_exposes_live_protocol_as_read_only(self):
-        from .serializers import BranchManagerDeviceSerializer
-
         field = BranchManagerDeviceSerializer().fields['traccar_protocol']
         self.assertTrue(field.read_only)
         self.assertIsNone(field.get_attribute(SimpleNamespace(
