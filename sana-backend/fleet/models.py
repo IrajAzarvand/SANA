@@ -2,6 +2,8 @@ from django.db import models
 from django.conf import settings
 from django.utils import timezone
 
+from .traccar_catalog import SUPPORTED_TRACCAR_VERSION
+
 
 class VehicleType(models.Model):
     """نوع خودرو — توسط خود مشتری تعریف می‌شود"""
