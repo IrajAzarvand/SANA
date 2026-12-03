@@ -12,13 +12,13 @@ class DeviceManagementStatusSemanticsTests(SimpleTestCase):
         self.assertIn('in_repair', choices)
         self.assertIn('unusable', choices)
 
-    def test_sale_remains_operation_metadata_not_management_status(self):
-        replacement_methods = dict(DeviceOperation._meta.get_field('replacement_method').choices)
+    def test_sale_is_retained_only_as_a_historical_lifecycle_event(self):
         lifecycle_events = dict(DeviceLifecycleEvent.EVENT_TYPE_CHOICES)
 
-        self.assertIn('sold', replacement_methods)
         self.assertIn('sold', lifecycle_events)
         self.assertNotIn('sold', dict(Device.MANAGEMENT_STATUS_CHOICES))
+        self.assertNotIn('replacement_method', {field.name for field in DeviceOperation._meta.get_fields()})
+        self.assertNotIn('outcome_action', {field.name for field in DeviceOperation._meta.get_fields()})
 
     def test_admin_operation_choices_exclude_removed_actions(self):
         choices = dict(DeviceOperation.OPERATION_TYPE_CHOICES)
