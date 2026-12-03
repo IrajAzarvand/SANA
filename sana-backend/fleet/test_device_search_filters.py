@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import User
-from fleet.models import Device, Vehicle
+from fleet.models import Device, DeviceModel, Vehicle
 from fleet.views import DeviceViewSet
 from organizations.models import Organization, Subscription, SubscriptionDevice
 
@@ -44,6 +44,41 @@ class DeviceSearchAndFilterTests(TestCase):
         results = view.filter_queryset(view.get_queryset())
 
         self.assertEqual(list(results.values_list('pk', flat=True)), [matching.pk])
+
+    @patch('fleet.views.traccar_current_positions', return_value=[])
+    @patch('fleet.views.traccar_devices')
+    def test_traccar_reported_model_never_replaces_sana_catalog_model(
+        self,
+        traccar_devices_mock,
+        _positions_mock,
+    ):
+        catalog_model = DeviceModel.objects.create(
+            manufacturer='Teltonika',
+            name='FMB920',
+            code='FMB920',
+            protocol='teltonika',
+            is_verified=True,
+        )
+        device = Device.objects.create(
+            imei='860000000002110',
+            device_model=catalog_model,
+        )
+        traccar_devices_mock.return_value = [{
+            'id': 7,
+            'uniqueId': device.imei,
+            'model': 'Queclink GV300',
+        }]
+
+        request = self.factory.get('/devices/')
+        force_authenticate(request, user=self.admin)
+        response = DeviceViewSet.as_view({'get': 'list'})(request)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        device.refresh_from_db()
+        self.assertEqual(device.device_model_id, catalog_model.pk)
+        row = next(item for item in response.data['results'] if item['id'] == device.pk)
+        self.assertEqual(row['device_model_name'], 'FMB920')
+        self.assertNotIn('traccar_model', row)
 
     @patch('fleet.views.traccar_devices')
     def test_search_does_not_depend_on_traccar_reported_model(self, traccar_devices_mock):
