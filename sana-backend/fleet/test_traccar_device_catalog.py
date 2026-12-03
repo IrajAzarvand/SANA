@@ -53,10 +53,21 @@ class DeviceModelVersionEligibilityTests(TestCase):
         response = DeviceModelViewSet.as_view({"get": "list"})(request)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            [item["id"] for item in response.data],
-            [approved.pk],
+        returned_ids = {item["id"] for item in response.data}
+        self.assertIn(approved.pk, returned_ids)
+        self.assertNotIn(
+            DeviceModel.objects.get(code="CATALOG-WRONG-VERSION").pk,
+            returned_ids,
         )
+        self.assertNotIn(
+            DeviceModel.objects.get(code="CATALOG-UNVERIFIED").pk,
+            returned_ids,
+        )
+        self.assertTrue(all(
+            item["is_verified"]
+            and item["traccar_version"] == SUPPORTED_TRACCAR_VERSION
+            for item in response.data
+        ))
 
     def test_device_serializer_rejects_verified_model_from_another_version(self):
         device = Device.objects.create(imei="860000000006601")
