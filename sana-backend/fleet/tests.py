@@ -22,6 +22,7 @@ from .views import (
     traccar_history_device_id,
     traccar_position_protocol,
     traccar_position_timestamp,
+    traccar_connection_status,
 )
 from .serializers import BranchManagerDeviceSerializer, DeviceListSerializer
 from .views import VehicleViewSet
