@@ -119,8 +119,10 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         setReplacementRelations(Array.isArray(replacementResult) ? replacementResult : replacementResult.results || []);
         setOperationHistory(Array.isArray(operationResult) ? operationResult : operationResult.results || []);
         try {
-          const warehouseResult = await devicesAPI.list({ in_warehouse: 'true' });
-          const warehouseList = Array.isArray(warehouseResult) ? warehouseResult : warehouseResult.results || [];
+          const warehouseList = await fetchAllPages(
+            devicesAPI.list,
+            { in_warehouse: 'true', page_size: 200 },
+          );
           setReplacementCandidates(warehouseList.filter((item) => item.id !== device.id));
         } catch (warehouseErr) {
           console.error('Error loading replacement candidates:', warehouseErr);
