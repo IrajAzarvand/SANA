@@ -550,6 +550,10 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
                 'dispose',
             ],
         )
+        self.assertEqual(
+            [value for value, _label in DeviceOperation.REASON_CHOICES],
+            ['repair', 'replacement', 'defective', 'other'],
+        )
         self.assertNotIn('replacement_method', {
             field.name for field in DeviceOperation._meta.get_fields()
         })
