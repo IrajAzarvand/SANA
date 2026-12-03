@@ -84,10 +84,13 @@ export const devicesAPI = {
     const response = await apiClient.put(`/devices/${id}/`, data);
     return response.data;
   },
-  delete: async (id, confirmImei) => {
-    await apiClient.delete(`/devices/${id}/`, {
-      data: { confirm_imei: confirmImei },
-    });
+  archive: async (id, confirmImei) => {
+    const response = await apiClient.post(`/devices/${id}/archive/`, { confirm_imei: confirmImei });
+    return response.data;
+  },
+  restore: async (id) => {
+    const response = await apiClient.post(`/devices/${id}/restore/`);
+    return response.data;
   },
   mapPositions: async () => {
     const response = await apiClient.get('/devices/map-positions/');

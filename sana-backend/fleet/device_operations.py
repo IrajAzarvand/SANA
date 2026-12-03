@@ -182,6 +182,8 @@ def _validate_transfer_target(*, organization, user, branch=None, vehicle=None, 
 
 def _validate_device_customer_assignment(device, subscription):
     """Validate a warehouse device against the exact contract customer and its current holder."""
+    if device.is_archived:
+        raise ValidationError({'device': 'دستگاه بایگانی‌شده قابل تخصیص نیست؛ ابتدا آن را بازگردانی کنید.'})
     if device.management_status in _TRANSFER_BLOCKED_DEVICE_STATUSES:
         raise ValidationError({
             'device': 'دستگاه در وضعیت فعلی قابل اتصال به قرارداد نیست؛ ابتدا وضعیت عملیاتی آن را تعیین تکلیف کنید.'
@@ -620,8 +622,12 @@ def execute_device_operation(
             'device': 'سوابق جایگزینی دستگاه هم‌زمان تغییر کرده است؛ عملیات را دوباره انجام دهید.'
         })
     device = locked_devices[device.pk]
+    if device.is_archived:
+        raise ValidationError({'device': 'برای اجرای عملیات، ابتدا دستگاه را از بایگانی خارج کنید.'})
     if replacement_device:
         replacement_device = locked_devices[replacement_device.pk]
+        if replacement_device.is_archived:
+            raise ValidationError({'replacement_device': 'دستگاه جایگزین بایگانی شده و قابل استفاده نیست.'})
 
     # Serialize every installation against other operations targeting the same
     # vehicle. Device-row locks alone cannot prevent two different devices
