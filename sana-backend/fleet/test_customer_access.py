@@ -895,28 +895,28 @@ class DeviceActiveAssignmentSelectionTests(TestCase):
         self.assertFalse(device.is_data_active)
 
 
-class DispositionCustomerAccessTests(TestCase):
+class CustomerTransferAccessTests(TestCase):
     def test_customer_transfer_moves_access_to_target_customer_without_branch(self):
         old_organization = Organization.objects.create(
-            name='Disposition Old Organization',
-            code='DISPOSITION-OLD-ORG',
+            name='Transfer Old Organization',
+            code='TRANSFER-OLD-ORG',
         )
         new_organization = Organization.objects.create(
-            name='Disposition New Organization',
-            code='DISPOSITION-NEW-ORG',
+            name='Transfer New Organization',
+            code='TRANSFER-NEW-ORG',
         )
         old_branch = Branch.objects.create(
             organization=old_organization,
-            name='Disposition Old Branch',
-            code='DISPOSITION-OLD-BR',
+            name='Transfer Old Branch',
+            code='TRANSFER-OLD-BR',
         )
         new_branch = Branch.objects.create(
             organization=new_organization,
-            name='Disposition New Branch',
-            code='DISPOSITION-NEW-BR',
+            name='Transfer New Branch',
+            code='TRANSFER-NEW-BR',
         )
         admin = User.objects.create_user(
-            username='disposition_transfer_admin',
+            username='customer_transfer_admin',
             password='test-password',
             role='site_admin',
             account_type='admin',
@@ -929,7 +929,7 @@ class DispositionCustomerAccessTests(TestCase):
         )
         today = timezone.localdate()
         old_subscription = Subscription.objects.create(
-            contract_number='DISPOSITION-OLD-CONTRACT',
+            contract_number='TRANSFER-OLD-CONTRACT',
             customer_type='organization',
             organization=old_organization,
             start_date=today - timedelta(days=5),
@@ -937,7 +937,7 @@ class DispositionCustomerAccessTests(TestCase):
             status='active',
         )
         new_subscription = Subscription.objects.create(
-            contract_number='DISPOSITION-NEW-CONTRACT',
+            contract_number='TRANSFER-NEW-CONTRACT',
             customer_type='organization',
             organization=new_organization,
             start_date=today - timedelta(days=5),
