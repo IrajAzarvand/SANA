@@ -964,7 +964,7 @@ class DispositionCustomerAccessTests(TestCase):
             performed_by=admin,
             target_subscription=new_subscription,
             target_organization=new_organization,
-            reason='customer_transfer',
+            reason='other',
         )
 
         old_period.refresh_from_db()
