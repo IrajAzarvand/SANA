@@ -146,15 +146,20 @@ function DevicesTab() {
     if (isSiteAdmin && filterActive) {
       params.active = filterActive === 'active' ? 'true' : 'false';
     }
+    if (isSiteAdmin && filterOrganization) params.organization = filterOrganization;
+    if ((isSiteAdmin || isMainUser) && filterBranch) params.branch = filterBranch;
     return fetchAllPages(devicesAPI.list, params);
   }, [
     isPersonal,
     isSiteAdmin,
+    isMainUser,
     showArchived,
     debouncedSearch,
     filterStatus,
     filterWarehouse,
     filterActive,
+    filterOrganization,
+    filterBranch,
   ]);
 
   const { data: devices, loading, error, refetch } = useApi(
