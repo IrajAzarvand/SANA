@@ -2145,7 +2145,7 @@ class DeviceLifecycleEventViewSet(viewsets.ReadOnlyModelViewSet):
         return qs
 
 class DeviceReplacementRelationViewSet(viewsets.ReadOnlyModelViewSet):
-    """رابطه‌های جایگزینی دستگاه‌ها؛ تغییر/ثبت فقط توسط ادمین سایت."""
+    """تاریخچه فقط‌خواندنی روابط جایگزینی دستگاه‌ها."""
     queryset = DeviceReplacementRelation.objects.select_related('source_device', 'replacement_device').all()
     serializer_class = DeviceReplacementRelationSerializer
     permission_classes = [IsAuthenticated]
@@ -2198,10 +2198,6 @@ class DeviceReplacementRelationViewSet(viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(source_device_id=device) | qs.filter(replacement_device_id=device)
         return qs.distinct()
 
-    def get_permissions(self):
-        if self.action in ['create', 'update', 'partial_update', 'destroy']:
-            return [IsSiteAdmin()]
-        return super().get_permissions()
 
 
 class DeviceOperationViewSet(viewsets.ModelViewSet):
