@@ -196,10 +196,6 @@ export const deviceReplacementAPI = {
     const response = await apiClient.get('/device-replacement-relations/', { params });
     return response.data;
   },
-  create: async (data) => {
-    const response = await apiClient.post('/device-replacement-relations/', data);
-    return response.data;
-  },
 };
 
 
