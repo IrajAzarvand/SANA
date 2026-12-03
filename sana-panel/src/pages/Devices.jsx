@@ -27,6 +27,13 @@ import { managementStatusMap, getManagementStatus } from '../utils/deviceStatus'
 const protocolLabelMap = {
   teltonika: 'Teltonika',
   gt06: 'GT06',
+  gl100: 'GL100',
+  gl200: 'GL200',
+  suntech: 'Suntech',
+  meitrack: 'Meitrack',
+  ruptela: 'Ruptela',
+  topflytech: 'TopFlyTech',
+  atrack: 'ATrack',
   'hq*': 'HQ',
 };
 
@@ -47,11 +54,13 @@ const hasRawTraccarModel = (device) => (
   !hasDeviceModel(device) && Boolean(device.traccar_model)
 );
 
+const getDeviceProtocol = (device) => device.traccar_protocol || device.protocol || '';
+
 const DeviceModelCell = ({ device }) => {
-  const reportedProtocol = device.traccar_protocol || device.protocol;
+  const reportedProtocol = getDeviceProtocol(device);
   const protocolTooltip = reportedProtocol
-    ? `پروتکل: ${formatProtocol(reportedProtocol)}`
-    : 'پروتکل شناسایی نشده';
+    ? `پروتکل گزارش‌شده توسط Traccar: ${formatProtocol(reportedProtocol)}`
+    : 'پروتکل هنوز از Traccar گزارش نشده است';
 
   return (
     <div className="flex flex-col items-start gap-1">
@@ -62,6 +71,9 @@ const DeviceModelCell = ({ device }) => {
           : 'text-xs text-text-muted'}`}
       >
         {formatDeviceModel(device)}
+      </span>
+      <span className="text-[10px] text-text-muted">
+        پروتکل: {reportedProtocol ? formatProtocol(reportedProtocol) : 'هنوز گزارش نشده'}
       </span>
       {hasRawTraccarModel(device) && (
         <span className="text-[10px] text-text-muted">مدل گزارش‌شده توسط Traccar</span>
@@ -911,7 +923,7 @@ function DevicesTab() {
             {selectedModel && (
               <div className="rounded-field border border-border-base bg-bg-subtle p-3 space-y-1">
                 <p className="text-sm text-text-primary">پورت پیش‌فرض Traccar: <strong>{selectedModel.port ?? 'نامشخص'}</strong></p>
-                <p className="text-xs text-text-secondary">پروتکل کاتالوگ: {selectedModel.protocol} · منبع: فهرست رسمی Traccar</p>
+                <p className="text-xs text-text-secondary">پروتکل کاتالوگ: {formatProtocol(selectedModel.protocol)} · منبع: فهرست رسمی Traccar</p>
                 <p className="text-xs text-text-secondary">این پورت، مقدار پیش‌فرض مستندشده است و ممکن است با تنظیمات سرور متفاوت باشد.</p>
               </div>
             )}
@@ -1130,6 +1142,9 @@ function PersonalDevicesView({ devices }) {
                       </Badge>
                     </div>
                     <div className="mt-2 text-sm font-medium text-text-secondary">{formatDeviceModel(device)}</div>
+                    <div className="mt-1 text-[11px] text-text-muted">
+                      پروتکل: {getDeviceProtocol(device) ? formatProtocol(getDeviceProtocol(device)) : 'هنوز گزارش نشده'}
+                    </div>
                     {device.vehicle_plate && (
                       <div className="mt-1 flex items-center gap-1.5 text-xs text-text-muted">
                         <CarFront size={13} />
