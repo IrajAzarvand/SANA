@@ -1582,7 +1582,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 if match:
                     latitude, longitude = match['latitude'], match['longitude']
 
-            has_position = latitude is not None and longitude is not None
+            has_position = bool(valid) and latitude is not None and longitude is not None
             status = traccar_connection_status(
                 traccar_device, position, now, has_position
             )
