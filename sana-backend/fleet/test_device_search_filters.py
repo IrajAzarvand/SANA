@@ -3,11 +3,13 @@ from unittest.mock import patch
 
 from django.test import TestCase
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import User
 from fleet.models import Device, DeviceModel, Vehicle
 from fleet.views import DeviceViewSet
+from fleet.traccar_api import TraccarAPIError
 from organizations.models import Organization, Subscription, SubscriptionDevice
 
 
@@ -154,6 +156,81 @@ class DeviceSearchAndFilterTests(TestCase):
             set(inactive_results.values_list('pk', flat=True)),
             {inactive_device.pk},
         )
+
+    @patch('fleet.views.traccar_current_positions')
+    @patch('fleet.views.traccar_devices')
+    def test_device_list_exposes_server_received_time_matched_by_imei(
+        self, traccar_devices_mock, positions_mock
+    ):
+        device = Device.objects.create(imei='860000000002151')
+        traccar_devices_mock.return_value = [{
+            'id': 17,
+            'uniqueId': device.imei,
+            'lastUpdate': '2020-01-01T00:00:00Z',
+        }]
+        positions_mock.return_value = [{
+            'deviceId': 17,
+            'serverTime': '2026-12-03T11:59:00Z',
+            'deviceTime': '2020-01-01T00:00:00Z',
+            'fixTime': '2020-01-01T00:00:00Z',
+        }]
+
+        request = self.factory.get('/devices/')
+        force_authenticate(request, user=self.admin)
+        response = DeviceViewSet.as_view({'get': 'list'})(request)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        row = next(item for item in response.data['results'] if item['id'] == device.pk)
+        self.assertEqual(
+            parse_datetime(row['last_data_received_at']),
+            parse_datetime('2026-12-03T11:59:00Z'),
+        )
+
+    @patch('fleet.views.traccar_current_positions')
+    @patch('fleet.views.traccar_devices')
+    def test_device_list_does_not_fallback_to_device_time_or_last_update(
+        self, traccar_devices_mock, positions_mock
+    ):
+        device = Device.objects.create(imei='860000000002152')
+        traccar_devices_mock.return_value = [{
+            'id': 18,
+            'uniqueId': device.imei,
+            'lastUpdate': '2026-12-03T11:59:00Z',
+        }]
+        positions_mock.return_value = [{
+            'deviceId': 18,
+            'deviceTime': '2026-12-03T11:59:00Z',
+            'fixTime': '2026-12-03T11:59:00Z',
+        }]
+
+        request = self.factory.get('/devices/')
+        force_authenticate(request, user=self.admin)
+        response = DeviceViewSet.as_view({'get': 'list'})(request)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        row = next(item for item in response.data['results'] if item['id'] == device.pk)
+        self.assertIsNone(row['last_data_received_at'])
+
+    @patch('fleet.views.traccar_current_positions')
+    @patch('fleet.views.traccar_devices')
+    def test_device_list_keeps_timestamp_unknown_when_positions_api_fails(
+        self, traccar_devices_mock, positions_mock
+    ):
+        device = Device.objects.create(imei='860000000002153')
+        traccar_devices_mock.return_value = [{
+            'id': 19,
+            'uniqueId': device.imei,
+            'lastUpdate': '2026-12-03T11:59:00Z',
+        }]
+        positions_mock.side_effect = TraccarAPIError('temporary Traccar outage')
+
+        request = self.factory.get('/devices/')
+        force_authenticate(request, user=self.admin)
+        response = DeviceViewSet.as_view({'get': 'list'})(request)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        row = next(item for item in response.data['results'] if item['id'] == device.pk)
+        self.assertIsNone(row['last_data_received_at'])
 
     @patch('fleet.views.traccar_current_positions', return_value=[])
     @patch('fleet.views.traccar_devices', return_value=[])
