@@ -152,8 +152,10 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
   const loadReplacementCandidates = async () => {
     if (!historyDevice) return;
     try {
-      const result = await devicesAPI.list({ in_warehouse: 'true' });
-      const list = Array.isArray(result) ? result : result.results || [];
+      const list = await fetchAllPages(
+        devicesAPI.list,
+        { in_warehouse: 'true', page_size: 200 },
+      );
       setReplacementCandidates(list.filter((item) => item.id !== historyDevice.id));
     } catch (err) {
       console.error('Error loading replacement candidates:', err);
