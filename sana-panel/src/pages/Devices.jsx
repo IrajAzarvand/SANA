@@ -19,7 +19,7 @@ import JalaliDatePicker from '../components/JalaliDatePicker';
 import { useAuth } from '../context/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 import { devicesAPI, deviceModelsAPI } from '../api/services/fleet';
-import { branchesAPI } from '../api/services/organizations';
+import { branchesAPI, organizationsAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
 import { fetchAllPages } from '../utils/fetchAllPages';
 import { managementStatusMap, getManagementStatus } from '../utils/deviceStatus';
@@ -100,6 +100,9 @@ function DevicesTab() {
   const [filterStatus, setFilterStatus] = useState('');
   const [filterWarehouse, setFilterWarehouse] = useState('');
   const [filterActive, setFilterActive] = useState('');
+  const [filterOrganization, setFilterOrganization] = useState('');
+  const [filterBranch, setFilterBranch] = useState('');
+  const [organizationOptions, setOrganizationOptions] = useState([]);
   const [showArchived, setShowArchived] = useState(false);
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -161,6 +164,21 @@ function DevicesTab() {
   );
 
   useEffect(() => {
+    if (!isSiteAdmin) return undefined;
+    let cancelled = false;
+    fetchAllPages(organizationsAPI.list)
+      .then((rows) => {
+        if (!cancelled) setOrganizationOptions(rows);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.error('Unable to load organizations for device filters:', err);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [isSiteAdmin]);
+
+  useEffect(() => {
     if (!isMainUser && !isSiteAdmin) return undefined;
     let cancelled = false;
     fetchAllPages(branchesAPI.list)
@@ -204,6 +222,16 @@ function DevicesTab() {
     };
   }, [refetch]);
   const filtered = devices || [];
+
+  const deviceBranchFilterOptions = useMemo(() => {
+    const scopedBranches = isSiteAdmin && filterOrganization
+      ? branchOptions.filter((branch) => String(branch.organization) === String(filterOrganization))
+      : branchOptions;
+    return [
+      { value: '', label: 'همه شعبه‌ها' },
+      ...scopedBranches.map((branch) => ({ value: String(branch.id), label: branch.name })),
+    ];
+  }, [branchOptions, filterOrganization, isSiteAdmin]);
 
   const availableBranchOptions = useMemo(() => {
     if (!branchModalDevice?.subscription_organization_id) return [];
@@ -496,7 +524,7 @@ function DevicesTab() {
       </div>
 
       <Card>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6 xl:items-center">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-8 xl:items-center">
           <div className="xl:col-span-2">
             <Input
               icon={Search}
@@ -505,6 +533,27 @@ function DevicesTab() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
+
+          {isSiteAdmin && <div title="شرکت">
+            <Select
+              value={filterOrganization}
+              onChange={(e) => { setFilterOrganization(e.target.value); setFilterBranch(''); }}
+              options={[
+                { value: '', label: 'همه شرکت‌ها' },
+                ...organizationOptions.map((organization) => ({
+                  value: String(organization.id),
+                  label: organization.name,
+                })),
+              ]}
+            />
+          </div>}
+          {(isSiteAdmin || isMainUser) && <div title="شعبه">
+            <Select
+              value={filterBranch}
+              onChange={(e) => setFilterBranch(e.target.value)}
+              options={deviceBranchFilterOptions}
+            />
+          </div>}
           {isSiteAdmin && <div title="وضعیت مدیریتی">
             <Select
               placeholder="همه وضعیت‌ها"
@@ -541,10 +590,10 @@ function DevicesTab() {
         </div>
         <div className="mt-3 flex items-center justify-between border-t border-border-base pt-3 text-[11px] text-text-muted">
           <span>نمایش {filtered.length.toLocaleString('fa-IR')} دستگاه مطابق فیلترها</span>
-          {(search || filterStatus || filterWarehouse || filterActive) && (
+          {(search || filterStatus || filterWarehouse || filterActive || filterOrganization || filterBranch) && (
             <button
               type="button"
-              onClick={() => { setSearch(''); setFilterStatus(''); setFilterWarehouse(''); setFilterActive(''); }}
+              onClick={() => { setSearch(''); setFilterStatus(''); setFilterWarehouse(''); setFilterActive(''); setFilterOrganization(''); setFilterBranch(''); }}
               className="text-brand-400 transition-colors hover:text-brand-300"
             >
               پاک‌کردن فیلترها
