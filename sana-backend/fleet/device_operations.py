@@ -428,6 +428,70 @@ def _open_ownership(device, organization=_CUSTOMER_UNSET, user=_CUSTOMER_UNSET, 
     )
 
 
+def _close_active_link(device, operation):
+    links = device.subscription_links.filter(
+        unassigned_at__isnull=True
+    ).select_related('subscription').order_by('-assigned_at', '-id')
+    link = links.first()
+    if link:
+        # Legacy data may contain more than one open contract link for the
+        # same device. A customer transfer/removal must close every one of
+        # them, otherwise an old customer could retain device access.
+        SubscriptionDevice.objects.filter(
+            device=device,
+            unassigned_at__isnull=True,
+        ).update(unassigned_at=timezone.now())
+    return link
+
+
+def _replacement_assignment_window(source_device, subscription, replacement_date):
+    """Use the replaced device's contract window for its replacement link."""
+    source_link = source_device.subscription_links.filter(
+        subscription=subscription,
+        unassigned_at__isnull=True,
+    ).order_by('-assigned_at', '-id').first()
+    if source_link is None:
+        raise ValidationError({
+            'subscription': 'برای جایگزینی قراردادی، اتصال فعال دستگاه اصلی به همین قرارداد الزامی است.'
+        })
+
+    replacement_start_date = timezone.localdate(replacement_date)
+    if replacement_start_date < source_link.start_date or replacement_start_date > source_link.end_date:
+        raise ValidationError({
+            'replacement_device': 'تاریخ جایگزینی باید داخل بازه اتصال دستگاه اصلی باشد.'
+        })
+    return source_link, replacement_start_date, source_link.end_date
+
+
+def _add_to_subscription(device, subscription, operation, start_date=None, end_date=None):
+    if not subscription:
+        raise ValidationError({'target_subscription': 'انتخاب قرارداد مقصد الزامی است'})
+
+    # Re-read and lock the contract while the enclosing device operation is
+    # atomic. This prevents a concurrent suspend/cancel from racing assignment.
+    subscription = subscription.__class__.objects.select_for_update(
+        of=('self',)
+    ).get(pk=subscription.pk)
+    if subscription.status != 'active' or subscription.end_date < timezone.localdate():
+        raise ValidationError({'target_subscription': 'افزودن دستگاه به قرارداد غیرفعال یا منقضی مجاز نیست.'})
+
+    start_date = start_date or subscription.start_date
+    end_date = end_date or subscription.end_date
+    if start_date < subscription.start_date or end_date > subscription.end_date or start_date > end_date:
+        raise ValidationError({'target_subscription': 'بازه اتصال دستگاه باید کاملاً داخل بازه قرارداد باشد.'})
+
+    try:
+        _validate_device_customer_assignment(device, subscription)
+        return SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=device,
+            start_date=start_date,
+            end_date=end_date,
+        )
+    except DjangoValidationError as exc:
+        raise ValidationError({'device': exc.messages}) from exc
+
+
 @transaction.atomic
 def execute_device_operation(
     *,
