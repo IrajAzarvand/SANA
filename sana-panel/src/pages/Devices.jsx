@@ -43,15 +43,10 @@ const hasDeviceModel = (device) => Boolean(
   device.device_model_manufacturer && device.device_model_name
 );
 
-const formatDeviceModel = (device) => {
-  if (hasDeviceModel(device)) {
-    return `${device.device_model_manufacturer} - ${device.device_model_name}`;
-  }
-  return device.traccar_model || 'نامشخص';
-};
-
-const hasRawTraccarModel = (device) => (
-  !hasDeviceModel(device) && Boolean(device.traccar_model)
+const formatDeviceModel = (device) => (
+  hasDeviceModel(device)
+    ? `${device.device_model_manufacturer} - ${device.device_model_name}`
+    : 'نامشخص'
 );
 
 const getDeviceProtocol = (device) => device.traccar_protocol || device.protocol || '';
@@ -66,7 +61,7 @@ const DeviceModelCell = ({ device }) => {
     <div className="flex flex-col items-start gap-1">
       <span
         title={protocolTooltip}
-        className={`cursor-help ${hasDeviceModel(device) || hasRawTraccarModel(device)
+        className={`cursor-help ${hasDeviceModel(device)
           ? 'text-xs font-medium text-text-primary'
           : 'text-xs text-text-muted'}`}
       >
@@ -75,9 +70,6 @@ const DeviceModelCell = ({ device }) => {
       <span className="text-[10px] text-text-muted">
         پروتکل: {reportedProtocol ? formatProtocol(reportedProtocol) : 'هنوز گزارش نشده'}
       </span>
-      {hasRawTraccarModel(device) && (
-        <span className="text-[10px] text-text-muted">مدل گزارش‌شده توسط Traccar</span>
-      )}
     </div>
   );
 };
@@ -274,7 +266,7 @@ function DevicesTab() {
         setModelsLoaded(true);
       })
       .catch(() => {
-        if (!cancelled) setModelsLoadError('دریافت فهرست برندها و مدل‌های Traccar ناموفق بود.');
+        if (!cancelled) setModelsLoadError('دریافت فهرست برندها و مدل‌ها ناموفق بود.');
       });
     return () => { cancelled = true; };
   }, [editModalOpen, modelsLoaded, modelsRetry]);
@@ -940,7 +932,7 @@ function DevicesTab() {
             <div className="bg-info/10 border border-info/30 rounded-field p-3 flex items-start gap-2">
               <Package size={16} className="text-info flex-shrink-0 mt-0.5" />
               <p className="text-xs text-text-secondary leading-relaxed">
-                شناسه IMEI پس از ثبت ثابت می‌ماند. برند و مدل اختیاری‌اند؛ اگر Traccar مدل معتبر و قابل تطبیقی گزارش کند، سانا می‌تواند اطلاعات مدل را تکمیل کند. اگر Traccar مدل را گزارش نکند یا تطبیق مطمئن نباشد، اطلاعات خالی می‌ماند و حدس زده نمی‌شود. مدل انتخاب‌شده همچنان قابل تغییر یا پاک کردن است.
+                شناسه IMEI پس از ثبت ثابت می‌ماند. برند و مدل از کاتالوگ سانا انتخاب می‌شوند و اطلاعات مدل دستگاه در سانا نگهداری و مدیریت می‌شود.
               </p>
             </div>
           </form>
@@ -1036,7 +1028,7 @@ function PersonalDevicesView({ devices }) {
       const matchesSearch = !needle || [
         device.imei, device.sim_number, device.vehicle_plate,
         device.device_model_manufacturer, device.device_model_name,
-        device.traccar_model, device.subscription_number,
+        device.subscription_number,
       ].some((value) => String(value || '').toLowerCase().includes(needle));
       if (!matchesSearch) return false;
       if (statusFilter && getGpsStatus(device) !== statusFilter) return false;

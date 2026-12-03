@@ -569,6 +569,7 @@ class BranchManagerDeviceSerializer(serializers.ModelSerializer):
     branch_name = serializers.CharField(source='branch.name', read_only=True)
     vehicle_plate = serializers.CharField(source='vehicle.plate', read_only=True)
     data_active = serializers.SerializerMethodField()
+    traccar_protocol = serializers.CharField(read_only=True, allow_null=True)
     last_data_received_at = serializers.DateTimeField(read_only=True, allow_null=True)
 
     def get_data_active(self, obj):
@@ -585,7 +586,7 @@ class BranchManagerDeviceSerializer(serializers.ModelSerializer):
         model = Device
         fields = [
             'id', 'imei', 'device_model_name', 'device_model_manufacturer',
-            'protocol', 'sim_number', 'branch_name', 'vehicle_plate',
+            'protocol', 'traccar_protocol', 'sim_number', 'branch_name', 'vehicle_plate',
             'data_active', 'last_data_received_at', 'installed_at', 'created_at',
         ]
 
@@ -823,13 +824,8 @@ class DeviceListSerializer(serializers.ModelSerializer):
 
     device_model_name = serializers.CharField(source='device_model.name', read_only=True, allow_null=True)
     device_model_manufacturer = serializers.CharField(source='device_model.manufacturer', read_only=True, allow_null=True)
-    traccar_model = serializers.SerializerMethodField()
     traccar_protocol = serializers.SerializerMethodField()
     protocol = serializers.CharField(read_only=True)
-
-    def get_traccar_model(self, obj):
-        """Return the raw model reported by Traccar for this list response only."""
-        return getattr(obj, 'traccar_model', None)
 
     def get_traccar_protocol(self, obj):
         """Return the live decoder protocol from Traccar's current position."""
@@ -860,7 +856,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
         model = Device
         fields = [
             'id', 'imei',
-            'device_model_name', 'device_model_manufacturer', 'traccar_model', 'protocol', 'traccar_protocol',
+            'device_model_name', 'device_model_manufacturer', 'protocol', 'traccar_protocol',
             'sim_number',
             'organization', 'organization_name',
             'owner_user', 'owner_name',
