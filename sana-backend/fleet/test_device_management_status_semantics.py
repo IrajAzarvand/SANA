@@ -4,6 +4,24 @@ from fleet.models import Device, DeviceOperation, DeviceLifecycleEvent
 
 
 class DeviceManagementStatusSemanticsTests(SimpleTestCase):
+    def test_management_status_choices_match_the_panel_statuses(self):
+        self.assertEqual(
+            [value for value, _label in Device.MANAGEMENT_STATUS_CHOICES],
+            [
+                'warehouse',
+                'installed',
+                'active',
+                'ready',
+                'in_repair',
+                'faulty',
+                'lost',
+                'stolen',
+                'disconnected',
+                'unusable',
+                'disposed',
+            ],
+        )
+
     def test_management_status_choices_exclude_sale_and_retirement(self):
         choices = dict(Device.MANAGEMENT_STATUS_CHOICES)
 
