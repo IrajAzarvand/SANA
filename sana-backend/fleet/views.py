@@ -578,10 +578,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 subscription__start_date__lte=today,
                 subscription__end_date__gte=today,
             )
-            active_devices = qs.filter(Exists(active_links)).values('pk')
-            qs = qs.filter(
-                pk__in=active_devices if active == 'true' else qs.exclude(pk__in=active_devices).values('pk')
-            )
+            qs = qs.annotate(
+                has_active_assignment=Exists(active_links)
+            ).filter(has_active_assignment=(active == 'true'))
 
         if not user.is_site_admin:
             qs = qs.exclude(organization__status='archived')
