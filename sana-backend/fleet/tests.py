@@ -167,70 +167,26 @@ class TraccarAPIClientTests(SimpleTestCase):
         self.assertIn("deviceId=43", url)
 
 
-class TraccarDeviceModelSyncTests(SimpleTestCase):
-    def make_device(self, imei, model_id=None):
-        device = MagicMock()
-        device.imei = imei
-        device.device_model_id = model_id
-        device.device_model = None
-        device.save = MagicMock()
-        return device
-
-    @patch("fleet.views.DeviceModel.objects.filter")
-    def test_exact_traccar_model_fills_missing_sana_model(self, filter_models):
-        catalog_model = SimpleNamespace(
-            id=12, manufacturer="Teltonika", name="FMB920"
-        )
-        filter_models.return_value.annotate.return_value.filter.return_value.only.return_value = [catalog_model]
-        device = self.make_device("352016703005868")
-        traccar = {
-            "352016703005868": {
-                "uniqueId": "352016703005868",
-                "model": "Teltonika FMB920",
-                "name": "Truck 01",
-            }
-        }
-
-        DeviceViewSet._sync_models_from_traccar([device], traccar)
-
-        self.assertEqual(device.device_model, catalog_model)
-        device.save.assert_called_once_with(update_fields=["device_model", "updated_at"])
-
-    @patch("fleet.views.DeviceModel.objects.filter")
-    def test_missing_or_unmatched_traccar_model_does_not_guess_from_name(self, filter_models):
-        catalog_model = SimpleNamespace(
-            id=12, manufacturer="Teltonika", name="FMB920"
-        )
-        filter_models.return_value.annotate.return_value.filter.return_value.only.return_value = [catalog_model]
-        device = self.make_device("352016703005868", model_id=99)
-        traccar = {
-            "352016703005868": {
-                "uniqueId": "352016703005868",
-                "model": "",
-                "name": "Teltonika FMB920",
-            }
-        }
-
-        DeviceViewSet._sync_models_from_traccar([device], traccar)
-
-        self.assertEqual(device.device_model_id, 99)
-        device.save.assert_not_called()
+class DeviceModelOwnershipTests(SimpleTestCase):
+    def test_traccar_model_sync_is_not_part_of_device_management(self):
+        self.assertFalse(hasattr(DeviceViewSet, "_sync_models_from_traccar"))
 
 
 class DeviceListSerializerPrefetchTests(SimpleTestCase):
     def setUp(self):
         self.serializer = DeviceListSerializer()
 
-    def test_raw_traccar_model_is_exposed_without_catalog_match(self):
-        device = SimpleNamespace(traccar_model='Queclink GV300')
-        self.assertEqual(
-            self.serializer.get_traccar_model(device),
-            'Queclink GV300',
-        )
+    def test_raw_traccar_model_is_not_part_of_device_list_response(self):
+        self.assertNotIn('traccar_model', self.serializer.fields)
 
-    def test_raw_traccar_model_is_empty_when_traccar_does_not_report_one(self):
-        device = SimpleNamespace()
-        self.assertIsNone(self.serializer.get_traccar_model(device))
+    def test_branch_manager_serializer_exposes_live_protocol_as_read_only(self):
+        from .serializers import BranchManagerDeviceSerializer
+
+        field = BranchManagerDeviceSerializer().fields['traccar_protocol']
+        self.assertTrue(field.read_only)
+        self.assertIsNone(field.get_attribute(SimpleNamespace(
+            traccar_protocol=None
+        )))
 
     def test_live_traccar_protocol_is_exposed_for_device_list(self):
         device = SimpleNamespace(traccar_protocol='teltonika')
