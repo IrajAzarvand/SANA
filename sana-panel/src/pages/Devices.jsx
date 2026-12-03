@@ -101,7 +101,7 @@ export default function Devices() {
 
 function DevicesTab() {
   const [search, setSearch] = useState('');
-  const [filterStatus, setFilterStatus] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');\n  const [connectionFilter, setConnectionFilter] = useState('');\n  const [connectionPositions, setConnectionPositions] = useState([]);\n  const [connectionAvailable, setConnectionAvailable] = useState(null);
   const [filterWarehouse, setFilterWarehouse] = useState('');
   const [filterActive, setFilterActive] = useState('');
   const [filterOrganization, setFilterOrganization] = useState('');
@@ -230,7 +230,52 @@ function DevicesTab() {
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [refetch]);
-  const filtered = devices || [];
+  useEffect(() => {
+    let cancelled = false;
+    let timer = null;
+    const poll = async () => {
+      try {
+        const rows = await devicesAPI.mapPositions();
+        if (!cancelled) {
+          setConnectionPositions(Array.isArray(rows) ? rows : []);
+          setConnectionAvailable(true);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Unable to load device connection status:', err);
+          setConnectionAvailable(false);
+          setConnectionPositions([]);
+        }
+      } finally {
+        if (!cancelled) timer = window.setTimeout(poll, 15000);
+      }
+    };
+    poll();
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, []);
+
+  const connectionByDevice = useMemo(
+    () => new Map(connectionPositions.map((row) => [Number(row.device_id), row])),
+    [connectionPositions],
+  );
+  const connectionStatusFor = useCallback((device) => {
+    if (connectionAvailable !== true) return 'unknown';
+    const status = connectionByDevice.get(Number(device.id))?.status;
+    if (status === 'moving' || status === 'stopped') return 'online';
+    return status === 'offline' ? 'offline' : 'unknown';
+  }, [connectionAvailable, connectionByDevice]);
+
+  const connectionStatusMap = {
+    online: { label: 'آنلاین', variant: 'success' },
+    offline: { label: 'آفلاین', variant: 'danger' },
+    unknown: { label: 'نامشخص', variant: 'neutral' },
+  };
+  const filtered = (devices || []).filter((device) => (
+    !connectionFilter || connectionStatusFor(device) === connectionFilter
+  ));
 
   const deviceBranchFilterOptions = useMemo(() => {
     const scopedBranches = isSiteAdmin && filterOrganization
@@ -563,6 +608,18 @@ function DevicesTab() {
               options={deviceBranchFilterOptions}
             />
           </div>}
+          <div title="وضعیت اتصال GPS">
+            <Select
+              value={connectionFilter}
+              onChange={(e) => setConnectionFilter(e.target.value)}
+              options={[
+                { value: '', label: 'همه وضعیت‌های اتصال' },
+                { value: 'online', label: 'آنلاین' },
+                { value: 'offline', label: 'آفلاین' },
+                { value: 'unknown', label: 'نامشخص' },
+              ]}
+            />
+          </div>
           {isSiteAdmin && <div title="وضعیت مدیریتی">
             <Select
               placeholder="همه وضعیت‌ها"
@@ -658,6 +715,7 @@ function DevicesTab() {
                     <div><div className="text-text-muted">خودرو</div><div className="mt-1 font-mono text-text-primary">{d.vehicle_plate || '—'}</div></div>
                     {isMainUser && <div><div className="text-text-muted">شعبه</div><div className="mt-1 text-text-primary">{d.branch_name || 'بدون شعبه'}</div></div>}
                     {isSiteAdmin && <div><div className="text-text-muted">وضعیت مدیریتی</div><div className="mt-1"><Badge variant={mgmt.variant}>{mgmt.label}</Badge></div></div>}
+                    <div><div className="text-text-muted">وضعیت اتصال</div><div className="mt-1"><Badge variant={connectionStatusMap[connectionStatusFor(d)].variant}>{connectionStatusMap[connectionStatusFor(d)].label}</Badge></div></div>
                     <div><div className="text-text-muted">آخرین دریافت GPS</div><div className="mt-1 text-text-primary">{formatReceivedAt(d.last_data_received_at)}</div></div>
                     <div><div className="text-text-muted">مجوز سرویس GPS</div><div className="mt-1"><span title={!d.data_active ? (d.data_inactive_reason || 'علت غیرفعال بودن مشخص نیست') : undefined}>
                         <Badge variant={d.data_active ? 'success' : 'neutral'}>{d.data_active ? 'سرویس فعال' : 'سرویس غیرفعال'}</Badge>
@@ -683,6 +741,7 @@ function DevicesTab() {
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">خودرو</th>
                   {isMainUser && <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">شعبه</th>}
                   {isSiteAdmin && <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">وضعیت مدیریتی</th>}
+                  <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">وضعیت اتصال</th>
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">آخرین دریافت GPS</th>
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">مجوز سرویس GPS</th>
                   <th className="w-12"></th>
