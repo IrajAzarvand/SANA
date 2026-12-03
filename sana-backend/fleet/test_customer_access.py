@@ -960,11 +960,10 @@ class DispositionCustomerAccessTests(TestCase):
 
         execute_device_operation(
             device=device,
-            operation_type='disposition',
+            operation_type='transfer_customer',
             performed_by=admin,
             target_subscription=new_subscription,
             target_organization=new_organization,
-            outcome_action='transfer_customer',
             reason='customer_transfer',
         )
 
@@ -998,7 +997,7 @@ class DispositionCustomerAccessTests(TestCase):
         )
         disposition_event = DeviceLifecycleEvent.objects.get(
             device=device,
-            event_type='disposition',
+            event_type='transferred',
         )
         self.assertEqual(disposition_event.subscription_id, new_subscription.pk)
         self.assertNotEqual(disposition_event.subscription_id, old_subscription.pk)
