@@ -166,7 +166,7 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
                 'operation_type': 'transfer_customer',
                 'target_organization': self.target_organization.pk,
                 'target_vehicle': self.target_vehicle.pk,
-                'reason': 'transfer validation test',
+                'reason': 'other',
                 **payload,
             },
             format='json',
@@ -262,7 +262,7 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
                 'operation_type': 'transfer_customer',
                 'target_user': target_user.pk,
                 'target_subscription': target_subscription.pk,
-                'reason': 'personal transfer test',
+                'reason': 'other',
             },
             format='json',
         )
@@ -318,7 +318,7 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
                 'target_organization': self.target_organization.pk,
                 'target_subscription': self.target_subscription.pk,
                 'target_vehicle': branched_target_vehicle.pk,
-                'reason': 'branched target vehicle rejection test',
+                'reason': 'other',
             },
             format='json',
         )
@@ -380,7 +380,7 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
                         'target_organization': self.target_organization.pk,
                         'target_subscription': self.target_subscription.pk,
                         'target_vehicle': self.target_vehicle.pk,
-                        'reason': 'blocked status transfer test',
+                        'reason': 'other',
                     },
                     format='json',
                 )
