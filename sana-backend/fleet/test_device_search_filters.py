@@ -22,9 +22,9 @@ class DeviceSearchAndFilterTests(TestCase):
         )
         self.factory = APIRequestFactory()
 
-    def build_view(self, params=None):
+    def build_view(self, params=None, user=None):
         request = self.factory.get('/devices/', params or {})
-        force_authenticate(request, user=self.admin)
+        force_authenticate(request, user=user or self.admin)
         view = DeviceViewSet()
         view.action_map = {'get': 'list'}
         view.request = view.initialize_request(request)
@@ -59,6 +59,64 @@ class DeviceSearchAndFilterTests(TestCase):
 
         self.assertEqual(list(results.values_list('pk', flat=True)), [matching.pk])
         traccar_devices_mock.assert_called_once()
+
+    @patch('fleet.views.traccar_devices', return_value=[])
+    def test_personal_customer_can_search_only_their_authorized_devices(self, _traccar_devices_mock):
+        personal_user = User.objects.create_user(
+            username='device-search-personal',
+            password='test-password',
+            role='personal_user',
+            account_type='personal',
+        )
+        other_user = User.objects.create_user(
+            username='device-search-other-personal',
+            password='test-password',
+            role='personal_user',
+            account_type='personal',
+        )
+        today = timezone.localdate()
+        own_device = Device.objects.create(
+            imei='860000000002151',
+            owner_user=personal_user,
+        )
+        other_device = Device.objects.create(
+            imei='860000000002152',
+            owner_user=other_user,
+        )
+        own_contract = Subscription.objects.create(
+            contract_number='DEVICE-SEARCH-PERSONAL-OWN',
+            customer_type='personal',
+            user=personal_user,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        other_contract = Subscription.objects.create(
+            contract_number='DEVICE-SEARCH-PERSONAL-OTHER',
+            customer_type='personal',
+            user=other_user,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=own_contract,
+            device=own_device,
+            start_date=own_contract.start_date,
+            end_date=own_contract.end_date,
+        )
+        SubscriptionDevice.objects.create(
+            subscription=other_contract,
+            device=other_device,
+            start_date=other_contract.start_date,
+            end_date=other_contract.end_date,
+        )
+
+        view = self.build_view({'search': own_device.imei}, user=personal_user)
+        results = view.filter_queryset(view.get_queryset())
+
+        self.assertEqual(list(results.values_list('pk', flat=True)), [own_device.pk])
+        _traccar_devices_mock.assert_called_once()
 
     def test_warehouse_filter_supports_both_directions(self):
         warehouse = Device.objects.create(
