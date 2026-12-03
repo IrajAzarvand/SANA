@@ -46,19 +46,15 @@ class DeviceSearchAndFilterTests(TestCase):
         self.assertEqual(list(results.values_list('pk', flat=True)), [matching.pk])
 
     @patch('fleet.views.traccar_devices')
-    def test_search_matches_transient_traccar_model(self, traccar_devices_mock):
-        matching = Device.objects.create(imei='860000000002111')
+    def test_search_does_not_depend_on_traccar_reported_model(self, traccar_devices_mock):
+        Device.objects.create(imei='860000000002111')
         Device.objects.create(imei='860000000002112')
-        traccar_devices_mock.return_value = [
-            {'uniqueId': matching.imei, 'model': 'Teltonika FMB920'},
-            {'uniqueId': '860000000002112', 'model': 'Queclink GV300'},
-        ]
 
         view = self.build_view({'search': 'FMB920'})
         results = view.filter_queryset(view.get_queryset())
 
-        self.assertEqual(list(results.values_list('pk', flat=True)), [matching.pk])
-        traccar_devices_mock.assert_called_once()
+        self.assertEqual(list(results.values_list('pk', flat=True)), [])
+        traccar_devices_mock.assert_not_called()
 
     def test_warehouse_filter_supports_both_directions(self):
         warehouse = Device.objects.create(
