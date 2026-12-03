@@ -126,7 +126,7 @@ def fetch_catalog():
         if protocol in ("", "-"):
             protocol = "clones" if "clone" in port_label.lower() else "unknown"
 
-        match = re.search(r"\\b(\\d{2,5})\\b", port_label)
+        match = re.search(r"\b(\d{2,5})\b", port_label)
         port = int(match.group(1)) if match else None
         key = (manufacturer.casefold(), model_name.casefold())
         approved_key = (manufacturer.casefold(), model_name.casefold(), protocol)
