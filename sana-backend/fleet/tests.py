@@ -22,9 +22,62 @@ from .views import (
     traccar_history_device_id,
     traccar_position_protocol,
     traccar_position_timestamp,
+    traccar_connection_status,
 )
 from .serializers import BranchManagerDeviceSerializer, DeviceListSerializer
 from .views import VehicleViewSet
+
+
+class TraccarConnectionStatusTests(SimpleTestCase):
+    def setUp(self):
+        self.now = parse_datetime("2026-12-03T12:00:00Z")
+        self.device = {"status": "online"}
+        self.position = {
+            "serverTime": "2026-12-03T11:59:00Z",
+            "speed": 0,
+            "latitude": 35.7,
+            "longitude": 51.4,
+            "attributes": {},
+        }
+
+    def test_fresh_position_and_online_device_is_stopped(self):
+        self.assertEqual(
+            traccar_connection_status(self.device, self.position, self.now, True),
+            "stopped",
+        )
+
+    def test_fresh_position_with_motion_is_moving(self):
+        position = {**self.position, "attributes": {"motion": True}}
+        self.assertEqual(
+            traccar_connection_status(self.device, position, self.now, True),
+            "moving",
+        )
+
+    def test_stale_position_is_offline(self):
+        position = {**self.position, "serverTime": "2026-12-03T11:50:00Z"}
+        self.assertEqual(
+            traccar_connection_status(self.device, position, self.now, True),
+            "offline",
+        )
+
+    def test_traccar_offline_without_position_is_unknown(self):
+        self.assertEqual(
+            traccar_connection_status({"status": "offline"}, None, self.now, False),
+            "unknown",
+        )
+
+    def test_missing_server_time_is_unknown_and_never_uses_device_clock(self):
+        position = {**self.position, "serverTime": None, "deviceTime": "2026-12-03T11:59:00Z"}
+        self.assertEqual(
+            traccar_connection_status(self.device, position, self.now, True),
+            "unknown",
+        )
+
+    def test_traccar_api_failure_is_not_classified_as_offline(self):
+        self.assertEqual(
+            traccar_connection_status(None, None, self.now, False),
+            "unknown",
+        )
 
 
 class TraccarHistoryDeviceIdCacheTests(SimpleTestCase):
