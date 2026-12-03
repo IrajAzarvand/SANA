@@ -52,12 +52,15 @@ class DeviceSearchAndFilterTests(TestCase):
         traccar_devices_mock,
         _positions_mock,
     ):
-        catalog_model = DeviceModel.objects.create(
+        catalog_model, _created = DeviceModel.objects.get_or_create(
             manufacturer='Teltonika',
             name='FMB920',
-            code='FMB920',
-            protocol='teltonika',
-            is_verified=True,
+            traccar_version='6.16.0',
+            defaults={
+                'code': 'FMB920',
+                'protocol': 'teltonika',
+                'is_verified': True,
+            },
         )
         device = Device.objects.create(
             imei='860000000002110',
