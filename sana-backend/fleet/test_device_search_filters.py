@@ -26,6 +26,7 @@ class DeviceSearchAndFilterTests(TestCase):
         request = self.factory.get('/devices/', params or {})
         force_authenticate(request, user=self.admin)
         view = DeviceViewSet()
+        view.action_map = {'get': 'list'}
         view.request = view.initialize_request(request)
         view.action = 'list'
         return view
