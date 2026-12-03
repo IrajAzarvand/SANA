@@ -27,10 +27,6 @@ export const deviceLifecycleAPI = {
     const response = await apiClient.get('/device-lifecycle-events/', { params });
     return response.data;
   },
-  create: async (data) => {
-    const response = await apiClient.post('/device-lifecycle-events/', data);
-    return response.data;
-  },
 };
 
 export const deviceModelsAPI = {
@@ -194,10 +190,6 @@ export const usersAPI = {
 export const deviceReplacementAPI = {
   list: async (params = {}) => {
     const response = await apiClient.get('/device-replacement-relations/', { params });
-    return response.data;
-  },
-  create: async (data) => {
-    const response = await apiClient.post('/device-replacement-relations/', data);
     return response.data;
   },
 };

@@ -111,7 +111,7 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
                 'target_organization': self.target_organization.pk,
                 'target_subscription': self.target_subscription.pk,
                 'target_vehicle': self.target_vehicle.pk,
-                'reason': 'transfer test',
+                'reason': 'other',
             },
             format='json',
         )
@@ -166,7 +166,7 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
                 'operation_type': 'transfer_customer',
                 'target_organization': self.target_organization.pk,
                 'target_vehicle': self.target_vehicle.pk,
-                'reason': 'transfer validation test',
+                'reason': 'other',
                 **payload,
             },
             format='json',
@@ -262,7 +262,7 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
                 'operation_type': 'transfer_customer',
                 'target_user': target_user.pk,
                 'target_subscription': target_subscription.pk,
-                'reason': 'personal transfer test',
+                'reason': 'other',
             },
             format='json',
         )
@@ -318,7 +318,7 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
                 'target_organization': self.target_organization.pk,
                 'target_subscription': self.target_subscription.pk,
                 'target_vehicle': branched_target_vehicle.pk,
-                'reason': 'branched target vehicle rejection test',
+                'reason': 'other',
             },
             format='json',
         )
@@ -380,7 +380,7 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
                         'target_organization': self.target_organization.pk,
                         'target_subscription': self.target_subscription.pk,
                         'target_vehicle': self.target_vehicle.pk,
-                        'reason': 'blocked status transfer test',
+                        'reason': 'other',
                     },
                     format='json',
                 )
@@ -411,71 +411,35 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
                 )
                 self.assertEqual(DeviceOperation.objects.count(), initial_operation_count)
 
-    def test_disposition_customer_transfer_rejects_non_ready_statuses_without_mutation(self):
-        invalid_disposition_statuses = (
-            'warehouse',
-            'installed',
-            'active',
-            'faulty',
-            'in_repair',
-            'lost',
-            'stolen',
-            'disconnected',
-            'unusable',
-            'disposed',
-        )
-        initial_operation_count = DeviceOperation.objects.count()
-        initial_event_count = DeviceLifecycleEvent.objects.count()
-
-        for status in invalid_disposition_statuses:
-            with self.subTest(status=status):
-                Device.objects.filter(pk=self.device.pk).update(management_status=status)
-
+    def test_legacy_unavailable_operation_types_are_rejected(self):
+        for operation_type in ('repaired', 'stolen', 'found', 'disposition', 'retire'):
+            with self.subTest(operation_type=operation_type):
                 response = self.admin_client.post(
                     '/api/device-operations/',
-                    {
-                        'device': self.device.pk,
-                        'operation_type': 'disposition',
-                        'outcome_action': 'transfer_customer',
-                        'target_organization': self.target_organization.pk,
-                        'target_subscription': self.target_subscription.pk,
-                        'target_vehicle': self.target_vehicle.pk,
-                        'reason': 'blocked disposition transfer test',
-                    },
+                    {'device': self.device.pk, 'operation_type': operation_type},
                     format='json',
                 )
-
                 self.assertEqual(response.status_code, 400, response.data)
-                self.device.refresh_from_db()
-                self.assertEqual(self.device.management_status, status)
-                self.assertEqual(self.device.organization_id, self.source_organization.pk)
-                self.assertEqual(
-                    self.device.current_holder_organization_id,
-                    self.source_organization.pk,
-                )
-                self.assertEqual(self.device.branch_id, self.source_branch.pk)
-                self.assertEqual(self.device.vehicle_id, self.source_vehicle.pk)
-                self.assertTrue(
-                    SubscriptionDevice.objects.filter(
-                        device=self.device,
-                        subscription=self.source_subscription,
-                        unassigned_at__isnull=True,
-                    ).exists()
-                )
-                self.assertTrue(
-                    DeviceCustomerAccessPeriod.objects.filter(
-                        device=self.device,
-                        subscription=self.source_subscription,
-                        ended_at__isnull=True,
-                    ).exists()
-                )
-                self.assertFalse(
-                    SubscriptionDevice.objects.filter(
-                        device=self.device,
-                        subscription=self.target_subscription,
-                        unassigned_at__isnull=True,
-                    ).exists()
-                )
-                self.assertEqual(DeviceOperation.objects.count(), initial_operation_count)
-                self.assertEqual(DeviceLifecycleEvent.objects.count(), initial_event_count)
 
+    def test_lifecycle_history_endpoint_is_read_only(self):
+        response = self.admin_client.post(
+            '/api/device-lifecycle-events/',
+            {
+                'device': self.device.pk,
+                'event_type': 'received',
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 405, response.data)
+
+    def test_replacement_relation_history_endpoint_is_read_only(self):
+        response = self.admin_client.post(
+            '/api/device-replacement-relations/',
+            {
+                'source_device': self.device.pk,
+                'replacement_device': self.device.pk,
+                'replacement_type': 'temporary_repair',
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 405, response.data)

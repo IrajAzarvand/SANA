@@ -106,7 +106,7 @@ class VehicleOccupancyConcurrencyTests(TransactionTestCase):
                 performed_by=self.admin,
                 subscription=self.subscription,
                 target_vehicle=self.vehicle,
-                reason='occupied vehicle test',
+                reason='other',
             )
 
         source_device.refresh_from_db()
@@ -173,7 +173,7 @@ class VehicleOccupancyConcurrencyTests(TransactionTestCase):
                     performed_by=self.admin,
                     subscription=self.subscription,
                     target_vehicle=vehicle,
-                    reason='concurrent claim test',
+                    reason='other',
                 )
             finally:
                 close_old_connections()

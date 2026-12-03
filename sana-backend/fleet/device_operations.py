@@ -428,79 +428,6 @@ def _open_ownership(device, organization=_CUSTOMER_UNSET, user=_CUSTOMER_UNSET, 
     )
 
 
-@transaction.atomic
-def _return_temporary_replacements_to_warehouse(
-    source_device,
-    *,
-    subscription=None,
-    customer_organization=None,
-    customer_user=None,
-    performed_by=None,
-    operation=None,
-):
-    """Return temporary loaners when the original device is returned to its customer."""
-    relations = DeviceReplacementRelation.objects.filter(
-        source_device=source_device,
-        replacement_type='temporary_repair',
-        returned_at__isnull=True,
-    ).select_related('replacement_device').order_by('-id')
-    returned = []
-    customer_organization_id = getattr(customer_organization, 'id', None)
-    customer_user_id = getattr(customer_user, 'id', None)
-
-    for relation in relations:
-        replacement = Device.objects.select_for_update().get(
-            pk=relation.replacement_device_id
-        )
-        holder_matches = (
-            replacement.current_holder_organization_id == customer_organization_id
-            and replacement.current_holder_user_id == customer_user_id
-        )
-        active_link = replacement.active_subscription_link
-
-        if active_link:
-            if (
-                not subscription
-                or active_link.subscription_id != subscription.id
-                or not holder_matches
-            ):
-                continue
-        elif replacement.management_status != 'installed' or not holder_matches:
-            continue
-
-        if active_link:
-            _close_active_link(replacement, operation)
-        _close_customer_access(replacement)
-
-        replacement.vehicle = None
-        replacement.branch = None
-        replacement.current_holder_organization = None
-        replacement.current_holder_user = None
-        replacement.management_status = 'warehouse'
-        replacement.save()
-
-        relation.returned_at = timezone.now()
-        relation.save(update_fields=['returned_at'])
-
-        record_device_lifecycle_event(
-            device_operation=operation,
-            device=replacement,
-            event_type='returned',
-            performed_by=performed_by,
-            subscription=subscription,
-            organization=customer_organization,
-            user=customer_user,
-            reason='replacement',
-            description=(
-                f'دستگاه جایگزین موقت {source_device.imei} پس از بازگشت دستگاه اصلی '
-                'به انبار برگشت.'
-            ),
-        )
-        returned.append(replacement)
-
-    return returned
-
-
 def _close_active_link(device, operation):
     links = device.subscription_links.filter(
         unassigned_at__isnull=True
@@ -579,8 +506,6 @@ def execute_device_operation(
     target_branch=None,
     target_vehicle=None,
     replacement_type='',
-    replacement_method='',
-    outcome_action='',
     reason='',
     description='',
 ):
@@ -590,37 +515,12 @@ def execute_device_operation(
     requested_device_ids = {device.pk}
     if replacement_device:
         requested_device_ids.add(replacement_device.pk)
-    # Temporary loaners may also be returned during this operation. Include
-    # their rows in the same ordered lock set rather than locking them later
-    # in relation order.
-    temporary_loaner_ids = set(
-        DeviceReplacementRelation.objects.filter(
-            source_device_id=device.pk,
-            replacement_type='temporary_repair',
-            returned_at__isnull=True,
-        ).values_list('replacement_device_id', flat=True)
-    )
-    requested_device_ids.update(temporary_loaner_ids)
     locked_devices = {
         locked.pk: locked
         for locked in Device.objects.select_for_update()
         .filter(pk__in=requested_device_ids)
         .order_by('pk')
     }
-    # A relation may have been created between the pre-read and acquiring the
-    # source lock. Abort and retry rather than acquiring a newly discovered
-    # device out of global primary-key order.
-    current_loaner_ids = set(
-        DeviceReplacementRelation.objects.filter(
-            source_device_id=device.pk,
-            replacement_type='temporary_repair',
-            returned_at__isnull=True,
-        ).values_list('replacement_device_id', flat=True)
-    )
-    if not current_loaner_ids.issubset(requested_device_ids):
-        raise ValidationError({
-            'device': 'سوابق جایگزینی دستگاه هم‌زمان تغییر کرده است؛ عملیات را دوباره انجام دهید.'
-        })
     device = locked_devices[device.pk]
     if device.is_archived:
         raise ValidationError({'device': 'برای اجرای عملیات، ابتدا دستگاه را از بایگانی خارج کنید.'})
@@ -633,7 +533,7 @@ def execute_device_operation(
     # vehicle. Device-row locks alone cannot prevent two different devices
     # from concurrently claiming one vehicle.
     previous_event_vehicle_id = None
-    if operation_type in {'temporary_replacement', 'permanent_replacement', 'disposition'}:
+    if operation_type in {'temporary_replacement', 'permanent_replacement'}:
         previous_event_vehicle_id = DeviceLifecycleEvent.objects.filter(
             device_id=device.pk,
             event_type__in=['sent_to_repair', 'lost', 'stolen'],
@@ -688,8 +588,6 @@ def execute_device_operation(
         target_branch=target_branch,
         target_vehicle=target_vehicle,
         replacement_type=replacement_type,
-        replacement_method=replacement_method,
-        outcome_action=outcome_action,
         reason=reason,
         description=description,
         old_status=old_status,
@@ -917,38 +815,7 @@ def execute_device_operation(
             description=f'به عنوان جایگزین دستگاه {device.imei} به قرارداد متصل شد.',
         )
 
-    elif operation_type == 'repaired':
-        if device.management_status not in {'faulty', 'in_repair'}:
-            raise ValidationError({
-                'device': 'فقط دستگاهی که در وضعیت خرابی/تعمیر است قابل ثبت به عنوان تعمیرشده است.'
-            })
-
-        # پایان تعمیر فقط وضعیت فنی را تغییر می‌دهد.
-        # تصمیم درباره مقصد بعدی در عملیات مستقل «تعیین تکلیف» انجام می‌شود.
-        device.management_status = 'ready'
-        device.vehicle = None
-        device.branch = None
-        device.current_holder_organization = None
-        device.current_holder_user = None
-        device.save()
-
-        _close_customer_access(device)
-        customer = _current_customer(device, subscription)
-        record_device_lifecycle_event(
-            device_operation=operation,
-            device=device,
-            event_type='repaired',
-            performed_by=performed_by,
-            subscription=subscription,
-            organization=customer['organization'],
-            user=customer['user'],
-            vehicle=None,
-            branch=None,
-            reason=reason or 'repair',
-            description=description or 'تعمیر دستگاه پایان یافت و دستگاه آماده تعیین تکلیف شد.',
-        )
-
-    elif operation_type in {'lost', 'stolen'}:
+    elif operation_type == 'lost':
         if replacement_device:
             if replacement_type not in {'temporary_repair', 'permanent_replacement'}:
                 raise ValidationError({'replacement_type': 'نوع جایگزینی را مشخص کنید'})
@@ -990,7 +857,7 @@ def execute_device_operation(
             branch=old_branch,
             reason=reason,
             description=description or (
-                'دستگاه مفقود شد.' if operation_type == 'lost' else 'سرقت دستگاه ثبت شد.'
+                'دستگاه مفقود شد.'
             ),
         )
 
@@ -1055,282 +922,6 @@ def execute_device_operation(
                 reason='replacement',
                 description=f'به عنوان جایگزین دستگاه {device.imei} به قرارداد متصل شد.',
             )
-
-    elif operation_type == 'found':
-        if device.management_status not in {'lost', 'stolen'}:
-            raise ValidationError({
-                'device': 'فقط دستگاه مفقود یا سرقت‌شده را می‌توان پیدا‌شده ثبت کرد.'
-            })
-
-        old_status = device.management_status
-        customer = _current_customer(device, subscription)
-        device.management_status = 'ready'
-        device.vehicle = None
-        device.branch = None
-        device.current_holder_organization = None
-        device.current_holder_user = None
-        device.save()
-
-        record_device_lifecycle_event(
-            device_operation=operation,
-            device=device,
-            event_type='found',
-            performed_by=performed_by,
-            subscription=subscription,
-            organization=customer['organization'],
-            user=customer['user'],
-            reason=reason or 'other',
-            description=description or (
-                f'دستگاه پس از وضعیت {old_status} پیدا شد و آماده تعیین تکلیف است.'
-            ),
-        )
-
-    elif operation_type == 'disposition':
-        if device.management_status != 'ready':
-            raise ValidationError({
-                'device': 'دستگاه باید ابتدا تعمیر یا پیدا شده و آماده تعیین تکلیف باشد.'
-            })
-        if not outcome_action:
-            raise ValidationError({'outcome_action': 'تکلیف دستگاه را مشخص کنید'})
-
-        previous_event = DeviceLifecycleEvent.objects.filter(
-            device=device,
-            event_type__in=['sent_to_repair', 'lost', 'stolen'],
-        ).order_by('-event_date', '-id').first()
-        previous_vehicle = previous_event.vehicle if previous_event else None
-        previous_branch = previous_event.branch if previous_event else None
-        previous_customer = _current_customer(device, subscription)
-        has_current_customer = (
-            subscription is not None
-            or device.current_holder_organization_id is not None
-            or device.current_holder_user_id is not None
-        )
-        if has_current_customer:
-            previous_org = previous_customer['organization']
-            previous_user = previous_customer['user']
-        else:
-            previous_org = (
-                previous_event.organization
-                if previous_event and previous_event.organization_id
-                else previous_customer['organization']
-            )
-            previous_user = (
-                previous_event.user
-                if previous_event and previous_event.user_id
-                else previous_customer['user']
-            )
-
-        if outcome_action == 'return_customer_same_vehicle':
-            target = previous_vehicle
-            if not target:
-                raise ValidationError({
-                    'outcome_action': 'خودروی قبلی برای بازگشت مشخص نیست؛ خودروی مقصد را انتخاب کنید.'
-                })
-            _ensure_vehicle_available(
-                target,
-                excluding_device_ids=(device.pk,),
-                field='outcome_action',
-                message='خودروی قبلی هنوز دستگاه دیگری دارد؛ ابتدا تکلیف آن دستگاه را مشخص کنید.',
-            )
-
-            device.vehicle = target
-            device.branch = target.branch
-            device.current_holder_organization = previous_org
-            device.current_holder_user = previous_user
-            device.management_status = 'installed'
-
-        elif outcome_action == 'return_customer_no_vehicle':
-            device.vehicle = None
-            device.branch = None
-            device.current_holder_organization = previous_org
-            device.current_holder_user = previous_user
-            device.management_status = 'installed'
-
-        elif outcome_action == 'sana_warehouse':
-            device.vehicle = None
-            device.branch = None
-            device.current_holder_organization = None
-            device.current_holder_user = None
-            device.management_status = 'warehouse'
-
-        elif outcome_action == 'customer_spare':
-            device.vehicle = None
-            device.branch = None
-            device.current_holder_organization = previous_org
-            device.current_holder_user = previous_user
-            device.management_status = 'installed'
-
-        elif outcome_action == 'install_other_vehicle':
-            if not target_vehicle:
-                raise ValidationError({
-                    'target_vehicle': 'برای نصب روی خودروی دیگر، خودروی مقصد را مشخص کنید'
-                })
-            if previous_org:
-                if (
-                    target_vehicle.organization_id != previous_org.id
-                    or target_vehicle.owner_user_id is not None
-                    or (target_vehicle.branch_id and target_vehicle.branch.organization_id != previous_org.id)
-                ):
-                    raise ValidationError({
-                        'target_vehicle': 'خودروی مقصد باید متعلق به همان سازمان مشتری باشد'
-                    })
-            elif previous_user:
-                if (
-                    target_vehicle.owner_user_id != previous_user.id
-                    or target_vehicle.organization_id is not None
-                    or target_vehicle.branch_id is not None
-                ):
-                    raise ValidationError({
-                        'target_vehicle': 'خودروی مقصد باید متعلق به همان کاربر شخصی باشد'
-                    })
-            else:
-                raise ValidationError({'device': 'مشتری قبلی دستگاه مشخص نیست.'})
-            _ensure_vehicle_available(target_vehicle, excluding_device_ids=(device.pk,))
-            device.vehicle = target_vehicle
-            device.branch = target_vehicle.branch
-            device.current_holder_organization = previous_org
-            device.current_holder_user = previous_user
-            device.management_status = 'installed'
-
-        elif outcome_action == 'transfer_customer':
-            if target_branch is not None:
-                raise ValidationError({
-                    'target_branch': 'دستگاه پس از انتقال مشتری ابتدا بدون شعبه ثبت می‌شود؛ تخصیص شعبه باید جداگانه انجام شود.'
-                })
-            # Keep disposition-based customer transfers under the same locked
-            # destination-contract validation as direct customer transfers.
-            target_subscription = target_subscription.__class__.objects.select_for_update().get(
-                pk=target_subscription.pk
-            ) if target_subscription is not None else None
-            _validate_transfer_target(
-                organization=target_organization,
-                user=target_user,
-                branch=None,
-                vehicle=target_vehicle,
-                subscription=target_subscription,
-            )
-            _ensure_vehicle_available(target_vehicle, excluding_device_ids=(device.pk,))
-            _close_active_link(device, operation)
-            _close_customer_access(device)
-            _close_ownership(device)
-            device.organization = target_organization
-            device.owner_user = target_user
-            device.current_holder_organization = target_organization
-            device.current_holder_user = target_user
-            device.vehicle = target_vehicle
-            device.branch = None
-            device.management_status = 'installed'
-
-        elif outcome_action == 'retire':
-            device.vehicle = None
-            device.branch = None
-            device.current_holder_organization = previous_org
-            device.current_holder_user = previous_user
-            device.management_status = 'unusable'
-
-        elif outcome_action == 'dispose':
-            _close_active_link(device, operation)
-            _close_customer_access(device)
-            _close_ownership(device)
-            device.organization = None
-            device.owner_user = None
-            device.current_holder_organization = None
-            device.current_holder_user = None
-            device.vehicle = None
-            device.branch = None
-            device.management_status = 'disposed'
-
-        elif outcome_action == 'other':
-            device.vehicle = None
-            device.branch = None
-            device.current_holder_organization = None
-            device.current_holder_user = None
-            device.management_status = 'ready'
-
-        else:
-            raise ValidationError({'outcome_action': 'تکلیف انتخاب‌شده پشتیبانی نمی‌شود.'})
-
-        device.save()
-
-        if outcome_action == 'transfer_customer':
-            if device.organization_id or device.owner_user_id:
-                _open_ownership(
-                    device,
-                    organization=device.organization,
-                    user=device.owner_user,
-                    reason='customer_transfer',
-                )
-            if target_subscription:
-                _add_to_subscription(device, target_subscription, operation)
-                _open_customer_access(
-                    device,
-                    subscription=target_subscription,
-                    branch=None,
-                    organization=target_organization,
-                    user=target_user,
-                    reason='customer_transfer',
-                )
-        elif outcome_action in {'sana_warehouse', 'retire', 'other'}:
-            _close_active_link(device, operation)
-            _close_customer_access(device)
-        elif outcome_action in {
-            'return_customer_same_vehicle', 'return_customer_no_vehicle',
-            'customer_spare', 'install_other_vehicle',
-        }:
-            _return_temporary_replacements_to_warehouse(
-                device,
-                subscription=subscription,
-                customer_organization=previous_org,
-                customer_user=previous_user,
-                performed_by=performed_by,
-                operation=operation,
-            )
-            current_link = device.active_subscription_link
-            if (
-                current_link
-                and current_link.is_active
-                and current_link.subscription.computed_status == 'active'
-            ):
-                _open_customer_access(
-                    device,
-                    subscription=current_link.subscription,
-                    branch=device.branch,
-                    organization=previous_org,
-                    user=previous_user,
-                    reason='disposition_return',
-                )
-            else:
-                _close_customer_access(device)
-
-        disposition_labels = {
-            'return_customer_same_vehicle': 'به مشتری بازگشت و روی خودرو نصب شد',
-            'return_customer_no_vehicle': 'به مشتری بازگشت و فعلاً نصب نشد',
-            'sana_warehouse': 'به انبار سانا رفت',
-            'customer_spare': 'به عنوان دستگاه یدکی مشتری نگهداری شد',
-            'install_other_vehicle': 'روی خودروی دیگر نصب شد',
-            'transfer_customer': 'به مشتری دیگر منتقل شد',
-            'retire': 'بازنشسته شد',
-            'dispose': 'امحاء شد',
-            'other': 'طبق توضیحات تکمیلی تعیین شد',
-        }
-        event_customer = (
-            {'organization': target_organization, 'user': target_user}
-            if outcome_action == 'transfer_customer'
-            else {'organization': previous_org, 'user': previous_user}
-        )
-        record_device_lifecycle_event(
-            device_operation=operation,
-            device=device,
-            event_type='disposition',
-            performed_by=performed_by,
-            subscription=target_subscription if outcome_action == 'transfer_customer' else subscription,
-            organization=event_customer['organization'],
-            user=event_customer['user'],
-            vehicle=device.vehicle,
-            branch=device.branch,
-            reason=reason or 'other',
-            description=description or disposition_labels[outcome_action],
-        )
 
     elif operation_type == 'transfer_customer':
         if target_branch is not None:
@@ -1458,26 +1049,6 @@ def execute_device_operation(
             description=description or (
                 f'انتقال از خودرو {old_vehicle.plate if old_vehicle else "بدون خودرو"} انجام شد.'
             ),
-        )
-
-    elif operation_type == 'retire':
-        customer = _current_customer(device, subscription)
-        _close_active_link(device, operation)
-        _close_customer_access(device)
-        device.management_status = 'unusable'
-        device.vehicle = None
-        device.branch = None
-        device.save(update_fields=['management_status', 'vehicle', 'branch', 'updated_at'])
-        record_device_lifecycle_event(
-            device_operation=operation,
-            device=device,
-            event_type='retired',
-            performed_by=performed_by,
-            subscription=subscription,
-            organization=customer['organization'],
-            user=customer['user'],
-            reason=reason,
-            description=description,
         )
 
     elif operation_type == 'dispose':

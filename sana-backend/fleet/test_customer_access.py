@@ -895,28 +895,28 @@ class DeviceActiveAssignmentSelectionTests(TestCase):
         self.assertFalse(device.is_data_active)
 
 
-class DispositionCustomerAccessTests(TestCase):
-    def test_disposition_transfer_moves_access_to_target_customer_without_branch(self):
+class CustomerTransferAccessTests(TestCase):
+    def test_customer_transfer_moves_access_to_target_customer_without_branch(self):
         old_organization = Organization.objects.create(
-            name='Disposition Old Organization',
-            code='DISPOSITION-OLD-ORG',
+            name='Transfer Old Organization',
+            code='TRANSFER-OLD-ORG',
         )
         new_organization = Organization.objects.create(
-            name='Disposition New Organization',
-            code='DISPOSITION-NEW-ORG',
+            name='Transfer New Organization',
+            code='TRANSFER-NEW-ORG',
         )
         old_branch = Branch.objects.create(
             organization=old_organization,
-            name='Disposition Old Branch',
-            code='DISPOSITION-OLD-BR',
+            name='Transfer Old Branch',
+            code='TRANSFER-OLD-BR',
         )
         new_branch = Branch.objects.create(
             organization=new_organization,
-            name='Disposition New Branch',
-            code='DISPOSITION-NEW-BR',
+            name='Transfer New Branch',
+            code='TRANSFER-NEW-BR',
         )
         admin = User.objects.create_user(
-            username='disposition_transfer_admin',
+            username='customer_transfer_admin',
             password='test-password',
             role='site_admin',
             account_type='admin',
@@ -925,11 +925,11 @@ class DispositionCustomerAccessTests(TestCase):
             imei='860000000001216',
             organization=old_organization,
             branch=old_branch,
-            management_status='ready',
+            management_status='installed',
         )
         today = timezone.localdate()
         old_subscription = Subscription.objects.create(
-            contract_number='DISPOSITION-OLD-CONTRACT',
+            contract_number='TRANSFER-OLD-CONTRACT',
             customer_type='organization',
             organization=old_organization,
             start_date=today - timedelta(days=5),
@@ -937,7 +937,7 @@ class DispositionCustomerAccessTests(TestCase):
             status='active',
         )
         new_subscription = Subscription.objects.create(
-            contract_number='DISPOSITION-NEW-CONTRACT',
+            contract_number='TRANSFER-NEW-CONTRACT',
             customer_type='organization',
             organization=new_organization,
             start_date=today - timedelta(days=5),
@@ -960,12 +960,11 @@ class DispositionCustomerAccessTests(TestCase):
 
         execute_device_operation(
             device=device,
-            operation_type='disposition',
+            operation_type='transfer_customer',
             performed_by=admin,
             target_subscription=new_subscription,
             target_organization=new_organization,
-            outcome_action='transfer_customer',
-            reason='customer_transfer',
+            reason='other',
         )
 
         old_period.refresh_from_db()
@@ -996,12 +995,12 @@ class DispositionCustomerAccessTests(TestCase):
             ).values_list('subscription_id', flat=True).get(),
             new_subscription.pk,
         )
-        disposition_event = DeviceLifecycleEvent.objects.get(
+        transfer_event = DeviceLifecycleEvent.objects.get(
             device=device,
-            event_type='disposition',
+            event_type='transferred',
         )
-        self.assertEqual(disposition_event.subscription_id, new_subscription.pk)
-        self.assertNotEqual(disposition_event.subscription_id, old_subscription.pk)
+        self.assertEqual(transfer_event.subscription_id, new_subscription.pk)
+        self.assertNotEqual(transfer_event.subscription_id, old_subscription.pk)
 
 class CustomerAccessTimelineAndContractTests(TestCase):
     def test_closing_device_assignment_closes_current_link_and_preserves_closed_history(self):

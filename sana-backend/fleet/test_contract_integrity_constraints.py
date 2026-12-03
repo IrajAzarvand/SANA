@@ -330,102 +330,6 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
         self.assertEqual(self.subscription.end_date, original_contract_end)
 
 
-    def test_temporary_replacement_returns_to_warehouse_when_original_returns(self):
-        from fleet.device_operations import execute_device_operation
-        from fleet.models import DeviceReplacementRelation, Vehicle
-        from organizations.models import Branch
-
-        branch = Branch.objects.create(
-            organization=self.organization,
-            name='Temporary Loaner Branch',
-            code='TEMP-LOANER-BRANCH',
-        )
-        vehicle = Vehicle.objects.create(
-            plate='99ج999',
-            organization=self.organization,
-            branch=branch,
-        )
-        source = Device.objects.create(
-            imei='860000000000979',
-            organization=self.other_organization,
-            current_holder_organization=self.organization,
-            branch=branch,
-            vehicle=vehicle,
-            management_status='installed',
-        )
-        source_end_date = self.subscription.end_date - timedelta(days=7)
-        SubscriptionDevice.objects.create(
-            subscription=self.subscription,
-            device=source,
-            start_date=self.subscription.start_date,
-            end_date=source_end_date,
-        )
-        DeviceCustomerAccessPeriod.objects.create(
-            device=source,
-            organization=self.organization,
-            branch=branch,
-            subscription=self.subscription,
-            started_at=timezone.now() - timedelta(minutes=2),
-        )
-        loaner = Device.objects.create(
-            imei='860000000000980',
-            organization=self.other_organization,
-            management_status='warehouse',
-        )
-
-        execute_device_operation(
-            device=source,
-            operation_type='return_for_repair',
-            performed_by=None,
-            replacement_device=loaner,
-            subscription=self.subscription,
-            replacement_type='temporary_repair',
-            replacement_method='warranty',
-        )
-        execute_device_operation(
-            device=source,
-            operation_type='repaired',
-            performed_by=None,
-        )
-        execute_device_operation(
-            device=source,
-            operation_type='disposition',
-            performed_by=None,
-            outcome_action='return_customer_no_vehicle',
-        )
-
-        source.refresh_from_db()
-        loaner.refresh_from_db()
-        relation = DeviceReplacementRelation.objects.get(
-            source_device=source,
-            replacement_device=loaner,
-        )
-        self.assertIsNotNone(relation.returned_at)
-        replacement_link = SubscriptionDevice.objects.get(
-            subscription=self.subscription,
-            device=loaner,
-        )
-        self.assertEqual(replacement_link.start_date, timezone.localdate(relation.replacement_date))
-        self.assertEqual(replacement_link.end_date, source_end_date)
-        from fleet.serializers import DeviceReplacementRelationSerializer
-        serialized_relation = DeviceReplacementRelationSerializer(relation).data
-        self.assertEqual(str(serialized_relation['replacement_start_date']), str(timezone.localdate(relation.replacement_date)))
-        self.assertEqual(str(serialized_relation['replacement_end_date']), str(source_end_date))
-        self.assertEqual(source.current_holder_organization_id, self.organization.id)
-        self.assertTrue(DeviceCustomerAccessPeriod.objects.filter(
-            device=source,
-            organization=self.organization,
-            ended_at__isnull=True,
-        ).exists())
-        self.assertEqual(loaner.management_status, 'warehouse')
-        self.assertEqual(loaner.organization_id, self.other_organization.id)
-        self.assertIsNone(loaner.current_holder_organization_id)
-        self.assertIsNone(loaner.active_subscription_link)
-        self.assertFalse(DeviceCustomerAccessPeriod.objects.filter(
-            device=loaner,
-            ended_at__isnull=True,
-        ).exists())
-
     def test_permanent_replacement_uses_personal_primary_device_window(self):
         from fleet.device_operations import execute_device_operation
         from fleet.models import DeviceReplacementRelation
@@ -465,7 +369,6 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             replacement_device=replacement,
             subscription=subscription,
             replacement_type='permanent_replacement',
-            replacement_method='warranty',
         )
 
         source_link.refresh_from_db()
@@ -629,6 +532,42 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             .filter(device=device)
             .exists()
         )
+
+
+    def test_device_operation_choices_match_the_panel_actions(self):
+        from fleet.models import DeviceOperation
+
+        self.assertEqual(
+            [value for value, _label in DeviceOperation.OPERATION_TYPE_CHOICES],
+            [
+                'return_for_repair',
+                'temporary_replacement',
+                'permanent_replacement',
+                'lost',
+                'transfer_customer',
+                'transfer_branch',
+                'transfer_vehicle',
+                'dispose',
+            ],
+        )
+        self.assertEqual(
+            [value for value, _label in DeviceOperation._meta.get_field('replacement_type').choices],
+            ['temporary_repair', 'permanent_replacement'],
+        )
+        self.assertEqual(
+            [value for value, _label in DeviceOperation.REASON_CHOICES],
+            ['repair', 'replacement', 'defective', 'other'],
+        )
+        self.assertNotIn('replacement_method', {
+            field.name for field in DeviceOperation._meta.get_fields()
+        })
+        self.assertNotIn('outcome_action', {
+            field.name for field in DeviceOperation._meta.get_fields()
+        })
+        from fleet.models import DeviceReplacementRelation
+        self.assertNotIn('returned_at', {
+            field.name for field in DeviceReplacementRelation._meta.get_fields()
+        })
 
 
 class SingleOpenDeviceRelationshipTests(TestCase):
