@@ -169,8 +169,8 @@ def fetch_catalog():
 
 class Command(BaseCommand):
     help = (
-        "Replace the selectable SANA device-model catalog with the full device "
-        "table published on the official Traccar website."
+        "Refresh public Traccar device metadata while keeping only the reviewed "
+        f"Traccar {SUPPORTED_TRACCAR_VERSION} model allowlist selectable."
     )
 
     def add_arguments(self, parser):
@@ -190,9 +190,10 @@ class Command(BaseCommand):
         )
         self.stdout.write(f"Manufacturers after name parsing: {len(manufacturers)}")
         self.stdout.write(
-            f"Verified for Traccar {SUPPORTED_TRACCAR_VERSION}: {len(verified)}"
+            f"Public entries matching the reviewed Traccar {SUPPORTED_TRACCAR_VERSION} allowlist: {len(verified)}"
         )
-        self.stdout.write(f"Not verified for installed version: {len(unverified)}")
+        self.stdout.write(f"Public entries not verified for installed version: {len(unverified)}")
+        self.stdout.write(f"Reviewed version-pinned models retained: {len(SUPPORTED_DEVICE_MODELS)}")
 
         if options["dry_run"]:
             self.stdout.write(self.style.WARNING("Dry run: database was not changed."))
