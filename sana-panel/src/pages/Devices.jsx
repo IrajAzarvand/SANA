@@ -99,7 +99,9 @@ function DevicesTab() {
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [filterWarehouse, setFilterWarehouse] = useState('');
+  const [filterActive, setFilterActive] = useState('');
   const [showArchived, setShowArchived] = useState(false);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [editingDevice, setEditingDevice] = useState(null);
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -125,14 +127,36 @@ function DevicesTab() {
   const { isSiteAdmin, isPersonal, isMainUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
   const fetchDevices = useCallback(async () => {
-    const result = await devicesAPI.list(isSiteAdmin && showArchived ? { archived: 'true' } : {});
-    return Array.isArray(result) ? result : result.results || [];
-  }, [isSiteAdmin, showArchived]);
+    const params = { page_size: 200 };
+    if (!isPersonal && debouncedSearch) params.search = debouncedSearch;
+    if (isSiteAdmin && showArchived) params.archived = 'true';
+    if (isSiteAdmin && filterStatus) params.management_status = filterStatus;
+    if (isSiteAdmin && filterWarehouse) {
+      params.in_warehouse = filterWarehouse === 'yes' ? 'true' : 'false';
+    }
+    if (isSiteAdmin && filterActive) {
+      params.active = filterActive === 'active' ? 'true' : 'false';
+    }
+    return fetchAllPages(devicesAPI.list, params);
+  }, [
+    isPersonal,
+    isSiteAdmin,
+    showArchived,
+    debouncedSearch,
+    filterStatus,
+    filterWarehouse,
+    filterActive,
+  ]);
 
   const { data: devices, loading, error, refetch } = useApi(
     fetchDevices,
-    [],
+    [fetchDevices],
     { keepDataOnRefetch: true },
   );
 
@@ -170,30 +194,16 @@ function DevicesTab() {
           // useApi stores the error; the next poll will retry automatically.
         }
       }
-      if (!cancelled) timer = window.setTimeout(poll, 5000);
+      if (!cancelled) timer = window.setTimeout(poll, 30000);
     };
 
-    timer = window.setTimeout(poll, 5000);
+    timer = window.setTimeout(poll, 30000);
     return () => {
       cancelled = true;
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [refetch]);
-  const filtered = useMemo(() => {
-    if (!devices) return [];
-    return devices.filter((d) => {
-      if (search && !d.imei.includes(search) &&
-          !(d.sim_number && d.sim_number.includes(search)) &&
-          !(d.device_model_manufacturer && d.device_model_manufacturer.toLowerCase().includes(search.toLowerCase())) &&
-          !(d.device_model_name && d.device_model_name.toLowerCase().includes(search.toLowerCase())) &&
-          !(d.traccar_model && d.traccar_model.toLowerCase().includes(search.toLowerCase())) &&
-          !(d.vehicle_plate && d.vehicle_plate.includes(search))) return false;
-      if (isSiteAdmin && filterStatus && d.management_status !== filterStatus) return false;
-      if (isSiteAdmin && filterWarehouse === 'yes' && !d.is_in_warehouse) return false;
-      if (isSiteAdmin && filterWarehouse === 'no' && d.is_in_warehouse) return false;
-      return true;
-    });
-  }, [devices, search, filterStatus, filterWarehouse, isSiteAdmin]);
+  const filtered = devices || [];
 
   const availableBranchOptions = useMemo(() => {
     if (!branchModalDevice?.subscription_organization_id) return [];
@@ -486,7 +496,7 @@ function DevicesTab() {
       </div>
 
       <Card>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 xl:items-center">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6 xl:items-center">
           <div className="xl:col-span-2">
             <Input
               icon={Search}
@@ -517,13 +527,24 @@ function DevicesTab() {
               ]}
             />
           </div>}
+          {isSiteAdmin && <div title="وضعیت تخصیص به قرارداد">
+            <Select
+              value={filterActive}
+              onChange={(e) => setFilterActive(e.target.value)}
+              options={[
+                { value: '', label: 'همه وضعیت‌های تخصیص' },
+                { value: 'active', label: 'دارای تخصیص فعال' },
+                { value: 'inactive', label: 'بدون تخصیص فعال' },
+              ]}
+            />
+          </div>}
         </div>
         <div className="mt-3 flex items-center justify-between border-t border-border-base pt-3 text-[11px] text-text-muted">
-          <span>نمایش {filtered.length.toLocaleString('fa-IR')} از {devices.length.toLocaleString('fa-IR')} دستگاه</span>
-          {(search || filterStatus || filterWarehouse) && (
+          <span>نمایش {filtered.length.toLocaleString('fa-IR')} دستگاه مطابق فیلترها</span>
+          {(search || filterStatus || filterWarehouse || filterActive) && (
             <button
               type="button"
-              onClick={() => { setSearch(''); setFilterStatus(''); setFilterWarehouse(''); }}
+              onClick={() => { setSearch(''); setFilterStatus(''); setFilterWarehouse(''); setFilterActive(''); }}
               className="text-brand-400 transition-colors hover:text-brand-300"
             >
               پاک‌کردن فیلترها
