@@ -1276,14 +1276,6 @@ class DeviceReplacementRelationSerializer(serializers.ModelSerializer):
         ).order_by('-assigned_at', '-id').first()
         return source_link.end_date if source_link else None
 
-    def validate(self, data):
-        if any(device and device.is_archived for device in (data.get('source_device'), data.get('replacement_device'))):
-            raise serializers.ValidationError('برای ثبت جایگزینی، هر دو دستگاه باید از بایگانی خارج باشند.')
-        if data.get('source_device') == data.get('replacement_device'):
-            raise serializers.ValidationError({'replacement_device': 'دستگاه جایگزین نمی‌تواند همان دستگاه قبلی باشد.'})
-        return data
-
-
 class DeviceOperationSerializer(serializers.ModelSerializer):
     operation_type_display = serializers.CharField(source='get_operation_type_display', read_only=True)
     device_imei = serializers.CharField(source='device.imei', read_only=True)
