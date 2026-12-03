@@ -27,10 +27,6 @@ export const deviceLifecycleAPI = {
     const response = await apiClient.get('/device-lifecycle-events/', { params });
     return response.data;
   },
-  create: async (data) => {
-    const response = await apiClient.post('/device-lifecycle-events/', data);
-    return response.data;
-  },
 };
 
 export const deviceModelsAPI = {
