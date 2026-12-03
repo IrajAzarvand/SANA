@@ -807,6 +807,11 @@ function DevicesTab() {
                       {isSiteAdmin && <td className="py-3 px-4">
                         <Badge variant={mgmt.variant}>{mgmt.label}</Badge>
                       </td>}
+                      <td className="py-3 px-4">
+                        <Badge variant={connectionStatusMap[connectionStatusFor(d)].variant}>
+                          {connectionStatusMap[connectionStatusFor(d)].label}
+                        </Badge>
+                      </td>
                       <td className="py-3 px-4 text-xs text-text-secondary whitespace-nowrap" title={d.last_data_received_at || ''}>
                         <span className={d.last_data_received_at ? 'text-text-primary' : 'text-text-muted'}>
                           {formatReceivedAt(d.last_data_received_at)}
