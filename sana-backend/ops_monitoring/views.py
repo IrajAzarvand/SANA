@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 from rest_framework.exceptions import PermissionDenied
 
 from accounts.permissions import IsSiteAdmin
-from fleet.models import DeviceModel
+from fleet.models import DeviceModel, SUPPORTED_TRACCAR_VERSION
 from fleet.traccar_api import (
     TraccarAPIError,
     traccar_current_positions,
@@ -307,7 +307,11 @@ class TraccarPortOperationView(APIView):
             raw_model_id = str(request.data.get("device_model_id", "")).strip()
             if not raw_model_id.isdigit():
                 return JsonResponse({"detail": "برای تعیین خودکار تنظیم Traccar، مدل دستگاه را انتخاب کنید."}, status=400)
-            model = DeviceModel.objects.filter(pk=int(raw_model_id), is_verified=True).first()
+            model = DeviceModel.objects.filter(
+                pk=int(raw_model_id),
+                is_verified=True,
+                traccar_version=SUPPORTED_TRACCAR_VERSION,
+            ).first()
             if model is None:
                 return JsonResponse({"detail": "مدل دستگاه معتبر و تأییدشده پیدا نشد."}, status=400)
             protocol = str(model.protocol or "").strip()

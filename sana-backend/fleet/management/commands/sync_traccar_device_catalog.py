@@ -8,10 +8,15 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from fleet.models import DeviceModel
+from fleet.traccar_catalog import (
+    SUPPORTED_TRACCAR_VERSION,
+    SUPPORTED_DEVICE_MODELS,
+    SUPPORTED_DEVICE_MODEL_KEYS,
+)
 
 
 SOURCE_URL = "https://www.traccar.org/devices/"
-CATALOG_VERSION = "official-current"
+UNVERIFIED_CATALOG_VERSION = "official-current"
 
 # Known multi-word manufacturer names are matched longest-first. For entries
 # without a recognizable manufacturer prefix, the full official device label
@@ -124,6 +129,11 @@ def fetch_catalog():
         match = re.search(r"\b(\d{2,5})\b", port_label)
         port = int(match.group(1)) if match else None
         key = (manufacturer.casefold(), model_name.casefold())
+        approved_key = (manufacturer.casefold(), model_name.casefold(), protocol)
+        is_verified = (
+            approved_key in SUPPORTED_DEVICE_MODEL_KEYS
+            and protocol not in {"clones", "unknown"}
+        )
         entry = {
             "manufacturer": manufacturer[:100],
             "name": model_name[:100],
@@ -134,14 +144,19 @@ def fetch_catalog():
                 f"{manufacturer}-{model_name}".lower()
             ).strip("-")[:50] or "traccar-device",
             "source_url": SOURCE_URL,
-            "traccar_version": CATALOG_VERSION,
-            "is_verified": True,
+            "traccar_version": (
+                SUPPORTED_TRACCAR_VERSION if is_verified
+                else UNVERIFIED_CATALOG_VERSION
+            ),
+            "is_verified": is_verified,
         }
         existing = catalog.get(key)
-        # If the same label appears as a generic clone and with a concrete
-        # protocol elsewhere in the official table, keep the concrete entry.
+        # Prefer an exact, reviewed v6.16.0 mapping over a generic clone entry.
         if existing is None or (
-            existing["protocol"] in {"clones", "unknown"}
+            not existing["is_verified"] and is_verified
+        ) or (
+            not existing["is_verified"]
+            and existing["protocol"] in {"clones", "unknown"}
             and protocol not in {"clones", "unknown"}
         ):
             catalog[key] = entry
@@ -152,11 +167,10 @@ def fetch_catalog():
         )
     return list(catalog.values())
 
-
 class Command(BaseCommand):
     help = (
-        "Replace the selectable SANA device-model catalog with the full device "
-        "table published on the official Traccar website."
+        "Refresh public Traccar device metadata while keeping only the reviewed "
+        f"Traccar {SUPPORTED_TRACCAR_VERSION} model allowlist selectable."
     )
 
     def add_arguments(self, parser):
@@ -169,10 +183,17 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         catalog = fetch_catalog()
         manufacturers = {item["manufacturer"] for item in catalog}
+        verified = [item for item in catalog if item["is_verified"]]
+        unverified = [item for item in catalog if not item["is_verified"]]
         self.stdout.write(
             f"Parsed {len(catalog)} unique device entries from {SOURCE_URL}"
         )
         self.stdout.write(f"Manufacturers after name parsing: {len(manufacturers)}")
+        self.stdout.write(
+            f"Public entries matching the reviewed Traccar {SUPPORTED_TRACCAR_VERSION} allowlist: {len(verified)}"
+        )
+        self.stdout.write(f"Public entries not verified for installed version: {len(unverified)}")
+        self.stdout.write(f"Reviewed version-pinned models retained: {len(SUPPORTED_DEVICE_MODELS)}")
 
         if options["dry_run"]:
             self.stdout.write(self.style.WARNING("Dry run: database was not changed."))
@@ -181,20 +202,26 @@ class Command(BaseCommand):
         created = 0
         updated = 0
         with transaction.atomic():
-            # Hide the old curated list from the picker first. Keep its rows in
-            # place so existing Device foreign keys and historical data survive.
+            # Keep only the reviewed version-pinned catalog selectable. Older
+            # rows remain in place for device/history foreign keys.
             DeviceModel.objects.update(is_verified=False)
 
-            for item in catalog:
+            # Re-seed the immutable reviewed allowlist so an earlier run of the
+            # old sync command cannot permanently downgrade these records.
+            for manufacturer, name, protocol, port in SUPPORTED_DEVICE_MODELS:
+                code = re.sub(
+                    r"[^a-z0-9]+", "-",
+                    f"{manufacturer}-{name}".lower()
+                ).strip("-")[:50] or "traccar-device"
                 _, was_created = DeviceModel.objects.update_or_create(
-                    manufacturer=item["manufacturer"],
-                    name=item["name"],
-                    traccar_version=CATALOG_VERSION,
+                    manufacturer=manufacturer,
+                    name=name,
+                    traccar_version=SUPPORTED_TRACCAR_VERSION,
                     defaults={
-                        "code": item["code"],
-                        "protocol": item["protocol"],
-                        "port": item["port"],
-                        "source_url": item["source_url"],
+                        "code": code,
+                        "protocol": protocol,
+                        "port": port,
+                        "source_url": SOURCE_URL,
                         "is_verified": True,
                     },
                 )
@@ -203,12 +230,30 @@ class Command(BaseCommand):
                 else:
                     updated += 1
 
+            for item in unverified:
+                _, was_created = DeviceModel.objects.update_or_create(
+                    manufacturer=item["manufacturer"],
+                    name=item["name"],
+                    traccar_version=UNVERIFIED_CATALOG_VERSION,
+                    defaults={
+                        "code": item["code"],
+                        "protocol": item["protocol"],
+                        "port": item["port"],
+                        "source_url": item["source_url"],
+                        "is_verified": False,
+                    },
+                )
+                if was_created:
+                    created += 1
+                else:
+                    updated += 1
+
         self.stdout.write(self.style.SUCCESS(
-            f"Catalog sync complete: {len(catalog)} entries, "
-            f"{len(manufacturers)} parsed manufacturers, "
-            f"{created} created, {updated} updated."
+            f"Catalog sync complete: {created} created, {updated} updated; "
+            f"{len(SUPPORTED_DEVICE_MODELS)} reviewed models remain selectable."
         ))
         self.stdout.write(
-            "Note: this is the current public website list, not a version-pinned "
-            "guarantee that every entry is supported by the installed Traccar 6.16.0."
+            "Only the reviewed manufacturer/model/protocol tuples from the "
+            f"Traccar {SUPPORTED_TRACCAR_VERSION} catalog are selectable. "
+            "Other public-list entries are retained as unverified metadata."
         )

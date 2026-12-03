@@ -16,7 +16,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.pagination import PageNumberPagination
 
-from .models import VehicleType, Vehicle, DeviceModel, Device, Driver, DeviceLifecycleEvent, DeviceReplacementRelation, DeviceOperation, DeviceCustomerAccessPeriod, DeviceAlertState, PersonalAlertPreference, DriverVehicleAssignment
+from .models import VehicleType, Vehicle, DeviceModel, Device, Driver, DeviceLifecycleEvent, DeviceReplacementRelation, DeviceOperation, DeviceCustomerAccessPeriod, DeviceAlertState, PersonalAlertPreference, DriverVehicleAssignment, SUPPORTED_TRACCAR_VERSION
 from .serializers import (
     VehicleTypeSerializer,
     VehicleSerializer,
@@ -242,7 +242,10 @@ class DeviceModelViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         authorized_devices = authorized_devices_for_user(self.request.user)
-        return DeviceModel.objects.filter(is_verified=True).annotate(
+        return DeviceModel.objects.filter(
+            is_verified=True,
+            traccar_version=SUPPORTED_TRACCAR_VERSION,
+        ).annotate(
             devices_count=Count(
                 'devices',
                 filter=Q(devices__in=authorized_devices),
@@ -615,7 +618,10 @@ class DeviceViewSet(viewsets.ModelViewSet):
             return
 
         catalog = list(
-            DeviceModel.objects.filter(is_verified=True)
+            DeviceModel.objects.filter(
+                is_verified=True,
+                traccar_version=SUPPORTED_TRACCAR_VERSION,
+            )
             .annotate(
                 normalized_full_label=Lower(
                     Concat('manufacturer', Value(' '), 'name')
