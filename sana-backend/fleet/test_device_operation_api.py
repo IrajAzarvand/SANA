@@ -431,3 +431,15 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
             format='json',
         )
         self.assertEqual(response.status_code, 405, response.data)
+
+    def test_replacement_relation_history_endpoint_is_read_only(self):
+        response = self.admin_client.post(
+            '/api/device-replacement-relations/',
+            {
+                'source_device': self.device.pk,
+                'replacement_device': self.device.pk,
+                'replacement_type': 'temporary_repair',
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 405, response.data)
