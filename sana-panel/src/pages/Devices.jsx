@@ -61,7 +61,7 @@ const DeviceModelCell = ({ device }) => {
     <div className="flex flex-col items-start gap-1">
       <span
         title={protocolTooltip}
-        className={`cursor-help ${hasDeviceModel(device) || hasRawTraccarModel(device)
+        className={`cursor-help ${hasDeviceModel(device)
           ? 'text-xs font-medium text-text-primary'
           : 'text-xs text-text-muted'}`}
       >
@@ -266,7 +266,7 @@ function DevicesTab() {
         setModelsLoaded(true);
       })
       .catch(() => {
-        if (!cancelled) setModelsLoadError('دریافت فهرست برندها و مدل‌های Traccar ناموفق بود.');
+        if (!cancelled) setModelsLoadError('دریافت فهرست برندها و مدل‌ها ناموفق بود.');
       });
     return () => { cancelled = true; };
   }, [editModalOpen, modelsLoaded, modelsRetry]);
