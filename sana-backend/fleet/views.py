@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, time as datetime_time
 import math
 from django.db import connection, transaction
 from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q
-from rest_framework import viewsets, filters
+from rest_framework import viewsets, filters, mixins
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
@@ -2122,7 +2122,7 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
             raise ValidationError('شرکت بایگانی شده و امکان ثبت تخصیص جدید ندارد.')
         serializer.save()
 
-class DeviceLifecycleEventViewSet(viewsets.ReadOnlyModelViewSet):
+class DeviceLifecycleEventViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """تاریخچه داخلی چرخه عمر دستگاه؛ فقط برای ادمین سایت."""
     queryset = DeviceLifecycleEvent.objects.select_related(
         'device', 'subscription', 'organization', 'user', 'vehicle', 'branch', 'performed_by'
@@ -2144,7 +2144,7 @@ class DeviceLifecycleEventViewSet(viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(event_type=event_type)
         return qs
 
-class DeviceReplacementRelationViewSet(viewsets.ReadOnlyModelViewSet):
+class DeviceReplacementRelationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """تاریخچه فقط‌خواندنی روابط جایگزینی دستگاه‌ها."""
     queryset = DeviceReplacementRelation.objects.select_related('source_device', 'replacement_device').all()
     serializer_class = DeviceReplacementRelationSerializer
