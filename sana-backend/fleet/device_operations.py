@@ -793,7 +793,7 @@ def execute_device_operation(
             branch=old_branch,
             reason=reason,
             description=description or (
-                'دستگاه مفقود شد.' if operation_type == 'lost' else 'سرقت دستگاه ثبت شد.'
+                'دستگاه مفقود شد.'
             ),
         )
 
@@ -858,35 +858,6 @@ def execute_device_operation(
                 reason='replacement',
                 description=f'به عنوان جایگزین دستگاه {device.imei} به قرارداد متصل شد.',
             )
-
-    elif operation_type == 'found':
-        if device.management_status not in {'lost', 'stolen'}:
-            raise ValidationError({
-                'device': 'فقط دستگاه مفقود یا سرقت‌شده را می‌توان پیدا‌شده ثبت کرد.'
-            })
-
-        old_status = device.management_status
-        customer = _current_customer(device, subscription)
-        device.management_status = 'ready'
-        device.vehicle = None
-        device.branch = None
-        device.current_holder_organization = None
-        device.current_holder_user = None
-        device.save()
-
-        record_device_lifecycle_event(
-            device_operation=operation,
-            device=device,
-            event_type='found',
-            performed_by=performed_by,
-            subscription=subscription,
-            organization=customer['organization'],
-            user=customer['user'],
-            reason=reason or 'other',
-            description=description or (
-                f'دستگاه پس از وضعیت {old_status} پیدا شد و آماده تعیین تکلیف است.'
-            ),
-        )
 
     elif operation_type == 'transfer_customer':
         if target_branch is not None:
