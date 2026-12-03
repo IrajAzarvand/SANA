@@ -111,7 +111,7 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
                 'target_organization': self.target_organization.pk,
                 'target_subscription': self.target_subscription.pk,
                 'target_vehicle': self.target_vehicle.pk,
-                'reason': 'transfer test',
+                'reason': 'other',
             },
             format='json',
         )
