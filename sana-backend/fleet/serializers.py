@@ -1244,41 +1244,6 @@ class DeviceLifecycleEventSerializer(serializers.ModelSerializer):
             return None
         return obj.performed_by.full_name or obj.performed_by.username
 
-    def validate(self, data):
-        device = data.get('device')
-        event_type = data.get('event_type')
-        subscription = data.get('subscription')
-        if device and device.is_archived:
-            raise serializers.ValidationError({'device': 'برای ثبت رویداد جدید، ابتدا دستگاه را از بایگانی خارج کنید.'})
-        if event_type == 'assigned_to_contract' and not subscription:
-            raise serializers.ValidationError({'subscription': 'برای اتصال به قرارداد، انتخاب قرارداد الزامی است'})
-        if event_type == 'returned' and device and device.subscription_links.filter(unassigned_at__isnull=True).exists():
-            raise serializers.ValidationError({'device': 'دستگاه تا زمانی که قرارداد فعال دارد نمی‌تواند به سانا برگردانده شود'})
-        if subscription and device:
-            if not subscription.subscription_devices.filter(device=device).exists():
-                raise serializers.ValidationError({'subscription': 'این دستگاه در سابقه این قرارداد وجود ندارد'})
-        return data
-
-    def create(self, validated_data):
-        from .lifecycle import record_device_lifecycle_event
-        device = validated_data.pop('device')
-        event_type = validated_data.pop('event_type')
-        request = self.context.get('request')
-        performed_by = request.user if request else None
-        subscription = validated_data.get('subscription')
-        if subscription is not None:
-            # Lifecycle events attached to a contract must identify the
-            # contract customer, not the device's legal owner.
-            validated_data['organization'] = subscription.organization
-            validated_data['user'] = subscription.user
-        return record_device_lifecycle_event(
-            device=device,
-            event_type=event_type,
-            performed_by=performed_by,
-            **validated_data,
-        )
-
-
 class DeviceReplacementRelationSerializer(serializers.ModelSerializer):
     replacement_type_display = serializers.CharField(source='get_replacement_type_display', read_only=True)
     source_device_imei = serializers.CharField(source='source_device.imei', read_only=True)
