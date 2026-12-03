@@ -564,6 +564,10 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
         self.assertNotIn('outcome_action', {
             field.name for field in DeviceOperation._meta.get_fields()
         })
+        from fleet.models import DeviceReplacementRelation
+        self.assertNotIn('returned_at', {
+            field.name for field in DeviceReplacementRelation._meta.get_fields()
+        })
 
 
 class SingleOpenDeviceRelationshipTests(TestCase):
