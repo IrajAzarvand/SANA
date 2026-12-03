@@ -410,6 +410,12 @@ class DeviceOperation(models.Model):
     ]
 
     operation_type = models.CharField(max_length=40, choices=OPERATION_TYPE_CHOICES, verbose_name='نوع عملیات')
+    REASON_CHOICES = [
+        ('repair', 'تعمیر'),
+        ('replacement', 'تعویض'),
+        ('defective', 'خرابی'),
+        ('other', 'سایر'),
+    ]
     device = models.ForeignKey(Device, on_delete=models.PROTECT, related_name='operations', verbose_name='دستگاه')
     replacement_device = models.ForeignKey(
         Device, on_delete=models.PROTECT, null=True, blank=True,
@@ -445,7 +451,7 @@ class DeviceOperation(models.Model):
         blank=True,
         verbose_name='نوع جایگزینی'
     )
-    reason = models.CharField(max_length=30, blank=True, verbose_name='دلیل')
+    reason = models.CharField(max_length=30, choices=REASON_CHOICES, blank=True, verbose_name='دلیل')
     description = models.TextField(blank=True, verbose_name='شرح')
     old_status = models.CharField(max_length=20, blank=True, verbose_name='وضعیت قبلی')
     new_status = models.CharField(max_length=20, blank=True, verbose_name='وضعیت جدید')
