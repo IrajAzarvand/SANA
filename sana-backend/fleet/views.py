@@ -1547,13 +1547,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
             if server_received_at is not None and timezone.is_naive(server_received_at):
                 server_received_at = timezone.make_aware(server_received_at)
 
-            fresh = (
-                server_received_at is not None
-                and 0 <= (now - server_received_at).total_seconds() <= 300
-            )
-            traccar_status = str((traccar_device or {}).get('status') or '').lower()
-            is_online = traccar_status == 'online' and fresh
-
             latitude = longitude = None
             position_id = None
             valid = False
