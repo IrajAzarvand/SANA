@@ -2144,7 +2144,7 @@ class DeviceLifecycleEventViewSet(viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(event_type=event_type)
         return qs
 
-class DeviceReplacementRelationViewSet(viewsets.ModelViewSet):
+class DeviceReplacementRelationViewSet(viewsets.ReadOnlyModelViewSet):
     """رابطه‌های جایگزینی دستگاه‌ها؛ تغییر/ثبت فقط توسط ادمین سایت."""
     queryset = DeviceReplacementRelation.objects.select_related('source_device', 'replacement_device').all()
     serializer_class = DeviceReplacementRelationSerializer
