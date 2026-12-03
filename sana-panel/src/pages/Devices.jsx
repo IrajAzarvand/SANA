@@ -231,6 +231,7 @@ function DevicesTab() {
     };
   }, [refetch]);
   useEffect(() => {
+    if (isPersonal) return undefined;
     let cancelled = false;
     let timer = null;
     const poll = async () => {
@@ -255,7 +256,7 @@ function DevicesTab() {
       cancelled = true;
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, []);
+  }, [isPersonal]);
 
   const connectionByDevice = useMemo(
     () => new Map(connectionPositions.map((row) => [Number(row.device_id), row])),
