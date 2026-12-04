@@ -530,6 +530,12 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                             </span>
                           </div>
 
+                          {operation.performed_by_name && (
+                            <div className="text-xs text-text-secondary mt-2">
+                              انجام‌دهنده: {operation.performed_by_name}
+                            </div>
+                          )}
+
                           <div className="flex flex-wrap gap-2 mt-3 text-[11px] text-text-muted">
                             {operation.old_status && (
                               <span>وضعیت قبل: {getManagementStatus(operation.old_status).label}</span>
@@ -599,6 +605,11 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                       {getManagementStatus(event.new_status).label}
                     </Badge>
                   </div>
+                  {event.performed_by_name && (
+                    <div className="text-xs text-text-secondary mt-2">
+                      انجام‌دهنده: {event.performed_by_name}
+                    </div>
+                  )}
                   {event.reason_display && <div className="text-xs text-text-secondary mt-2">دلیل: {event.reason_display}</div>}
                   {event.description && <div className="text-xs text-text-secondary mt-2 leading-6">{event.description}</div>}
                   {(event.subscription_number || event.organization_name || event.vehicle_plate) && (
