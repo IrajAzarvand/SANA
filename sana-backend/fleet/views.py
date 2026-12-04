@@ -288,11 +288,9 @@ class VehicleViewSet(viewsets.ModelViewSet):
             if not vehicle.is_archived:
                 return Response({'detail': 'این خودرو بایگانی نشده است.'}, status=409)
             vehicle.is_archived = False
-            vehicle.archived_at = None
-            vehicle.archived_by = None
             vehicle.restored_at = timezone.now()
             vehicle.restored_by = request.user
-            vehicle.save(update_fields=['is_archived', 'archived_at', 'archived_by', 'restored_at', 'restored_by', 'updated_at'])
+            vehicle.save(update_fields=['is_archived', 'restored_at', 'restored_by', 'updated_at'])
         return Response({'detail': 'خودرو با موفقیت از بایگانی خارج شد.', 'id': vehicle.pk})
 
     def perform_update(self, serializer):
@@ -2235,7 +2233,23 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
         ):
             from rest_framework.exceptions import ValidationError
             raise ValidationError('شرکت بایگانی شده و امکان ثبت تخصیص جدید ندارد.')
-        serializer.save()
+        with transaction.atomic():
+            if vehicle is not None:
+                locked_vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
+                if locked_vehicle.is_archived:
+                    from rest_framework.exceptions import ValidationError
+                    raise ValidationError({'vehicle': 'خودروی بایگانی‌شده قابل تخصیص راننده نیست.'})
+            serializer.save()
+
+    def perform_update(self, serializer):
+        vehicle = serializer.validated_data.get('vehicle', serializer.instance.vehicle)
+        with transaction.atomic():
+            if vehicle is not None:
+                locked_vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
+                if locked_vehicle.is_archived:
+                    from rest_framework.exceptions import ValidationError
+                    raise ValidationError({'vehicle': 'خودروی بایگانی‌شده قابل تخصیص راننده نیست.'})
+            serializer.save()
 
 class DeviceLifecycleEventViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """تاریخچه داخلی چرخه عمر دستگاه؛ فقط برای ادمین سایت."""
