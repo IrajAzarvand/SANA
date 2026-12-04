@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 
 from accounts.models import User
 from fleet.models import Driver, DriverVehicleAssignment, Vehicle
-from organizations.models import Organization
+from organizations.models import Branch, Organization
 
 
 class DriverArchiveApiTests(TestCase):
@@ -35,12 +35,18 @@ class DriverArchiveApiTests(TestCase):
             role='main_user',
             organization=self.other_organization,
         )
+        self.branch = Branch.objects.create(
+            organization=self.organization,
+            name='شعبه بایگانی',
+            code='DRV-ARCHIVE-BR',
+        )
         self.branch_manager = User.objects.create_user(
             username='driver-archive-branch-manager',
             password='test-password',
             account_type='organization',
             role='branch_manager',
             organization=self.organization,
+            branch=self.branch,
         )
         self.personal_user = User.objects.create_user(
             username='driver-archive-personal',
