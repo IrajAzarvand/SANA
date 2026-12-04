@@ -1149,6 +1149,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
 
 class DriverSerializer(serializers.ModelSerializer):
     national_id = serializers.CharField(required=False, allow_blank=True, max_length=10)
+    mobile = serializers.CharField(max_length=11)
 
     organization_name = serializers.CharField(source='organization.name', read_only=True)
 
@@ -1185,6 +1186,12 @@ class DriverSerializer(serializers.ModelSerializer):
             return ''
         if len(normalized) != 10 or not normalized.isascii() or not normalized.isdigit():
             raise serializers.ValidationError('کد ملی باید دقیقاً ۱۰ رقم باشد.')
+        return normalized
+
+    def validate_mobile(self, value):
+        normalized = value.strip().translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789'))
+        if len(normalized) != 11 or not normalized.startswith('09') or not normalized.isascii() or not normalized.isdigit():
+            raise serializers.ValidationError('شماره موبایل باید دقیقاً ۱۱ رقم و با ۰۹ شروع شود.')
         return normalized
 
     def get_full_name(self, obj):
