@@ -243,8 +243,9 @@ class VehicleViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if self.action in ['create', 'update', 'partial_update']:
-            user = self.request.user
-            if user.is_site_admin or user.is_main_user or user.is_personal_user:
+            request = getattr(self, 'request', None)
+            user = getattr(request, 'user', None)
+            if user is not None and getattr(user, 'is_personal_user', False):
                 return [IsAuthenticated()]
             return [IsMainUserOrSiteAdmin()]
         if self.action == 'destroy':
