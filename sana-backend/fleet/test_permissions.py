@@ -6,7 +6,9 @@ from rest_framework.permissions import IsAuthenticated
 from accounts.permissions import IsMainUserOrSiteAdmin, IsOrganizationMember, IsSiteAdmin
 from fleet.views import (
     DeviceLifecycleEventViewSet,
-    DeviceOperationViewSet,\n    DeviceOwnershipHistoryViewSet,\n    DeviceCustomerAccessPeriodViewSet,
+    DeviceOperationViewSet,
+    DeviceOwnershipHistoryViewSet,
+    DeviceCustomerAccessPeriodViewSet,
     DeviceReplacementRelationViewSet,
     DeviceViewSet,
     DriverVehicleAssignmentViewSet,
@@ -45,7 +47,9 @@ class DeviceManagementPermissionTests(SimpleTestCase):
 
     def test_device_history_endpoints_are_read_only(self):
         for view_class, expected_permission in (
-            (DeviceLifecycleEventViewSet, IsSiteAdmin),\n            (DeviceOwnershipHistoryViewSet, IsSiteAdmin),\n            (DeviceCustomerAccessPeriodViewSet, IsSiteAdmin),
+            (DeviceLifecycleEventViewSet, IsSiteAdmin),
+            (DeviceOwnershipHistoryViewSet, IsSiteAdmin),
+            (DeviceCustomerAccessPeriodViewSet, IsSiteAdmin),
             (DeviceReplacementRelationViewSet, IsAuthenticated),
         ):
             with self.subTest(view=view_class.__name__):
