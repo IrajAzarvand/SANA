@@ -1161,3 +1161,113 @@ class LostDevicePermanentReplacementOwnershipTests(TestCase):
             replacement_device=replacement,
             replacement_type='permanent_replacement',
         ).exists())
+
+
+
+class LostDeviceOwnershipBoundaryTests(TestCase):
+    def setUp(self):
+        self.customer = Organization.objects.create(
+            name='Lost Ownership Boundary Customer',
+            code='LOST-OWNERSHIP-BOUNDARY-CUSTOMER',
+        )
+        self.legal_owner = User.objects.create_user(
+            username='lost-ownership-legal-owner',
+            password='test-password',
+            account_type='personal',
+            role='personal_user',
+        )
+        today = timezone.localdate()
+        self.subscription = Subscription.objects.create(
+            contract_number='LOST-OWNERSHIP-BOUNDARY-CONTRACT',
+            customer_type='organization',
+            organization=self.customer,
+            start_date=today,
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+
+    def test_lost_permanent_replacement_transfers_personal_legal_owner(self):
+        from fleet.device_operations import execute_device_operation
+
+        today = timezone.localdate()
+        source = Device.objects.create(
+            imei='860000000009985',
+            owner_user=self.legal_owner,
+            current_holder_organization=self.customer,
+            management_status='installed',
+        )
+        source_link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=source,
+            start_date=today,
+            end_date=today + timedelta(days=15),
+        )
+        source_ownership = DeviceOwnershipHistory.objects.create(
+            device=source,
+            owner_user=self.legal_owner,
+            started_at=timezone.now() - timedelta(days=2),
+            reason='initial',
+        )
+        replacement = Device.objects.create(
+            imei='860000000009986',
+            management_status='warehouse',
+        )
+
+        execute_device_operation(
+            device=source,
+            operation_type='lost',
+            performed_by=None,
+            replacement_device=replacement,
+            subscription=self.subscription,
+            replacement_type='permanent_replacement',
+            reason='replacement',
+        )
+
+        source.refresh_from_db()
+        replacement.refresh_from_db()
+        source_link.refresh_from_db()
+        source_ownership.refresh_from_db()
+        replacement_ownership = DeviceOwnershipHistory.objects.get(
+            device=replacement,
+            ended_at__isnull=True,
+        )
+
+        self.assertEqual(source.management_status, 'lost')
+        self.assertIsNone(source.organization_id)
+        self.assertIsNone(source.owner_user_id)
+        self.assertIsNotNone(source_ownership.ended_at)
+        self.assertEqual(replacement.organization_id, None)
+        self.assertEqual(replacement.owner_user_id, self.legal_owner.pk)
+        self.assertEqual(replacement_ownership.organization_id, None)
+        self.assertEqual(replacement_ownership.owner_user_id, self.legal_owner.pk)
+        self.assertIsNotNone(source_link.unassigned_at)
+
+    def test_lost_without_replacement_preserves_legal_ownership(self):
+        from fleet.device_operations import execute_device_operation
+
+        source = Device.objects.create(
+            imei='860000000009987',
+            owner_user=self.legal_owner,
+            current_holder_organization=self.customer,
+            management_status='installed',
+        )
+        source_ownership = DeviceOwnershipHistory.objects.create(
+            device=source,
+            owner_user=self.legal_owner,
+            started_at=timezone.now() - timedelta(days=2),
+            reason='initial',
+        )
+
+        execute_device_operation(
+            device=source,
+            operation_type='lost',
+            performed_by=None,
+            reason='lost_without_replacement',
+        )
+
+        source.refresh_from_db()
+        source_ownership.refresh_from_db()
+        self.assertEqual(source.management_status, 'lost')
+        self.assertEqual(source.owner_user_id, self.legal_owner.pk)
+        self.assertIsNone(source.organization_id)
+        self.assertIsNone(source_ownership.ended_at)
