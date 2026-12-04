@@ -53,6 +53,12 @@ class DriverMutationTenantSecurityTests(TestCase):
             organization=self.organization_a,
             branch=self.branch_a,
         )
+        self.site_admin = User.objects.create_user(
+            username='driver-security-admin',
+            password='test-password',
+            account_type='admin',
+            role='site_admin',
+        )
         self.own_driver = Driver.objects.create(
             organization=self.organization_a,
             branch=self.branch_a,
@@ -129,3 +135,143 @@ class DriverMutationTenantSecurityTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.own_driver.refresh_from_db()
         self.assertEqual(self.own_driver.branch_id, self.branch_a.id)
+
+
+    def test_main_user_can_register_driver_for_own_organization(self):
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            '/api/drivers/',
+            self.payload(self.branch_a.id),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        driver = Driver.objects.get(mobile='09120000002')
+        self.assertEqual(driver.organization_id, self.organization_a.id)
+        self.assertEqual(driver.branch_id, self.branch_a.id)
+
+    def test_site_admin_can_register_driver_for_selected_active_organization(self):
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.post(
+            '/api/drivers/',
+            {
+                **self.payload(self.branch_b.id),
+                'organization': self.organization_b.id,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        driver = Driver.objects.get(mobile='09120000002')
+        self.assertEqual(driver.organization_id, self.organization_b.id)
+        self.assertEqual(driver.branch_id, self.branch_b.id)
+
+    def test_site_admin_selected_organization_is_not_overridden_by_account_organization(self):
+        self.site_admin.organization = self.organization_a
+        self.site_admin.save(update_fields=['organization'])
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.post(
+            '/api/drivers/',
+            {
+                **self.payload(self.branch_b.id),
+                'organization': self.organization_b.id,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        driver = Driver.objects.get(mobile='09120000002')
+        self.assertEqual(driver.organization_id, self.organization_b.id)
+
+    def test_site_admin_must_select_organization_to_register_driver(self):
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.post(
+            '/api/drivers/',
+            self.payload(None),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Driver.objects.filter(mobile='09120000002').exists())
+
+    def test_site_admin_cannot_register_driver_in_inactive_organization(self):
+        self.organization_b.status = 'inactive'
+        self.organization_b.save(update_fields=['status'])
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.post(
+            '/api/drivers/',
+            {
+                **self.payload(None),
+                'organization': self.organization_b.id,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Driver.objects.filter(mobile='09120000002').exists())
+
+    def test_site_admin_cannot_select_branch_from_another_organization(self):
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.post(
+            '/api/drivers/',
+            {
+                **self.payload(self.branch_a.id),
+                'organization': self.organization_b.id,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Driver.objects.filter(mobile='09120000002').exists())
+
+    def test_main_user_cannot_register_driver_in_inactive_organization(self):
+        self.organization_a.status = 'inactive'
+        self.organization_a.save(update_fields=['status'])
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            '/api/drivers/',
+            self.payload(self.branch_a.id),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Driver.objects.filter(mobile='09120000002').exists())
+
+    def test_main_user_cannot_register_driver_in_inactive_branch(self):
+        self.branch_a.status = 'inactive'
+        self.branch_a.save(update_fields=['status'])
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            '/api/drivers/',
+            self.payload(self.branch_a.id),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Driver.objects.filter(mobile='09120000002').exists())
+
+
+    def test_site_admin_cannot_register_driver_in_inactive_branch(self):
+        self.branch_b.status = 'inactive'
+        self.branch_b.save(update_fields=['status'])
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.post(
+            '/api/drivers/',
+            {
+                **self.payload(self.branch_b.id),
+                'organization': self.organization_b.id,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Driver.objects.filter(mobile='09120000002').exists())
