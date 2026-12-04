@@ -2,7 +2,9 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from fleet.models import Driver
+from django.utils import timezone
+
+from fleet.models import Driver, DriverVehicleAssignment, Vehicle
 from organizations.models import Branch, Organization
 
 
@@ -275,3 +277,255 @@ class DriverMutationTenantSecurityTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Driver.objects.filter(mobile='09120000002').exists())
+
+
+    def _edit_payload(self, **overrides):
+        payload = {
+            'first_name': 'نام ویرایش‌شده',
+            'last_name': 'نام خانوادگی ویرایش‌شده',
+            'national_id': '0012345678',
+            'mobile': '09123334444',
+            'personnel_code': 'EMP-EDIT-01',
+            'position': 'senior',
+            'license_number': 'LIC-EDIT-01',
+            'license_type': 'base1',
+            'license_expiry': '2028-10-12',
+            'organization': self.organization_a.id,
+            'branch': self.branch_a2.id,
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_main_user_can_update_all_driver_profile_fields_and_move_within_own_company(self):
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.put(
+            f'/api/drivers/{self.own_driver.id}/',
+            self._edit_payload(),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.first_name, 'نام ویرایش‌شده')
+        self.assertEqual(self.own_driver.last_name, 'نام خانوادگی ویرایش‌شده')
+        self.assertEqual(self.own_driver.national_id, '0012345678')
+        self.assertEqual(self.own_driver.mobile, '09123334444')
+        self.assertEqual(self.own_driver.personnel_code, 'EMP-EDIT-01')
+        self.assertEqual(self.own_driver.position, 'senior')
+        self.assertEqual(self.own_driver.license_number, 'LIC-EDIT-01')
+        self.assertEqual(self.own_driver.license_type, 'base1')
+        self.assertEqual(str(self.own_driver.license_expiry), '2028-10-12')
+        self.assertEqual(self.own_driver.organization_id, self.organization_a.id)
+        self.assertEqual(self.own_driver.branch_id, self.branch_a2.id)
+
+    def test_site_admin_can_update_all_driver_profile_fields_without_changing_legal_company(self):
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.put(
+            f'/api/drivers/{self.own_driver.id}/',
+            self._edit_payload(branch=self.branch_a2.id),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.first_name, 'نام ویرایش‌شده')
+        self.assertEqual(self.own_driver.last_name, 'نام خانوادگی ویرایش‌شده')
+        self.assertEqual(self.own_driver.national_id, '0012345678')
+        self.assertEqual(self.own_driver.mobile, '09123334444')
+        self.assertEqual(self.own_driver.personnel_code, 'EMP-EDIT-01')
+        self.assertEqual(self.own_driver.position, 'senior')
+        self.assertEqual(self.own_driver.license_number, 'LIC-EDIT-01')
+        self.assertEqual(self.own_driver.license_type, 'base1')
+        self.assertEqual(str(self.own_driver.license_expiry), '2028-10-12')
+        self.assertEqual(self.own_driver.organization_id, self.organization_a.id)
+        self.assertEqual(self.own_driver.branch_id, self.branch_a2.id)
+
+    def test_partial_update_preserves_every_unsupplied_profile_field_and_relationship(self):
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {'mobile': '09129998877'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.mobile, '09129998877')
+        self.assertEqual(self.own_driver.first_name, 'راننده')
+        self.assertEqual(self.own_driver.last_name, 'خودمان')
+        self.assertEqual(self.own_driver.organization_id, self.organization_a.id)
+        self.assertEqual(self.own_driver.branch_id, self.branch_a.id)
+
+    def test_main_user_cannot_move_driver_to_another_company_branch(self):
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {'branch': self.branch_b.id},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.branch_id, self.branch_a.id)
+
+    def test_main_user_cannot_change_driver_legal_company(self):
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {'organization': self.organization_b.id},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.organization_id, self.organization_a.id)
+
+    def test_site_admin_cannot_change_driver_legal_company(self):
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {'organization': self.organization_b.id},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.organization_id, self.organization_a.id)
+
+    def test_site_admin_cannot_move_driver_to_another_company_branch(self):
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {'branch': self.branch_b.id},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.branch_id, self.branch_a.id)
+
+    def test_personal_customer_cannot_edit_driver(self):
+        self.client.force_authenticate(user=self.personal_user)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {'first_name': 'غیرمجاز'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.first_name, 'راننده')
+
+    def test_branch_manager_cannot_edit_driver(self):
+        self.client.force_authenticate(user=self.branch_manager)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {'first_name': 'غیرمجاز'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.first_name, 'راننده')
+
+    def test_main_user_cannot_edit_foreign_company_driver_by_id(self):
+        foreign_driver = Driver.objects.create(
+            organization=self.organization_b,
+            branch=self.branch_b,
+            first_name='راننده',
+            last_name='شرکت دیگر',
+            mobile='09125556666',
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/drivers/{foreign_driver.id}/',
+            {'first_name': 'تغییر غیرمجاز'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 404)
+        foreign_driver.refresh_from_db()
+        self.assertEqual(foreign_driver.first_name, 'راننده')
+
+    def test_unrelated_edit_is_allowed_when_existing_branch_is_inactive(self):
+        self.branch_a.status = 'inactive'
+        self.branch_a.save(update_fields=['status'])
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {'last_name': 'ویرایش با حفظ شعبه قدیمی'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.last_name, 'ویرایش با حفظ شعبه قدیمی')
+        self.assertEqual(self.own_driver.branch_id, self.branch_a.id)
+
+    def test_site_admin_can_edit_driver_while_preserving_inactive_company_and_branch(self):
+        self.organization_a.status = 'inactive'
+        self.organization_a.save(update_fields=['status'])
+        self.branch_a.status = 'inactive'
+        self.branch_a.save(update_fields=['status'])
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {'mobile': '09127776655'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.mobile, '09127776655')
+        self.assertEqual(self.own_driver.organization_id, self.organization_a.id)
+        self.assertEqual(self.own_driver.branch_id, self.branch_a.id)
+
+    def test_editing_driver_does_not_modify_existing_vehicle_assignment_history(self):
+        vehicle = Vehicle.objects.create(
+            organization=self.organization_a,
+            branch=self.branch_a,
+            plate='12الف345',
+        )
+        assignment = DriverVehicleAssignment.objects.create(
+            driver=self.own_driver,
+            vehicle=vehicle,
+            started_at=timezone.now(),
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {'mobile': '09128887766'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.driver_id, self.own_driver.id)
+        self.assertEqual(assignment.vehicle_id, vehicle.id)
+        self.assertIsNone(assignment.ended_at)
+
+    def test_invalid_position_is_rejected_without_partial_mutation(self):
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {'first_name': 'نباید ذخیره شود', 'position': 'not-a-position'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.first_name, 'راننده')
