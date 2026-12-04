@@ -110,7 +110,7 @@ class VehicleDeviceServiceStatusTests(TestCase):
             'active',
         )
 
-    def test_attached_device_without_valid_customer_service_is_not_reported_as_absent(self):
+    def test_device_without_valid_customer_access_remains_hidden(self):
         vehicle = self.make_vehicle(
             '72الف702', organization=self.organization, branch=self.branch,
         )
@@ -118,6 +118,21 @@ class VehicleDeviceServiceStatusTests(TestCase):
             vehicle,
             '860000000007103',
             contract_status='suspended',
+        )
+
+        self.assertEqual(
+            self.vehicle_status(self.main_user, vehicle),
+            'none',
+        )
+
+    def test_authorized_but_faulty_device_is_reported_as_inactive(self):
+        vehicle = self.make_vehicle(
+            '72الف704', organization=self.organization, branch=self.branch,
+        )
+        self.attach_organization_device(
+            vehicle,
+            '860000000007106',
+            management_status='faulty',
         )
 
         self.assertEqual(
