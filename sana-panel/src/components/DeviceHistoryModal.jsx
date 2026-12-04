@@ -11,7 +11,7 @@ import {
   devicesAPI,
   deviceLifecycleAPI,
   deviceReplacementAPI,
-  deviceOperationsAPI,
+  deviceOperationsAPI,\n  deviceOwnershipHistoryAPI,\n  deviceCustomerAccessHistoryAPI,
   vehiclesAPI,
   usersAPI,
 } from '../api/services/fleet';
@@ -56,7 +56,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
   const [historyDevice, setHistoryDevice] = useState(null);
   const [historyEvents, setHistoryEvents] = useState([]);
   const [replacementRelations, setReplacementRelations] = useState([]);
-  const [operationHistory, setOperationHistory] = useState([]);
+  const [operationHistory, setOperationHistory] = useState([]);\n  const [ownershipHistory, setOwnershipHistory] = useState([]);\n  const [customerAccessHistory, setCustomerAccessHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const { isSiteAdmin } = useAuth();
@@ -117,7 +117,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         setHistoryDevice(device);
         setHistoryEvents(Array.isArray(historyResult) ? historyResult : historyResult.results || []);
         setReplacementRelations(Array.isArray(replacementResult) ? replacementResult : replacementResult.results || []);
-        setOperationHistory(Array.isArray(operationResult) ? operationResult : operationResult.results || []);
+        setOperationHistory(Array.isArray(operationResult) ? operationResult : operationResult.results || []);\n        setOwnershipHistory(ownershipResult);\n        setCustomerAccessHistory(accessResult);
         try {
           const warehouseList = await fetchAllPages(
             devicesAPI.list,
@@ -433,7 +433,62 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
               </div>
             </div>
 
-            <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1">
+            <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1">\n
+              {isSiteAdmin && (
+                <>
+                  <div className="rounded-card border border-border-base bg-bg-base p-4 space-y-3">
+                    <div className="text-sm font-semibold text-text-primary">تاریخچه مالکیت قانونی</div>
+                    {ownershipHistory.length === 0 ? (
+                      <div className="text-xs text-text-muted text-center py-3">سابقه مالکیتی ثبت نشده است.</div>
+                    ) : (
+                      <div className="space-y-2">
+                        {ownershipHistory.map((period) => (
+                          <div key={period.id} className="rounded-card border border-border-base bg-bg-surface p-3">
+                            <div className="text-sm font-medium text-text-primary">
+                              {period.organization_name || period.owner_name || 'مالک ثبت‌نشده'}
+                            </div>
+                            <div className="mt-2 text-[11px] text-text-muted">
+                              از {period.started_at ? toJalali(period.started_at) : '—'}
+                              {' '}تا{' '}
+                              {period.ended_at ? toJalali(period.ended_at) : 'اکنون'}
+                            </div>
+                            {period.reason && <div className="mt-2 text-xs text-text-secondary">دلیل: {period.reason}</div>}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-card border border-border-base bg-bg-base p-4 space-y-3">
+                    <div className="text-sm font-semibold text-text-primary">تاریخچه دسترسی مشتری</div>
+                    {customerAccessHistory.length === 0 ? (
+                      <div className="text-xs text-text-muted text-center py-3">سابقه دسترسی مشتری ثبت نشده است.</div>
+                    ) : (
+                      <div className="space-y-2">
+                        {customerAccessHistory.map((period) => (
+                          <div key={period.id} className="rounded-card border border-border-base bg-bg-surface p-3">
+                            <div className="text-sm font-medium text-text-primary">
+                              {period.organization_name || period.user_name || 'مشتری ثبت‌نشده'}
+                            </div>
+                            <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-text-muted">
+                              {period.subscription_number && <span>قرارداد: {period.subscription_number}</span>}
+                              {period.branch_name && <span>شعبه: {period.branch_name}</span>}
+                            </div>
+                            <div className="mt-2 text-[11px] text-text-muted">
+                              از {period.started_at ? toJalali(period.started_at) : '—'}
+                              {' '}تا{' '}
+                              {period.ended_at ? toJalali(period.ended_at) : 'اکنون'}
+                            </div>
+                            {period.reason && <div className="mt-2 text-xs text-text-secondary">دلیل: {period.reason}</div>}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+
               {operationHistory.length > 0 && (
                 <div className="rounded-card border border-border-base bg-bg-base p-4 space-y-3">
                   <div className="text-sm font-semibold text-text-primary">سوابق عملیات دستگاه</div>
