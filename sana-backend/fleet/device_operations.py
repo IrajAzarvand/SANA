@@ -890,8 +890,11 @@ def execute_device_operation(
         _close_customer_access(device)
         old_org = customer['organization']
         old_user = customer['user']
+        legal_owner_org = device.organization
+        legal_owner_user = device.owner_user
 
-        # مفقودی/سرقت مالکیت و قرارداد را لغو نمی‌کند؛ فقط نصب فعلی را جدا می‌کند.
+        # مفقودی/سرقت مالکیت را به‌تنهایی لغو نمی‌کند؛ اما در جایگزینی دائمی
+        # مالکیت قانونی نیز مانند سایر مسیرهای جایگزینی به دستگاه جدید منتقل می‌شود.
         device.vehicle = None
         device.current_holder_organization = old_org
         device.current_holder_user = old_user
@@ -924,8 +927,11 @@ def execute_device_operation(
             )
             if replacement_type == 'permanent_replacement':
                 _close_active_link(device, operation)
-                replacement_device.organization = device.organization
-                replacement_device.owner_user = device.owner_user
+                _close_ownership(device, replacement_date)
+                device.organization = None
+                device.owner_user = None
+                replacement_device.organization = legal_owner_org
+                replacement_device.owner_user = legal_owner_user
             replacement_device.save()
 
             if replacement_type == 'permanent_replacement' and (
