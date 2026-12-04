@@ -29,6 +29,21 @@ export const deviceLifecycleAPI = {
   },
 };
 
+
+export const deviceOwnershipHistoryAPI = {
+  list: async (params = {}) => {
+    const response = await apiClient.get('/device-ownership-history/', { params });
+    return response.data;
+  },
+};
+
+export const deviceCustomerAccessHistoryAPI = {
+  list: async (params = {}) => {
+    const response = await apiClient.get('/device-customer-access-history/', { params });
+    return response.data;
+  },
+};
+
 export const deviceModelsAPI = {
   list: async (params = {}) => {
     const response = await apiClient.get('/device-models/', { params });
