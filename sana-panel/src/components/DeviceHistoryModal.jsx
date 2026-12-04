@@ -95,6 +95,8 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
       setHistoryEvents([]);
       setReplacementRelations([]);
       setOperationHistory([]);
+      setOwnershipHistory([]);
+      setCustomerAccessHistory([]);
       setHistoryError('');
       return undefined;
     }
@@ -145,6 +147,8 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         setHistoryEvents([]);
         setReplacementRelations([]);
         setOperationHistory([]);
+        setOwnershipHistory([]);
+        setCustomerAccessHistory([]);
         setHistoryError('خطا در دریافت تاریخچه دستگاه');
       } finally {
         if (!cancelled) setHistoryLoading(false);
