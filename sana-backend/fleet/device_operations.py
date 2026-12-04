@@ -753,10 +753,6 @@ def execute_device_operation(
         _ensure_vehicle_available(previous_vehicle, excluding_device_ids=(device.pk, replacement_device.pk))
         customer = _current_customer(device, subscription)
         _close_customer_access(device)
-        if replacement_type == 'permanent_replacement':
-            # A permanent replacement ends the source device's contract link;
-            # temporary replacement keeps that historical link open for return.
-            _close_active_link(device, operation)
         # Do not leave the faulty source attached to the vehicle assigned to its replacement.
         if device.vehicle_id is not None:
             device.vehicle = None
@@ -771,6 +767,10 @@ def execute_device_operation(
             source_link, replacement_start_date, replacement_end_date = (
                 _replacement_assignment_window(device, subscription, replacement_date)
             )
+
+        if replacement_type == 'permanent_replacement':
+            # Compute the replacement window while the source contract link is still open.
+            _close_active_link(device, operation)
 
         DeviceReplacementRelation.objects.create(
             source_device=device,
