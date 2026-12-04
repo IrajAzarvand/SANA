@@ -2162,13 +2162,22 @@ class DriverViewSet(viewsets.ModelViewSet):
     ordering_fields = ['last_name', 'created_at']
 
     def get_permissions(self):
-        if self.action in ['create', 'update', 'partial_update', 'destroy']:
+        if self.action in ['create', 'update', 'partial_update', 'destroy', 'archive']:
             return [IsMainUserOrSiteAdmin()]
+        if self.action == 'restore':
+            return [IsSiteAdmin()]
         return super().get_permissions()
 
     def get_queryset(self):
         user = self.request.user
         qs = Driver.objects.select_related('organization', 'branch')
+        include_archived = (
+            user.is_site_admin
+            and self.action == 'list'
+            and self.request.query_params.get('include_archived') in {'1', 'true', 'yes'}
+        )
+        if not include_archived and self.action != 'restore':
+            qs = qs.filter(is_archived=False)
         if user.is_branch_manager and branch_manager_organization_id(user) is None:
             return qs.none()
 
@@ -2203,6 +2212,41 @@ class DriverViewSet(viewsets.ModelViewSet):
                 'organization': 'ثبت راننده فقط برای شرکت فعال امکان‌پذیر است.'
             })
         serializer.save()
+
+    def destroy(self, request, *args, **kwargs):
+        return Response({'detail': 'حذف دائمی راننده مجاز نیست؛ از عملیات بایگانی استفاده کنید.'}, status=405)
+
+    @action(detail=True, methods=['post'], url_path='archive')
+    def archive(self, request, pk=None):
+        with transaction.atomic():
+            driver = self.get_object()
+            driver = Driver.objects.select_for_update().get(pk=driver.pk)
+            if driver.is_archived:
+                return Response({'detail': 'این راننده قبلاً بایگانی شده است.'}, status=409)
+            confirmation = str(request.data.get('confirm_name') or '').strip()
+            full_name = f'{driver.first_name} {driver.last_name}'.strip()
+            if confirmation != full_name:
+                raise ValidationError({'confirm_name': 'نام واردشده با نام کامل راننده مطابقت ندارد.'})
+            if DriverVehicleAssignment.objects.filter(driver_id=driver.pk, ended_at__isnull=True).exists():
+                raise ValidationError({'detail': 'ابتدا تخصیص فعال راننده به خودرو را پایان دهید؛ سپس راننده قابل بایگانی است.'})
+            driver.is_archived = True
+            driver.archived_at = timezone.now()
+            driver.archived_by = request.user
+            driver.save(update_fields=['is_archived', 'archived_at', 'archived_by', 'updated_at'])
+        return Response({'detail': 'راننده با موفقیت بایگانی شد.', 'id': driver.pk})
+
+    @action(detail=True, methods=['post'], url_path='restore')
+    def restore(self, request, pk=None):
+        with transaction.atomic():
+            driver = self.get_object()
+            driver = Driver.objects.select_for_update().get(pk=driver.pk)
+            if not driver.is_archived:
+                return Response({'detail': 'این راننده بایگانی نشده است.'}, status=409)
+            driver.is_archived = False
+            driver.restored_at = timezone.now()
+            driver.restored_by = request.user
+            driver.save(update_fields=['is_archived', 'restored_at', 'restored_by', 'updated_at'])
+        return Response({'detail': 'راننده با موفقیت از بایگانی خارج شد.', 'id': driver.pk})
 
 class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
     """تاریخچه و مدیریت تخصیص راننده به خودرو."""
@@ -2266,20 +2310,27 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
             from rest_framework.exceptions import ValidationError
             raise ValidationError('شرکت بایگانی شده و امکان ثبت تخصیص جدید ندارد.')
         with transaction.atomic():
+            if driver is not None:
+                locked_driver = Driver.objects.select_for_update().get(pk=driver.pk)
+                if locked_driver.is_archived:
+                    raise ValidationError({'driver': 'راننده بایگانی‌شده قابل تخصیص نیست.'})
             if vehicle is not None:
                 locked_vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
                 if locked_vehicle.is_archived:
-                    from rest_framework.exceptions import ValidationError
                     raise ValidationError({'vehicle': 'خودروی بایگانی‌شده قابل تخصیص راننده نیست.'})
             serializer.save()
 
     def perform_update(self, serializer):
+        driver = serializer.validated_data.get('driver', serializer.instance.driver)
         vehicle = serializer.validated_data.get('vehicle', serializer.instance.vehicle)
         with transaction.atomic():
+            if driver is not None:
+                locked_driver = Driver.objects.select_for_update().get(pk=driver.pk)
+                if locked_driver.is_archived:
+                    raise ValidationError({'driver': 'راننده بایگانی‌شده قابل تخصیص نیست.'})
             if vehicle is not None:
                 locked_vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
                 if locked_vehicle.is_archived:
-                    from rest_framework.exceptions import ValidationError
                     raise ValidationError({'vehicle': 'خودروی بایگانی‌شده قابل تخصیص راننده نیست.'})
             serializer.save()
 

@@ -1169,9 +1169,10 @@ class DriverSerializer(serializers.ModelSerializer):
             'license_number', 'license_type', 'license_expiry',
             'organization', 'organization_name',
             'branch', 'branch_name',
+            'is_archived', 'archived_at',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'is_archived', 'archived_at', 'created_at', 'updated_at']
         extra_kwargs = {
             'organization': {'required': False, 'allow_null': True},
         }
@@ -1293,6 +1294,8 @@ class DriverVehicleAssignmentSerializer(serializers.ModelSerializer):
 
         if not driver or not vehicle:
             raise serializers.ValidationError('راننده و خودرو الزامی هستند.')
+        if driver.is_archived:
+            raise serializers.ValidationError({'driver': 'راننده بایگانی‌شده قابل تخصیص نیست.'})
         if vehicle.is_archived:
             raise serializers.ValidationError({'vehicle': 'خودروی بایگانی‌شده قابل تخصیص راننده نیست.'})
 

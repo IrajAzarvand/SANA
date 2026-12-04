@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
-import { Search, Plus, Users, Pencil, Trash2, Phone, CreditCard, Eye, Car, X } from 'lucide-react';
+import { Search, Plus, Users, Pencil, Archive, RotateCcw, Phone, CreditCard, Eye, Car, X } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import Card from '../components/Card';
 import Button from '../components/Button';
@@ -35,6 +35,7 @@ export default function Drivers() {
   const [search, setSearch] = useState('');
   const [filterBranch, setFilterBranch] = useState('');
   const [filterPosition, setFilterPosition] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingDriver, setEditingDriver] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -57,9 +58,8 @@ export default function Drivers() {
   const { isSiteAdmin, isBranchManager, isMainUser } = useAuth();
 
   const fetchDrivers = useCallback(async () => {
-    const result = await driversAPI.list();
-    return Array.isArray(result) ? result : result.results || [];
-  }, []);
+    return fetchAllPages(driversAPI.list, showArchived && isSiteAdmin ? { include_archived: 'true' } : {});
+  }, [showArchived, isSiteAdmin]);
 
   const fetchBranches = useCallback(async () => {
     try {
@@ -78,7 +78,7 @@ export default function Drivers() {
     }
   }, [isSiteAdmin]);
 
-  const { data: drivers, loading, error, refetch } = useApi(fetchDrivers, []);
+  const { data: drivers, loading, error, refetch } = useApi(fetchDrivers, [fetchDrivers]);
   const { data: branches } = useApi(fetchBranches, []);
   const { data: organizations } = useApi(fetchOrganizations, [fetchOrganizations]);
   const fetchVehicles = useCallback(async () => {
@@ -256,21 +256,42 @@ export default function Drivers() {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!confirm('آیا از حذف این راننده اطمینان دارید؟')) return;
+  const handleArchive = async (driver) => {
+    const fullName = `${driver.first_name} ${driver.last_name}`.trim();
+    const confirmation = prompt(`برای بایگانی راننده، نام کامل «${fullName}» را دقیقاً وارد کنید:`);
+    if (confirmation === null) return;
     try {
-      await driversAPI.delete(id);
+      await driversAPI.archive(driver.id, confirmation);
       refetch();
     } catch (err) {
-      console.error('Error deleting driver:', err);
-      alert('خطا در حذف راننده');
+      const detail = err.response?.data?.detail || err.response?.data?.confirm_name || 'خطا در بایگانی راننده';
+      alert(Array.isArray(detail) ? detail[0] : detail);
+    }
+  };
+
+  const handleRestore = async (driver) => {
+    if (!confirm(`راننده «${driver.first_name} ${driver.last_name}» از بایگانی خارج شود؟`)) return;
+    try {
+      await driversAPI.restore(driver.id);
+      refetch();
+    } catch (err) {
+      const detail = err.response?.data?.detail || 'خطا در بازگردانی راننده';
+      alert(Array.isArray(detail) ? detail[0] : detail);
     }
   };
 
   const getMenuItems = (driver) => {
     const items = [];
 
-    if (canEdit) {
+    if (driver.is_archived) {
+      if (isSiteAdmin) {
+        items.push({
+          label: 'بازگردانی',
+          icon: RotateCcw,
+          onClick: () => handleRestore(driver),
+        });
+      }
+    } else if (canEdit) {
       items.push({
         label: 'ویرایش',
         icon: Pencil,
@@ -282,10 +303,10 @@ export default function Drivers() {
         onClick: () => handleOpenAssignment(driver),
       });
       items.push({
-        label: 'حذف',
-        icon: Trash2,
+        label: 'بایگانی',
+        icon: Archive,
         variant: 'danger',
-        onClick: () => handleDelete(driver.id),
+        onClick: () => handleArchive(driver),
       });
     } else {
       items.push({
@@ -359,6 +380,12 @@ export default function Drivers() {
             onChange={(e) => setFilterPosition(e.target.value)}
             options={positions}
           />
+          {isSiteAdmin && (
+            <label className="flex items-center gap-2 text-sm text-text-secondary">
+              <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+              نمایش رانندگان بایگانی‌شده
+            </label>
+          )}
         </div>
       </Card>
 
@@ -379,6 +406,7 @@ export default function Drivers() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="font-medium text-text-primary">{d.full_name || `${d.first_name} ${d.last_name}`}</div>
+                      {d.is_archived && <div className="mt-1 text-[10px] text-text-muted">بایگانی‌شده</div>}
                       <div className="mt-1 font-mono text-xs text-text-muted">{d.personnel_code || '—'}</div>
                     </div>
                     <ActionMenu items={getMenuItems(d)} />
@@ -425,6 +453,7 @@ export default function Drivers() {
                             <div className="font-medium text-text-primary">
                               {d.full_name || `${d.first_name} ${d.last_name}`}
                             </div>
+                            {d.is_archived && <div className="text-[10px] text-text-muted">بایگانی‌شده</div>}
                             <div className="text-[10px] text-text-muted font-mono">
                               {d.personnel_code || '—'}
                             </div>
