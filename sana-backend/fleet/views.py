@@ -27,7 +27,9 @@ from .serializers import (
     DriverSerializer,
     DeviceLifecycleEventSerializer,
     DeviceReplacementRelationSerializer,
-    DeviceOperationSerializer,\n    DeviceOwnershipHistorySerializer,\n    DeviceCustomerAccessPeriodSerializer,
+    DeviceOperationSerializer,
+    DeviceOwnershipHistorySerializer,
+    DeviceCustomerAccessPeriodSerializer,
     DriverVehicleAssignmentSerializer,
     _device_vehicle_visible_to_user,
 )
