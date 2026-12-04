@@ -615,6 +615,7 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             source_device=source,
             replacement_device=replacement,
         )
+        source_link.refresh_from_db()
         self.assertIsNone(source.vehicle_id)
         self.assertEqual(replacement.vehicle_id, vehicle.pk)
         self.assertEqual(replacement.branch_id, branch.pk)
