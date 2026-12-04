@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
-import { formatJalaliDateTime, todayGregorian } from '../utils/dateUtils';
+import { formatJalaliDate, formatJalaliDateTime, todayGregorian } from '../utils/dateUtils';
 import {
   Search, Plus, Cpu, Pencil, Archive, RotateCcw, Hash, Phone, History, Activity, Package, Truck, Wifi, WifiOff, MapPin, CarFront, Clock3, RefreshCw, GitBranch,
 } from 'lucide-react';
@@ -714,7 +714,11 @@ function DevicesTab() {
                   <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-border-base pt-3 text-xs">
                     <div><div className="text-text-muted">SIM</div><div className="mt-1 font-mono text-text-primary">{d.sim_number || '—'}</div></div>
                     {isSiteAdmin && <div><div className="text-text-muted">مشتری</div><div className="mt-1 text-text-primary">{d.customer_name || (d.is_in_warehouse ? 'در انبار' : 'نامشخص')}</div></div>}
-                    <div><div className="text-text-muted">قرارداد مرتبط</div><div className="mt-1 font-mono text-text-primary">{d.subscription_number || '—'}</div></div>
+                    <div>
+                      <div className="text-text-muted">قرارداد مرتبط</div>
+                      <div className="mt-1 font-mono text-text-primary">{d.subscription_number || '—'}</div>
+                      {d.subscription_number && <div className="mt-1 text-[11px] text-text-muted">اعتبار اتصال: {formatJalaliDate(d.subscription_start_date) || '—'} تا {formatJalaliDate(d.subscription_end_date) || '—'}</div>}
+                    </div>
                     <div><div className="text-text-muted">نوع ارتباط</div><div className="mt-1 text-text-primary">{d.subscription_device_type_display || '—'}</div></div>
                     <div><div className="text-text-muted">خودرو</div><div className="mt-1 font-mono text-text-primary">{d.vehicle_plate || '—'}</div></div>
                     {isMainUser && <div><div className="text-text-muted">شعبه</div><div className="mt-1 text-text-primary">{d.branch_name || 'بدون شعبه'}</div></div>}
@@ -781,7 +785,10 @@ function DevicesTab() {
                       )}
                       <td className="py-3 px-4">
                         {d.subscription_number ? (
-                          <span className="font-mono text-text-primary text-xs">{d.subscription_number}</span>
+                          <>
+                            <span className="font-mono text-text-primary text-xs">{d.subscription_number}</span>
+                            <div className="mt-1 whitespace-nowrap text-[10px] text-text-muted">{formatJalaliDate(d.subscription_start_date) || '—'} تا {formatJalaliDate(d.subscription_end_date) || '—'}</div>
+                          </>
                         ) : (
                           <span className="text-text-muted text-xs">—</span>
                         )}
