@@ -303,7 +303,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         setOperationTargets((current) => ({
           ...current,
           vehicles: normalize(vehicles).filter((item) => (
-            item.id !== historyDevice.vehicle && !item.has_operational_device
+            item.id !== historyDevice.vehicle && !item.has_device_reserving_vehicle
           )),
         }));
       }
