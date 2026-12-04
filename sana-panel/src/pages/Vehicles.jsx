@@ -13,7 +13,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorState from '../components/ErrorState';
 import { useAuth } from '../context/AuthContext';
 import { vehiclesAPI, vehicleTypesAPI } from '../api/services/fleet';
-import { branchesAPI } from '../api/services/organizations';
+import { branchesAPI, organizationsAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
 import { fetchAllPages } from '../utils/fetchAllPages';
 
@@ -43,7 +43,7 @@ export default function Vehicles() {
   const [editingVehicle, setEditingVehicle] = useState(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
-    plate: '', vehicle_type: '', branch: '',
+    plate: '', vehicle_type: '', branch: '', organization: '',
   });
 
   const { isSiteAdmin, isPersonal, isMainUser, isBranchManager } = useAuth();
@@ -56,8 +56,15 @@ export default function Vehicles() {
 
   const fetchBranches = useCallback(async () => {
     try {
-      const result = await branchesAPI.list();
-      return Array.isArray(result) ? result : result.results || [];
+      return await fetchAllPages(branchesAPI.list);
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const fetchOrganizations = useCallback(async () => {
+    try {
+      return await fetchAllPages(organizationsAPI.list);
     } catch {
       return [];
     }
@@ -74,6 +81,7 @@ export default function Vehicles() {
   const { data: vehicles, loading, error, refetch } = useApi(fetchVehicles, [fetchVehicles]);
   const { data: branches } = useApi(fetchBranches, []);
   const { data: vehicleTypes } = useApi(fetchVehicleTypes, []);
+  const { data: organizations } = useApi(fetchOrganizations, []);
 
   // فیلتر
   const filtered = useMemo(() => {
@@ -88,14 +96,27 @@ export default function Vehicles() {
   }, [vehicles, search, filterBranch, filterType]);
 
   // آپشن‌ها
+  const selectedOrganizationId = form.organization ? Number(form.organization) : null;
   const branchOptions = useMemo(() => {
-    return (branches || []).map((b) => ({
-      value: b.id,
-      label: isSiteAdmin && b.organization_name
-        ? `${b.organization_name} — ${b.name}`
-        : b.name,
-    }));
-  }, [branches, isSiteAdmin]);
+    return (branches || [])
+      .filter((b) => !isSiteAdmin || !selectedOrganizationId || b.organization === selectedOrganizationId)
+      .map((b) => ({
+        value: b.id,
+        status: b.status,
+        label: isSiteAdmin && b.organization_name
+          ? `${b.organization_name} — ${b.name}`
+          : b.name,
+      }));
+  }, [branches, isSiteAdmin, selectedOrganizationId]);
+
+  const assignableBranchOptions = useMemo(
+    () => branchOptions.filter((branch) => branch.status === 'active'),
+    [branchOptions],
+  );
+
+  const organizationOptions = useMemo(() => (organizations || [])
+    .filter((organization) => organization.status === 'active')
+    .map((organization) => ({ value: organization.id, label: organization.name })), [organizations]);
 
   const typeOptions = useMemo(() => {
     return (vehicleTypes || []).map((t) => ({ value: t.id, label: t.name }));
@@ -111,7 +132,7 @@ export default function Vehicles() {
   }, [isBranchManager, branches]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const canCreate = isSiteAdmin || isMainUser || isPersonal;
-  const showBranchColumn = isSiteAdmin || isMainUser;
+  const showBranchColumn = isSiteAdmin || isMainUser || isBranchManager;
 
   // ذخیره
   const handleSubmit = async (e) => {
@@ -123,6 +144,9 @@ export default function Vehicles() {
         vehicle_type: form.vehicle_type || null,
         branch: form.branch || null,
       };
+      if (isSiteAdmin && (!editingVehicle || !editingVehicle.organization)) {
+        payload.organization = form.organization || null;
+      }
 
       if (editingVehicle) {
         await vehiclesAPI.update(editingVehicle.id, payload);
@@ -136,6 +160,7 @@ export default function Vehicles() {
         plate: '',
         vehicle_type: '',
         branch: isBranchManager && branches?.[0]?.id || '',
+        organization: '',
       });
       refetch();
     } catch (err) {
@@ -156,6 +181,7 @@ export default function Vehicles() {
       plate: vehicle.plate,
       vehicle_type: vehicle.vehicle_type || '',
       branch: vehicle.branch || '',
+      organization: vehicle.organization || '',
     });
     setModalOpen(true);
   };
@@ -254,6 +280,7 @@ export default function Vehicles() {
                 plate: '',
                 vehicle_type: '',
                 branch: isBranchManager && branches?.[0]?.id || '',
+                organization: '',
               });
               setModalOpen(true);
             }}>
@@ -322,7 +349,8 @@ export default function Vehicles() {
                     <ActionMenu items={getMenuItems(v)} />
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border-base pt-3 text-xs">
-                    {showBranchColumn && <div><div className="text-text-muted">شعبه</div><div className="mt-1 text-text-primary">{v.branch_name || '—'}</div></div>}
+                    {(isSiteAdmin || isMainUser || isBranchManager) && <div><div className="text-text-muted">شرکت</div><div className="mt-1 text-text-primary">{v.organization_name || '—'}</div></div>}
+                    {(showBranchColumn || isBranchManager) && <div><div className="text-text-muted">شعبه</div><div className="mt-1 text-text-primary">{v.branch_name || '—'}</div></div>}
                     <div><div className="text-text-muted">وضعیت دستگاه</div><div className="mt-1"><Badge variant={devStatus.variant}>{devStatus.label}</Badge></div></div>
                   </div>
                 </article>
@@ -335,6 +363,7 @@ export default function Vehicles() {
                 <tr className="border-b border-border-base">
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">پلاک</th>
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">نوع</th>
+                  {(isSiteAdmin || isMainUser || isBranchManager) && <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">شرکت</th>}
                   {showBranchColumn && (
                     <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">شعبه</th>
                   )}
@@ -355,6 +384,7 @@ export default function Vehicles() {
                         {v.is_archived && <Badge variant="warning">بایگانی‌شده</Badge>}
                       </td>
                       <td className="py-3 px-4 text-text-secondary">{v.vehicle_type_name || '—'}</td>
+                      {(isSiteAdmin || isMainUser || isBranchManager) && <td className="py-3 px-4 text-text-secondary">{v.organization_name || '—'}</td>}
                       {showBranchColumn && (
                         <td className="py-3 px-4 text-text-secondary">{v.branch_name || '—'}</td>
                       )}
@@ -405,6 +435,15 @@ export default function Vehicles() {
               onChange={(e) => setForm({ ...form, plate: e.target.value })}
               required
             />
+            {isSiteAdmin && (!editingVehicle || !editingVehicle.organization) && (
+              <Select
+                label="شرکت مالک (اختیاری)"
+                placeholder="انتخاب شرکت..."
+                value={form.organization}
+                onChange={(e) => setForm({ ...form, organization: e.target.value, branch: '' })}
+                options={organizationOptions}
+              />
+            )}
             <Select
               label="نوع خودرو"
               placeholder="انتخاب کنید..."
@@ -418,7 +457,7 @@ export default function Vehicles() {
                 placeholder="انتخاب کنید..."
                 value={form.branch}
                 onChange={(e) => setForm({ ...form, branch: e.target.value })}
-                options={branchOptions}
+                options={assignableBranchOptions}
               />
             )}
           </form>
