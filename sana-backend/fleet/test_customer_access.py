@@ -3492,3 +3492,33 @@ class DeviceReturnToWarehouseOperationTests(TestCase):
         self.assertEqual(event.subscription_id, subscription.pk)
         vehicle.refresh_from_db()
         self.assertEqual(vehicle.owner_user_id, personal_user.pk)
+
+
+    def test_repaired_ready_device_can_be_released_to_warehouse(self):
+        from fleet.device_operations import execute_device_operation
+
+        self.device.management_status = 'ready'
+        self.device.current_holder_organization = None
+        self.device.branch = None
+        self.device.vehicle = None
+        self.device.save(update_fields=[
+            'management_status',
+            'current_holder_organization',
+            'branch',
+            'vehicle',
+            'updated_at',
+        ])
+
+        operation = execute_device_operation(
+            device=self.device,
+            operation_type='return_to_warehouse',
+            performed_by=self.admin,
+            reason='other',
+        )
+
+        self.device.refresh_from_db()
+        self.link.refresh_from_db()
+        self.assertEqual(self.device.management_status, 'warehouse')
+        self.assertEqual(operation.old_status, 'ready')
+        self.assertEqual(operation.new_status, 'warehouse')
+        self.assertIsNotNone(self.link.unassigned_at)
