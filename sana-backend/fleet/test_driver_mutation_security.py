@@ -529,3 +529,58 @@ class DriverMutationTenantSecurityTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.own_driver.refresh_from_db()
         self.assertEqual(self.own_driver.first_name, 'راننده')
+
+
+    def test_site_admin_can_edit_driver_of_another_company_without_reassigning_ownership(self):
+        foreign_driver = Driver.objects.create(
+            organization=self.organization_b,
+            branch=self.branch_b,
+            first_name='راننده',
+            last_name='شرکت ب',
+            mobile='09125557777',
+        )
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.patch(
+            f'/api/drivers/{foreign_driver.id}/',
+            {'first_name': 'ویرایش توسط ادمین'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        foreign_driver.refresh_from_db()
+        self.assertEqual(foreign_driver.first_name, 'ویرایش توسط ادمین')
+        self.assertEqual(foreign_driver.organization_id, self.organization_b.id)
+        self.assertEqual(foreign_driver.branch_id, self.branch_b.id)
+
+    def test_nullable_driver_fields_can_be_cleared_without_losing_relationships(self):
+        self.own_driver.national_id = '0012345678'
+        self.own_driver.personnel_code = 'EMP-OLD'
+        self.own_driver.license_number = 'LIC-OLD'
+        self.own_driver.license_type = 'base2'
+        self.own_driver.license_expiry = '2027-01-15'
+        self.own_driver.save()
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {
+                'national_id': '',
+                'personnel_code': '',
+                'license_number': '',
+                'license_type': '',
+                'license_expiry': None,
+                'branch': None,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.national_id, '')
+        self.assertEqual(self.own_driver.personnel_code, '')
+        self.assertEqual(self.own_driver.license_number, '')
+        self.assertEqual(self.own_driver.license_type, '')
+        self.assertIsNone(self.own_driver.license_expiry)
+        self.assertIsNone(self.own_driver.branch_id)
+        self.assertEqual(self.own_driver.organization_id, self.organization_a.id)
