@@ -205,6 +205,9 @@ class VehicleViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         qs = Vehicle.objects.select_related('vehicle_type', 'organization', 'branch', 'owner_user')
+        include_archived = user.is_site_admin and self.action == 'list' and self.request.query_params.get('include_archived') in {'1', 'true', 'yes'}
+        if not include_archived and self.action != 'restore':
+            qs = qs.filter(is_archived=False)
         if user.is_branch_manager and branch_manager_organization_id(user) is None:
             return qs.none()
 
@@ -248,9 +251,49 @@ class VehicleViewSet(viewsets.ModelViewSet):
             if user is not None and getattr(user, 'is_personal_user', False):
                 return [IsAuthenticated()]
             return [IsMainUserOrSiteAdmin()]
-        if self.action == 'destroy':
+        if self.action in ['destroy', 'archive']:
             return [IsMainUserOrSiteAdmin()]
+        if self.action == 'restore':
+            return [IsSiteAdmin()]
         return super().get_permissions()
+
+    def destroy(self, request, *args, **kwargs):
+        return Response({'detail': 'حذف فیزیکی خودرو مجاز نیست؛ از عملیات بایگانی استفاده کنید.'}, status=405)
+
+    @action(detail=True, methods=['post'], url_path='archive')
+    def archive(self, request, pk=None):
+        with transaction.atomic():
+            vehicle = self.get_object()
+            vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
+            if vehicle.is_archived:
+                return Response({'detail': 'این خودرو قبلاً بایگانی شده است.'}, status=409)
+            confirmation = str(request.data.get('confirm_plate') or '').strip()
+            if confirmation != vehicle.plate:
+                raise ValidationError({'confirm_plate': 'پلاک واردشده با پلاک خودرو مطابقت ندارد.'})
+            if Device.objects.filter(vehicle_id=vehicle.pk).exists():
+                raise ValidationError({'detail': 'ابتدا تمام دستگاه‌های متصل را از خودرو جدا کنید؛ سپس خودرو قابل بایگانی است.'})
+            if DriverVehicleAssignment.objects.filter(vehicle_id=vehicle.pk, ended_at__isnull=True).exists():
+                raise ValidationError({'detail': 'ابتدا تخصیص فعال راننده به این خودرو را پایان دهید.'})
+            vehicle.is_archived = True
+            vehicle.archived_at = timezone.now()
+            vehicle.archived_by = request.user
+            vehicle.save(update_fields=['is_archived', 'archived_at', 'archived_by', 'updated_at'])
+        return Response({'detail': 'خودرو با موفقیت بایگانی شد.', 'id': vehicle.pk})
+
+    @action(detail=True, methods=['post'], url_path='restore')
+    def restore(self, request, pk=None):
+        with transaction.atomic():
+            vehicle = self.get_object()
+            vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
+            if not vehicle.is_archived:
+                return Response({'detail': 'این خودرو بایگانی نشده است.'}, status=409)
+            vehicle.is_archived = False
+            vehicle.archived_at = None
+            vehicle.archived_by = None
+            vehicle.restored_at = timezone.now()
+            vehicle.restored_by = request.user
+            vehicle.save(update_fields=['is_archived', 'archived_at', 'archived_by', 'restored_at', 'restored_by', 'updated_at'])
+        return Response({'detail': 'خودرو با موفقیت از بایگانی خارج شد.', 'id': vehicle.pk})
 
     def perform_update(self, serializer):
         # Keep vehicle-branch changes serialized with device operations. Lock
