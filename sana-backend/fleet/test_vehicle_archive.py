@@ -144,6 +144,30 @@ class VehicleArchiveApiTests(TestCase):
         archived_item = next(item for item in archived_results if item['id'] == self.vehicle.pk)
         self.assertTrue(archived_item['is_archived'])
 
+    def test_completed_driver_assignment_history_is_preserved_when_vehicle_is_archived(self):
+        driver = Driver.objects.create(
+            organization=self.organization,
+            first_name='Historical',
+            last_name='Driver',
+            mobile='09120000001',
+        )
+        assignment = DriverVehicleAssignment.objects.create(
+            driver=driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(days=3),
+            ended_at=timezone.now() - timedelta(days=1),
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            f'/api/vehicles/{self.vehicle.pk}/archive/',
+            {'confirm_plate': self.vehicle.plate},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(DriverVehicleAssignment.objects.filter(pk=assignment.pk, vehicle=self.vehicle).exists())
+
     def test_only_site_admin_can_restore_and_hard_delete_is_disabled(self):
         self.vehicle.is_archived = True
         self.vehicle.archived_at = timezone.now()
@@ -160,6 +184,8 @@ class VehicleArchiveApiTests(TestCase):
         self.assertFalse(self.vehicle.is_archived)
         self.assertEqual(self.vehicle.restored_by_id, self.site_admin.pk)
         self.assertIsNotNone(self.vehicle.restored_at)
+        self.assertIsNotNone(self.vehicle.archived_at)
+        self.assertEqual(self.vehicle.archived_by_id, self.main_user.pk)
 
         deleted = self.client.delete(f'/api/vehicles/{self.vehicle.pk}/')
         self.assertEqual(deleted.status_code, 405)
