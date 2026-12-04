@@ -758,6 +758,11 @@ def execute_device_operation(
         legal_owner_user = device.owner_user
 
         replacement_date = timezone.now()
+        source_event_type = (
+            'sent_to_repair'
+            if device.management_status in {'faulty', 'in_repair'}
+            else 'replaced'
+        )
         source_link = None
         replacement_start_date = replacement_end_date = None
         if subscription:
@@ -766,13 +771,14 @@ def execute_device_operation(
             )
 
         _close_customer_access(device, replacement_date)
-        # The faulty unit leaves the customer's active installation. Keep legal
+        # The source unit leaves the customer's active installation. Keep legal
         # ownership for a temporary loan, but transfer it on a permanent swap.
         device.vehicle = None
         device.branch = None
         device.current_holder_organization = None
         device.current_holder_user = None
-        device.management_status = 'in_repair'
+        if source_event_type == 'sent_to_repair':
+            device.management_status = 'in_repair'
         if replacement_type == 'permanent_replacement':
             # Compute the replacement window before closing the original link.
             _close_active_link(device, operation)
@@ -831,7 +837,7 @@ def execute_device_operation(
         record_device_lifecycle_event(
             device_operation=operation,
             device=device,
-            event_type='sent_to_repair',
+            event_type=source_event_type,
             performed_by=performed_by,
             subscription=subscription,
             organization=customer_org,
