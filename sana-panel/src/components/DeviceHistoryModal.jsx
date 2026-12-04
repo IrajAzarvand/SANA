@@ -469,6 +469,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                             )}
                             {operation.subscription_number && <span>قرارداد: {operation.subscription_number}</span>}
                             {linkedEvent?.organization_name && <span>مشتری: {linkedEvent.organization_name}</span>}
+                            {linkedEvent?.branch_name && <span>شعبه مقصد: {linkedEvent.branch_name}</span>}
                             {linkedEvent?.vehicle_plate && <span>خودرو: {linkedEvent.vehicle_plate}</span>}
                           </div>
 
@@ -534,6 +535,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                     <div className="flex flex-wrap gap-2 mt-3 text-[11px] text-text-muted">
                       {event.subscription_number && <span>قرارداد: {event.subscription_number}</span>}
                       {event.organization_name && <span>مشتری: {event.organization_name}</span>}
+                      {event.branch_name && <span>شعبه: {event.branch_name}</span>}
                       {event.vehicle_plate && <span>خودرو: {event.vehicle_plate}</span>}
                     </div>
                   )}
