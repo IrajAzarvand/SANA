@@ -1148,6 +1148,8 @@ class DeviceListSerializer(serializers.ModelSerializer):
         return 'replaced_by' if direction == 'source' else 'replacement_for'
 
 class DriverSerializer(serializers.ModelSerializer):
+    national_id = serializers.CharField(required=False, allow_blank=True, max_length=10)
+
     organization_name = serializers.CharField(source='organization.name', read_only=True)
 
     def to_representation(self, instance):
@@ -1176,6 +1178,14 @@ class DriverSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             'organization': {'required': False, 'allow_null': True},
         }
+
+    def validate_national_id(self, value):
+        normalized = value.strip().translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789'))
+        if not normalized:
+            return ''
+        if len(normalized) != 10 or not normalized.isascii() or not normalized.isdigit():
+            raise serializers.ValidationError('کد ملی باید دقیقاً ۱۰ رقم باشد.')
+        return normalized
 
     def get_full_name(self, obj):
         return f'{obj.first_name} {obj.last_name}'
