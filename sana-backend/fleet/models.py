@@ -556,6 +556,18 @@ class Driver(models.Model):
     license_type = models.CharField(max_length=50, blank=True, verbose_name='نوع گواهینامه')
     license_expiry = models.DateField(null=True, blank=True, verbose_name='تاریخ انقضا گواهینامه')
 
+    is_archived = models.BooleanField(default=False, db_index=True, verbose_name='بایگانی شده')
+    archived_at = models.DateTimeField(null=True, blank=True, verbose_name='آخرین زمان بایگانی')
+    archived_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='archived_drivers', verbose_name='آخرین بایگانی‌کننده'
+    )
+    restored_at = models.DateTimeField(null=True, blank=True, verbose_name='آخرین زمان بازگردانی')
+    restored_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='restored_drivers', verbose_name='آخرین بازگرداننده'
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -572,7 +584,7 @@ class DriverVehicleAssignment(models.Model):
 
     driver = models.ForeignKey(
         Driver,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='vehicle_assignments',
         verbose_name='راننده',
     )
