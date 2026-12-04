@@ -161,6 +161,38 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
         self.assertEqual(event.branch_id, self.target_branch.pk)
         self.assertEqual(event.vehicle_id, self.source_vehicle.pk)
 
+    def test_branch_transfer_rejects_unassigned_device(self):
+        self.device.branch = None
+        self.device.save(update_fields=['branch'])
+
+        response = self._post_operation(
+            'transfer_branch',
+            target_branch=self.target_branch.pk,
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(DeviceOperation.objects.filter(device=self.device).exists())
+        self.assertFalse(DeviceLifecycleEvent.objects.filter(device=self.device).exists())
+        self.device.refresh_from_db()
+        self.assertIsNone(self.device.branch_id)
+
+    def test_branch_transfer_rejects_inactive_customer_organization(self):
+        self.organization.status = 'inactive'
+        self.organization.save(update_fields=['status'])
+
+        response = self._post_operation(
+            'transfer_branch',
+            target_branch=self.target_branch.pk,
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(DeviceOperation.objects.filter(device=self.device).exists())
+        self.assertFalse(DeviceLifecycleEvent.objects.filter(device=self.device).exists())
+        self.device.refresh_from_db()
+        self.source_vehicle.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.source_branch.pk)
+        self.assertEqual(self.source_vehicle.branch_id, self.source_branch.pk)
+
     def test_branch_transfer_rejects_same_branch_without_creating_history(self):
         response = self._post_operation(
             'transfer_branch',
