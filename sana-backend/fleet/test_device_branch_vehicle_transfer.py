@@ -139,22 +139,27 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
             ).exists()
         )
 
-    def test_branch_transfer_rejects_device_still_attached_to_vehicle_in_another_branch(self):
+    def test_branch_transfer_moves_attached_vehicle_and_device_together(self):
         response = self._post_operation(
             'transfer_branch',
             target_branch=self.target_branch.pk,
         )
 
-        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(response.status_code, 201, response.data)
         self.device.refresh_from_db()
-        self.assertEqual(self.device.branch_id, self.source_branch.pk)
+        self.source_vehicle.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.target_branch.pk)
         self.assertEqual(self.device.vehicle_id, self.source_vehicle.pk)
-        self.assertFalse(
-            DeviceOperation.objects.filter(
-                device=self.device,
-                operation_type='transfer_branch',
-            ).exists()
+        self.assertEqual(self.source_vehicle.branch_id, self.target_branch.pk)
+        operation = DeviceOperation.objects.get(
+            device=self.device,
+            operation_type='transfer_branch',
         )
+        self.assertEqual(operation.target_branch_id, self.target_branch.pk)
+        event = DeviceLifecycleEvent.objects.get(device_operation=operation)
+        self.assertEqual(event.event_type, 'transferred')
+        self.assertEqual(event.branch_id, self.target_branch.pk)
+        self.assertEqual(event.vehicle_id, self.source_vehicle.pk)
 
     def test_branch_transfer_requires_a_current_active_contract(self):
         today = timezone.localdate()
