@@ -622,6 +622,7 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
         self.assertEqual(replacement_link.start_date, today)
         self.assertEqual(replacement_link.end_date, source_end_date)
         self.assertEqual(timezone.localdate(relation.replacement_date), today)
+
     def test_future_contract_assignment_is_recorded_but_access_starts_on_contract_date(self):
         from fleet.customer_access import active_customer_access_periods
         from organizations.serializers import SubscriptionDeviceSerializer
