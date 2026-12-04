@@ -752,13 +752,10 @@ def execute_device_operation(
         previous_branch = previous_event.branch if previous_event else device.branch
         _ensure_vehicle_available(previous_vehicle, excluding_device_ids=(device.pk, replacement_device.pk))
         customer = _current_customer(device, subscription)
-        _close_customer_access(device)
-        # Do not leave the faulty source attached to the vehicle assigned to its replacement.
-        if device.vehicle_id is not None:
-            device.vehicle = None
-            device.save(update_fields=['vehicle', 'updated_at'])
         customer_org = customer['organization']
         customer_user = customer['user']
+        legal_owner_org = device.organization
+        legal_owner_user = device.owner_user
 
         replacement_date = timezone.now()
         source_link = None
@@ -768,9 +765,24 @@ def execute_device_operation(
                 _replacement_assignment_window(device, subscription, replacement_date)
             )
 
+        _close_customer_access(device, replacement_date)
+        # The faulty unit leaves the customer's active installation. Keep legal
+        # ownership for a temporary loan, but transfer it on a permanent swap.
+        device.vehicle = None
+        device.branch = None
+        device.current_holder_organization = None
+        device.current_holder_user = None
+        device.management_status = 'in_repair'
         if replacement_type == 'permanent_replacement':
-            # Compute the replacement window while the source contract link is still open.
+            # Compute the replacement window before closing the original link.
             _close_active_link(device, operation)
+            _close_ownership(device, replacement_date)
+            device.organization = None
+            device.owner_user = None
+        device.save(update_fields=[
+            'vehicle', 'branch', 'current_holder_organization', 'current_holder_user',
+            'management_status', 'organization', 'owner_user', 'updated_at',
+        ])
 
         DeviceReplacementRelation.objects.create(
             source_device=device,
@@ -780,24 +792,22 @@ def execute_device_operation(
             description=description or 'جایگزینی دستگاه در ادامه عملیات قبلی.',
         )
 
-        replacement_device.management_status = (
-            'installed'
-        )
+        replacement_device.management_status = 'installed'
         replacement_device.vehicle = previous_vehicle
         replacement_device.branch = previous_branch
         replacement_device.current_holder_organization = customer_org
         replacement_device.current_holder_user = customer_user
         if replacement_type == 'permanent_replacement':
-            replacement_device.organization = device.organization
-            replacement_device.owner_user = device.owner_user
+            replacement_device.organization = legal_owner_org
+            replacement_device.owner_user = legal_owner_user
         replacement_device.save()
 
         if replacement_type == 'permanent_replacement':
-            _close_active_link(device, operation)
             _open_ownership(
                 replacement_device,
-                organization=replacement_device.organization,
-                user=replacement_device.owner_user,
+                organization=legal_owner_org,
+                user=legal_owner_user,
+                started_at=replacement_date,
                 reason='permanent_replacement',
             )
 
@@ -818,6 +828,19 @@ def execute_device_operation(
                 reason='replacement',
             )
 
+        record_device_lifecycle_event(
+            device_operation=operation,
+            device=device,
+            event_type='sent_to_repair',
+            performed_by=performed_by,
+            subscription=subscription,
+            organization=customer_org,
+            user=customer_user,
+            vehicle=previous_vehicle,
+            branch=previous_branch,
+            reason='replacement',
+            description=f'دستگاه {device.imei} در جریان جایگزینی از خودرو و دسترسی مشتری خارج شد.',
+        )
         record_device_lifecycle_event(
             device_operation=operation,
             device=replacement_device,
