@@ -303,7 +303,7 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
         self.assertEqual(self.device.vehicle_id, self.source_vehicle.pk)
         self.assertFalse(DeviceOperation.objects.filter(device=self.device, operation_type='transfer_vehicle').exists())
 
-    def test_vehicle_list_marks_operational_device_occupancy_for_connection_picker(self):
+    def test_vehicle_list_marks_device_reservation_for_connection_picker(self):
         response = self.client.get('/api/vehicles/')
 
         self.assertEqual(response.status_code, 200, response.data)
@@ -323,6 +323,15 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
 
         response = self.client.get('/api/vehicles/')
         self.assertEqual(response.status_code, 200, response.data)
+        rows = response.data.get('results', response.data)
+        by_id = {row['id']: row for row in rows}
+        self.assertTrue(by_id[self.target_vehicle.pk]['has_device_reserving_vehicle'])
+
+        # The API picker must match the server's availability check even for
+        # legacy archived links that still reference a vehicle.
+        occupying_device.is_archived = True
+        occupying_device.save(update_fields=['is_archived'])
+        response = self.client.get('/api/vehicles/')
         rows = response.data.get('results', response.data)
         by_id = {row['id']: row for row in rows}
         self.assertTrue(by_id[self.target_vehicle.pk]['has_device_reserving_vehicle'])
