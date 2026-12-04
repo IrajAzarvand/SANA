@@ -402,6 +402,7 @@ class VehicleListSerializer(serializers.ModelSerializer):
     organization_name = serializers.CharField(source='organization.name', read_only=True)
     branch_name = serializers.CharField(source='branch.name', read_only=True)
     device_status = serializers.SerializerMethodField()
+    has_device_reserving_vehicle = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Vehicle
@@ -410,7 +411,7 @@ class VehicleListSerializer(serializers.ModelSerializer):
             'vehicle_type', 'vehicle_type_name',
             'organization', 'organization_name',
             'branch', 'branch_name',
-            'device_status', 'is_archived',
+            'device_status', 'has_device_reserving_vehicle', 'is_archived',
             'created_at',
         ]
 

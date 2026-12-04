@@ -1085,6 +1085,10 @@ def execute_device_operation(
             raise ValidationError({'target_vehicle': 'خودرو مقصد را مشخص کنید'})
         _validate_current_contract_for_reassignment(device, subscription, active_link)
         customer = _current_customer(device, subscription)
+        if customer['organization'] and customer['organization'].status != 'active':
+            raise ValidationError({'target_vehicle': 'اتصال دستگاه به خودروی سازمان غیرفعال مجاز نیست.'})
+        if device.vehicle_id == target_vehicle.pk:
+            raise ValidationError({'target_vehicle': 'این دستگاه هم‌اکنون به همین خودرو متصل است.'})
         if customer['organization']:
             if (
                 target_vehicle.organization_id != customer['organization'].pk

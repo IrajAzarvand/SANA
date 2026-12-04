@@ -251,6 +251,16 @@ class VehicleViewSet(viewsets.ModelViewSet):
         if vehicle_type:
             qs = qs.filter(vehicle_type_id=vehicle_type)
 
+        # Keep the picker flag identical to _ensure_vehicle_available:
+        # any non-exempt device reserves the vehicle, including legacy archived links.
+        qs = qs.annotate(has_device_reserving_vehicle=Exists(
+            Device.objects.filter(vehicle_id=OuterRef('pk')).exclude(
+                management_status__in=[
+                    'faulty', 'in_repair', 'lost', 'stolen', 'unusable', 'disposed',
+                ]
+            )
+        ))
+
         return qs
 
     def get_permissions(self):

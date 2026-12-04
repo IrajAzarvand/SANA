@@ -300,7 +300,12 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         const targetFilter = organizationId ? { organization: organizationId } : userId ? { owner_user: userId } : {};
         const vehicles = await fetchAllPages((params) => vehiclesAPI.list({ ...params, ...targetFilter }));
         if (requestId !== transferTargetsRequestRef.current || deviceIdForRequest !== historyDevice.id) return;
-        setOperationTargets((current) => ({ ...current, vehicles: normalize(vehicles).filter((item) => item.id !== historyDevice.vehicle) }));
+        setOperationTargets((current) => ({
+          ...current,
+          vehicles: normalize(vehicles).filter((item) => (
+            item.id !== historyDevice.vehicle && !item.has_device_reserving_vehicle
+          )),
+        }));
       }
     } catch (err) {
       if (requestId === transferTargetsRequestRef.current) {
@@ -714,7 +719,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                         { value: 'lost', label: 'گم‌شدن' },
                         { value: 'transfer_customer', label: 'انتقال به مشتری دیگر' },
                         ...(historyDevice.branch ? [{ value: 'transfer_branch', label: 'انتقال بین شعب' }] : []),
-                        { value: 'transfer_vehicle', label: 'انتقال بین خودروها' },
+                        { value: 'transfer_vehicle', label: historyDevice.vehicle ? 'انتقال به خودروی دیگر' : 'اتصال دستگاه به خودرو' },
                         { value: 'dispose', label: 'امحاء' },
                       ]}
                     />
@@ -747,7 +752,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                     {operationForm.operation_type === 'transfer_vehicle' && (
                       <div className="space-y-3 rounded-card border border-border-base bg-bg-base p-3">
                         <Select label="خودروی مقصد" required placeholder="انتخاب خودرو" value={operationForm.target_vehicle} onChange={(e) => setOperationForm((current) => ({ ...current, target_vehicle: e.target.value }))} options={operationTargets.vehicles.map((item) => ({ value: item.id, label: `${item.plate}${item.branch_name ? ` — ${item.branch_name}` : ' — بدون شعبه'}` }))} />
-                        <p className="text-xs text-text-muted">شعبه دستگاه پس از انتقال، مطابق شعبه خودروی مقصد تنظیم می‌شود. خودرو باید متعلق به مشتری فعلی و در شعبه فعال باشد.</p>
+                        <p className="text-xs text-text-muted">شعبه دستگاه پس از اتصال، مطابق شعبه خودروی مقصد تنظیم می‌شود. فقط خودروهای آزاد و متعلق به مشتری فعلی قابل انتخاب هستند؛ شعبه خودرو نیز باید فعال باشد.</p>
                       </div>
                     )}
                     {operationNeedsReplacement && (

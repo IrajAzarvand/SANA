@@ -271,6 +271,78 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
         self.device.refresh_from_db()
         self.assertEqual(self.device.branch_id, self.source_branch.pk)
 
+    def test_vehicle_transfer_rejects_the_same_vehicle_without_creating_history(self):
+        response = self._post_operation(
+            'transfer_vehicle',
+            target_vehicle=self.source_vehicle.pk,
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.vehicle_id, self.source_vehicle.pk)
+        self.assertEqual(
+            DeviceOperation.objects.filter(device=self.device, operation_type='transfer_vehicle').count(),
+            0,
+        )
+        self.assertEqual(
+            DeviceLifecycleEvent.objects.filter(device=self.device, event_type='transferred').count(),
+            0,
+        )
+
+    def test_vehicle_transfer_rejects_inactive_customer_organization(self):
+        self.organization.status = 'inactive'
+        self.organization.save(update_fields=['status'])
+
+        response = self._post_operation(
+            'transfer_vehicle',
+            target_vehicle=self.target_vehicle.pk,
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.vehicle_id, self.source_vehicle.pk)
+        self.assertFalse(DeviceOperation.objects.filter(device=self.device, operation_type='transfer_vehicle').exists())
+
+    def test_vehicle_list_marks_device_reservation_for_connection_picker(self):
+        response = self.client.get('/api/vehicles/')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        rows = response.data.get('results', response.data)
+        by_id = {row['id']: row for row in rows}
+        self.assertTrue(by_id[self.source_vehicle.pk]['has_device_reserving_vehicle'])
+        self.assertFalse(by_id[self.target_vehicle.pk]['has_device_reserving_vehicle'])
+
+    def test_vehicle_picker_occupancy_matches_server_exemption_statuses(self):
+        occupying_device = Device.objects.create(
+            imei='860000000009933',
+            organization=self.organization,
+            current_holder_organization=self.organization,
+            vehicle=self.target_vehicle,
+            management_status='disconnected',
+        )
+
+        response = self.client.get('/api/vehicles/')
+        self.assertEqual(response.status_code, 200, response.data)
+        rows = response.data.get('results', response.data)
+        by_id = {row['id']: row for row in rows}
+        self.assertTrue(by_id[self.target_vehicle.pk]['has_device_reserving_vehicle'])
+
+        # The API picker must match the server's availability check even for
+        # legacy archived links that still reference a vehicle.
+        occupying_device.is_archived = True
+        occupying_device.save(update_fields=['is_archived'])
+        response = self.client.get('/api/vehicles/')
+        rows = response.data.get('results', response.data)
+        by_id = {row['id']: row for row in rows}
+        self.assertTrue(by_id[self.target_vehicle.pk]['has_device_reserving_vehicle'])
+
+        occupying_device.management_status = 'in_repair'
+        occupying_device.save(update_fields=['management_status'])
+        response = self.client.get('/api/vehicles/')
+        rows = response.data.get('results', response.data)
+        by_id = {row['id']: row for row in rows}
+        self.assertFalse(by_id[self.target_vehicle.pk]['has_device_reserving_vehicle'])
+
     def test_vehicle_transfer_rejects_vehicle_in_inactive_branch(self):
         inactive_branch = Branch.objects.create(
             organization=self.organization,
@@ -528,6 +600,67 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
             DeviceLifecycleEvent.objects.get(device_operation=operation).branch_id,
             self.target_branch.pk,
         )
+
+    def test_personal_customer_device_can_be_connected_to_their_own_vehicle(self):
+        personal_user = User.objects.create_user(
+            username='device-move-personal-connection',
+            password='test-password',
+            role='personal_user',
+            account_type='personal',
+        )
+        personal_vehicle = Vehicle.objects.create(
+            owner_user=personal_user,
+            plate='46و666',
+        )
+        today = timezone.localdate()
+        personal_subscription = Subscription.objects.create(
+            contract_number='DEVICE-MOVE-PERSONAL-CONTRACT',
+            customer_type='personal',
+            user=personal_user,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        personal_device = Device.objects.create(
+            imei='860000000009932',
+            owner_user=personal_user,
+            current_holder_user=personal_user,
+            management_status='installed',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=personal_subscription,
+            device=personal_device,
+            start_date=personal_subscription.start_date,
+            end_date=personal_subscription.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=personal_device,
+            user=personal_user,
+            subscription=personal_subscription,
+            started_at=timezone.now() - timedelta(minutes=5),
+        )
+
+        response = self.client.post(
+            '/api/device-operations/',
+            {
+                'device': personal_device.pk,
+                'operation_type': 'transfer_vehicle',
+                'target_vehicle': personal_vehicle.pk,
+                'reason': 'other',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        personal_device.refresh_from_db()
+        self.assertEqual(personal_device.vehicle_id, personal_vehicle.pk)
+        self.assertIsNone(personal_device.branch_id)
+        event = DeviceLifecycleEvent.objects.get(
+            device=personal_device,
+            event_type='transferred',
+        )
+        self.assertEqual(event.vehicle_id, personal_vehicle.pk)
+        self.assertEqual(event.user_id, personal_user.pk)
 
     def test_personal_vehicle_filter_is_available_to_site_admin(self):
         personal_user = User.objects.create_user(
