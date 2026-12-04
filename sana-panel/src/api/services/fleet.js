@@ -139,8 +139,13 @@ export const driversAPI = {
     const response = await apiClient.put(`/drivers/${id}/`, data);
     return response.data;
   },
-  delete: async (id) => {
-    await apiClient.delete(`/drivers/${id}/`);
+  archive: async (id, confirmName) => {
+    const response = await apiClient.post(`/drivers/${id}/archive/`, { confirm_name: confirmName });
+    return response.data;
+  },
+  restore: async (id) => {
+    const response = await apiClient.post(`/drivers/${id}/restore/`);
+    return response.data;
   },
 };
 
