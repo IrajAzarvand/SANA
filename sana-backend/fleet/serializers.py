@@ -282,7 +282,24 @@ class VehicleSerializer(serializers.ModelSerializer):
         organization = attrs.get('organization', current_organization)
         branch = attrs.get('branch', getattr(self.instance, 'branch', None))
 
-        if user and user.is_main_user:
+        if user and user.is_personal_user:
+            owner = attrs.get('owner_user', getattr(self.instance, 'owner_user', None))
+            if self.instance is not None and self.instance.owner_user_id != user.pk:
+                raise serializers.ValidationError('فقط مالک خودرو می‌تواند آن را ویرایش کند.')
+            if owner is not None and owner.pk != user.pk:
+                raise serializers.ValidationError({'owner_user': 'مالک خودرو باید خودتان باشید.'})
+            if attrs.get('organization', current_organization) is not None:
+                raise serializers.ValidationError({'organization': 'خودروی شخصی نمی‌تواند به سازمانی متصل شود.'})
+            if branch is not None:
+                raise serializers.ValidationError({'branch': 'خودروی شخصی نمی‌تواند به شعبه سازمانی متصل شود.'})
+            vehicle_type = attrs.get('vehicle_type', getattr(self.instance, 'vehicle_type', None))
+            if vehicle_type and vehicle_type.organization_id is not None:
+                raise serializers.ValidationError({'vehicle_type': 'برای خودروی شخصی فقط نوع‌های عمومی قابل انتخاب هستند.'})
+            attrs['organization'] = None
+            attrs['owner_user'] = user
+            attrs['branch'] = None
+
+        elif user and user.is_main_user:
             owner = attrs.get('owner_user', getattr(self.instance, 'owner_user', None))
             vehicle_type = attrs.get('vehicle_type', getattr(self.instance, 'vehicle_type', None))
             if organization and organization.pk != user.organization_id:
@@ -339,9 +356,11 @@ class VehicleSerializer(serializers.ModelSerializer):
             # اگه سازمانی بود و organization انتخاب نشده
             if user.account_type == 'organization' and user.organization_id:
                 validated_data.setdefault('organization_id', user.organization_id)
-            # اگه شخصی بود، owner_user = خود کاربر
-            elif user.account_type == 'personal':
+            # مالکیت خودروی شخصی همیشه از کاربر احراز هویت‌شده تعیین می‌شود.
+            elif user.is_personal_user:
+                validated_data['organization'] = None
                 validated_data['owner_user'] = user
+                validated_data['branch'] = None
 
         return super().create(validated_data)
 
