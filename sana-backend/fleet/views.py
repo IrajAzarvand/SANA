@@ -181,6 +181,8 @@ class VehicleTypeViewSet(viewsets.ModelViewSet):
             organization_id = branch_manager_organization_id(user)
             if organization_id is None:
                 return VehicleType.objects.none()
+        if user.is_personal_user:
+            return VehicleType.objects.filter(organization__isnull=True)
         if organization_id:
             return VehicleType.objects.filter(organization_id=organization_id).exclude(organization__status='archived')
         return VehicleType.objects.none()
@@ -241,6 +243,9 @@ class VehicleViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if self.action in ['create', 'update', 'partial_update', 'destroy']:
+            user = self.request.user
+            if user.is_site_admin or user.is_main_user or user.is_personal_user:
+                return [IsAuthenticated()]
             return [IsMainUserOrSiteAdmin()]
         return super().get_permissions()
 
