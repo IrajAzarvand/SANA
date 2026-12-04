@@ -271,6 +271,47 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
         self.device.refresh_from_db()
         self.assertEqual(self.device.branch_id, self.source_branch.pk)
 
+    def test_vehicle_transfer_rejects_the_same_vehicle_without_creating_history(self):
+        response = self._post_operation(
+            'transfer_vehicle',
+            target_vehicle=self.source_vehicle.pk,
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.vehicle_id, self.source_vehicle.pk)
+        self.assertEqual(
+            DeviceOperation.objects.filter(device=self.device, operation_type='transfer_vehicle').count(),
+            0,
+        )
+        self.assertEqual(
+            DeviceLifecycleEvent.objects.filter(device=self.device, event_type='transferred').count(),
+            0,
+        )
+
+    def test_vehicle_transfer_rejects_inactive_customer_organization(self):
+        self.organization.status = 'inactive'
+        self.organization.save(update_fields=['status'])
+
+        response = self._post_operation(
+            'transfer_vehicle',
+            target_vehicle=self.target_vehicle.pk,
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.vehicle_id, self.source_vehicle.pk)
+        self.assertFalse(DeviceOperation.objects.filter(device=self.device, operation_type='transfer_vehicle').exists())
+
+    def test_vehicle_list_marks_operational_device_occupancy_for_connection_picker(self):
+        response = self.client.get('/api/vehicles/')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        rows = response.data.get('results', response.data)
+        by_id = {row['id']: row for row in rows}
+        self.assertTrue(by_id[self.source_vehicle.pk]['has_operational_device'])
+        self.assertFalse(by_id[self.target_vehicle.pk]['has_operational_device'])
+
     def test_vehicle_transfer_rejects_vehicle_in_inactive_branch(self):
         inactive_branch = Branch.objects.create(
             organization=self.organization,
