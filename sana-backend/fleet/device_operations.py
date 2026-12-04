@@ -930,6 +930,7 @@ def execute_device_operation(
                 _close_ownership(device, replacement_date)
                 device.organization = None
                 device.owner_user = None
+                device.save(update_fields=['organization', 'owner_user', 'updated_at'])
                 replacement_device.organization = legal_owner_org
                 replacement_device.owner_user = legal_owner_user
             replacement_device.save()
