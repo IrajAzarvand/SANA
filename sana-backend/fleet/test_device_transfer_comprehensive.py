@@ -393,7 +393,9 @@ class ComprehensiveDeviceTransferTests(TestCase):
         ownership_rows = ownership_response.data.get('results', ownership_response.data)
         access_rows = access_response.data.get('results', access_response.data)
         self.assertEqual(ownership_rows, [])
-        self.assertEqual(access_rows, [])
+        self.assertEqual(len(access_rows), 1)
+        self.assertTrue(all(row['device'] == self.device.pk for row in access_rows))
+        self.assertNotIn(other_device.pk, {row['device'] for row in ownership_rows + access_rows})
 
     def test_device_history_endpoints_reject_non_site_admin_users(self):
         customer_user = User.objects.create_user(
