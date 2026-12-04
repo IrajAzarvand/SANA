@@ -745,11 +745,18 @@ def execute_device_operation(
             device=device,
             event_type__in=['sent_to_repair', 'lost', 'stolen'],
         ).order_by('-event_date', '-id').first()
-        previous_vehicle = previous_event.vehicle if previous_event else None
+        # A faulty device may not have a prior lifecycle event. In that case,
+        # its current vehicle/branch are the source for the replacement. When an
+        # event exists, its historical snapshot remains authoritative.
+        previous_vehicle = previous_event.vehicle if previous_event else device.vehicle
+        previous_branch = previous_event.branch if previous_event else device.branch
         _ensure_vehicle_available(previous_vehicle, excluding_device_ids=(device.pk, replacement_device.pk))
-        previous_branch = previous_event.branch if previous_event else None
         customer = _current_customer(device, subscription)
         _close_customer_access(device)
+        # Do not leave the faulty source attached to the vehicle assigned to its replacement.
+        if device.vehicle_id is not None:
+            device.vehicle = None
+            device.save(update_fields=['vehicle', 'updated_at'])
         customer_org = customer['organization']
         customer_user = customer['user']
 
