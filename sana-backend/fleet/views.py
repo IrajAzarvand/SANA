@@ -15,7 +15,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.pagination import PageNumberPagination
 
-from .models import VehicleType, Vehicle, DeviceModel, Device, Driver, DeviceLifecycleEvent, DeviceReplacementRelation, DeviceOperation, DeviceCustomerAccessPeriod, DeviceAlertState, PersonalAlertPreference, DriverVehicleAssignment, SUPPORTED_TRACCAR_VERSION
+from .models import VehicleType, Vehicle, DeviceModel, Device, Driver, DeviceLifecycleEvent, DeviceReplacementRelation, DeviceOperation, DeviceCustomerAccessPeriod, DeviceOwnershipHistory, DeviceAlertState, PersonalAlertPreference, DriverVehicleAssignment, SUPPORTED_TRACCAR_VERSION
 from .serializers import (
     VehicleTypeSerializer,
     VehicleSerializer,
@@ -28,6 +28,8 @@ from .serializers import (
     DeviceLifecycleEventSerializer,
     DeviceReplacementRelationSerializer,
     DeviceOperationSerializer,
+    DeviceOwnershipHistorySerializer,
+    DeviceCustomerAccessPeriodSerializer,
     DriverVehicleAssignmentSerializer,
     _device_vehicle_visible_to_user,
 )
@@ -2280,3 +2282,41 @@ class DeviceOperationViewSet(viewsets.ModelViewSet):
         if device:
             qs = qs.filter(device_id=device) | qs.filter(replacement_device_id=device)
         return qs.distinct()
+
+
+class DeviceOwnershipHistoryViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """سوابق مالکیت قانونی دستگاه؛ فقط‌خواندنی و محدود به مدیر کل سایت."""
+    serializer_class = DeviceOwnershipHistorySerializer
+    permission_classes = [IsSiteAdmin]
+    filter_backends = [filters.OrderingFilter]
+    ordering_fields = ['started_at', 'ended_at', 'created_at']
+
+    def get_queryset(self):
+        if not self.request.user.is_site_admin:
+            return DeviceOwnershipHistory.objects.none()
+        queryset = DeviceOwnershipHistory.objects.select_related(
+            'device', 'organization', 'owner_user'
+        ).all()
+        device_id = self.request.query_params.get('device')
+        if device_id:
+            queryset = queryset.filter(device_id=device_id)
+        return queryset
+
+
+class DeviceCustomerAccessPeriodViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """سوابق دسترسی مشتری به دستگاه؛ فقط‌خواندنی و محدود به مدیر کل سایت."""
+    serializer_class = DeviceCustomerAccessPeriodSerializer
+    permission_classes = [IsSiteAdmin]
+    filter_backends = [filters.OrderingFilter]
+    ordering_fields = ['started_at', 'ended_at', 'created_at']
+
+    def get_queryset(self):
+        if not self.request.user.is_site_admin:
+            return DeviceCustomerAccessPeriod.objects.none()
+        queryset = DeviceCustomerAccessPeriod.objects.select_related(
+            'device', 'organization', 'user', 'subscription', 'branch'
+        ).all()
+        device_id = self.request.query_params.get('device')
+        if device_id:
+            queryset = queryset.filter(device_id=device_id)
+        return queryset

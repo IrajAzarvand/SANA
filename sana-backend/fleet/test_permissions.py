@@ -7,6 +7,8 @@ from accounts.permissions import IsMainUserOrSiteAdmin, IsOrganizationMember, Is
 from fleet.views import (
     DeviceLifecycleEventViewSet,
     DeviceOperationViewSet,
+    DeviceOwnershipHistoryViewSet,
+    DeviceCustomerAccessPeriodViewSet,
     DeviceReplacementRelationViewSet,
     DeviceViewSet,
     DriverVehicleAssignmentViewSet,
@@ -46,6 +48,8 @@ class DeviceManagementPermissionTests(SimpleTestCase):
     def test_device_history_endpoints_are_read_only(self):
         for view_class, expected_permission in (
             (DeviceLifecycleEventViewSet, IsSiteAdmin),
+            (DeviceOwnershipHistoryViewSet, IsSiteAdmin),
+            (DeviceCustomerAccessPeriodViewSet, IsSiteAdmin),
             (DeviceReplacementRelationViewSet, IsAuthenticated),
         ):
             with self.subTest(view=view_class.__name__):

@@ -3,7 +3,7 @@ from django.db.models import Q
 from django.utils import timezone
 from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user, branch_manager_organization_id
 from organizations.models import SubscriptionDevice
-from .models import VehicleType, Vehicle, DeviceModel, Device, Driver, DriverVehicleAssignment, DeviceLifecycleEvent, DeviceReplacementRelation, DeviceOperation, DeviceCustomerAccessPeriod, SUPPORTED_TRACCAR_VERSION
+from .models import VehicleType, Vehicle, DeviceModel, Device, Driver, DriverVehicleAssignment, DeviceLifecycleEvent, DeviceReplacementRelation, DeviceOperation, DeviceCustomerAccessPeriod, DeviceOwnershipHistory, SUPPORTED_TRACCAR_VERSION
 
 
 
@@ -1329,3 +1329,46 @@ class DeviceOperationSerializer(serializers.ModelSerializer):
             performed_by=request.user,
             **validated_data,
         )
+
+
+class DeviceOwnershipHistorySerializer(serializers.ModelSerializer):
+    device_imei = serializers.CharField(source='device.imei', read_only=True)
+    organization_name = serializers.CharField(source='organization.name', read_only=True, allow_null=True)
+    owner_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DeviceOwnershipHistory
+        fields = [
+            'id', 'device', 'device_imei',
+            'organization', 'organization_name', 'owner_user', 'owner_name',
+            'started_at', 'ended_at', 'reason', 'created_at',
+        ]
+        read_only_fields = fields
+
+    def get_owner_name(self, obj):
+        if not obj.owner_user_id:
+            return None
+        return obj.owner_user.full_name or obj.owner_user.username
+
+
+class DeviceCustomerAccessPeriodSerializer(serializers.ModelSerializer):
+    device_imei = serializers.CharField(source='device.imei', read_only=True)
+    organization_name = serializers.CharField(source='organization.name', read_only=True, allow_null=True)
+    user_name = serializers.SerializerMethodField()
+    subscription_number = serializers.CharField(source='subscription.contract_number', read_only=True, allow_null=True)
+    branch_name = serializers.CharField(source='branch.name', read_only=True, allow_null=True)
+
+    class Meta:
+        model = DeviceCustomerAccessPeriod
+        fields = [
+            'id', 'device', 'device_imei',
+            'organization', 'organization_name', 'user', 'user_name',
+            'subscription', 'subscription_number', 'branch', 'branch_name',
+            'started_at', 'ended_at', 'reason', 'created_at',
+        ]
+        read_only_fields = fields
+
+    def get_user_name(self, obj):
+        if not obj.user_id:
+            return None
+        return obj.user.full_name or obj.user.username
