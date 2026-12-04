@@ -645,6 +645,9 @@ export default function Drivers() {
                   value={form.mobile}
                   onChange={(e) => setForm({ ...form, mobile: e.target.value })}
                   placeholder="۰۹xxxxxxxxx"
+                  maxLength={11}
+                  inputMode="numeric"
+                  autoComplete="off"
                   required
                 />
               </div>
