@@ -567,7 +567,7 @@ def execute_device_operation(
 
     active_link = device.subscription_links.filter(
         unassigned_at__isnull=True
-    ).select_related('subscription').first()
+    ).select_related('subscription').order_by('-assigned_at', '-id').first()
     subscription = subscription or (active_link.subscription if active_link else None)
 
     if replacement_device and replacement_device.pk == device.pk:
@@ -1191,6 +1191,18 @@ def execute_device_operation(
                 })
 
         returned_at = timezone.now()
+        latest_open_assignment = SubscriptionDevice.objects.filter(
+            device=device,
+            unassigned_at__isnull=True,
+        ).order_by('-assigned_at', '-id').values_list('assigned_at', flat=True).first()
+        latest_open_access = DeviceCustomerAccessPeriod.objects.filter(
+            device=device,
+            ended_at__isnull=True,
+        ).order_by('-started_at', '-id').values_list('started_at', flat=True).first()
+        returned_at = max(
+            value for value in (returned_at, latest_open_assignment, latest_open_access)
+            if value is not None
+        )
         old_vehicle = device.vehicle
         old_branch = device.branch
         _close_active_link(device, operation, when=returned_at)
