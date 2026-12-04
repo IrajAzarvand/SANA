@@ -127,7 +127,7 @@ export default function Vehicles() {
   }, [isBranchManager, branches]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const canCreate = isSiteAdmin || isMainUser || isPersonal;
-  const showBranchColumn = isSiteAdmin || isMainUser;
+  const showBranchColumn = isSiteAdmin || isMainUser || isBranchManager;
 
   // ذخیره
   const handleSubmit = async (e) => {
@@ -344,7 +344,7 @@ export default function Vehicles() {
                     <ActionMenu items={getMenuItems(v)} />
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border-base pt-3 text-xs">
-                    {(isSiteAdmin || isMainUser) && <div><div className="text-text-muted">شرکت</div><div className="mt-1 text-text-primary">{v.organization_name || '—'}</div></div>}
+                    {(isSiteAdmin || isMainUser || isBranchManager) && <div><div className="text-text-muted">شرکت</div><div className="mt-1 text-text-primary">{v.organization_name || '—'}</div></div>}
                     {(showBranchColumn || isBranchManager) && <div><div className="text-text-muted">شعبه</div><div className="mt-1 text-text-primary">{v.branch_name || '—'}</div></div>}
                     <div><div className="text-text-muted">وضعیت دستگاه</div><div className="mt-1"><Badge variant={devStatus.variant}>{devStatus.label}</Badge></div></div>
                   </div>
@@ -358,7 +358,7 @@ export default function Vehicles() {
                 <tr className="border-b border-border-base">
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">پلاک</th>
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">نوع</th>
-                  {(isSiteAdmin || isMainUser) && <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">شرکت</th>}
+                  {(isSiteAdmin || isMainUser || isBranchManager) && <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">شرکت</th>}
                   {showBranchColumn && (
                     <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">شعبه</th>
                   )}
@@ -379,7 +379,7 @@ export default function Vehicles() {
                         {v.is_archived && <Badge variant="warning">بایگانی‌شده</Badge>}
                       </td>
                       <td className="py-3 px-4 text-text-secondary">{v.vehicle_type_name || '—'}</td>
-                      {(isSiteAdmin || isMainUser) && <td className="py-3 px-4 text-text-secondary">{v.organization_name || '—'}</td>}
+                      {(isSiteAdmin || isMainUser || isBranchManager) && <td className="py-3 px-4 text-text-secondary">{v.organization_name || '—'}</td>}
                       {showBranchColumn && (
                         <td className="py-3 px-4 text-text-secondary">{v.branch_name || '—'}</td>
                       )}
