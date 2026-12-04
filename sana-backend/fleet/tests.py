@@ -233,6 +233,8 @@ class DeviceListSerializerPrefetchTests(SimpleTestCase):
         self.assertIsNone(field.get_attribute(SimpleNamespace(
             traccar_protocol=None
         )))
+        self.assertNotIn('subscription_start_date', BranchManagerDeviceSerializer().fields)
+        self.assertNotIn('subscription_end_date', BranchManagerDeviceSerializer().fields)
 
     def test_live_traccar_protocol_is_exposed_for_device_list(self):
         device = SimpleNamespace(traccar_protocol='teltonika')
@@ -401,6 +403,40 @@ class DeviceListSerializerPrefetchTests(SimpleTestCase):
 
         self.assertIs(self.serializer._display_subscription_link(device), link)
         self.assertEqual(self.serializer.get_subscription_number(device), 'ORG-1405-0012')
+
+    def test_current_contract_exposes_device_assignment_dates(self):
+        today = timezone.localdate()
+        subscription = SimpleNamespace(
+            id=31,
+            contract_number='DEVICE-DATE-WINDOW',
+            status='active',
+            computed_status='active',
+        )
+        link = SimpleNamespace(
+            assigned_at=timezone.now(),
+            pk=31,
+            unassigned_at=None,
+            is_active=True,
+            start_date=today - timedelta(days=3),
+            end_date=today + timedelta(days=17),
+            subscription=subscription,
+        )
+        device = SimpleNamespace(
+            management_status='installed',
+            _prefetched_subscription_links=[link],
+        )
+
+        self.assertEqual(self.serializer.get_subscription_start_date(device), link.start_date)
+        self.assertEqual(self.serializer.get_subscription_end_date(device), link.end_date)
+
+    def test_missing_current_contract_has_no_assignment_dates(self):
+        device = SimpleNamespace(
+            management_status='warehouse',
+            _prefetched_subscription_links=[],
+        )
+
+        self.assertIsNone(self.serializer.get_subscription_start_date(device))
+        self.assertIsNone(self.serializer.get_subscription_end_date(device))
 
     def test_legacy_replacement_operation_does_not_create_a_current_contract(self):
         operation = SimpleNamespace(subscription_id=12)
