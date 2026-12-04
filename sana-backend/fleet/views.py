@@ -181,12 +181,16 @@ class VehicleTypeViewSet(viewsets.ModelViewSet):
             organization_id = branch_manager_organization_id(user)
             if organization_id is None:
                 return VehicleType.objects.none()
+            # Branch managers may select only vehicle types owned by their
+            # organization; shared catalog entries are for customer accounts.
+            return VehicleType.objects.filter(
+                organization_id=organization_id
+            ).exclude(organization__status='archived')
         if user.is_personal_user:
             return VehicleType.objects.filter(organization__isnull=True)
         if organization_id:
-            # Organization users may use shared vehicle types as well as
-            # types maintained by their own organization. Keep archived
-            # organizations' private types out of the selectable catalog.
+            # Organization customers may use shared vehicle types as well as
+            # types maintained by their own organization.
             return VehicleType.objects.filter(
                 Q(organization__isnull=True) | Q(organization_id=organization_id)
             ).exclude(organization__status='archived')
