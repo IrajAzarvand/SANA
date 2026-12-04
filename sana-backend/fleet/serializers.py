@@ -329,6 +329,16 @@ class VehicleSerializer(serializers.ModelSerializer):
                     'organization': 'شرکت مالک خودرو پس از ثبت قابل تغییر نیست.'
                 })
 
+            if organization is not None and organization.status != 'active':
+                raise serializers.ValidationError({
+                    'organization': 'خودرو فقط می‌تواند به شرکت فعال متصل شود.'
+                })
+
+            if branch is not None and branch.organization.status != 'active':
+                raise serializers.ValidationError({
+                    'branch': 'شعبهٔ شرکت بایگانی‌شده قابل انتخاب نیست.'
+                })
+
             if branch is not None:
                 if organization is not None and branch.organization_id != organization.pk:
                     raise serializers.ValidationError({
