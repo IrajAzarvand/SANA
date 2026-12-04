@@ -985,8 +985,12 @@ def execute_device_operation(
         customer = _current_customer(device, subscription)
         if customer['organization'] is None or target_branch.organization_id != customer['organization'].pk:
             raise ValidationError({'target_branch': 'شعبه مقصد باید متعلق به سازمان مشتری فعلی باشد.'})
+        if customer['organization'].status != 'active':
+            raise ValidationError({'target_branch': 'سازمان مشتری غیرفعال است و انتقال شعبه مجاز نیست.'})
         if target_branch.status != 'active':
             raise ValidationError({'target_branch': 'شعبه مقصد باید فعال باشد.'})
+        if device.branch_id is None:
+            raise ValidationError({'device': 'دستگاه فعلی در شعبه‌ای قرار ندارد؛ از مسیر تخصیص شعبه استفاده کنید.'})
         if target_branch.pk == device.branch_id:
             raise ValidationError({'target_branch': 'شعبه مقصد با شعبه فعلی یکسان است.'})
         vehicle = locked_vehicles.get(device.vehicle_id) if device.vehicle_id else None
