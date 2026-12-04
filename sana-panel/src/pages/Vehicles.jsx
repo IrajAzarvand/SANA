@@ -23,6 +23,17 @@ const deviceStatusMap = {
   none: { label: 'بدون دستگاه', variant: 'neutral' },
 };
 
+function normalizePlateSearch(value) {
+  return String(value || '')
+    .normalize('NFKC')
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[\s‐‑‒–—-]/g, '')
+    .toLocaleLowerCase('fa-IR');
+}
+
 export default function Vehicles() {
   const [search, setSearch] = useState('');
   const [filterBranch, setFilterBranch] = useState('');
@@ -68,8 +79,9 @@ export default function Vehicles() {
   // فیلتر
   const filtered = useMemo(() => {
     if (!vehicles) return [];
+    const normalizedSearch = normalizePlateSearch(search);
     return vehicles.filter((v) => {
-      if (search && !v.plate.includes(search)) return false;
+      if (normalizedSearch && !normalizePlateSearch(v.plate).includes(normalizedSearch)) return false;
       if (filterBranch && v.branch !== Number(filterBranch)) return false;
       if (filterType && v.vehicle_type !== Number(filterType)) return false;
       return true;
