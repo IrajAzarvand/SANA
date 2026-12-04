@@ -3398,18 +3398,20 @@ class DeviceReturnToWarehouseOperationTests(TestCase):
         self.assertIsNone(self.access.ended_at)
         self.assertEqual(self.device.operations.count(), 0)
 
-    def test_return_to_warehouse_rejects_lost_or_terminal_devices(self):
+    def test_return_to_warehouse_rejects_faulty_lost_repair_and_terminal_devices(self):
         from fleet.device_operations import execute_device_operation
         from rest_framework.exceptions import ValidationError
 
-        self.device.management_status = 'lost'
-        self.device.save(update_fields=['management_status'])
-        with self.assertRaises(ValidationError):
-            execute_device_operation(
-                device=self.device,
-                operation_type='return_to_warehouse',
-                performed_by=self.admin,
-            )
+        for status in ('faulty', 'lost', 'stolen', 'in_repair', 'unusable', 'disposed', 'warehouse'):
+            with self.subTest(status=status):
+                self.device.management_status = status
+                self.device.save(update_fields=['management_status'])
+                with self.assertRaises(ValidationError):
+                    execute_device_operation(
+                        device=self.device,
+                        operation_type='return_to_warehouse',
+                        performed_by=self.admin,
+                    )
 
         self.link.refresh_from_db()
         self.assertIsNone(self.link.unassigned_at)
