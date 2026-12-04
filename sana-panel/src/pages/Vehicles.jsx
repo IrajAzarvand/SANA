@@ -108,6 +108,11 @@ export default function Vehicles() {
       }));
   }, [branches, isSiteAdmin, selectedOrganizationId]);
 
+  const assignableBranchOptions = useMemo(
+    () => branchOptions.filter((branch) => branch.status === 'active'),
+    [branchOptions],
+  );
+
   const organizationOptions = useMemo(() => (organizations || [])
     .filter((organization) => organization.status === 'active')
     .map((organization) => ({ value: organization.id, label: organization.name })), [organizations]);
@@ -451,7 +456,7 @@ export default function Vehicles() {
                 placeholder="انتخاب کنید..."
                 value={form.branch}
                 onChange={(e) => setForm({ ...form, branch: e.target.value })}
-                options={branchOptions}
+                options={assignableBranchOptions}
               />
             )}
           </form>
