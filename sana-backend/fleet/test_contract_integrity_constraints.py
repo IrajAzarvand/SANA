@@ -371,6 +371,8 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             replacement_type='permanent_replacement',
         )
 
+        source.refresh_from_db()
+        replacement.refresh_from_db()
         source_link.refresh_from_db()
         replacement_link = SubscriptionDevice.objects.get(
             subscription=subscription,
@@ -380,7 +382,20 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             source_device=source,
             replacement_device=replacement,
         )
+        source_ownership = DeviceOwnershipHistory.objects.get(device=source)
+        replacement_ownership = DeviceOwnershipHistory.objects.get(
+            device=replacement,
+            ended_at__isnull=True,
+        )
         self.assertIsNotNone(source_link.unassigned_at)
+        self.assertIsNone(source.organization_id)
+        self.assertIsNone(source.owner_user_id)
+        self.assertIsNone(source.current_holder_user_id)
+        self.assertIsNone(source.vehicle_id)
+        self.assertIsNone(source.branch_id)
+        self.assertIsNotNone(source_ownership.ended_at)
+        self.assertEqual(replacement.owner_user_id, self.personal_user.pk)
+        self.assertEqual(replacement_ownership.owner_user_id, self.personal_user.pk)
         self.assertEqual(replacement_link.start_date, today)
         self.assertEqual(replacement_link.end_date, source_end_date)
         self.assertEqual(timezone.localdate(relation.replacement_date), today)
