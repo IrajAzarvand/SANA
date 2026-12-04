@@ -615,6 +615,8 @@ def execute_device_operation(
             customer = _current_customer(device, subscription)
             old_org = customer['organization']
             old_user = customer['user']
+            legal_owner_org = device.organization
+            legal_owner_user = device.owner_user
 
             replacement_date = timezone.now()
             source_link = None
@@ -624,6 +626,12 @@ def execute_device_operation(
                     _replacement_assignment_window(device, subscription, replacement_date)
                 )
 
+            if replacement_type == 'permanent_replacement':
+                _close_active_link(device, operation)
+                _close_ownership(device, replacement_date)
+                device.organization = None
+                device.owner_user = None
+
             DeviceReplacementRelation.objects.create(
                 source_device=device,
                 replacement_device=replacement_device,
@@ -632,8 +640,9 @@ def execute_device_operation(
                 description=description,
             )
 
-            # تعمیر، مالکیت قانونی و سابقه قرارداد را حفظ می‌کند؛ دسترسی جاری بسته می‌شود.
-            _close_customer_access(device)
+            # Close customer access for both replacement types. A temporary
+            # loan keeps legal ownership on the source; a permanent swap moves it.
+            _close_customer_access(device, replacement_date)
             device.vehicle = None
             device.branch = None
             device.current_holder_organization = None
@@ -641,24 +650,22 @@ def execute_device_operation(
             device.management_status = 'in_repair'
             device.save()
 
-            replacement_device.management_status = (
-                'installed'
-            )
+            replacement_device.management_status = 'installed'
             replacement_device.vehicle = old_vehicle
             replacement_device.branch = old_branch
             replacement_device.current_holder_organization = old_org
             replacement_device.current_holder_user = old_user
             if replacement_type == 'permanent_replacement':
-                replacement_device.organization = device.organization
-                replacement_device.owner_user = device.owner_user
+                replacement_device.organization = legal_owner_org
+                replacement_device.owner_user = legal_owner_user
             replacement_device.save()
 
             if replacement_type == 'permanent_replacement':
-                _close_active_link(device, operation)
                 _open_ownership(
                     replacement_device,
-                    organization=replacement_device.organization,
-                    user=replacement_device.owner_user,
+                    organization=legal_owner_org,
+                    user=legal_owner_user,
+                    started_at=replacement_date,
                     reason='permanent_replacement',
                 )
             if subscription:
