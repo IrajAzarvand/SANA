@@ -161,6 +161,65 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
         self.assertEqual(event.branch_id, self.target_branch.pk)
         self.assertEqual(event.vehicle_id, self.source_vehicle.pk)
 
+    def test_branch_transfer_rejects_same_branch_without_creating_history(self):
+        response = self._post_operation(
+            'transfer_branch',
+            target_branch=self.source_branch.pk,
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(DeviceOperation.objects.filter(device=self.device).exists())
+        self.assertFalse(DeviceLifecycleEvent.objects.filter(device=self.device).exists())
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.source_branch.pk)
+
+    def test_branch_transfer_rejects_inactive_branch_without_creating_history(self):
+        inactive_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Inactive Transfer Branch',
+            code='DEVICE-MOVE-INACTIVE-TRANSFER',
+            status='inactive',
+        )
+
+        response = self._post_operation(
+            'transfer_branch',
+            target_branch=inactive_branch.pk,
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(DeviceOperation.objects.filter(device=self.device).exists())
+        self.assertFalse(DeviceLifecycleEvent.objects.filter(device=self.device).exists())
+        self.device.refresh_from_db()
+        self.source_vehicle.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.source_branch.pk)
+        self.assertEqual(self.source_vehicle.branch_id, self.source_branch.pk)
+
+    def test_formal_branch_transfer_rolls_back_operation_vehicle_and_access_if_event_fails(self):
+        original_period_count = DeviceCustomerAccessPeriod.objects.filter(
+            device=self.device
+        ).count()
+
+        with patch(
+            'fleet.device_operations.record_device_lifecycle_event',
+            side_effect=RuntimeError('simulated lifecycle event failure'),
+        ):
+            with self.assertRaises(RuntimeError):
+                self._post_operation(
+                    'transfer_branch',
+                    target_branch=self.target_branch.pk,
+                )
+
+        self.device.refresh_from_db()
+        self.source_vehicle.refresh_from_db()
+        self.assertEqual(self.device.branch_id, self.source_branch.pk)
+        self.assertEqual(self.source_vehicle.branch_id, self.source_branch.pk)
+        self.assertEqual(
+            DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
+            original_period_count,
+        )
+        self.assertFalse(DeviceOperation.objects.filter(device=self.device).exists())
+        self.assertFalse(DeviceLifecycleEvent.objects.filter(device=self.device).exists())
+
     def test_branch_transfer_requires_a_current_active_contract(self):
         today = timezone.localdate()
         self.subscription.end_date = today - timedelta(days=1)
@@ -317,6 +376,8 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
             DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
             2,
         )
+        self.assertFalse(DeviceOperation.objects.filter(device=self.device).exists())
+        self.assertFalse(DeviceLifecycleEvent.objects.filter(device=self.device).exists())
 
     def test_assign_branch_also_assigns_an_attached_unbranched_vehicle(self):
         self.device.branch = None
