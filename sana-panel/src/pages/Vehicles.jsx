@@ -329,7 +329,10 @@ export default function Vehicles() {
             placeholder="همه وضعیت‌های دستگاه"
             value={filterDeviceStatus}
             onChange={(e) => setFilterDeviceStatus(e.target.value)}
-            options={[{ value: 'active', label: 'دارای دستگاه فعال' }]}
+            options={[
+              { value: 'active', label: 'دارای دستگاه فعال' },
+              { value: 'none', label: 'بدون دستگاه قابل مشاهده' },
+            ]}
           />
         </div>
       </Card>
