@@ -312,3 +312,112 @@ class ComprehensiveDeviceTransferTests(TestCase):
         self._assert_rejected_without_mutation(
             self._direct_transfer_payload(target_vehicle=foreign_vehicle.pk)
         )
+
+
+    def test_device_ownership_and_customer_access_history_are_separately_readable(self):
+        DeviceOwnershipHistory.objects.create(
+            device=self.device,
+            organization=self.source_organization,
+            started_at=timezone.now() - timedelta(days=10),
+            ended_at=timezone.now() - timedelta(days=5),
+            reason='initial',
+        )
+        DeviceOwnershipHistory.objects.create(
+            device=self.device,
+            organization=self.target_organization,
+            started_at=timezone.now() - timedelta(days=5),
+            reason='transfer',
+        )
+        DeviceCustomerAccessPeriod.objects.filter(pk=self.source_access.pk).update(
+            ended_at=timezone.now() - timedelta(days=1),
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=self.device,
+            organization=self.target_organization,
+            subscription=self.target_subscription,
+            started_at=timezone.now() - timedelta(days=1),
+            reason='transfer',
+        )
+
+        ownership_response = self.client.get(
+            '/api/device-ownership-history/',
+            {'device': self.device.pk},
+        )
+        access_response = self.client.get(
+            '/api/device-customer-access-history/',
+            {'device': self.device.pk},
+        )
+
+        self.assertEqual(ownership_response.status_code, 200, ownership_response.data)
+        self.assertEqual(access_response.status_code, 200, access_response.data)
+        ownership_rows = ownership_response.data.get('results', ownership_response.data)
+        access_rows = access_response.data.get('results', access_response.data)
+        self.assertEqual(len(ownership_rows), 2)
+        self.assertEqual(len(access_rows), 2)
+        self.assertEqual(
+            {row['organization'] for row in ownership_rows},
+            {self.source_organization.pk, self.target_organization.pk},
+        )
+        self.assertEqual(
+            {row['organization'] for row in access_rows},
+            {self.source_organization.pk, self.target_organization.pk},
+        )
+        self.assertTrue(all(row['device'] == self.device.pk for row in ownership_rows))
+        self.assertTrue(all(row['device'] == self.device.pk for row in access_rows))
+        self.assertTrue(all('started_at' in row and 'ended_at' in row for row in ownership_rows))
+        self.assertTrue(all('subscription_number' in row for row in access_rows))
+
+    def test_device_history_endpoints_are_scoped_to_requested_device(self):
+        other_device = Device.objects.create(
+            imei='860000000007778',
+            organization=self.source_organization,
+        )
+        DeviceOwnershipHistory.objects.create(
+            device=other_device,
+            organization=self.source_organization,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=other_device,
+            organization=self.source_organization,
+        )
+
+        ownership_response = self.client.get(
+            '/api/device-ownership-history/',
+            {'device': self.device.pk},
+        )
+        access_response = self.client.get(
+            '/api/device-customer-access-history/',
+            {'device': self.device.pk},
+        )
+
+        ownership_rows = ownership_response.data.get('results', ownership_response.data)
+        access_rows = access_response.data.get('results', access_response.data)
+        self.assertEqual(ownership_rows, [])
+        self.assertEqual(access_rows, [])
+
+    def test_device_history_endpoints_reject_non_site_admin_users(self):
+        customer_user = User.objects.create_user(
+            username='comprehensive-device-history-customer',
+            password='test-password',
+            role='main_user',
+            account_type='organization',
+            organization=self.source_organization,
+        )
+        self.client.force_authenticate(user=customer_user)
+
+        for endpoint in (
+            '/api/device-ownership-history/',
+            '/api/device-customer-access-history/',
+        ):
+            with self.subTest(endpoint=endpoint):
+                response = self.client.get(endpoint, {'device': self.device.pk})
+                self.assertEqual(response.status_code, 403, response.data)
+
+    def test_device_history_endpoints_are_read_only(self):
+        for endpoint in (
+            '/api/device-ownership-history/',
+            '/api/device-customer-access-history/',
+        ):
+            with self.subTest(endpoint=endpoint):
+                response = self.client.post(endpoint, {}, format='json')
+                self.assertEqual(response.status_code, 405, response.data)
