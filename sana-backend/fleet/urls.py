@@ -9,7 +9,9 @@ from .views import (
     DriverViewSet,
     DeviceLifecycleEventViewSet,
     DeviceReplacementRelationViewSet,
-    DeviceOperationViewSet,\n    DeviceOwnershipHistoryViewSet,\n    DeviceCustomerAccessPeriodViewSet,
+    DeviceOperationViewSet,
+    DeviceOwnershipHistoryViewSet,
+    DeviceCustomerAccessPeriodViewSet,
     DriverVehicleAssignmentViewSet,
 )
 
@@ -21,7 +23,9 @@ router.register(r'devices', DeviceViewSet, basename='device')
 router.register(r'drivers', DriverViewSet, basename='driver')
 router.register(r'device-lifecycle-events', DeviceLifecycleEventViewSet, basename='device-lifecycle-event')
 router.register(r'device-replacement-relations', DeviceReplacementRelationViewSet, basename='device-replacement-relation')
-router.register(r'device-operations', DeviceOperationViewSet, basename='device-operation')\nrouter.register(r'device-ownership-history', DeviceOwnershipHistoryViewSet, basename='device-ownership-history')\nrouter.register(r'device-customer-access-history', DeviceCustomerAccessPeriodViewSet, basename='device-customer-access-history')
+router.register(r'device-operations', DeviceOperationViewSet, basename='device-operation')
+router.register(r'device-ownership-history', DeviceOwnershipHistoryViewSet, basename='device-ownership-history')
+router.register(r'device-customer-access-history', DeviceCustomerAccessPeriodViewSet, basename='device-customer-access-history')
 router.register(r'driver-vehicle-assignments', DriverVehicleAssignmentViewSet, basename='driver-vehicle-assignment')
 
 urlpatterns = router.urls
