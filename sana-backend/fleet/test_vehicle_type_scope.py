@@ -46,7 +46,7 @@ class VehicleTypeCatalogScopeTests(TestCase):
             username='vehicle-type-admin',
             password='test-password',
             role='site_admin',
-            account_type='organization',
+            account_type='admin',
         )
 
         self.shared_type = VehicleType.objects.create(name='Shared Sedan')
