@@ -212,6 +212,22 @@ class DriverArchiveApiTests(TestCase):
         foreign_driver.refresh_from_db()
         self.assertFalse(foreign_driver.is_archived)
 
+    def test_site_admin_can_archive_driver_from_another_organization(self):
+        foreign_driver = Driver.objects.create(
+            organization=self.other_organization,
+            first_name='ادمین',
+            last_name='راننده',
+            mobile='09120000113',
+        )
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.archive(driver=foreign_driver, name='ادمین راننده')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        foreign_driver.refresh_from_db()
+        self.assertTrue(foreign_driver.is_archived)
+        self.assertEqual(foreign_driver.archived_by_id, self.site_admin.pk)
+
     def test_branch_manager_and_personal_user_cannot_archive_driver(self):
         for user in (self.branch_manager, self.personal_user):
             self.client.force_authenticate(user=user)
