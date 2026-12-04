@@ -134,7 +134,7 @@ function DevicesTab() {
   const [branchError, setBranchError] = useState('');
   const [branchLoadError, setBranchLoadError] = useState('');
 
-  const { isSiteAdmin, isPersonal } = useAuth();
+  const { isSiteAdmin, isMainUser, isPersonal } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(() => {
