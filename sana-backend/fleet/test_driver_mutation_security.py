@@ -168,6 +168,24 @@ class DriverMutationTenantSecurityTests(TestCase):
         self.assertEqual(driver.organization_id, self.organization_b.id)
         self.assertEqual(driver.branch_id, self.branch_b.id)
 
+    def test_site_admin_selected_organization_is_not_overridden_by_account_organization(self):
+        self.site_admin.organization = self.organization_a
+        self.site_admin.save(update_fields=['organization'])
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.post(
+            '/api/drivers/',
+            {
+                **self.payload(self.branch_b.id),
+                'organization': self.organization_b.id,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        driver = Driver.objects.get(mobile='09120000002')
+        self.assertEqual(driver.organization_id, self.organization_b.id)
+
     def test_site_admin_must_select_organization_to_register_driver(self):
         self.client.force_authenticate(user=self.site_admin)
 
