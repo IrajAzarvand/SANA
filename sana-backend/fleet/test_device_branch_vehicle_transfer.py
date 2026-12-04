@@ -309,8 +309,30 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         rows = response.data.get('results', response.data)
         by_id = {row['id']: row for row in rows}
-        self.assertTrue(by_id[self.source_vehicle.pk]['has_operational_device'])
-        self.assertFalse(by_id[self.target_vehicle.pk]['has_operational_device'])
+        self.assertTrue(by_id[self.source_vehicle.pk]['has_device_reserving_vehicle'])
+        self.assertFalse(by_id[self.target_vehicle.pk]['has_device_reserving_vehicle'])
+
+    def test_vehicle_picker_occupancy_matches_server_exemption_statuses(self):
+        occupying_device = Device.objects.create(
+            imei='860000000009933',
+            organization=self.organization,
+            current_holder_organization=self.organization,
+            vehicle=self.target_vehicle,
+            management_status='disconnected',
+        )
+
+        response = self.client.get('/api/vehicles/')
+        self.assertEqual(response.status_code, 200, response.data)
+        rows = response.data.get('results', response.data)
+        by_id = {row['id']: row for row in rows}
+        self.assertTrue(by_id[self.target_vehicle.pk]['has_device_reserving_vehicle'])
+
+        occupying_device.management_status = 'in_repair'
+        occupying_device.save(update_fields=['management_status'])
+        response = self.client.get('/api/vehicles/')
+        rows = response.data.get('results', response.data)
+        by_id = {row['id']: row for row in rows}
+        self.assertFalse(by_id[self.target_vehicle.pk]['has_device_reserving_vehicle'])
 
     def test_vehicle_transfer_rejects_vehicle_in_inactive_branch(self):
         inactive_branch = Branch.objects.create(
