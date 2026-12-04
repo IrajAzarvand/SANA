@@ -618,7 +618,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                         ] : []),
                         { value: 'lost', label: 'گم‌شدن' },
                         { value: 'transfer_customer', label: 'انتقال به مشتری دیگر' },
-                        { value: 'transfer_branch', label: 'انتقال بین شعب' },
+                        ...(historyDevice.branch ? [{ value: 'transfer_branch', label: 'انتقال بین شعب' }] : []),
                         { value: 'transfer_vehicle', label: 'انتقال بین خودروها' },
                         { value: 'dispose', label: 'امحاء' },
                       ]}
