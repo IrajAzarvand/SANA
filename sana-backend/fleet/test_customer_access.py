@@ -3413,3 +3413,82 @@ class DeviceReturnToWarehouseOperationTests(TestCase):
 
         self.link.refresh_from_db()
         self.assertIsNone(self.link.unassigned_at)
+
+
+    def test_return_to_warehouse_supports_personal_contracts_and_preserves_personal_legal_owner(self):
+        from fleet.device_operations import execute_device_operation
+        from fleet.models import DeviceLifecycleEvent, DeviceOwnershipHistory
+
+        personal_user = User.objects.create_user(
+            username='warehouse_return_personal',
+            password='test-password',
+            role='personal_user',
+            account_type='personal',
+        )
+        today = timezone.localdate()
+        subscription = Subscription.objects.create(
+            contract_number='WAREHOUSE-RETURN-PERSONAL',
+            customer_type='personal',
+            user=personal_user,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        vehicle = Vehicle.objects.create(
+            owner_user=personal_user,
+            plate='WR-P-001',
+        )
+        device = Device.objects.create(
+            imei='860000000003003',
+            owner_user=personal_user,
+            current_holder_user=personal_user,
+            vehicle=vehicle,
+            management_status='active',
+        )
+        link = SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=device,
+            start_date=subscription.start_date,
+            end_date=subscription.end_date,
+        )
+        access = DeviceCustomerAccessPeriod.objects.create(
+            device=device,
+            user=personal_user,
+            subscription=subscription,
+            started_at=timezone.now() - timedelta(days=1),
+            reason='contract_assignment',
+        )
+        ownership = DeviceOwnershipHistory.objects.create(
+            device=device,
+            owner_user=personal_user,
+            started_at=timezone.now() - timedelta(days=10),
+            reason='initial_registration',
+        )
+
+        operation = execute_device_operation(
+            device=device,
+            operation_type='return_to_warehouse',
+            performed_by=self.admin,
+            reason='other',
+        )
+
+        device.refresh_from_db()
+        link.refresh_from_db()
+        access.refresh_from_db()
+        ownership.refresh_from_db()
+        self.assertEqual(device.management_status, 'warehouse')
+        self.assertIsNone(device.current_holder_user_id)
+        self.assertIsNone(device.vehicle_id)
+        self.assertEqual(device.owner_user_id, personal_user.pk)
+        self.assertIsNotNone(link.unassigned_at)
+        self.assertIsNotNone(access.ended_at)
+        self.assertIsNone(ownership.ended_at)
+        event = DeviceLifecycleEvent.objects.get(
+            device=device,
+            device_operation=operation,
+            event_type='returned',
+        )
+        self.assertEqual(event.user_id, personal_user.pk)
+        self.assertEqual(event.subscription_id, subscription.pk)
+        vehicle.refresh_from_db()
+        self.assertEqual(vehicle.owner_user_id, personal_user.pk)
