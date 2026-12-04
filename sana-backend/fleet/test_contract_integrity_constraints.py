@@ -752,6 +752,7 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             [value for value, _label in DeviceOperation.OPERATION_TYPE_CHOICES],
             [
                 'return_for_repair',
+                'return_to_warehouse',
                 'temporary_replacement',
                 'permanent_replacement',
                 'lost',
