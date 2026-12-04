@@ -605,6 +605,16 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                       {getManagementStatus(event.new_status).label}
                     </Badge>
                   </div>
+                  {(event.previous_status || event.new_status) && (
+                    <div className="flex flex-wrap gap-2 mt-2 text-[11px] text-text-muted">
+                      {event.previous_status && (
+                        <span>وضعیت قبل: {getManagementStatus(event.previous_status).label}</span>
+                      )}
+                      {event.new_status && (
+                        <span>وضعیت بعد: {getManagementStatus(event.new_status).label}</span>
+                      )}
+                    </div>
+                  )}
                   {event.performed_by_name && (
                     <div className="text-xs text-text-secondary mt-2">
                       انجام‌دهنده: {event.performed_by_name}
@@ -612,10 +622,11 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                   )}
                   {event.reason_display && <div className="text-xs text-text-secondary mt-2">دلیل: {event.reason_display}</div>}
                   {event.description && <div className="text-xs text-text-secondary mt-2 leading-6">{event.description}</div>}
-                  {(event.subscription_number || event.organization_name || event.vehicle_plate) && (
+                  {(event.subscription_number || event.organization_name || event.user_name || event.vehicle_plate) && (
                     <div className="flex flex-wrap gap-2 mt-3 text-[11px] text-text-muted">
                       {event.subscription_number && <span>قرارداد: {event.subscription_number}</span>}
-                      {event.organization_name && <span>مشتری: {event.organization_name}</span>}
+                      {event.organization_name && <span>سازمان: {event.organization_name}</span>}
+                      {event.user_name && <span>مشتری شخصی: {event.user_name}</span>}
                       {event.branch_name && <span>شعبه: {event.branch_name}</span>}
                       {event.vehicle_plate && <span>خودرو: {event.vehicle_plate}</span>}
                     </div>
