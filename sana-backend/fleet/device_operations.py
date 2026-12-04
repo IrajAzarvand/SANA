@@ -30,6 +30,8 @@ def _ensure_vehicle_available(
     """Reject an occupied vehicle; callers must hold its row lock first."""
     if vehicle is None:
         return
+    if vehicle.is_archived:
+        raise ValidationError({field: 'خودروی بایگانی‌شده قابل تخصیص دستگاه نیست.'})
     occupied = Device.objects.filter(vehicle_id=vehicle.pk).exclude(
         management_status__in=_VEHICLE_OCCUPANCY_EXEMPT_STATUSES
     )
