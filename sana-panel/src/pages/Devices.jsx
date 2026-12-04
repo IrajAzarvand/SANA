@@ -134,7 +134,7 @@ function DevicesTab() {
   const [branchError, setBranchError] = useState('');
   const [branchLoadError, setBranchLoadError] = useState('');
 
-  const { isSiteAdmin, isPersonal, isMainUser } = useAuth();
+  const { isSiteAdmin, isPersonal } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(() => {
@@ -721,7 +721,10 @@ function DevicesTab() {
                     </div>
                     <div><div className="text-text-muted">نوع ارتباط</div><div className="mt-1 text-text-primary">{d.subscription_device_type_display || '—'}</div></div>
                     <div><div className="text-text-muted">خودرو</div><div className="mt-1 font-mono text-text-primary">{d.vehicle_plate || '—'}</div></div>
-                    {isMainUser && <div><div className="text-text-muted">شعبه</div><div className="mt-1 text-text-primary">{d.branch_name || 'بدون شعبه'}</div></div>}
+                    {!isPersonal && <>
+                      <div><div className="text-text-muted">شرکت</div><div className="mt-1 text-text-primary">{d.organization_name || '—'}</div></div>
+                      <div><div className="text-text-muted">شعبه</div><div className="mt-1 text-text-primary">{d.branch_name || 'بدون شعبه'}</div></div>
+                    </>}
                     {isSiteAdmin && <div><div className="text-text-muted">وضعیت مدیریتی</div><div className="mt-1"><Badge variant={mgmt.variant}>{mgmt.label}</Badge></div></div>}
                     <div><div className="text-text-muted">وضعیت اتصال</div><div className="mt-1"><Badge variant={connectionStatusMap[connectionStatusFor(d)].variant}>{connectionStatusMap[connectionStatusFor(d)].label}</Badge></div></div>
                     <div><div className="text-text-muted">آخرین دریافت GPS</div><div className="mt-1 text-text-primary">{formatReceivedAt(d.last_data_received_at)}</div></div>
@@ -741,13 +744,16 @@ function DevicesTab() {
                   <th className="text-right py-3 px-4 text-[11px] font-semibold text-text-muted whitespace-nowrap">IMEI</th>
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">برند / مدل دستگاه</th>
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">SIM</th>
+                  {!isPersonal && <>
+                    <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">شرکت</th>
+                    <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">شعبه</th>
+                  </>}
                   {isSiteAdmin && (
                     <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">مشتری</th>
                   )}
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">قرارداد مرتبط</th>
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">نوع ارتباط</th>
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">خودرو</th>
-                  {isMainUser && <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">شعبه</th>}
                   {isSiteAdmin && <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">وضعیت مدیریتی</th>}
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">وضعیت اتصال</th>
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">آخرین دریافت GPS</th>
@@ -776,6 +782,10 @@ function DevicesTab() {
                           {d.sim_number || '—'}
                         </div>
                       </td>
+                      {!isPersonal && <>
+                        <td className="py-3 px-4 text-xs text-text-secondary">{d.organization_name || '—'}</td>
+                        <td className="py-3 px-4 text-xs text-text-secondary">{d.branch_name || 'بدون شعبه'}</td>
+                      </>}
                       {isSiteAdmin && (
                         <td className="py-3 px-4 text-text-secondary text-xs">
                           {d.customer_name || (
@@ -813,7 +823,6 @@ function DevicesTab() {
                            <span className="text-text-muted text-xs">—</span>
                          )}
                        </td>
-                      {isMainUser && <td className="py-3 px-4 text-xs text-text-secondary">{d.branch_name || 'بدون شعبه'}</td>}
                       {isSiteAdmin && <td className="py-3 px-4">
                         <Badge variant={mgmt.variant}>{mgmt.label}</Badge>
                       </td>}
