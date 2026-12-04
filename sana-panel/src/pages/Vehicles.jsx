@@ -30,7 +30,7 @@ function normalizePlateSearch(value) {
     .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
     .replace(/ي/g, 'ی')
     .replace(/ك/g, 'ک')
-    .replace(/[\\s\\-‐‑‒–—]/g, '')
+    .replace(/[\s‐‑‒–—-]/g, '')
     .toLocaleLowerCase('fa-IR');
 }
 
