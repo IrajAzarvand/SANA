@@ -264,6 +264,14 @@ class VehicleViewSet(viewsets.ModelViewSet):
     def archive(self, request, pk=None):
         with transaction.atomic():
             vehicle = self.get_object()
+            # Match device-operation lock ordering (device rows, then vehicle)
+            # to avoid deadlocks with concurrent attach/transfer operations.
+            list(
+                Device.objects.select_for_update()
+                .filter(vehicle_id=vehicle.pk)
+                .order_by('pk')
+                .values_list('pk', flat=True)
+            )
             vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
             if vehicle.is_archived:
                 return Response({'detail': 'این خودرو قبلاً بایگانی شده است.'}, status=409)
