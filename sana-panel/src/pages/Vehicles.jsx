@@ -38,6 +38,7 @@ export default function Vehicles() {
   const [search, setSearch] = useState('');
   const [filterBranch, setFilterBranch] = useState('');
   const [filterType, setFilterType] = useState('');
+  const [filterDeviceStatus, setFilterDeviceStatus] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState(null);
@@ -91,9 +92,10 @@ export default function Vehicles() {
       if (normalizedSearch && !normalizePlateSearch(v.plate).includes(normalizedSearch)) return false;
       if (filterBranch && v.branch !== Number(filterBranch)) return false;
       if (filterType && v.vehicle_type !== Number(filterType)) return false;
+      if (filterDeviceStatus && v.device_status !== filterDeviceStatus) return false;
       return true;
     });
-  }, [vehicles, search, filterBranch, filterType]);
+  }, [vehicles, search, filterBranch, filterType, filterDeviceStatus]);
 
   // آپشن‌ها
   const selectedOrganizationId = form.organization ? Number(form.organization) : null;
@@ -301,7 +303,7 @@ export default function Vehicles() {
 
       <Card>
         <div className={`grid grid-cols-1 gap-4 ${
-          showBranchColumn ? 'md:grid-cols-3' : 'md:grid-cols-2'
+          showBranchColumn ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-2 xl:grid-cols-3'
         }`}>
           <Input
             icon={Search}
@@ -322,6 +324,12 @@ export default function Vehicles() {
             value={filterType}
             onChange={(e) => setFilterType(e.target.value)}
             options={typeOptions}
+          />
+          <Select
+            placeholder="همه وضعیت‌های دستگاه"
+            value={filterDeviceStatus}
+            onChange={(e) => setFilterDeviceStatus(e.target.value)}
+            options={[{ value: 'active', label: 'دارای دستگاه فعال' }]}
           />
         </div>
       </Card>
