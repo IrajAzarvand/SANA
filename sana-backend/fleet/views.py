@@ -1950,16 +1950,18 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     f'انتقال دستگاه از شعبه «{current_period.branch.name}» '
                     f'به «{target_branch_name}».'
                 )
-            operation = DeviceOperation.objects.create(
-                operation_type='transfer_branch',
-                device=device,
-                subscription=link.subscription,
-                target_branch=branch,
-                reason='other',
-                description=operation_description,
-                old_status=device.management_status,
-                performed_by=user,
-            )
+            operation = None
+            if branch is not None:
+                operation = DeviceOperation.objects.create(
+                    operation_type='transfer_branch',
+                    device=device,
+                    subscription=link.subscription,
+                    target_branch=branch,
+                    reason='other',
+                    description=operation_description,
+                    old_status=device.management_status,
+                    performed_by=user,
+                )
 
             DeviceCustomerAccessPeriod.objects.filter(
                 pk=current_period.pk,
@@ -2003,26 +2005,27 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     reason='branch_assignment_end',
                 )
 
-            record_device_lifecycle_event(
-                device_operation=operation,
-                device=device,
-                event_type='transferred',
-                performed_by=user,
-                subscription=link.subscription,
-                organization=current_period.organization,
-                user=current_period.user,
-                vehicle=vehicle,
-                branch=branch,
-                reason='other',
-                description=operation_description,
-            )
-            operation.new_status = device.management_status
-            operation.save(update_fields=['new_status'])
+            if operation is not None:
+                record_device_lifecycle_event(
+                    device_operation=operation,
+                    device=device,
+                    event_type='transferred',
+                    performed_by=user,
+                    subscription=link.subscription,
+                    organization=current_period.organization,
+                    user=current_period.user,
+                    vehicle=vehicle,
+                    branch=branch,
+                    reason='other',
+                    description=operation_description,
+                )
+                operation.new_status = device.management_status
+                operation.save(update_fields=['new_status'])
 
         return Response({
             'device_id': device.pk,
             'branch_id': branch.pk if branch else None,
-            'operation_id': operation.pk,
+            'operation_id': operation.pk if operation is not None else None,
             'access_period_id': new_period.pk,
             'started_at': new_period.started_at,
             'ended_at': new_period.ended_at,
