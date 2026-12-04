@@ -28,6 +28,7 @@ const getVehiclesWithoutBranch = (vehicles) => vehicles.filter((vehicle) => !veh
 
 const deviceOperationTypeMap = {
   return_for_repair: 'بازگشت برای تعمیر',
+  return_to_warehouse: 'بازگشت به انبار سانا',
   repaired: 'اتمام تعمیر',
   temporary_replacement: 'جایگزینی موقت',
   permanent_replacement: 'تعویض دائمی',
@@ -389,6 +390,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
   };
 
   const canAddFollowUpReplacement = ['faulty', 'in_repair', 'lost', 'stolen'].includes(historyDevice?.management_status);
+  const canReturnToWarehouse = ['installed', 'active', 'ready', 'disconnected'].includes(historyDevice?.management_status);
   const operationNeedsReplacement = ['return_for_repair', 'lost', 'temporary_replacement', 'permanent_replacement'].includes(operationForm.operation_type);
   const operationNeedsReplacementType = operationNeedsReplacement && Boolean(operationForm.replacement_device);
 
@@ -697,13 +699,14 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                           target_branch: '',
                           target_vehicle: '',
                           target_subscription: '',
-                          reason: ['return_for_repair', 'temporary_replacement', 'permanent_replacement'].includes(value) ? 'repair' : current.reason,
+                          reason: value === 'return_to_warehouse' ? 'other' : ['return_for_repair', 'temporary_replacement', 'permanent_replacement'].includes(value) ? 'repair' : current.reason,
                         }));
                         if (['return_for_repair', 'lost', 'temporary_replacement', 'permanent_replacement'].includes(value)) await loadReplacementCandidates();
                         if (['transfer_customer', 'transfer_branch', 'transfer_vehicle'].includes(value)) await loadOperationTargets(value);
                       }}
                       options={[
                         { value: 'return_for_repair', label: 'بازگشت برای تعمیر' },
+                        ...(canReturnToWarehouse ? [{ value: 'return_to_warehouse', label: 'بازگشت به انبار سانا' }] : []),
                         ...(canAddFollowUpReplacement ? [
                           { value: 'temporary_replacement', label: 'جایگزینی موقت' },
                           { value: 'permanent_replacement', label: 'تعویض دائمی' },

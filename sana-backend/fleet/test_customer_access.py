@@ -3212,3 +3212,315 @@ class SiteAdminDeviceBranchAssignmentApiTests(TestCase):
         self.device.refresh_from_db()
         self.assertEqual(self.device.branch_id, self.branch_a1.pk)
 
+
+
+class DeviceReturnToWarehouseOperationTests(TestCase):
+    def setUp(self):
+        from fleet.models import DeviceOwnershipHistory
+
+        self.customer = Organization.objects.create(
+            name='Warehouse Return Customer',
+            code='WAREHOUSE-RETURN-CUSTOMER',
+        )
+        self.legal_owner = Organization.objects.create(
+            name='Warehouse Return Legal Owner',
+            code='WAREHOUSE-RETURN-OWNER',
+        )
+        self.branch = Branch.objects.create(
+            organization=self.customer,
+            name='Warehouse Return Branch',
+            code='WAREHOUSE-RETURN-BR',
+        )
+        self.admin = User.objects.create_user(
+            username='warehouse_return_admin',
+            password='test-password',
+            role='site_admin',
+            account_type='admin',
+        )
+        today = timezone.localdate()
+        self.subscription = Subscription.objects.create(
+            contract_number='WAREHOUSE-RETURN-CONTRACT',
+            customer_type='organization',
+            organization=self.customer,
+            start_date=today - timedelta(days=5),
+            end_date=today + timedelta(days=25),
+            status='active',
+        )
+        self.vehicle = Vehicle.objects.create(
+            organization=self.customer,
+            branch=self.branch,
+            plate='WR-001',
+        )
+        self.device = Device.objects.create(
+            imei='860000000003001',
+            organization=self.legal_owner,
+            current_holder_organization=self.customer,
+            branch=self.branch,
+            vehicle=self.vehicle,
+            management_status='installed',
+        )
+        self.link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=self.device,
+            start_date=self.subscription.start_date,
+            end_date=self.subscription.end_date,
+        )
+        self.access = DeviceCustomerAccessPeriod.objects.create(
+            device=self.device,
+            organization=self.customer,
+            branch=self.branch,
+            subscription=self.subscription,
+            started_at=timezone.now() - timedelta(days=2),
+            reason='contract_assignment',
+        )
+        self.ownership = DeviceOwnershipHistory.objects.create(
+            device=self.device,
+            organization=self.legal_owner,
+            started_at=timezone.now() - timedelta(days=30),
+            reason='initial_registration',
+        )
+
+    def test_return_to_warehouse_closes_contract_and_customer_access_but_preserves_legal_ownership(self):
+        from fleet.device_operations import execute_device_operation
+        from fleet.models import DeviceLifecycleEvent, DeviceOperation, DeviceOwnershipHistory
+
+        operation = execute_device_operation(
+            device=self.device,
+            operation_type='return_to_warehouse',
+            performed_by=self.admin,
+            reason='other',
+            description='تحویل فیزیکی دستگاه به انبار سانا',
+        )
+
+        self.device.refresh_from_db()
+        self.link.refresh_from_db()
+        self.access.refresh_from_db()
+        self.ownership.refresh_from_db()
+
+        self.assertEqual(self.device.management_status, 'warehouse')
+        self.assertTrue(self.device.is_in_warehouse)
+        self.assertIsNone(self.device.vehicle_id)
+        self.assertIsNone(self.device.branch_id)
+        self.assertIsNone(self.device.current_holder_organization_id)
+        self.assertIsNone(self.device.current_holder_user_id)
+        self.assertEqual(self.device.organization_id, self.legal_owner.pk)
+        self.assertIsNone(self.device.owner_user_id)
+
+        self.assertIsNotNone(self.link.unassigned_at)
+        self.assertIsNotNone(self.access.ended_at)
+        self.assertIsNone(self.ownership.ended_at)
+
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.organization_id, self.customer.pk)
+        self.assertEqual(self.vehicle.branch_id, self.branch.pk)
+
+        self.assertEqual(operation.operation_type, 'return_to_warehouse')
+        self.assertEqual(operation.subscription_id, self.subscription.pk)
+        self.assertEqual(operation.old_status, 'installed')
+        self.assertEqual(operation.new_status, 'warehouse')
+        event = DeviceLifecycleEvent.objects.get(
+            device=self.device,
+            device_operation=operation,
+            event_type='returned',
+        )
+        self.assertEqual(event.previous_status, 'installed')
+        self.assertEqual(event.new_status, 'warehouse')
+        self.assertEqual(event.subscription_id, self.subscription.pk)
+        self.assertEqual(event.organization_id, self.customer.pk)
+        self.assertEqual(event.branch_id, self.branch.pk)
+        self.assertEqual(event.vehicle_id, self.vehicle.pk)
+        self.assertEqual(
+            DeviceOwnershipHistory.objects.filter(
+                device=self.device,
+                ended_at__isnull=True,
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            DeviceOperation.objects.filter(
+                device=self.device,
+                operation_type='return_to_warehouse',
+            ).count(),
+            1,
+        )
+
+    def test_return_to_warehouse_rejects_device_without_open_contract_link(self):
+        from fleet.device_operations import execute_device_operation
+        from rest_framework.exceptions import ValidationError
+
+        device = Device.objects.create(
+            imei='860000000003002',
+            current_holder_organization=self.customer,
+            management_status='installed',
+        )
+        with self.assertRaises(ValidationError):
+            execute_device_operation(
+                device=device,
+                operation_type='return_to_warehouse',
+                performed_by=self.admin,
+            )
+
+        device.refresh_from_db()
+        self.assertEqual(device.management_status, 'installed')
+        self.assertEqual(device.current_holder_organization_id, self.customer.pk)
+        self.assertFalse(
+            DeviceLifecycleEvent.objects.filter(device=device, event_type='returned').exists()
+        )
+
+    def test_return_to_warehouse_rejects_a_contract_other_than_the_current_device_contract(self):
+        from fleet.device_operations import execute_device_operation
+        from rest_framework.exceptions import ValidationError
+
+        other_customer = Organization.objects.create(
+            name='Wrong Warehouse Return Customer',
+            code='WRONG-WAREHOUSE-RETURN-CUSTOMER',
+        )
+        today = timezone.localdate()
+        wrong_subscription = Subscription.objects.create(
+            contract_number='WRONG-WAREHOUSE-RETURN-CONTRACT',
+            customer_type='organization',
+            organization=other_customer,
+            start_date=today,
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        with self.assertRaises(ValidationError):
+            execute_device_operation(
+                device=self.device,
+                operation_type='return_to_warehouse',
+                performed_by=self.admin,
+                subscription=wrong_subscription,
+            )
+
+        self.link.refresh_from_db()
+        self.access.refresh_from_db()
+        self.assertIsNone(self.link.unassigned_at)
+        self.assertIsNone(self.access.ended_at)
+        self.assertEqual(self.device.operations.count(), 0)
+
+    def test_return_to_warehouse_rejects_faulty_lost_repair_and_terminal_devices(self):
+        from fleet.device_operations import execute_device_operation
+        from rest_framework.exceptions import ValidationError
+
+        for status in ('faulty', 'lost', 'stolen', 'in_repair', 'unusable', 'disposed', 'warehouse'):
+            with self.subTest(status=status):
+                self.device.management_status = status
+                self.device.save(update_fields=['management_status'])
+                with self.assertRaises(ValidationError):
+                    execute_device_operation(
+                        device=self.device,
+                        operation_type='return_to_warehouse',
+                        performed_by=self.admin,
+                    )
+
+        self.link.refresh_from_db()
+        self.assertIsNone(self.link.unassigned_at)
+
+
+    def test_return_to_warehouse_supports_personal_contracts_and_preserves_personal_legal_owner(self):
+        from fleet.device_operations import execute_device_operation
+        from fleet.models import DeviceLifecycleEvent, DeviceOwnershipHistory
+
+        personal_user = User.objects.create_user(
+            username='warehouse_return_personal',
+            password='test-password',
+            role='personal_user',
+            account_type='personal',
+        )
+        today = timezone.localdate()
+        subscription = Subscription.objects.create(
+            contract_number='WAREHOUSE-RETURN-PERSONAL',
+            customer_type='personal',
+            user=personal_user,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        vehicle = Vehicle.objects.create(
+            owner_user=personal_user,
+            plate='WR-P-001',
+        )
+        device = Device.objects.create(
+            imei='860000000003003',
+            owner_user=personal_user,
+            current_holder_user=personal_user,
+            vehicle=vehicle,
+            management_status='active',
+        )
+        link = SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=device,
+            start_date=subscription.start_date,
+            end_date=subscription.end_date,
+        )
+        access = DeviceCustomerAccessPeriod.objects.create(
+            device=device,
+            user=personal_user,
+            subscription=subscription,
+            started_at=timezone.now() - timedelta(days=1),
+            reason='contract_assignment',
+        )
+        ownership = DeviceOwnershipHistory.objects.create(
+            device=device,
+            owner_user=personal_user,
+            started_at=timezone.now() - timedelta(days=10),
+            reason='initial_registration',
+        )
+
+        operation = execute_device_operation(
+            device=device,
+            operation_type='return_to_warehouse',
+            performed_by=self.admin,
+            reason='other',
+        )
+
+        device.refresh_from_db()
+        link.refresh_from_db()
+        access.refresh_from_db()
+        ownership.refresh_from_db()
+        self.assertEqual(device.management_status, 'warehouse')
+        self.assertIsNone(device.current_holder_user_id)
+        self.assertIsNone(device.vehicle_id)
+        self.assertEqual(device.owner_user_id, personal_user.pk)
+        self.assertIsNotNone(link.unassigned_at)
+        self.assertIsNotNone(access.ended_at)
+        self.assertIsNone(ownership.ended_at)
+        event = DeviceLifecycleEvent.objects.get(
+            device=device,
+            device_operation=operation,
+            event_type='returned',
+        )
+        self.assertEqual(event.user_id, personal_user.pk)
+        self.assertEqual(event.subscription_id, subscription.pk)
+        vehicle.refresh_from_db()
+        self.assertEqual(vehicle.owner_user_id, personal_user.pk)
+
+
+    def test_repaired_ready_device_can_be_released_to_warehouse(self):
+        from fleet.device_operations import execute_device_operation
+
+        self.device.management_status = 'ready'
+        self.device.current_holder_organization = None
+        self.device.branch = None
+        self.device.vehicle = None
+        self.device.save(update_fields=[
+            'management_status',
+            'current_holder_organization',
+            'branch',
+            'vehicle',
+            'updated_at',
+        ])
+
+        operation = execute_device_operation(
+            device=self.device,
+            operation_type='return_to_warehouse',
+            performed_by=self.admin,
+            reason='other',
+        )
+
+        self.device.refresh_from_db()
+        self.link.refresh_from_db()
+        self.assertEqual(self.device.management_status, 'warehouse')
+        self.assertEqual(operation.old_status, 'ready')
+        self.assertEqual(operation.new_status, 'warehouse')
+        self.assertIsNotNone(self.link.unassigned_at)

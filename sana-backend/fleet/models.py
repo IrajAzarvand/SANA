@@ -400,6 +400,7 @@ class DeviceOperation(models.Model):
 
     OPERATION_TYPE_CHOICES = [
         ('return_for_repair', 'بازگشت برای تعمیر'),
+        ('return_to_warehouse', 'بازگشت به انبار سانا'),
         ('temporary_replacement', 'جایگزینی موقت'),
         ('permanent_replacement', 'تعویض دائمی'),
         ('lost', 'گم‌شدن'),

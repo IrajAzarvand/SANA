@@ -52,6 +52,7 @@ class DeviceManagementStatusSemanticsTests(SimpleTestCase):
 
         for retained in (
             'return_for_repair',
+            'return_to_warehouse',
             'temporary_replacement',
             'permanent_replacement',
             'lost',
