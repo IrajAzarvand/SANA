@@ -1880,6 +1880,11 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         {'branch_id': 'شعبه فعال متعلق به سازمان مشتری دستگاه یافت نشد.'},
                         status=400,
                     )
+                if branch.pk == current_period.branch_id:
+                    return Response(
+                        {'branch_id': 'شعبه مقصد با شعبه فعلی یکسان است.'},
+                        status=400,
+                    )
 
             vehicle = None
             if device.vehicle_id:
@@ -1936,6 +1941,26 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     datetime.combine(assignment_end_date + timedelta(days=1), datetime_time.min)
                 )
 
+            from .lifecycle import record_device_lifecycle_event
+
+            operation_description = str(request.data.get('description') or '').strip()
+            if not operation_description:
+                target_branch_name = branch.name if branch is not None else 'بدون شعبه'
+                operation_description = (
+                    f'انتقال دستگاه از شعبه «{current_period.branch.name}» '
+                    f'به «{target_branch_name}».'
+                )
+            operation = DeviceOperation.objects.create(
+                operation_type='transfer_branch',
+                device=device,
+                subscription=link.subscription,
+                target_branch=branch,
+                reason='other',
+                description=operation_description,
+                old_status=device.management_status,
+                performed_by=user,
+            )
+
             DeviceCustomerAccessPeriod.objects.filter(
                 pk=current_period.pk,
             ).update(ended_at=now)
@@ -1978,9 +2003,26 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     reason='branch_assignment_end',
                 )
 
+            record_device_lifecycle_event(
+                device_operation=operation,
+                device=device,
+                event_type='transferred',
+                performed_by=user,
+                subscription=link.subscription,
+                organization=current_period.organization,
+                user=current_period.user,
+                vehicle=vehicle,
+                branch=branch,
+                reason='other',
+                description=operation_description,
+            )
+            operation.new_status = device.management_status
+            operation.save(update_fields=['new_status'])
+
         return Response({
             'device_id': device.pk,
             'branch_id': branch.pk if branch else None,
+            'operation_id': operation.pk,
             'access_period_id': new_period.pk,
             'started_at': new_period.started_at,
             'ended_at': new_period.ended_at,

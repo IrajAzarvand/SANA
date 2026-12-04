@@ -981,10 +981,19 @@ def execute_device_operation(
             raise ValidationError({'target_branch': 'شعبه مقصد باید متعلق به سازمان مشتری فعلی باشد.'})
         if target_branch.status != 'active':
             raise ValidationError({'target_branch': 'شعبه مقصد باید فعال باشد.'})
-        if device.vehicle_id and device.vehicle.branch_id != target_branch.pk:
+        vehicle = locked_vehicles.get(device.vehicle_id) if device.vehicle_id else None
+        if device.vehicle_id and vehicle is None:
+            raise ValidationError({'target_branch': 'خودروی متصل دیگر در دسترس نیست؛ دوباره تلاش کنید.'})
+        if vehicle and (
+            vehicle.organization_id != customer['organization'].pk
+            or vehicle.owner_user_id is not None
+        ):
             raise ValidationError({
-                'target_branch': 'شعبه دستگاه و خودرو باید یکسان باشد؛ ابتدا دستگاه را به خودروی شعبه مقصد منتقل کنید.'
+                'target_branch': 'خودروی متصل باید متعلق به سازمان مشتری فعلی دستگاه باشد.'
             })
+        if vehicle and vehicle.branch_id != target_branch.pk:
+            vehicle.branch = target_branch
+            vehicle.save(update_fields=['branch', 'updated_at'])
         device.branch = target_branch
         device.save(update_fields=['branch', 'updated_at'])
         _open_customer_access(device, subscription=subscription, branch=target_branch)
@@ -996,7 +1005,7 @@ def execute_device_operation(
             subscription=subscription,
             organization=customer['organization'],
             user=customer['user'],
-            vehicle=device.vehicle,
+            vehicle=vehicle,
             branch=target_branch,
             reason=reason,
             description=description,
