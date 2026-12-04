@@ -61,6 +61,11 @@ class Vehicle(models.Model):
         verbose_name='نوع خودرو'
     )
 
+    is_archived = models.BooleanField(default=False, db_index=True, verbose_name='بایگانی شده')
+    archived_at = models.DateTimeField(null=True, blank=True, verbose_name='آخرین زمان بایگانی')
+    archived_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='archived_vehicles', verbose_name='آخرین بایگانی‌کننده')
+    restored_at = models.DateTimeField(null=True, blank=True, verbose_name='آخرین زمان بازگردانی')
+    restored_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='restored_vehicles', verbose_name='آخرین بازگرداننده')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

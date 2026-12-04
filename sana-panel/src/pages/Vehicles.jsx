@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
-import { Search, Plus, Truck, Pencil, Trash2, Eye } from 'lucide-react';
+import { Search, Plus, Truck, Pencil, Archive, Eye, RotateCcw } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import Card from '../components/Card';
 import Badge from '../components/Badge';
@@ -26,6 +26,7 @@ export default function Vehicles() {
   const [search, setSearch] = useState('');
   const [filterBranch, setFilterBranch] = useState('');
   const [filterType, setFilterType] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -37,9 +38,9 @@ export default function Vehicles() {
 
   // Fetch
   const fetchVehicles = useCallback(async () => {
-    const result = await vehiclesAPI.list();
+    const result = await vehiclesAPI.list(showArchived ? { include_archived: 'true' } : {});
     return Array.isArray(result) ? result : result.results || [];
-  }, []);
+  }, [showArchived]);
 
   const fetchBranches = useCallback(async () => {
     try {
@@ -59,7 +60,7 @@ export default function Vehicles() {
     }
   }, []);
 
-  const { data: vehicles, loading, error, refetch } = useApi(fetchVehicles, []);
+  const { data: vehicles, loading, error, refetch } = useApi(fetchVehicles, [fetchVehicles]);
   const { data: branches } = useApi(fetchBranches, []);
   const { data: vehicleTypes } = useApi(fetchVehicleTypes, []);
 
@@ -147,19 +148,35 @@ export default function Vehicles() {
     setModalOpen(true);
   };
 
-  const handleDelete = async (id) => {
-    if (!confirm('آیا از حذف این خودرو اطمینان دارید؟')) return;
+  const handleArchive = async (vehicle) => {
+    const confirmation = prompt(`برای بایگانی خودرو، پلاک آن را دقیقاً وارد کنید:\n${vehicle.plate}`);
+    if (confirmation === null) return;
     try {
-      await vehiclesAPI.delete(id);
+      await vehiclesAPI.archive(vehicle.id, confirmation.trim());
       refetch();
     } catch (err) {
-      console.error('Error deleting vehicle:', err);
-      alert('خطا در حذف خودرو');
+      const detail = err.response?.data?.detail || err.response?.data?.confirm_plate?.[0] || 'خطا در بایگانی خودرو';
+      alert(detail);
+    }
+  };
+
+  const handleRestore = async (id) => {
+    if (!confirm('خودرو از بایگانی خارج شود؟')) return;
+    try {
+      await vehiclesAPI.restore(id);
+      refetch();
+    } catch (err) {
+      alert(err.response?.data?.detail || 'خطا در بازگردانی خودرو');
     }
   };
 
   const getMenuItems = (vehicle) => {
     const items = [];
+
+    if (vehicle.is_archived) {
+      if (isSiteAdmin) items.push({ label: 'بازیابی از بایگانی', icon: RotateCcw, onClick: () => handleRestore(vehicle.id) });
+      return items;
+    }
 
     if (isSiteAdmin || isMainUser || isPersonal) {
       items.push({
@@ -169,13 +186,12 @@ export default function Vehicles() {
       });
     }
 
-    // حذف برای شرکت و شعبه هم مجاز (چون خودشون خودرو رو خریدن)
     if (isSiteAdmin || isMainUser) {
       items.push({
-        label: 'حذف',
-        icon: Trash2,
+        label: 'بایگانی',
+        icon: Archive,
         variant: 'danger',
-        onClick: () => handleDelete(vehicle.id),
+        onClick: () => handleArchive(vehicle),
       });
     }
 
@@ -235,6 +251,15 @@ export default function Vehicles() {
         }
       />
 
+      {isSiteAdmin && (
+        <Card>
+          <label className="flex items-center gap-2 text-sm text-text-secondary">
+            <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+            نمایش خودروهای بایگانی‌شده
+          </label>
+        </Card>
+      )}
+
       <Card>
         <div className={`grid grid-cols-1 gap-4 ${
           showBranchColumn ? 'md:grid-cols-3' : 'md:grid-cols-2'
@@ -280,6 +305,7 @@ export default function Vehicles() {
                     <div className="min-w-0">
                       <div className="font-mono text-base font-semibold text-text-primary">{v.plate}</div>
                       <div className="mt-1 text-xs text-text-muted">{v.vehicle_type_name || 'نوع خودرو ثبت نشده'}</div>
+                      {v.is_archived && <Badge variant="warning">بایگانی‌شده</Badge>}
                     </div>
                     <ActionMenu items={getMenuItems(v)} />
                   </div>
@@ -314,6 +340,7 @@ export default function Vehicles() {
                     >
                       <td className="py-3 px-4">
                         <span className="font-mono font-medium text-text-primary">{v.plate}</span>
+                        {v.is_archived && <Badge variant="warning">بایگانی‌شده</Badge>}
                       </td>
                       <td className="py-3 px-4 text-text-secondary">{v.vehicle_type_name || '—'}</td>
                       {showBranchColumn && (

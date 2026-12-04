@@ -252,9 +252,10 @@ class VehicleSerializer(serializers.ModelSerializer):
             'owner_user', 'owner_name',
             'branch', 'branch_name',
             'device_imei',
+            'is_archived', 'archived_at', 'archived_by', 'restored_at', 'restored_by',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'is_archived', 'archived_at', 'archived_by', 'restored_at', 'restored_by', 'created_at', 'updated_at']
         extra_kwargs = {
             'organization': {'required': False, 'allow_null': True},
             'owner_user': {'required': False, 'allow_null': True},
@@ -374,7 +375,7 @@ class VehicleListSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'plate',
             'vehicle_type_name', 'branch_name',
-            'device_status',
+            'device_status', 'is_archived',
             'created_at',
         ]
 
@@ -471,6 +472,9 @@ class DeviceSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if self.instance is not None and self.instance.is_archived:
             raise serializers.ValidationError('دستگاه بایگانی‌شده قابل ویرایش یا تخصیص نیست؛ ابتدا آن را بازگردانی کنید.')
+        selected_vehicle = attrs.get('vehicle')
+        if selected_vehicle is not None and selected_vehicle.is_archived:
+            raise serializers.ValidationError({'vehicle': 'خودروی بایگانی‌شده قابل تخصیص دستگاه نیست.'})
         if (
             self.instance is not None
             and 'imei' in attrs
@@ -1197,6 +1201,8 @@ class DriverVehicleAssignmentSerializer(serializers.ModelSerializer):
 
         if not driver or not vehicle:
             raise serializers.ValidationError('راننده و خودرو الزامی هستند.')
+        if vehicle.is_archived:
+            raise serializers.ValidationError({'vehicle': 'خودروی بایگانی‌شده قابل تخصیص راننده نیست.'})
 
         if driver.organization_id != vehicle.organization_id:
             raise serializers.ValidationError({'vehicle': 'راننده و خودرو باید متعلق به یک سازمان باشند.'})

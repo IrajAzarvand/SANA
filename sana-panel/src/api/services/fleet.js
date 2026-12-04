@@ -17,8 +17,13 @@ export const vehiclesAPI = {
     const response = await apiClient.put(`/vehicles/${id}/`, data);
     return response.data;
   },
-  delete: async (id) => {
-    await apiClient.delete(`/vehicles/${id}/`);
+  archive: async (id, confirmPlate) => {
+    const response = await apiClient.post(`/vehicles/${id}/archive/`, { confirm_plate: confirmPlate });
+    return response.data;
+  },
+  restore: async (id) => {
+    const response = await apiClient.post(`/vehicles/${id}/restore/`);
+    return response.data;
   },
 };
 
