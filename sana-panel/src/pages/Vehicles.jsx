@@ -60,7 +60,7 @@ export default function Vehicles() {
     }
   }, []);
 
-  const { data: vehicles, loading, error, refetch } = useApi(fetchVehicles, []);
+  const { data: vehicles, loading, error, refetch } = useApi(fetchVehicles, [fetchVehicles]);
   const { data: branches } = useApi(fetchBranches, []);
   const { data: vehicleTypes } = useApi(fetchVehicleTypes, []);
 
@@ -130,9 +130,9 @@ export default function Vehicles() {
       console.error('Error saving vehicle:', err);
       const errData = err.response?.data;
       const errMsg = errData
-        ? Object.entries(errData).map(([k, v]) => `${k}: ${Array.isArray(v) ? v[0] : v}`).join('\n')
+        ? Object.entries(errData).map(([k, v]) => `${k}: ${Array.isArray(v) ? v[0] : v}`).join('\\n')
         : 'لطفاً دوباره تلاش کنید';
-      alert('خطا در ذخیره خودرو:\n' + errMsg);
+      alert('خطا در ذخیره خودرو:\\n' + errMsg);
     } finally {
       setSaving(false);
     }
@@ -149,7 +149,7 @@ export default function Vehicles() {
   };
 
   const handleArchive = async (vehicle) => {
-    const confirmation = prompt(`برای بایگانی خودرو، پلاک آن را دقیقاً وارد کنید:\n${vehicle.plate}`);
+    const confirmation = prompt(`برای بایگانی خودرو، پلاک آن را دقیقاً وارد کنید:\\n${vehicle.plate}`);
     if (confirmation === null) return;
     try {
       await vehiclesAPI.archive(vehicle.id, confirmation.trim());
