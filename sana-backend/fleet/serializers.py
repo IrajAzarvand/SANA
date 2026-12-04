@@ -842,6 +842,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
     subscription_organization_id = serializers.SerializerMethodField()
     subscription_id = serializers.SerializerMethodField()
     subscription_number = serializers.SerializerMethodField()
+    subscription_start_date = serializers.SerializerMethodField()
     subscription_end_date = serializers.SerializerMethodField()
     subscription_device_type = serializers.SerializerMethodField()
     subscription_device_type_display = serializers.SerializerMethodField()
@@ -865,7 +866,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
             'customer_name',
             'vehicle_plate',
             'subscription_organization_id',
-            'subscription_id', 'subscription_number', 'subscription_end_date',
+            'subscription_id', 'subscription_number', 'subscription_start_date', 'subscription_end_date',
             'subscription_device_type', 'subscription_device_type_display',
             'replacement_device_id', 'replacement_device_imei', 'replacement_relation_direction',
             'management_status',
@@ -939,6 +940,12 @@ class DeviceListSerializer(serializers.ModelSerializer):
     def get_subscription_number(self, obj):
         link = self._display_subscription_link(obj)
         return link.subscription.contract_number if link else None
+
+    def get_subscription_start_date(self, obj):
+        link = self._display_subscription_link(obj)
+        if not link:
+            return None
+        return getattr(link, 'start_date', None) or getattr(link.subscription, 'start_date', None)
 
     def get_subscription_end_date(self, obj):
         link = self._display_subscription_link(obj)
