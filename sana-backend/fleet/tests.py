@@ -1549,6 +1549,105 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
         self.assertTrue(all(item["has_position"] is False for item in response.data))
 
 
+    @patch(
+        "fleet.views.timezone.now",
+        return_value=parse_datetime("2026-12-03T12:00:00Z"),
+    )
+    @patch("fleet.views.traccar_current_positions")
+    @patch(
+        "fleet.views.traccar_devices",
+        return_value=[{
+            "id": 27,
+            "uniqueId": "352016703005868",
+            "status": "online",
+            "lastUpdate": "2020-01-01T00:00:00Z",
+        }],
+    )
+    def test_map_exposes_latest_server_received_time_not_device_time(
+        self, _traccar_devices, positions_mock, _now
+    ):
+        device = SimpleNamespace(
+            pk=1, imei="352016703005868", vehicle_id=None, vehicle=None
+        )
+        queryset = MagicMock()
+        queryset.select_related.return_value = [device]
+        view = DeviceViewSet()
+        view.get_queryset = MagicMock(return_value=queryset)
+        view.filter_queryset = MagicMock(return_value=queryset)
+        positions_mock.return_value = [
+            {
+                "deviceId": 27,
+                "serverTime": "2026-12-03T11:58:00Z",
+                "deviceTime": "2020-01-01T00:00:00Z",
+                "latitude": 35.7,
+                "longitude": 51.4,
+                "valid": True,
+                "speed": 0,
+            },
+            {
+                "deviceId": 27,
+                "serverTime": "2026-12-03T11:59:00Z",
+                "deviceTime": "2020-01-01T00:01:00Z",
+                "latitude": 35.8,
+                "longitude": 51.5,
+                "valid": True,
+                "speed": 0,
+            },
+        ]
+
+        response = view.map_positions(SimpleNamespace())
+
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(
+            parse_datetime(response.data[0]["last_seen"]),
+            parse_datetime("2026-12-03T11:59:00Z"),
+        )
+
+    @patch(
+        "fleet.views.timezone.now",
+        return_value=parse_datetime("2026-12-03T12:00:00Z"),
+    )
+    @patch(
+        "fleet.views.traccar_current_positions",
+        return_value=[{
+            "deviceId": 28,
+            "serverTime": None,
+            "deviceTime": "2026-12-03T11:59:00Z",
+            "fixTime": "2026-12-03T11:59:00Z",
+            "latitude": 35.7,
+            "longitude": 51.4,
+            "valid": True,
+            "speed": 0,
+        }],
+    )
+    @patch(
+        "fleet.views.traccar_devices",
+        return_value=[{
+            "id": 28,
+            "uniqueId": "352016703005869",
+            "status": "online",
+            "lastUpdate": "2026-12-03T11:59:00Z",
+        }],
+    )
+    def test_map_does_not_fallback_to_device_time_or_last_update(
+        self, _traccar_devices, _positions, _now
+    ):
+        device = SimpleNamespace(
+            pk=2, imei="352016703005869", vehicle_id=None, vehicle=None
+        )
+        queryset = MagicMock()
+        queryset.select_related.return_value = [device]
+        view = DeviceViewSet()
+        view.get_queryset = MagicMock(return_value=queryset)
+        view.filter_queryset = MagicMock(return_value=queryset)
+
+        response = view.map_positions(SimpleNamespace())
+
+        self.assertEqual(len(response.data), 1)
+        self.assertIsNone(response.data[0]["last_seen"])
+        self.assertEqual(response.data[0]["status"], "unknown")
+
+
 class OrganizationAndAdminAlertsAccessTests(TestCase):
     def setUp(self):
         self.organization = Organization.objects.create(
