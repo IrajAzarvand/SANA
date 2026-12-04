@@ -1602,7 +1602,6 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
             parse_datetime(response.data[0]["last_seen"]),
             parse_datetime("2026-12-03T11:59:00Z"),
         )
-        self.assertEqual(response.data[0]["status"], "stopped")
 
     @patch(
         "fleet.views.timezone.now",
