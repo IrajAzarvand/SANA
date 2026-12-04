@@ -11,7 +11,9 @@ import {
   devicesAPI,
   deviceLifecycleAPI,
   deviceReplacementAPI,
-  deviceOperationsAPI,\n  deviceOwnershipHistoryAPI,\n  deviceCustomerAccessHistoryAPI,
+  deviceOperationsAPI,
+  deviceOwnershipHistoryAPI,
+  deviceCustomerAccessHistoryAPI,
   vehiclesAPI,
   usersAPI,
 } from '../api/services/fleet';
@@ -56,7 +58,9 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
   const [historyDevice, setHistoryDevice] = useState(null);
   const [historyEvents, setHistoryEvents] = useState([]);
   const [replacementRelations, setReplacementRelations] = useState([]);
-  const [operationHistory, setOperationHistory] = useState([]);\n  const [ownershipHistory, setOwnershipHistory] = useState([]);\n  const [customerAccessHistory, setCustomerAccessHistory] = useState([]);
+  const [operationHistory, setOperationHistory] = useState([]);
+  const [ownershipHistory, setOwnershipHistory] = useState([]);
+  const [customerAccessHistory, setCustomerAccessHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const { isSiteAdmin } = useAuth();
@@ -105,11 +109,15 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
       setHistoryError('');
 
       try {
-        const [device, historyResult, replacementResult, operationResult] = await Promise.all([
+        const [device, historyResult, replacementResult, operationResult, ownershipResult, accessResult] = await Promise.all([
           devicesAPI.get(deviceId),
           deviceLifecycleAPI.list({ device: deviceId }),
           deviceReplacementAPI.list({ device: deviceId }),
           deviceOperationsAPI.list({ device: deviceId }),
+          ...(isSiteAdmin ? [
+            fetchAllPages(deviceOwnershipHistoryAPI.list, { device: deviceId }),
+            fetchAllPages(deviceCustomerAccessHistoryAPI.list, { device: deviceId }),
+          ] : [Promise.resolve([]), Promise.resolve([])]),
         ]);
 
         if (cancelled) return;
@@ -117,7 +125,9 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         setHistoryDevice(device);
         setHistoryEvents(Array.isArray(historyResult) ? historyResult : historyResult.results || []);
         setReplacementRelations(Array.isArray(replacementResult) ? replacementResult : replacementResult.results || []);
-        setOperationHistory(Array.isArray(operationResult) ? operationResult : operationResult.results || []);\n        setOwnershipHistory(ownershipResult);\n        setCustomerAccessHistory(accessResult);
+        setOperationHistory(Array.isArray(operationResult) ? operationResult : operationResult.results || []);
+        setOwnershipHistory(ownershipResult);
+        setCustomerAccessHistory(accessResult);
         try {
           const warehouseList = await fetchAllPages(
             devicesAPI.list,
@@ -147,7 +157,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
       cancelled = true;
       transferTargetsRequestRef.current += 1;
     };
-  }, [open, deviceId]);
+  }, [open, deviceId, isSiteAdmin]);
 
   const loadReplacementCandidates = async () => {
     if (!historyDevice) return;
@@ -357,7 +367,8 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         : data?.detail
           ? data.detail
           : data
-            ? Object.entries(data).map(([key, value]) => `${key}: ${Array.isArray(value) ? value[0] : value}`).join('\n')
+            ? Object.entries(data).map(([key, value]) => `${key}: ${Array.isArray(value) ? value[0] : value}`).join('
+')
             : 'ثبت عملیات ناموفق بود';
       alert(message);
     } finally {
@@ -433,7 +444,8 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
               </div>
             </div>
 
-            <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1">\n
+            <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1">
+
               {isSiteAdmin && (
                 <>
                   <div className="rounded-card border border-border-base bg-bg-base p-4 space-y-3">
