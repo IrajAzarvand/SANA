@@ -428,7 +428,8 @@ def _open_ownership(device, organization=_CUSTOMER_UNSET, user=_CUSTOMER_UNSET, 
     )
 
 
-def _close_active_link(device, operation):
+def _close_active_link(device, operation, when=None):
+    when = when or timezone.now()
     links = device.subscription_links.filter(
         unassigned_at__isnull=True
     ).select_related('subscription').order_by('-assigned_at', '-id')
@@ -440,7 +441,7 @@ def _close_active_link(device, operation):
         SubscriptionDevice.objects.filter(
             device=device,
             unassigned_at__isnull=True,
-        ).update(unassigned_at=timezone.now())
+        ).update(unassigned_at=when)
     return link
 
 
@@ -1124,6 +1125,89 @@ def execute_device_operation(
             description=description or (
                 f'انتقال از خودرو {old_vehicle.plate if old_vehicle else "بدون خودرو"} انجام شد.'
             ),
+        )
+
+    elif operation_type == 'return_to_warehouse':
+        allowed_source_statuses = {'installed', 'active', 'disconnected', 'faulty'}
+        if device.management_status not in allowed_source_statuses:
+            raise ValidationError({
+                'device': 'فقط دستگاه تحویل‌شده یا نصب‌شده با وضعیت عملیاتی معتبر قابل بازگشت به انبار است.'
+            })
+        if active_link is None:
+            raise ValidationError({
+                'subscription': 'برای بازگشت دستگاه به انبار، اتصال باز آن به قرارداد باید وجود داشته باشد.'
+            })
+        if subscription and subscription.pk != active_link.subscription_id:
+            raise ValidationError({
+                'subscription': 'قرارداد انتخاب‌شده با قرارداد فعلی دستگاه مطابقت ندارد.'
+            })
+
+        # The contract is authoritative for the customer identity. Preserve
+        # legal ownership; only end the customer's assignment and access.
+        subscription = active_link.subscription
+        customer = _current_customer(device, subscription)
+        if customer['organization'] is None and customer['user'] is None:
+            raise ValidationError({
+                'subscription': 'مشتری قرارداد فعلی دستگاه مشخص نیست؛ بازگشت به انبار مجاز نیست.'
+            })
+
+        if (
+            device.current_holder_organization_id is not None
+            or device.current_holder_user_id is not None
+        ):
+            if (
+                device.current_holder_organization_id != getattr(customer['organization'], 'pk', None)
+                or device.current_holder_user_id != getattr(customer['user'], 'pk', None)
+            ):
+                raise ValidationError({
+                    'device': 'تحویل‌گیرنده فعلی با مشتری قرارداد دستگاه مطابقت ندارد.'
+                })
+
+        if device.branch_id and (
+            customer['organization'] is None
+            or device.branch.organization_id != customer['organization'].pk
+        ):
+            raise ValidationError({
+                'device': 'شعبه فعلی با سازمان مشتری قرارداد مطابقت ندارد.'
+            })
+        if device.vehicle_id:
+            vehicle = locked_vehicles.get(device.vehicle_id)
+            if vehicle is None:
+                raise ValidationError({
+                    'device': 'خودروی متصل دیگر در دسترس نیست؛ دوباره تلاش کنید.'
+                })
+            if customer['organization'] is not None:
+                if vehicle.organization_id != customer['organization'].pk or vehicle.owner_user_id is not None:
+                    raise ValidationError({
+                        'device': 'خودروی متصل متعلق به سازمان مشتری قرارداد نیست.'
+                    })
+            elif (
+                vehicle.owner_user_id != customer['user'].pk
+                or vehicle.organization_id is not None
+                or vehicle.branch_id is not None
+            ):
+                raise ValidationError({
+                    'device': 'خودروی متصل متعلق به مشتری شخصی قرارداد نیست.'
+                })
+
+        returned_at = timezone.now()
+        old_vehicle = device.vehicle
+        old_branch = device.branch
+        _close_active_link(device, operation, when=returned_at)
+        _close_customer_access(device, returned_at)
+        record_device_lifecycle_event(
+            device_operation=operation,
+            device=device,
+            event_type='returned',
+            performed_by=performed_by,
+            event_date=returned_at,
+            subscription=subscription,
+            organization=customer['organization'],
+            user=customer['user'],
+            vehicle=old_vehicle,
+            branch=old_branch,
+            reason=reason or 'other',
+            description=description or 'دستگاه از مشتری تحویل گرفته و به انبار سانا بازگردانده شد.',
         )
 
     elif operation_type == 'dispose':
