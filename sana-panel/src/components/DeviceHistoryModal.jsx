@@ -371,8 +371,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         : data?.detail
           ? data.detail
           : data
-            ? Object.entries(data).map(([key, value]) => `${key}: ${Array.isArray(value) ? value[0] : value}`).join('
-')
+            ? Object.entries(data).map(([key, value]) => `${key}: ${Array.isArray(value) ? value[0] : value}`).join('\\n')
             : 'ثبت عملیات ناموفق بود';
       alert(message);
     } finally {
