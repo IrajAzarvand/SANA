@@ -251,15 +251,14 @@ class VehicleViewSet(viewsets.ModelViewSet):
         if vehicle_type:
             qs = qs.filter(vehicle_type_id=vehicle_type)
 
-        if self.action == 'list':
-            qs = qs.annotate(has_operational_device=Exists(
-                Device.objects.filter(
-                    vehicle_id=OuterRef('pk'),
-                    is_archived=False,
-                ).exclude(management_status__in=[
-                    'faulty', 'in_repair', 'lost', 'stolen', 'unusable', 'disposed',
-                ])
-            ))
+        qs = qs.annotate(has_operational_device=Exists(
+            Device.objects.filter(
+                vehicle_id=OuterRef('pk'),
+                is_archived=False,
+            ).exclude(management_status__in=[
+                'faulty', 'in_repair', 'lost', 'stolen', 'unusable', 'disposed',
+            ])
+        ))
 
         return qs
 
