@@ -570,6 +570,67 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
             self.target_branch.pk,
         )
 
+    def test_personal_customer_device_can_be_connected_to_their_own_vehicle(self):
+        personal_user = User.objects.create_user(
+            username='device-move-personal-connection',
+            password='test-password',
+            role='personal_user',
+            account_type='personal',
+        )
+        personal_vehicle = Vehicle.objects.create(
+            owner_user=personal_user,
+            plate='46و666',
+        )
+        today = timezone.localdate()
+        personal_subscription = Subscription.objects.create(
+            contract_number='DEVICE-MOVE-PERSONAL-CONTRACT',
+            customer_type='personal',
+            user=personal_user,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        personal_device = Device.objects.create(
+            imei='860000000009932',
+            owner_user=personal_user,
+            current_holder_user=personal_user,
+            management_status='installed',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=personal_subscription,
+            device=personal_device,
+            start_date=personal_subscription.start_date,
+            end_date=personal_subscription.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=personal_device,
+            user=personal_user,
+            subscription=personal_subscription,
+            started_at=timezone.now() - timedelta(minutes=5),
+        )
+
+        response = self.client.post(
+            '/api/device-operations/',
+            {
+                'device': personal_device.pk,
+                'operation_type': 'transfer_vehicle',
+                'target_vehicle': personal_vehicle.pk,
+                'reason': 'other',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        personal_device.refresh_from_db()
+        self.assertEqual(personal_device.vehicle_id, personal_vehicle.pk)
+        self.assertIsNone(personal_device.branch_id)
+        event = DeviceLifecycleEvent.objects.get(
+            device=personal_device,
+            event_type='transferred',
+        )
+        self.assertEqual(event.vehicle_id, personal_vehicle.pk)
+        self.assertEqual(event.user_id, personal_user.pk)
+
     def test_personal_vehicle_filter_is_available_to_site_admin(self):
         personal_user = User.objects.create_user(
             username='device-move-personal-customer',
