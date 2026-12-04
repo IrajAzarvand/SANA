@@ -65,8 +65,7 @@ export default function Vehicles() {
 
   const fetchVehicleTypes = useCallback(async () => {
     try {
-      const result = await vehicleTypesAPI.list();
-      return Array.isArray(result) ? result : result.results || [];
+      return await fetchAllPages(vehicleTypesAPI.list);
     } catch {
       return [];
     }
