@@ -56,8 +56,7 @@ export default function Vehicles() {
 
   const fetchBranches = useCallback(async () => {
     try {
-      const result = await branchesAPI.list();
-      return Array.isArray(result) ? result : result.results || [];
+      return await fetchAllPages(branchesAPI.list);
     } catch {
       return [];
     }
@@ -110,7 +109,7 @@ export default function Vehicles() {
   }, [branches, isSiteAdmin, selectedOrganizationId]);
 
   const organizationOptions = useMemo(() => (organizations || [])
-    .filter((organization) => organization.status !== 'archived')
+    .filter((organization) => organization.status === 'active')
     .map((organization) => ({ value: organization.id, label: organization.name })), [organizations]);
 
   const typeOptions = useMemo(() => {
