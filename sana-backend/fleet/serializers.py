@@ -1259,7 +1259,7 @@ class DriverSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         # organization رو از کاربر جاری پر کن
         request = self.context.get('request')
-        if request and request.user.organization_id:
+        if request and not request.user.is_site_admin and request.user.organization_id:
             validated_data['organization_id'] = request.user.organization_id
         return super().create(validated_data)
 
