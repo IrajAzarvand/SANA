@@ -15,6 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import { vehiclesAPI, vehicleTypesAPI } from '../api/services/fleet';
 import { branchesAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
+import { fetchAllPages } from '../utils/fetchAllPages';
 
 const deviceStatusMap = {
   active: { label: 'سرویس فعال', variant: 'success' },
@@ -38,8 +39,8 @@ export default function Vehicles() {
 
   // Fetch
   const fetchVehicles = useCallback(async () => {
-    const result = await vehiclesAPI.list(showArchived ? { include_archived: 'true' } : {});
-    return Array.isArray(result) ? result : result.results || [];
+    const params = showArchived ? { include_archived: 'true' } : {};
+    return fetchAllPages(vehiclesAPI.list, params);
   }, [showArchived]);
 
   const fetchBranches = useCallback(async () => {
