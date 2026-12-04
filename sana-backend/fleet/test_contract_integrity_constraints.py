@@ -664,7 +664,7 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
         self.assertEqual(replacement.organization_id, self.organization.pk)
         self.assertIsNone(replacement.owner_user_id)
         self.assertEqual(replacement_ownership.organization_id, self.organization.pk)
-        self.assertEqual(replacement_ownership.started_at, timezone.now()) if False else None
+        self.assertEqual(replacement_ownership.started_at, relation.replacement_date)
         self.assertIsNotNone(source_link.unassigned_at)
         self.assertEqual(replacement_link.start_date, today)
         self.assertEqual(replacement_link.end_date, source_end_date)
