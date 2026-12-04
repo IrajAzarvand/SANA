@@ -329,13 +329,13 @@ class ComprehensiveDeviceTransferTests(TestCase):
             reason='transfer',
         )
         DeviceCustomerAccessPeriod.objects.filter(pk=self.source_access.pk).update(
-            ended_at=timezone.now() - timedelta(days=1),
+            ended_at=timezone.now(),
         )
         DeviceCustomerAccessPeriod.objects.create(
             device=self.device,
             organization=self.target_organization,
             subscription=self.target_subscription,
-            started_at=timezone.now() - timedelta(days=1),
+            started_at=timezone.now(),
             reason='transfer',
         )
 
