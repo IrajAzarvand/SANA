@@ -239,3 +239,21 @@ class DriverMutationTenantSecurityTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Driver.objects.filter(mobile='09120000002').exists())
+
+
+    def test_site_admin_cannot_register_driver_in_inactive_branch(self):
+        self.branch_b.status = 'inactive'
+        self.branch_b.save(update_fields=['status'])
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.post(
+            '/api/drivers/',
+            {
+                **self.payload(self.branch_b.id),
+                'organization': self.organization_b.id,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Driver.objects.filter(mobile='09120000002').exists())
