@@ -2,7 +2,7 @@ from rest_framework import serializers
 from django.db.models import Q
 from django.utils import timezone
 from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user, branch_manager_organization_id
-from organizations.models import SubscriptionDevice
+from organizations.models import SubscriptionDevice, Organization
 from .models import VehicleType, Vehicle, DeviceModel, Device, Driver, DriverVehicleAssignment, DeviceLifecycleEvent, DeviceReplacementRelation, DeviceOperation, DeviceCustomerAccessPeriod, DeviceOwnershipHistory, SUPPORTED_TRACCAR_VERSION
 
 
@@ -1171,7 +1171,7 @@ class DriverSerializer(serializers.ModelSerializer):
             'branch', 'branch_name',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'organization', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'created_at', 'updated_at']
         extra_kwargs = {
             'organization': {'required': False, 'allow_null': True},
         }
@@ -1182,13 +1182,49 @@ class DriverSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         request = self.context.get('request')
         user = request.user if request else None
-        if not user or user.is_site_admin:
+        if not user:
+            return attrs
+
+        if user.is_site_admin:
+            organization = attrs.get('organization', getattr(self.instance, 'organization', None))
+            if not organization:
+                raise serializers.ValidationError({
+                    'organization': 'برای ثبت راننده، انتخاب شرکت الزامی است.'
+                })
+            organization_changed = bool(
+                self.instance and organization.pk != self.instance.organization_id
+            )
+            if organization_changed:
+                raise serializers.ValidationError({
+                    'organization': 'شرکت راننده پس از ثبت قابل تغییر نیست.'
+                })
+            if (not self.instance or organization_changed) and organization.status != 'active':
+                raise serializers.ValidationError({
+                    'organization': 'ثبت راننده فقط برای شرکت فعال امکان‌پذیر است.'
+                })
+            branch = attrs.get('branch', getattr(self.instance, 'branch', None))
+            if branch and branch.organization_id != organization.pk:
+                raise serializers.ValidationError({
+                    'branch': 'شعبه انتخاب‌شده متعلق به شرکت انتخاب‌شده نیست.'
+                })
+            branch_changed = bool(
+                branch and (not self.instance or branch.pk != self.instance.branch_id)
+            )
+            if branch_changed and branch.status != 'active':
+                raise serializers.ValidationError({
+                    'branch': 'راننده فقط به شعبه فعال قابل اتصال است.'
+                })
             return attrs
 
         if not (user.is_main_user or user.is_branch_manager):
             raise serializers.ValidationError('اجازه مدیریت رانندگان را ندارید.')
         if not user.organization_id:
             raise serializers.ValidationError('حساب شما به سازمان معتبری متصل نیست.')
+
+        if attrs.get('organization') and attrs['organization'].pk != user.organization_id:
+            raise serializers.ValidationError({
+                'organization': 'شما فقط می‌توانید برای سازمان خود راننده ثبت کنید.'
+            })
 
         branch = attrs.get('branch', getattr(self.instance, 'branch', None))
         if user.is_branch_manager:
@@ -1198,11 +1234,24 @@ class DriverSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     'branch': 'شما فقط می‌توانید رانندگان شعبه خود را مدیریت کنید.'
                 })
-            # A branch manager cannot move a driver out of, or into, another branch.
             attrs['branch'] = user.branch
         elif branch and branch.organization_id != user.organization_id:
             raise serializers.ValidationError({
                 'branch': 'شعبه انتخاب‌شده متعلق به سازمان شما نیست.'
+            })
+
+        organization = user.organization
+        creating = self.instance is None
+        branch_changed = bool(
+            branch and (creating or branch.pk != getattr(self.instance, 'branch_id', None))
+        )
+        if creating and organization.status != 'active':
+            raise serializers.ValidationError({
+                'organization': 'ثبت راننده فقط برای شرکت فعال امکان‌پذیر است.'
+            })
+        if branch_changed and branch.status != 'active':
+            raise serializers.ValidationError({
+                'branch': 'راننده فقط به شعبه فعال قابل اتصال است.'
             })
 
         return attrs
