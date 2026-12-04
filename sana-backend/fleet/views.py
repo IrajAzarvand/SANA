@@ -2321,12 +2321,16 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
             serializer.save()
 
     def perform_update(self, serializer):
+        driver = serializer.validated_data.get('driver', serializer.instance.driver)
         vehicle = serializer.validated_data.get('vehicle', serializer.instance.vehicle)
         with transaction.atomic():
+            if driver is not None:
+                locked_driver = Driver.objects.select_for_update().get(pk=driver.pk)
+                if locked_driver.is_archived:
+                    raise ValidationError({'driver': 'راننده بایگانی‌شده قابل تخصیص نیست.'})
             if vehicle is not None:
                 locked_vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
                 if locked_vehicle.is_archived:
-                    from rest_framework.exceptions import ValidationError
                     raise ValidationError({'vehicle': 'خودروی بایگانی‌شده قابل تخصیص راننده نیست.'})
             serializer.save()
 
