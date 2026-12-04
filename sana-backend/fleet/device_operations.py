@@ -615,6 +615,8 @@ def execute_device_operation(
             customer = _current_customer(device, subscription)
             old_org = customer['organization']
             old_user = customer['user']
+            legal_owner_org = device.organization
+            legal_owner_user = device.owner_user
 
             replacement_date = timezone.now()
             source_link = None
@@ -624,6 +626,12 @@ def execute_device_operation(
                     _replacement_assignment_window(device, subscription, replacement_date)
                 )
 
+            if replacement_type == 'permanent_replacement':
+                _close_active_link(device, operation)
+                _close_ownership(device, replacement_date)
+                device.organization = None
+                device.owner_user = None
+
             DeviceReplacementRelation.objects.create(
                 source_device=device,
                 replacement_device=replacement_device,
@@ -632,8 +640,9 @@ def execute_device_operation(
                 description=description,
             )
 
-            # تعمیر، مالکیت قانونی و سابقه قرارداد را حفظ می‌کند؛ دسترسی جاری بسته می‌شود.
-            _close_customer_access(device)
+            # Close customer access for both replacement types. A temporary
+            # loan keeps legal ownership on the source; a permanent swap moves it.
+            _close_customer_access(device, replacement_date)
             device.vehicle = None
             device.branch = None
             device.current_holder_organization = None
@@ -641,24 +650,22 @@ def execute_device_operation(
             device.management_status = 'in_repair'
             device.save()
 
-            replacement_device.management_status = (
-                'installed'
-            )
+            replacement_device.management_status = 'installed'
             replacement_device.vehicle = old_vehicle
             replacement_device.branch = old_branch
             replacement_device.current_holder_organization = old_org
             replacement_device.current_holder_user = old_user
             if replacement_type == 'permanent_replacement':
-                replacement_device.organization = device.organization
-                replacement_device.owner_user = device.owner_user
+                replacement_device.organization = legal_owner_org
+                replacement_device.owner_user = legal_owner_user
             replacement_device.save()
 
             if replacement_type == 'permanent_replacement':
-                _close_active_link(device, operation)
                 _open_ownership(
                     replacement_device,
-                    organization=replacement_device.organization,
-                    user=replacement_device.owner_user,
+                    organization=legal_owner_org,
+                    user=legal_owner_user,
+                    started_at=replacement_date,
                     reason='permanent_replacement',
                 )
             if subscription:
@@ -745,21 +752,50 @@ def execute_device_operation(
             device=device,
             event_type__in=['sent_to_repair', 'lost', 'stolen'],
         ).order_by('-event_date', '-id').first()
-        previous_vehicle = previous_event.vehicle if previous_event else None
+        # A faulty device may not have a prior lifecycle event. In that case,
+        # its current vehicle/branch are the source for the replacement. When an
+        # event exists, its historical snapshot remains authoritative.
+        previous_vehicle = previous_event.vehicle if previous_event else device.vehicle
+        previous_branch = previous_event.branch if previous_event else device.branch
         _ensure_vehicle_available(previous_vehicle, excluding_device_ids=(device.pk, replacement_device.pk))
-        previous_branch = previous_event.branch if previous_event else None
         customer = _current_customer(device, subscription)
-        _close_customer_access(device)
         customer_org = customer['organization']
         customer_user = customer['user']
+        legal_owner_org = device.organization
+        legal_owner_user = device.owner_user
 
         replacement_date = timezone.now()
+        source_event_type = (
+            'sent_to_repair'
+            if device.management_status in {'faulty', 'in_repair'}
+            else 'replaced'
+        )
         source_link = None
         replacement_start_date = replacement_end_date = None
         if subscription:
             source_link, replacement_start_date, replacement_end_date = (
                 _replacement_assignment_window(device, subscription, replacement_date)
             )
+
+        _close_customer_access(device, replacement_date)
+        # The source unit leaves the customer's active installation. Keep legal
+        # ownership for a temporary loan, but transfer it on a permanent swap.
+        device.vehicle = None
+        device.branch = None
+        device.current_holder_organization = None
+        device.current_holder_user = None
+        if source_event_type == 'sent_to_repair':
+            device.management_status = 'in_repair'
+        if replacement_type == 'permanent_replacement':
+            # Compute the replacement window before closing the original link.
+            _close_active_link(device, operation)
+            _close_ownership(device, replacement_date)
+            device.organization = None
+            device.owner_user = None
+        device.save(update_fields=[
+            'vehicle', 'branch', 'current_holder_organization', 'current_holder_user',
+            'management_status', 'organization', 'owner_user', 'updated_at',
+        ])
 
         DeviceReplacementRelation.objects.create(
             source_device=device,
@@ -769,24 +805,22 @@ def execute_device_operation(
             description=description or 'جایگزینی دستگاه در ادامه عملیات قبلی.',
         )
 
-        replacement_device.management_status = (
-            'installed'
-        )
+        replacement_device.management_status = 'installed'
         replacement_device.vehicle = previous_vehicle
         replacement_device.branch = previous_branch
         replacement_device.current_holder_organization = customer_org
         replacement_device.current_holder_user = customer_user
         if replacement_type == 'permanent_replacement':
-            replacement_device.organization = device.organization
-            replacement_device.owner_user = device.owner_user
+            replacement_device.organization = legal_owner_org
+            replacement_device.owner_user = legal_owner_user
         replacement_device.save()
 
         if replacement_type == 'permanent_replacement':
-            _close_active_link(device, operation)
             _open_ownership(
                 replacement_device,
-                organization=replacement_device.organization,
-                user=replacement_device.owner_user,
+                organization=legal_owner_org,
+                user=legal_owner_user,
+                started_at=replacement_date,
                 reason='permanent_replacement',
             )
 
@@ -807,6 +841,19 @@ def execute_device_operation(
                 reason='replacement',
             )
 
+        record_device_lifecycle_event(
+            device_operation=operation,
+            device=device,
+            event_type=source_event_type,
+            performed_by=performed_by,
+            subscription=subscription,
+            organization=customer_org,
+            user=customer_user,
+            vehicle=previous_vehicle,
+            branch=previous_branch,
+            reason='replacement',
+            description=f'دستگاه {device.imei} در جریان جایگزینی از خودرو و دسترسی مشتری خارج شد.',
+        )
         record_device_lifecycle_event(
             device_operation=operation,
             device=replacement_device,

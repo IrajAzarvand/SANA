@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from accounts.models import User
-from fleet.models import Device, DeviceCustomerAccessPeriod, DeviceOwnershipHistory
+from fleet.models import Device, DeviceCustomerAccessPeriod, DeviceOwnershipHistory, Vehicle
 from fleet.device_operations import _add_to_subscription
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
@@ -371,6 +371,8 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             replacement_type='permanent_replacement',
         )
 
+        source.refresh_from_db()
+        replacement.refresh_from_db()
         source_link.refresh_from_db()
         replacement_link = SubscriptionDevice.objects.get(
             subscription=subscription,
@@ -380,7 +382,20 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             source_device=source,
             replacement_device=replacement,
         )
+        source_ownership = DeviceOwnershipHistory.objects.get(device=source)
+        replacement_ownership = DeviceOwnershipHistory.objects.get(
+            device=replacement,
+            ended_at__isnull=True,
+        )
         self.assertIsNotNone(source_link.unassigned_at)
+        self.assertIsNone(source.organization_id)
+        self.assertIsNone(source.owner_user_id)
+        self.assertIsNone(source.current_holder_user_id)
+        self.assertIsNone(source.vehicle_id)
+        self.assertIsNone(source.branch_id)
+        self.assertIsNotNone(source_ownership.ended_at)
+        self.assertEqual(replacement.owner_user_id, self.personal_user.pk)
+        self.assertEqual(replacement_ownership.owner_user_id, self.personal_user.pk)
         self.assertEqual(replacement_link.start_date, today)
         self.assertEqual(replacement_link.end_date, source_end_date)
         self.assertEqual(timezone.localdate(relation.replacement_date), today)
@@ -480,6 +495,202 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             device=source,
             unassigned_at__isnull=True,
         ).exists())
+
+    def test_followup_replacement_moves_vehicle_from_faulty_source_without_prior_event(self):
+        from fleet.device_operations import execute_device_operation
+        from fleet.models import DeviceLifecycleEvent, DeviceReplacementRelation
+        from organizations.models import Branch
+
+        today = timezone.localdate()
+        branch = Branch.objects.create(
+            organization=self.organization,
+            name='Faulty Replacement Branch',
+            code='FAULTY-REPLACEMENT-BR',
+            status='active',
+        )
+        vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=branch,
+            plate='44الف444',
+        )
+        source_end_date = today + timedelta(days=20)
+        source = Device.objects.create(
+            imei='860000000000987',
+            organization=self.organization,
+            current_holder_organization=self.organization,
+            branch=branch,
+            vehicle=vehicle,
+            management_status='faulty',
+        )
+        source_link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=source,
+            start_date=self.subscription.start_date,
+            end_date=source_end_date,
+        )
+        source_ownership = DeviceOwnershipHistory.objects.create(
+            device=source,
+            organization=self.organization,
+            started_at=timezone.now() - timedelta(days=30),
+            reason='customer_assignment',
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=source,
+            organization=self.organization,
+            subscription=self.subscription,
+            branch=branch,
+            started_at=timezone.now() - timedelta(minutes=5),
+        )
+        replacement = Device.objects.create(
+            imei='860000000000988',
+            management_status='warehouse',
+        )
+
+        execute_device_operation(
+            device=source,
+            operation_type='temporary_replacement',
+            performed_by=None,
+            replacement_device=replacement,
+            subscription=self.subscription,
+            replacement_type='temporary_repair',
+        )
+
+        source.refresh_from_db()
+        replacement.refresh_from_db()
+        replacement_link = SubscriptionDevice.objects.get(
+            subscription=self.subscription,
+            device=replacement,
+        )
+        relation = DeviceReplacementRelation.objects.get(
+            source_device=source,
+            replacement_device=replacement,
+        )
+        source_ownership.refresh_from_db()
+        self.assertIsNone(source.vehicle_id)
+        self.assertIsNone(source.branch_id)
+        self.assertIsNone(source.current_holder_organization_id)
+        self.assertIsNone(source.current_holder_user_id)
+        self.assertEqual(source.management_status, 'in_repair')
+        self.assertEqual(source.organization_id, self.organization.pk)
+        self.assertIsNone(source.owner_user_id)
+        self.assertIsNone(source_ownership.ended_at)
+        self.assertEqual(replacement.vehicle_id, vehicle.pk)
+        self.assertEqual(replacement.branch_id, branch.pk)
+        self.assertEqual(replacement.current_holder_organization_id, self.organization.pk)
+        self.assertIsNone(replacement.organization_id)
+        self.assertIsNone(source_link.unassigned_at)
+        self.assertEqual(replacement_link.start_date, today)
+        self.assertEqual(replacement_link.end_date, source_end_date)
+        self.assertEqual(timezone.localdate(relation.replacement_date), today)
+        source_event = DeviceLifecycleEvent.objects.get(
+            device=source,
+            device_operation__replacement_device=replacement,
+            event_type='sent_to_repair',
+        )
+        self.assertEqual(source_event.vehicle_id, vehicle.pk)
+        self.assertEqual(source_event.branch_id, branch.pk)
+
+    def test_followup_permanent_replacement_moves_vehicle_from_faulty_source(self):
+        from fleet.device_operations import execute_device_operation
+        from fleet.models import DeviceLifecycleEvent, DeviceReplacementRelation
+        from organizations.models import Branch
+
+        today = timezone.localdate()
+        branch = Branch.objects.create(
+            organization=self.organization,
+            name='Permanent Faulty Replacement Branch',
+            code='PERM-FAULTY-REPLACEMENT-BR',
+            status='active',
+        )
+        vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=branch,
+            plate='55ب555',
+        )
+        source_end_date = today + timedelta(days=21)
+        source = Device.objects.create(
+            imei='860000000000989',
+            organization=self.organization,
+            current_holder_organization=self.organization,
+            branch=branch,
+            vehicle=vehicle,
+            management_status='faulty',
+        )
+        source_link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=source,
+            start_date=self.subscription.start_date,
+            end_date=source_end_date,
+        )
+        source_ownership = DeviceOwnershipHistory.objects.create(
+            device=source,
+            organization=self.organization,
+            started_at=timezone.now() - timedelta(days=30),
+            reason='customer_assignment',
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=source,
+            organization=self.organization,
+            subscription=self.subscription,
+            branch=branch,
+            started_at=timezone.now() - timedelta(minutes=5),
+        )
+        replacement = Device.objects.create(
+            imei='860000000000990',
+            management_status='warehouse',
+        )
+
+        execute_device_operation(
+            device=source,
+            operation_type='permanent_replacement',
+            performed_by=None,
+            replacement_device=replacement,
+            subscription=self.subscription,
+            replacement_type='permanent_replacement',
+        )
+
+        source.refresh_from_db()
+        replacement.refresh_from_db()
+        replacement_link = SubscriptionDevice.objects.get(
+            subscription=self.subscription,
+            device=replacement,
+        )
+        relation = DeviceReplacementRelation.objects.get(
+            source_device=source,
+            replacement_device=replacement,
+        )
+        source_link.refresh_from_db()
+        source_ownership.refresh_from_db()
+        replacement_ownership = DeviceOwnershipHistory.objects.get(
+            device=replacement,
+            ended_at__isnull=True,
+        )
+        self.assertIsNone(source.vehicle_id)
+        self.assertIsNone(source.branch_id)
+        self.assertIsNone(source.current_holder_organization_id)
+        self.assertIsNone(source.current_holder_user_id)
+        self.assertEqual(source.management_status, 'in_repair')
+        self.assertIsNone(source.organization_id)
+        self.assertIsNone(source.owner_user_id)
+        self.assertIsNotNone(source_ownership.ended_at)
+        self.assertEqual(replacement.vehicle_id, vehicle.pk)
+        self.assertEqual(replacement.branch_id, branch.pk)
+        self.assertEqual(replacement.current_holder_organization_id, self.organization.pk)
+        self.assertEqual(replacement.organization_id, self.organization.pk)
+        self.assertIsNone(replacement.owner_user_id)
+        self.assertEqual(replacement_ownership.organization_id, self.organization.pk)
+        self.assertEqual(replacement_ownership.started_at, relation.replacement_date)
+        self.assertIsNotNone(source_link.unassigned_at)
+        self.assertEqual(replacement_link.start_date, today)
+        self.assertEqual(replacement_link.end_date, source_end_date)
+        self.assertEqual(timezone.localdate(relation.replacement_date), today)
+        source_event = DeviceLifecycleEvent.objects.get(
+            device=source,
+            device_operation__replacement_device=replacement,
+            event_type='sent_to_repair',
+        )
+        self.assertEqual(source_event.vehicle_id, vehicle.pk)
+        self.assertEqual(source_event.branch_id, branch.pk)
 
     def test_future_contract_assignment_is_recorded_but_access_starts_on_contract_date(self):
         from fleet.customer_access import active_customer_access_periods
