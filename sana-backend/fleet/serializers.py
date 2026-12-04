@@ -385,7 +385,9 @@ class VehicleListSerializer(serializers.ModelSerializer):
         model = Vehicle
         fields = [
             'id', 'plate',
-            'vehicle_type_name', 'organization_name', 'branch_name',
+            'vehicle_type', 'vehicle_type_name',
+            'organization', 'organization_name',
+            'branch', 'branch_name',
             'device_status', 'is_archived',
             'created_at',
         ]
