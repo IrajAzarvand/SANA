@@ -111,7 +111,7 @@ export default function Drivers() {
   const branchOptions = useMemo(() => {
     return (branches || [])
       .filter((branch) => (
-        (!isSiteAdmin || !form.organization || branch.organization === Number(form.organization)) &&
+        (!isSiteAdmin || (form.organization && branch.organization === Number(form.organization))) &&
         (branch.status === 'active' || branch.id === Number(form.branch))
       ))
       .map((branch) => ({ value: branch.id, label: branch.name }));
