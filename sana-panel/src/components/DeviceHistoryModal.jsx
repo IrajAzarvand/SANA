@@ -390,7 +390,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
   };
 
   const canAddFollowUpReplacement = ['faulty', 'in_repair', 'lost', 'stolen'].includes(historyDevice?.management_status);
-  const canReturnToWarehouse = ['installed', 'active', 'disconnected', 'faulty'].includes(historyDevice?.management_status);
+  const canReturnToWarehouse = ['installed', 'active', 'ready', 'disconnected', 'faulty'].includes(historyDevice?.management_status);
   const operationNeedsReplacement = ['return_for_repair', 'lost', 'temporary_replacement', 'permanent_replacement'].includes(operationForm.operation_type);
   const operationNeedsReplacementType = operationNeedsReplacement && Boolean(operationForm.replacement_device);
 
