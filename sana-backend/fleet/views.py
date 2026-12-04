@@ -2194,9 +2194,14 @@ class DriverViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         user = self.request.user
-        if not user.is_site_admin and user.organization and user.organization.status == 'archived':
+        organization = serializer.validated_data.get('organization')
+        if not user.is_site_admin:
+            organization = user.organization
+        if not organization or organization.status != 'active':
             from rest_framework.exceptions import ValidationError
-            raise ValidationError('شرکت بایگانی شده و امکان ثبت راننده جدید ندارد.')
+            raise ValidationError({
+                'organization': 'ثبت راننده فقط برای شرکت فعال امکان‌پذیر است.'
+            })
         serializer.save()
 
 class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
