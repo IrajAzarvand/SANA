@@ -129,6 +129,8 @@ def _device_data_active_for_request(device, request):
     user = getattr(request, 'user', None)
     if not user or not getattr(user, 'is_authenticated', False):
         return False
+    if device.is_archived:
+        return False
     if getattr(user, 'is_site_admin', False):
         return device.is_data_active
 
@@ -419,13 +421,18 @@ class VehicleListSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         if not request:
             return 'none'
-        devices = obj.devices.filter(
+        devices = list(obj.devices.filter(
             pk__in=authorized_devices_for_user(request.user).values_list('pk', flat=True)
-        )
-        device = devices.order_by('-updated_at', '-id').first()
-        if not device:
+        ))
+        if not devices:
             return 'none'
-        return 'active' if _device_data_active_for_request(device, request) else 'offline'
+        # A vehicle can retain non-serviceable device rows (for example, a
+        # faulty unit alongside its replacement). A newer inactive row must
+        # not hide another currently authorized device's live service.
+        # Devices without a valid customer-access grant stay completely hidden.
+        if any(_device_data_active_for_request(device, request) for device in devices):
+            return 'active'
+        return 'offline'
 
 
 class DeviceModelSerializer(serializers.ModelSerializer):
