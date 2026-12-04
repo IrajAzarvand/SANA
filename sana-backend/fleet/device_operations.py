@@ -1128,7 +1128,7 @@ def execute_device_operation(
         )
 
     elif operation_type == 'return_to_warehouse':
-        allowed_source_statuses = {'installed', 'active', 'disconnected', 'faulty'}
+        allowed_source_statuses = {'installed', 'active', 'ready', 'disconnected', 'faulty'}
         if device.management_status not in allowed_source_statuses:
             raise ValidationError({
                 'device': 'فقط دستگاه تحویل‌شده یا نصب‌شده با وضعیت عملیاتی معتبر قابل بازگشت به انبار است.'
