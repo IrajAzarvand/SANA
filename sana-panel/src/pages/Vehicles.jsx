@@ -139,7 +139,7 @@ export default function Vehicles() {
         vehicle_type: form.vehicle_type || null,
         branch: form.branch || null,
       };
-      if (isSiteAdmin && !editingVehicle) {
+      if (isSiteAdmin && (!editingVehicle || !editingVehicle.organization)) {
         payload.organization = form.organization || null;
       }
 
@@ -430,7 +430,7 @@ export default function Vehicles() {
               onChange={(e) => setForm({ ...form, plate: e.target.value })}
               required
             />
-            {isSiteAdmin && !editingVehicle && (
+            {isSiteAdmin && (!editingVehicle || !editingVehicle.organization) && (
               <Select
                 label="شرکت مالک (اختیاری)"
                 placeholder="انتخاب شرکت..."
