@@ -332,6 +332,7 @@ export default function Vehicles() {
             options={[
               { value: 'active', label: 'دارای دستگاه فعال' },
               { value: 'none', label: 'بدون دستگاه قابل مشاهده' },
+              { value: 'offline', label: 'دارای دستگاه با سرویس غیرفعال' },
             ]}
           />
         </div>
