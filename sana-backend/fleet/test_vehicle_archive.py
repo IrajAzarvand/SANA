@@ -169,11 +169,14 @@ class VehicleArchiveApiTests(TestCase):
         self.assertTrue(DriverVehicleAssignment.objects.filter(pk=assignment.pk, vehicle=self.vehicle).exists())
 
     def test_only_site_admin_can_restore_and_hard_delete_is_disabled(self):
-        self.vehicle.is_archived = True
-        self.vehicle.archived_at = timezone.now()
-        self.vehicle.save(update_fields=['is_archived', 'archived_at'])
-
         self.client.force_authenticate(user=self.main_user)
+        archived = self.client.post(
+            f'/api/vehicles/{self.vehicle.pk}/archive/',
+            {'confirm_plate': self.vehicle.plate},
+            format='json',
+        )
+        self.assertEqual(archived.status_code, 200, archived.data)
+
         denied = self.client.post(f'/api/vehicles/{self.vehicle.pk}/restore/')
         self.assertEqual(denied.status_code, 403)
 
