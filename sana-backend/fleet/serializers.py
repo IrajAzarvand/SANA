@@ -367,6 +367,7 @@ class VehicleSerializer(serializers.ModelSerializer):
 
 class VehicleListSerializer(serializers.ModelSerializer):
     vehicle_type_name = serializers.CharField(source='vehicle_type.name', read_only=True)
+    organization_name = serializers.CharField(source='organization.name', read_only=True)
     branch_name = serializers.CharField(source='branch.name', read_only=True)
     device_status = serializers.SerializerMethodField()
 
@@ -374,7 +375,7 @@ class VehicleListSerializer(serializers.ModelSerializer):
         model = Vehicle
         fields = [
             'id', 'plate',
-            'vehicle_type_name', 'branch_name',
+            'vehicle_type_name', 'organization_name', 'branch_name',
             'device_status', 'is_archived',
             'created_at',
         ]
