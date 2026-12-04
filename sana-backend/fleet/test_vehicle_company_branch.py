@@ -215,4 +215,39 @@ class VehicleCompanyBranchApiTests(TestCase):
         vehicle.refresh_from_db()
         self.assertEqual(vehicle.plate, 'VEH-REL-011-EDITED')
         self.assertEqual(vehicle.organization_id, self.organization.pk)
+    def test_company_manager_cannot_assign_vehicle_to_inactive_branch(self):
+        self.branch.status = 'inactive'
+        self.branch.save(update_fields=['status'])
+
+        response = self.client_for(self.main_user).post(
+            '/api/vehicles/',
+            {
+                'plate': 'VEH-REL-012',
+                'branch': self.branch.pk,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(Vehicle.objects.filter(plate='VEH-REL-012').exists())
+
+    def test_existing_vehicle_on_inactive_branch_remains_editable(self):
+        self.branch.status = 'inactive'
+        self.branch.save(update_fields=['status'])
+        vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=self.branch,
+            plate='VEH-REL-013',
+        )
+
+        response = self.client_for(self.site_admin).patch(
+            f'/api/vehicles/{vehicle.pk}/',
+            {'plate': 'VEH-REL-013-EDITED', 'branch': self.branch.pk},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        vehicle.refresh_from_db()
+        self.assertEqual(vehicle.plate, 'VEH-REL-013-EDITED')
+        self.assertEqual(vehicle.branch_id, self.branch.pk)
 
