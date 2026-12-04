@@ -421,24 +421,16 @@ class VehicleListSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         if not request:
             return 'none'
-        devices = list(obj.devices.all())
+        devices = list(obj.devices.filter(
+            pk__in=authorized_devices_for_user(request.user).values_list('pk', flat=True)
+        ))
         if not devices:
             return 'none'
-        authorized_ids = set(
-            authorized_devices_for_user(request.user)
-            .filter(pk__in=[device.pk for device in devices])
-            .values_list('pk', flat=True)
-        )
-        # A vehicle can retain non-serviceable historical device rows (for
-        # example, a faulty unit alongside its replacement). A newer inactive
-        # row must not hide another currently authorized device's live service.
-        # Keep "none" for vehicles with no attached device; a suspended or
-        # otherwise unauthorized attached device is an inactive service.
-        if any(
-            device.pk in authorized_ids
-            and _device_data_active_for_request(device, request)
-            for device in devices
-        ):
+        # A vehicle can retain non-serviceable device rows (for example, a
+        # faulty unit alongside its replacement). A newer inactive row must
+        # not hide another currently authorized device's live service.
+        # Devices without a valid customer-access grant stay completely hidden.
+        if any(_device_data_active_for_request(device, request) for device in devices):
             return 'active'
         return 'offline'
 
