@@ -102,6 +102,7 @@ export default function Vehicles() {
       .filter((b) => !isSiteAdmin || !selectedOrganizationId || b.organization === selectedOrganizationId)
       .map((b) => ({
         value: b.id,
+        status: b.status,
         label: isSiteAdmin && b.organization_name
           ? `${b.organization_name} — ${b.name}`
           : b.name,
