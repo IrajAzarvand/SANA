@@ -181,3 +181,38 @@ class VehicleCompanyBranchApiTests(TestCase):
         self.assertEqual(response.status_code, 400, response.data)
         vehicle.refresh_from_db()
         self.assertEqual(vehicle.organization_id, self.organization.pk)
+    def test_site_admin_cannot_assign_vehicle_to_inactive_branch(self):
+        self.branch.status = 'inactive'
+        self.branch.save(update_fields=['status'])
+
+        response = self.client_for(self.site_admin).post(
+            '/api/vehicles/',
+            {
+                'plate': 'VEH-REL-010',
+                'branch': self.branch.pk,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(Vehicle.objects.filter(plate='VEH-REL-010').exists())
+
+    def test_site_admin_can_edit_existing_vehicle_after_company_is_deactivated(self):
+        self.organization.status = 'inactive'
+        self.organization.save(update_fields=['status'])
+        vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            plate='VEH-REL-011',
+        )
+
+        response = self.client_for(self.site_admin).patch(
+            f'/api/vehicles/{vehicle.pk}/',
+            {'plate': 'VEH-REL-011-EDITED'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        vehicle.refresh_from_db()
+        self.assertEqual(vehicle.plate, 'VEH-REL-011-EDITED')
+        self.assertEqual(vehicle.organization_id, self.organization.pk)
+
