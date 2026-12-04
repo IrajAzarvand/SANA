@@ -636,6 +636,9 @@ export default function Drivers() {
                   value={form.national_id}
                   onChange={(e) => setForm({ ...form, national_id: e.target.value })}
                   placeholder="۱۰ رقم"
+                  maxLength={10}
+                  inputMode="numeric"
+                  autoComplete="off"
                 />
                 <Input
                   label="موبایل"
