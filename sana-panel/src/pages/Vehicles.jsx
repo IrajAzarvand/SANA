@@ -97,7 +97,7 @@ export default function Vehicles() {
     }
   }, [isBranchManager, branches]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const canCreate = isSiteAdmin || isMainUser;
+  const canCreate = isSiteAdmin || isMainUser || isPersonal;
   const showBranchColumn = isSiteAdmin || isMainUser;
 
   // ذخیره
@@ -161,7 +161,7 @@ export default function Vehicles() {
   const getMenuItems = (vehicle) => {
     const items = [];
 
-    if (isSiteAdmin || isMainUser) {
+    if (isSiteAdmin || isMainUser || isPersonal) {
       items.push({
         label: 'ویرایش',
         icon: Pencil,
