@@ -469,6 +469,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                             )}
                             {operation.subscription_number && <span>قرارداد: {operation.subscription_number}</span>}
                             {linkedEvent?.organization_name && <span>مشتری: {linkedEvent.organization_name}</span>}
+                            {linkedEvent?.branch_name && <span>شعبه مقصد: {linkedEvent.branch_name}</span>}
                             {linkedEvent?.vehicle_plate && <span>خودرو: {linkedEvent.vehicle_plate}</span>}
                           </div>
 
@@ -534,6 +535,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                     <div className="flex flex-wrap gap-2 mt-3 text-[11px] text-text-muted">
                       {event.subscription_number && <span>قرارداد: {event.subscription_number}</span>}
                       {event.organization_name && <span>مشتری: {event.organization_name}</span>}
+                      {event.branch_name && <span>شعبه: {event.branch_name}</span>}
                       {event.vehicle_plate && <span>خودرو: {event.vehicle_plate}</span>}
                     </div>
                   )}
@@ -616,7 +618,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                         ] : []),
                         { value: 'lost', label: 'گم‌شدن' },
                         { value: 'transfer_customer', label: 'انتقال به مشتری دیگر' },
-                        ...(!historyDevice.vehicle ? [{ value: 'transfer_branch', label: 'انتقال بین شعب' }] : []),
+                        ...(historyDevice.branch ? [{ value: 'transfer_branch', label: 'انتقال بین شعب' }] : []),
                         { value: 'transfer_vehicle', label: 'انتقال بین خودروها' },
                         { value: 'dispose', label: 'امحاء' },
                       ]}
@@ -644,7 +646,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                     {operationForm.operation_type === 'transfer_branch' && (
                       <div className="space-y-3 rounded-card border border-border-base bg-bg-base p-3">
                         <Select label="شعبه مقصد" required placeholder="انتخاب شعبه فعال مقصد" value={operationForm.target_branch} onChange={(e) => setOperationForm((current) => ({ ...current, target_branch: e.target.value }))} options={operationTargets.branches.filter((item) => String(item.id) !== String(historyDevice.branch)).map((item) => ({ value: item.id, label: item.name }))} />
-                        <p className="text-xs text-text-muted">این عملیات فقط برای دستگاه بدون خودرو در دسترس است. برای انتقال هم‌زمان شعبه، دستگاه را به خودرویی در شعبه مقصد منتقل کنید.</p>
+                        <p className="text-xs text-text-muted">در صورت اتصال خودرو، شعبه خودرو و دستگاه به‌صورت هم‌زمان و اتمیک به شعبه مقصد منتقل می‌شوند.</p>
                       </div>
                     )}
                     {operationForm.operation_type === 'transfer_vehicle' && (
