@@ -165,17 +165,23 @@ class GPSMonitoringPermissionsTests(TestCase):
                 HTTP_ACCEPT="text/event-stream",
             )
             stream = iter(response.streaming_content)
-            chunks = [next(stream) for _ in range(5)]
+            # Each source emits a live status followed by its reader error.
+            # Consume both events for all five synchronous test readers.
+            chunks = [next(stream) for _ in range(10)]
             response._iterator.close()
 
         self.assertEqual(len(processes), 5)
         self.assertEqual(killpg.call_count, 5)
         self.assertTrue(all(process.return_code is not None for process in processes))
-        combined = "".join(
+        payloads = [
             chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
             for chunk in chunks
-        )
-        self.assertEqual(combined.count('"status": "error"'), 5)
+        ]
+        error_events = [
+            item for item in payloads
+            if '"kind": "status"' in item and '"status": "error"' in item
+        ]
+        self.assertEqual(len(error_events), 5)
 
     def test_live_source_exit_reports_error_for_that_source_only(self):
         import json
