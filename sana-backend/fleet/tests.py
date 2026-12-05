@@ -1166,6 +1166,26 @@ class PersonalDeviceAccessQueryTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['next_cursor']['cursor_id'], 2)
 
+        # A saturated Traccar response that cannot move beyond the cursor must
+        # fail explicitly instead of presenting a truncated report as complete.
+        cursor = response.data['next_cursor']
+        next_request = APIRequestFactory().get(
+            '/api/devices/report-history/',
+            {
+                'device_id': str(device.pk),
+                'from': base_time.isoformat().replace('+00:00', 'Z'),
+                'to': timezone.make_aware(
+                    datetime.combine(today, datetime.max.time())
+                ).isoformat(),
+                **cursor,
+            },
+        )
+        force_authenticate(next_request, user=self.user)
+        next_response = DeviceViewSet.as_view({'get': 'report_history'})(next_request)
+
+        self.assertEqual(next_response.status_code, 422)
+        self.assertIn('سقف تعداد موقعیت‌ها', next_response.data['detail'])
+
     def test_personal_report_history_accepts_current_contract_link_without_access_period(self):
         today = timezone.localdate()
         device = Device.objects.create(
