@@ -173,10 +173,12 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
   const [pointIndex, setPointIndex] = useState(0);
   const searchInputRef = useRef(null);
   const dateSelectionTouchedRef = useRef(false);
+  const historyRequestIdRef = useRef(0);
   const isPlaying = playing && pointIndex < points.length - 1;
   const progress = points.length > 1 ? (pointIndex / (points.length - 1)) * 100 : 0;
 
   const resetReportState = () => {
+    historyRequestIdRef.current += 1;
     dateSelectionTouchedRef.current = false;
     setMetadata(null);
     setFrom('');
@@ -184,12 +186,17 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     setFromTime('00:00');
     setToTime('23:59');
     setPoints([]);
+    setLoadingHistory(false);
     setPointIndex(0);
     setPlaying(false);
     setNotice('');
     setHasUnmatchedCoordinates(false);
     setError('');
   };
+
+  useEffect(() => () => {
+    historyRequestIdRef.current += 1;
+  }, []);
 
   useEffect(() => {
     if (!activeAttributeTooltip) return undefined;
@@ -294,6 +301,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       setError('زمان شروع باید قبل از زمان پایان باشد.');
       return;
     }
+    const requestId = ++historyRequestIdRef.current;
     setLoadingHistory(true);
     setPlaying(false);
     setError('');
@@ -316,6 +324,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
           params,
           timeout: 60000,
         });
+        if (requestId !== historyRequestIdRef.current) return;
         const pagePoints = (data.points || []).filter((point) => {
           const isValidPair = (latitude, longitude) => {
             const lat = Number(latitude);
@@ -343,9 +352,11 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       } while (cursor);
       if (pointsById.size === 0) setNotice('در این بازه نقطه مکانی معتبر ثبت نشده است.');
     } catch (err) {
-      setError(err.response?.data?.detail || err.message || 'دریافت تاریخچه دستگاه ناموفق بود.');
+      if (requestId === historyRequestIdRef.current) {
+        setError(err.response?.data?.detail || err.message || 'دریافت تاریخچه دستگاه ناموفق بود.');
+      }
     } finally {
-      setLoadingHistory(false);
+      if (requestId === historyRequestIdRef.current) setLoadingHistory(false);
     }
   }, [deviceId, from, to]);
 
