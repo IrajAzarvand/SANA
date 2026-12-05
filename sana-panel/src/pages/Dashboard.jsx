@@ -91,6 +91,13 @@ function CustomerDashboard() {
 
     const quickLinks = [
       {
+        to: '/panel/vehicles',
+        icon: Car,
+        title: 'خودروهای من',
+        description: 'ثبت، ویرایش و مشاهده جزئیات خودروها',
+        tone: 'text-brand-400 bg-brand-500/10',
+      },
+      {
         to: '/panel/map',
         icon: Navigation,
         title: 'نقشه زنده',
