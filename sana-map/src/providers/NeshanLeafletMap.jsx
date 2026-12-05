@@ -284,7 +284,8 @@ export default function NeshanLeafletMap({ positions, onSelectDevice, followPosi
 }
 
 function hasValidCoordinates(position) {
-  return position.latitude !== null && position.latitude !== undefined && position.latitude !== ''
+  return position?.has_position === true
+    && position.latitude !== null && position.latitude !== undefined && position.latitude !== ''
     && position.longitude !== null && position.longitude !== undefined && position.longitude !== ''
     && Number.isFinite(Number(position.latitude)) && Number.isFinite(Number(position.longitude))
     && Number(position.latitude) >= -90 && Number(position.latitude) <= 90
