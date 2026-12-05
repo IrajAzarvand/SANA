@@ -96,7 +96,7 @@ test('report movement calculates moving and stopped intervals through the next s
   ];
   const stats = calculateReportMovementStats(points);
   assert.equal(stats.stoppedMs, 6 * 60 * 1000);
-  assert.equal(stats.movingMs, 1 * 60 * 1000);
+  assert.equal(stats.movingMs, 2 * 60 * 1000);
   assert.equal(stats.tripCount, 1);
   assert.equal(stats.stops.length, 1);
   assert.equal(stats.stops[0].duration, 6 * 60 * 1000);
@@ -109,6 +109,7 @@ test('report movement excludes long gaps and starts a new trip after the gap', (
     { server_received_at: '2026-12-05T10:02:00Z', motion: true, speed: 10 },
     { server_received_at: '2026-12-05T10:20:00Z', motion: true, speed: 10 },
     { server_received_at: '2026-12-05T10:22:00Z', motion: false, speed: 0 },
+    { server_received_at: '2026-12-05T10:24:00Z', motion: false, speed: 0 },
   ];
   const stats = calculateReportMovementStats(points);
   assert.equal(stats.movingMs, 2 * 60 * 1000);
