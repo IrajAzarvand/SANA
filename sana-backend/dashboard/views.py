@@ -91,14 +91,55 @@ class DashboardStatsView(APIView):
                     devices_by_branch.setdefault(period.branch_id, set()).add(period.device_id)
 
             devices_by_id = {device.pk: device for device in organization_devices}
+            branches = list(
+                Branch.objects.filter(organization_id=org).order_by('name', 'id')
+            )
+            branch_ids = [branch.pk for branch in branches]
+            branch_vehicle_counts = {
+                item['branch_id']: item['count']
+                for item in Vehicle.objects.filter(
+                    organization_id=org,
+                    branch_id__in=branch_ids,
+                    is_archived=False,
+                ).values('branch_id').annotate(count=Count('id'))
+            }
+            branch_driver_counts = {
+                item['branch_id']: item['count']
+                for item in Driver.objects.filter(
+                    organization_id=org,
+                    branch_id__in=branch_ids,
+                    is_archived=False,
+                ).values('branch_id').annotate(count=Count('id'))
+            }
+            authorized_branch_vehicle_devices = active_customer_access_periods(
+                organization_id=org, now=now
+            ).filter(
+                branch_id=OuterRef('branch_id'),
+                branch__status='active',
+                device__vehicle_id=OuterRef('pk'),
+                device__is_archived=False,
+            )
+            branch_vehicle_status_counts = {
+                branch_id: {'with_device': 0, 'without_device': 0}
+                for branch_id in branch_ids
+            }
+            for item in (
+                Vehicle.objects.filter(
+                    organization_id=org,
+                    branch_id__in=branch_ids,
+                    is_archived=False,
+                )
+                .annotate(
+                    has_authorized_device=Exists(authorized_branch_vehicle_devices)
+                )
+                .values('branch_id', 'has_authorized_device')
+                .annotate(count=Count('id'))
+            ):
+                key = 'with_device' if item['has_authorized_device'] else 'without_device'
+                branch_vehicle_status_counts[item['branch_id']][key] = item['count']
+
             branch_performance = []
-            for branch in Branch.objects.filter(organization_id=org).order_by('name', 'id'):
-                branch_vehicles = Vehicle.objects.filter(
-                    organization_id=org, branch_id=branch.pk, is_archived=False
-                )
-                branch_drivers = Driver.objects.filter(
-                    organization_id=org, branch_id=branch.pk, is_archived=False
-                )
+            for branch in branches:
                 branch_device_ids = devices_by_branch.get(branch.pk, set())
                 branch_devices = [
                     devices_by_id[device_id]
@@ -110,15 +151,13 @@ class DashboardStatsView(APIView):
                     'name': branch.name,
                     'code': branch.code,
                     'status': branch.status,
-                    'vehicles': branch_vehicles.count(),
-                    'drivers': branch_drivers.count(),
+                    'vehicles': branch_vehicle_counts.get(branch.pk, 0),
+                    'drivers': branch_driver_counts.get(branch.pk, 0),
                     'devices': len(branch_devices),
                     'gps_status': self.get_personal_gps_status(
                         branch_devices, traccar_snapshot=gps_snapshot
                     ),
-                    'vehicles_by_status': self.get_vehicles_by_status(
-                        org=org, branch=branch
-                    ),
+                    'vehicles_by_status': branch_vehicle_status_counts[branch.pk],
                 })
             active_sub = subscriptions.filter(
                 status='active',
