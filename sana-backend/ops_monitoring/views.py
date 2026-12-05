@@ -41,11 +41,11 @@ STREAM_COMMANDS = {
     ],
     "backend": [
         "journalctl", "--no-pager", "--follow", "--lines=50",
-        "--unit=sana-backend.service", "--output=short-iso",
+        "--unit=sana-backend-production.service", "--output=short-iso",
     ],
     "postgres": [
         "journalctl", "--no-pager", "--follow", "--lines=50",
-        "--unit=postgresql.service", "--output=short-iso",
+        "--unit=postgresql.service", "--unit=postgresql@*.service", "--output=short-iso",
     ],
     "system": [
         "journalctl", "--no-pager", "--follow", "--lines=50",
@@ -161,6 +161,20 @@ class LiveLogStreamView(APIView):
                     )
                     with process_lock:
                         processes.append(process)
+                        disconnected_before_registration = stop_event.is_set()
+                    if disconnected_before_registration:
+                        try:
+                            os.killpg(process.pid, signal.SIGTERM)
+                        except (ProcessLookupError, OSError):
+                            try:
+                                process.terminate()
+                            except OSError:
+                                pass
+                        try:
+                            process.wait(timeout=2)
+                        except (OSError, subprocess.SubprocessError):
+                            pass
+                        return
                     publish({"kind": "status", "source": source, "status": "live"})
                     assert process.stdout is not None
                     for line in process.stdout:
@@ -172,11 +186,17 @@ class LiveLogStreamView(APIView):
                             "line": line.rstrip("\r\n"),
                         })
                     return_code = process.wait()
-                    if not stop_event.is_set() and return_code:
-                        publish({
-                            "kind": "status", "source": source, "status": "error",
-                            "message": f"فرایند منبع با کد {return_code} متوقف شد.",
-                        })
+                    if not stop_event.is_set():
+                        if return_code:
+                            publish({
+                                "kind": "status", "source": source, "status": "error",
+                                "message": f"فرایند منبع با کد {return_code} متوقف شد.",
+                            })
+                        else:
+                            publish({
+                                "kind": "status", "source": source, "status": "disconnected",
+                                "message": "جریان این منبع پایان یافت.",
+                            })
                 except (OSError, ValueError, subprocess.SubprocessError) as exc:
                     logger.warning("Could not start live log source %s: %s", source, exc)
                     publish({
