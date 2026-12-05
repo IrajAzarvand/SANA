@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Search, Plus, Truck, Pencil, Archive, Eye, RotateCcw } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import Card from '../components/Card';
@@ -36,8 +37,9 @@ function normalizePlateSearch(value) {
 }
 
 export default function Vehicles() {
+  const [searchParams] = useSearchParams();
   const [search, setSearch] = useState('');
-  const [filterBranch, setFilterBranch] = useState('');
+  const [filterBranch, setFilterBranch] = useState(() => searchParams.get('branch') || '');
   const [filterType, setFilterType] = useState('');
   const [filterDeviceStatus, setFilterDeviceStatus] = useState('');
   const [showArchived, setShowArchived] = useState(false);
