@@ -679,6 +679,60 @@ class MainUserDashboardBranchPerformanceTests(TestCase):
         self.assertEqual(branches['SOUTH']['devices'], 1)
         self.assertEqual(branches['SOUTH']['gps_status']['offline'], 1)
 
+    def test_traccar_outage_is_fetched_once_for_all_branch_metrics(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+        from django.utils import timezone
+        from fleet.models import Device, DeviceCustomerAccessPeriod
+        from fleet.traccar_api import TraccarAPIError
+        from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
+
+        organization = Organization.objects.create(
+            name='Branch Outage Org', code='BR-OUTAGE-ORG'
+        )
+        branches = [
+            Branch.objects.create(organization=organization, name=f'Branch {i}', code=f'OUT-{i}')
+            for i in (1, 2)
+        ]
+        manager = User.objects.create_user(
+            username='branch_outage_manager', password='test-password',
+            role='main_user', account_type='organization', organization=organization,
+        )
+        today = timezone.localdate()
+        now = timezone.now()
+        subscription = Subscription.objects.create(
+            contract_number='BR-OUTAGE-CONTRACT', customer_type='organization',
+            organization=organization, start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=20), status='active',
+        )
+        for index, branch_obj in enumerate(branches, start=1):
+            device = Device.objects.create(
+                imei=f'86000000000120{index}', organization=organization, branch=branch_obj,
+            )
+            SubscriptionDevice.objects.create(
+                subscription=subscription, device=device,
+                start_date=subscription.start_date, end_date=subscription.end_date,
+            )
+            DeviceCustomerAccessPeriod.objects.create(
+                device=device, organization=organization, branch=branch_obj,
+                subscription=subscription, started_at=now - timedelta(hours=1),
+            )
+
+        self.client = APIClient()
+        self.client.force_authenticate(user=manager)
+        with patch(
+            'dashboard.views.traccar_devices',
+            side_effect=TraccarAPIError('unavailable'),
+        ) as devices_mock, patch('dashboard.views.traccar_current_positions') as positions_mock:
+            response = self.client.get('/api/dashboard/stats/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(devices_mock.call_count, 1)
+        self.assertEqual(positions_mock.call_count, 0)
+        self.assertFalse(response.data['gps_status']['available'])
+        for branch_data in response.data['branch_performance']:
+            self.assertFalse(branch_data['gps_status']['available'])
+
 
 class BranchManagerDashboardTenantScopeTests(TestCase):
     def test_dashboard_counts_only_vehicles_and_drivers_from_branch_organization(self):
