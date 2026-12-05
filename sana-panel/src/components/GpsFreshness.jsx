@@ -16,8 +16,8 @@ export default function GpsFreshness({ status, className = '' }) {
     return <p className={className}>زمان آخرین دریافت موقعیت معتبر نیست.</p>;
   }
 
-  const age = Date.now() - timestamp;
-  const fresh = age >= 0 && age <= 5 * 60 * 1000;
+  const age = status.last_position_age_seconds;
+  const fresh = Number.isFinite(age) && age >= 0 && age <= 5 * 60;
 
   return (
     <p className={className}>
