@@ -1184,7 +1184,7 @@ class PersonalDeviceAccessQueryTests(TestCase):
         next_response = DeviceViewSet.as_view({'get': 'report_history'})(next_request)
 
         self.assertEqual(next_response.status_code, 422)
-        self.assertIn('سقف تعداد موقعیت‌ها', next_response.data['detail'])
+        self.assertIn('سقف تعداد موقعیت‌های یک گزارش', next_response.data['detail'])
 
     def test_personal_report_history_accepts_current_contract_link_without_access_period(self):
         today = timezone.localdate()
