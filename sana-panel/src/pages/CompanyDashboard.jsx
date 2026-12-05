@@ -8,6 +8,7 @@ import {
 import PageHeader from '../components/PageHeader';
 import Card from '../components/Card';
 import Badge from '../components/Badge';
+import GpsFreshness from '../components/GpsFreshness';
 
 const number = (value) => value == null ? '—' : Number(value).toLocaleString('fa-IR');
 const percent = (part, total) => total > 0 ? Math.round((part / total) * 100) : 0;
@@ -76,6 +77,7 @@ function GpsSummary({ status, compact = false }) {
         </div>
       </div>
       {!compact && <p className="text-[11px] text-text-muted">متوقف: {number(stopped)} دستگاه آنلاین</p>}
+      <GpsFreshness status={status} className="text-[11px] leading-5 text-text-muted" />
     </div>
   );
 }
