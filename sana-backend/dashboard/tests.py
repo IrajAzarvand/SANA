@@ -711,3 +711,25 @@ class BranchManagerDashboardTenantScopeTests(TestCase):
         self.assertEqual(response.data['devices'], 0)
         self.assertEqual(response.data['drivers'], 0)
 
+
+
+class AdminDashboardSystemStatsTests(TestCase):
+    def test_cpu_usage_excludes_guest_counters_already_in_user_time(self):
+        from unittest.mock import patch
+
+        from dashboard.admin_overview import _cpu_stats
+
+        with patch(
+            'dashboard.admin_overview.Path.read_text',
+            side_effect=[
+                'cpu 100 0 50 850 0 0 0 0 100 0\n',
+                'cpu 200 0 100 900 0 0 0 0 200 0\n',
+            ],
+        ), patch('dashboard.admin_overview.time.sleep'), patch(
+            'dashboard.admin_overview.os.getloadavg',
+            return_value=(1.25, 0.75, 0.5),
+        ):
+            stats = _cpu_stats()
+
+        self.assertEqual(stats['usage_percent'], 75.0)
+        self.assertEqual(stats['load_average'], [1.25, 0.75, 0.5])

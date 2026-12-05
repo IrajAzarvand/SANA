@@ -116,7 +116,7 @@ export default function AdminDashboard() {
       } finally {
         pollingRef.current = false;
       }
-    }, 5000);
+    }, 30000);
 
     return () => window.clearInterval(intervalId);
   }, [refetch]);
