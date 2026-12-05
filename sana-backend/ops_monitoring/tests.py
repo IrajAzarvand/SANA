@@ -102,6 +102,70 @@ class GPSMonitoringPermissionsTests(TestCase):
         self.assertTrue(any("--unit=postgresql@*.service" in command for command in commands))
         self.assertTrue(any("--priority=warning" in command for command in commands))
 
+    def test_live_source_exit_reports_error_for_that_source_only(self):
+        import json
+
+        self.client.force_authenticate(user=self.site_admin)
+
+        class FakeProcess:
+            def __init__(self, return_code):
+                self.stdout = io.StringIO("synthetic source log line\\n")
+                self.return_code = return_code
+            def wait(self, timeout=None):
+                return self.return_code
+            def poll(self):
+                return self.return_code
+            def terminate(self):
+                pass
+            def kill(self):
+                pass
+
+        class ImmediateThread:
+            def __init__(self, target, args=(), name=None, daemon=None):
+                self.target = target
+                self.args = args
+            def start(self):
+                self.target(*self.args)
+            def join(self, timeout=None):
+                pass
+
+        def fake_popen(command, **kwargs):
+            failed = "--unit=sana-backend-production.service" in command
+            return FakeProcess(1 if failed else 0)
+
+        with patch("ops_monitoring.views.shutil.which", return_value="/usr/bin/journalctl"), patch(
+            "ops_monitoring.views.subprocess.Popen", side_effect=fake_popen
+        ), patch("ops_monitoring.views.threading.Thread", ImmediateThread):
+            response = self.client.get(
+                "/api/gps-monitor/logs/",
+                HTTP_ACCEPT="text/event-stream",
+            )
+            chunks = list(response.streaming_content)
+            response.close()
+
+        payloads = [
+            json.loads(
+                (chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk)
+                .split("data: ", 1)[1]
+            )
+            for chunk in chunks
+            if (chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk).startswith("data: ")
+        ]
+        backend_errors = [
+            item for item in payloads
+            if item.get("kind") == "status"
+            and item.get("source") == "backend"
+            and item.get("status") == "error"
+        ]
+        gps_disconnected = [
+            item for item in payloads
+            if item.get("kind") == "status"
+            and item.get("source") == "gps"
+            and item.get("status") == "disconnected"
+        ]
+        self.assertEqual(len(backend_errors), 1)
+        self.assertEqual(len(gps_disconnected), 1)
+
     def test_network_capture_uses_a_dedicated_validating_helper(self):
         self.assertEqual(
             LIVE_CAPTURE_HELPER,
