@@ -285,13 +285,13 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       setError('ابتدا یک دستگاه را از فهرست انتخاب کنید.');
       return;
     }
-    const startDate = parseLocalDateTime(from);
-    const endDate = parseLocalDateTime(to);
+    const startDate = toApiDate(from);
+    const endDate = toApiDate(to);
     if (!startDate || !endDate) {
       setError('تاریخ و ساعت شروع و پایان را کامل انتخاب کنید.');
       return;
     }
-    if (startDate.getTime() > endDate.getTime()) {
+    if (new Date(startDate).getTime() > new Date(endDate).getTime()) {
       setError('زمان شروع باید قبل از زمان پایان باشد.');
       return;
     }
@@ -310,8 +310,8 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       do {
         const params = {
           device_id: deviceId,
-          from: toApiDate(from),
-          to: toApiDate(to),
+          from: startDate,
+          to: endDate,
         };
         if (cursor) Object.assign(params, cursor);
         const { data } = await apiClient.get('/devices/report-history/', {
