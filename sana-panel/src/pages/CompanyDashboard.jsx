@@ -145,10 +145,10 @@ export default function CompanyDashboard({ stats, onRefresh }) {
       </section>
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric label="خودروهای فعال در فهرست" value={stats?.vehicles} icon={Car} tone="brand" detail="خودروهای بایگانی‌نشده شرکت" />
+        <Metric label="خودروهای ثبت‌شده" value={stats?.vehicles} icon={Car} tone="brand" detail="خودروهای بایگانی‌نشده شرکت" />
         <Metric label="رانندگان ثبت‌شده" value={stats?.drivers} icon={Users} tone="info" detail="رانندگان بایگانی‌نشده شرکت" />
-        <Metric label="دستگاه‌های دارای دسترسی" value={stats?.devices} icon={Cpu} tone="success" detail="بر اساس دسترسی قراردادی معتبر" />
-        <Metric label="قراردادهای فعال" value={stats?.subscriptions_active} icon={FileText} tone="warning" detail={`${number(stats?.subscriptions_expiring_soon)} قرارداد نزدیک به پایان`} />
+        <Metric label="دستگاه‌های مجاز" value={stats?.devices} icon={Cpu} tone="success" detail="بر اساس دسترسی قراردادی معتبر" />
+        <Metric label="قرارداد با وضعیت فعال" value={stats?.subscriptions_active} icon={FileText} tone="warning" detail={`بر اساس وضعیت ثبت‌شده؛ ${number(stats?.subscriptions_expiring_soon)} مورد نزدیک به پایان`} />
       </section>
 
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-5">
@@ -170,7 +170,7 @@ export default function CompanyDashboard({ stats, onRefresh }) {
               <div className="mt-2 text-2xl font-bold tabular-nums text-text-primary">{number(stats?.subscriptions_total)}</div>
             </div>
             <div className="rounded-xl bg-bg-base p-4">
-              <div className="text-xs text-text-muted">فعال</div>
+              <div className="text-xs text-text-muted">دارای وضعیت فعال</div>
               <div className="mt-2 text-2xl font-bold tabular-nums text-success">{number(stats?.subscriptions_active)}</div>
             </div>
           </div>
