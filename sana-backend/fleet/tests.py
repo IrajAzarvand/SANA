@@ -1109,6 +1109,63 @@ class PersonalDeviceAccessQueryTests(TestCase):
             cursor['cursor_fix_time'].replace('+00:00', 'Z'),
         )
 
+    @override_settings(TRACCAR_REPORT_MAX_POSITIONS=2)
+    @patch('fleet.views.traccar_device_positions')
+    @patch('fleet.views.traccar_device_by_unique_id')
+    def test_report_history_detects_configured_traccar_response_cap(
+        self, lookup_device, fetch_positions
+    ):
+        today = timezone.localdate()
+        device = Device.objects.create(
+            imei='860000000000111',
+            management_status='installed',
+        )
+        subscription = Subscription.objects.create(
+            contract_number='PERSONAL-REPORT-CAP-TEST-001',
+            customer_type='personal',
+            user=self.user,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=2),
+            status='active',
+        )
+        link = SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=device,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=2),
+        )
+        SubscriptionDevice.objects.filter(pk=link.pk).update(
+            assigned_at=timezone.now() - timedelta(minutes=1)
+        )
+        lookup_device.return_value = {'id': 42}
+        base_time = timezone.now().replace(microsecond=0)
+        fetch_positions.return_value = [
+            {
+                'id': position_id,
+                'fixTime': (base_time + timedelta(seconds=position_id)).isoformat(),
+                'serverTime': (base_time + timedelta(seconds=position_id)).isoformat(),
+                'latitude': 35.7,
+                'longitude': 51.4,
+            }
+            for position_id in (1, 2)
+        ]
+
+        request = APIRequestFactory().get(
+            '/api/devices/report-history/',
+            {
+                'device_id': str(device.pk),
+                'from': base_time.isoformat().replace('+00:00', 'Z'),
+                'to': timezone.make_aware(
+                    datetime.combine(today, datetime.max.time())
+                ).isoformat(),
+            },
+        )
+        force_authenticate(request, user=self.user)
+        response = DeviceViewSet.as_view({'get': 'report_history'})(request)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['next_cursor']['cursor_id'], 2)
+
     def test_personal_report_history_accepts_current_contract_link_without_access_period(self):
         today = timezone.localdate()
         device = Device.objects.create(
