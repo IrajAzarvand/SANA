@@ -471,23 +471,17 @@ export default function Drivers() {
                       </td>
                       <td className="py-3 px-4 text-text-secondary text-xs">{positionLabel}</td>
                       <td className="py-3 px-4">
-                        {d.license_number ? (
-                          <>
-                            <div className="flex items-center gap-1.5 text-text-secondary font-mono text-xs">
-                              <CreditCard size={12} className="text-text-muted" />
-                              {d.license_number}
-                            </div>
-                            <div className="text-xs text-text-secondary mt-1">
-                              {licenseTypeLabels[d.license_type] || (d.license_type === 'heavy' ? 'تخصصی سنگین (قدیمی)' : 'نوع نامشخص')}
-                            </div>
-                            {d.license_expiry && (
-                              <div className="text-[10px] text-text-muted mt-0.5">
-                                انقضا: {toJalali(d.license_expiry)}
-                              </div>
-                            )}
-                          </>
-                        ) : (
-                          <span className="text-text-muted text-xs">—</span>
+                        <div className="flex items-center gap-1.5 text-text-secondary font-mono text-xs">
+                          <CreditCard size={12} className="text-text-muted" />
+                          {d.license_number || '—'}
+                        </div>
+                        <div className="text-xs text-text-secondary mt-1">
+                          {licenseTypeLabels[d.license_type] || (d.license_type === 'heavy' ? 'تخصصی سنگین (قدیمی)' : '—')}
+                        </div>
+                        {d.license_expiry && (
+                          <div className="text-[10px] text-text-muted mt-0.5">
+                            انقضا: {toJalali(d.license_expiry)}
+                          </div>
                         )}
                       </td>
                       {showBranchColumn && (
