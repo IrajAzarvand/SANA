@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+
+process.env.TZ = 'America/Los_Angeles';
 import {
   formatJalaliDateTime,
   formatTehranDateTimeLocal,
@@ -41,6 +43,8 @@ test('interprets instants and report date-time fields in Asia/Tehran', () => {
   assert.equal(formatTehranDateTimeLocal(instant), '2026-01-02T00:30');
   assert.equal(tehranDateTimeToISOString('2026-01-02T00:30'), instant);
   assert.match(formatJalaliDateTime(instant), /۱۴۰۴\/۱۰\/۱۲/);
+  assert.equal(toJalali(new Date(instant)), '۱۴۰۴/۱۰/۱۲');
+  assert.equal(tehranDateTimeToISOString('2021-07-01T12:00'), '2021-07-01T07:30:00.000Z');
 });
 
 test('rejects invalid Tehran local date-time values', () => {
