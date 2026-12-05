@@ -115,14 +115,23 @@ export default function Drivers() {
       .map((organization) => ({ value: organization.id, label: organization.name }))
   ), [organizations]);
 
+  const branchFilterOptions = useMemo(() => (
+    (branches || []).map((branch) => ({
+      value: branch.id,
+      label: isSiteAdmin && branch.organization_name
+        ? `${branch.organization_name} — ${branch.name}`
+        : branch.name,
+    }))
+  ), [branches, isSiteAdmin]);
+
   const branchOptions = useMemo(() => {
     return (branches || [])
       .filter((branch) => (
         (!isSiteAdmin || (form.organization && branch.organization === Number(form.organization))) &&
-        (branch.status === 'active' || branch.id === Number(form.branch) || branch.id === Number(filterBranch))
+        (branch.status === 'active' || branch.id === Number(form.branch))
       ))
       .map((branch) => ({ value: branch.id, label: branch.name }));
-  }, [branches, form.organization, form.branch, isSiteAdmin, filterBranch]);
+  }, [branches, form.organization, form.branch, isSiteAdmin]);
 
   // اگه Branch Manager بود، شعبه‌اش رو پیش‌فرض کن
   useEffect(() => {
@@ -386,7 +395,7 @@ export default function Drivers() {
               placeholder="همه شعبه‌ها"
               value={filterBranch}
               onChange={(e) => setFilterBranch(e.target.value)}
-              options={branchOptions}
+              options={branchFilterOptions}
             />
           )}
           <Select
