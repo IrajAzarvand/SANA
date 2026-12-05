@@ -722,8 +722,8 @@ class AdminDashboardSystemStatsTests(TestCase):
         with patch(
             'dashboard.admin_overview.Path.read_text',
             side_effect=[
-                'cpu 100 0 50 850 0 0 0 0 100 0\\n',
-                'cpu 200 0 100 900 0 0 0 0 200 0\\n',
+                'cpu 100 0 50 850 0 0 0 0 100 0\n',
+                'cpu 200 0 100 900 0 0 0 0 200 0\n',
             ],
         ), patch('dashboard.admin_overview.time.sleep'), patch(
             'dashboard.admin_overview.os.getloadavg',
