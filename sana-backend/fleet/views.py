@@ -374,6 +374,13 @@ def _map_matched_positions_by_traccar_ids(position_ids):
         return {}
 
     with connection.cursor() as cursor:
+        # Map matching is an optional enrichment maintained outside Django's
+        # test schema. History must remain available when that schema/table has
+        # not been provisioned yet.
+        cursor.execute("SELECT to_regclass('gps.map_matched_position')")
+        if cursor.fetchone()[0] is None:
+            return {}
+
         cursor.execute(
             """
             SELECT traccar_position_id, matched_latitude, matched_longitude,
