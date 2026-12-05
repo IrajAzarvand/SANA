@@ -81,7 +81,6 @@ export default function JalaliDatePicker({
       return;
     }
     // Keep the editable draft synchronized when the parent value changes.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setDisplayValue(value ? toPersianDigits(toJalali(value)) : '');
     setInputError('');
   }, [value]);
