@@ -509,8 +509,10 @@ export default function Drivers() {
             setAssignmentModalOpen(false);
             setAssignmentDriver(null);
             setDriverAssignments([]);
+            setAssignmentsError('');
+            setAssignmentsLoading(false);
           }}
-          title={`تخصیص خودرو — ${assignmentDriver.first_name} ${assignmentDriver.last_name}`}
+          title={`${canEdit ? 'تخصیص خودرو' : 'سوابق تخصیص راننده'} — ${assignmentDriver.first_name} ${assignmentDriver.last_name}`}
           size="lg"
         >
           <div className="space-y-5">
