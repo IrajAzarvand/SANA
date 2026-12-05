@@ -63,6 +63,7 @@ function formatLastSeen(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return 'نامشخص';
   return new Intl.DateTimeFormat('fa-IR', {
+    timeZone: 'Asia/Tehran',
     dateStyle: 'short',
     timeStyle: 'medium',
   }).format(date);
