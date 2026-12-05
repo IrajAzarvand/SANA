@@ -199,8 +199,8 @@ export default function Vehicles() {
     setAssignmentHistoryError('');
     setAssignmentHistoryLoading(true);
     try {
-      const result = await driverVehicleAssignmentsAPI.list({ vehicle: vehicle.id });
-      setVehicleAssignments(Array.isArray(result) ? result : result.results || []);
+      const result = await fetchAllPages(driverVehicleAssignmentsAPI.list, { vehicle: vehicle.id });
+      setVehicleAssignments(result);
     } catch {
       setAssignmentHistoryError('دریافت سوابق رانندگان این خودرو ناموفق بود. لطفاً دوباره تلاش کنید.');
     } finally {
