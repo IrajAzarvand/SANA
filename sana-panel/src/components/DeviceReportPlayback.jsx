@@ -211,16 +211,30 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      getAllPages('/devices/?page_size=1000'),
-      getAllPages('/driver-vehicle-assignments/?page_size=1000'),
-    ]).then(([deviceRows, assignmentRows]) => {
-      if (!active) return;
-      setDevices(deviceRows);
-      setAssignments(assignmentRows);
-    }).catch((err) => {
-      if (active) setError(err.response?.data?.detail || 'دریافت فهرست دستگاه‌های مجاز ناموفق بود.');
-    }).finally(() => { if (active) setLoadingDevices(false); });
+
+    // Device selection must not depend on optional driver-assignment metadata.
+    getAllPages('/devices/?page_size=1000')
+      .then((deviceRows) => {
+        if (active) setDevices(deviceRows);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.response?.data?.detail || 'دریافت فهرست دستگاه‌های مجاز ناموفق بود.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingDevices(false);
+      });
+
+    getAllPages('/driver-vehicle-assignments/?page_size=1000')
+      .then((assignmentRows) => {
+        if (active) setAssignments(assignmentRows);
+      })
+      .catch(() => {
+        // IMEI, SIM and vehicle plate remain searchable without driver metadata.
+        if (active) setAssignments([]);
+      });
+
     return () => { active = false; };
   }, []);
 
