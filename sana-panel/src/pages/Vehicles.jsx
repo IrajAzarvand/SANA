@@ -204,7 +204,7 @@ export default function Vehicles() {
     setVehicleDetailsLoading(true);
     try {
       const details = await vehiclesAPI.get(vehicle.id);
-      setVehicleDetails(details);
+      setVehicleDetails({ ...vehicle, ...details });
     } catch {
       setVehicleDetailsError('دریافت جزئیات کامل خودرو ناموفق بود. اطلاعات فهرست همچنان قابل مشاهده است.');
     } finally {
