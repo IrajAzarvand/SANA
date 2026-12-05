@@ -146,6 +146,8 @@ class TraccarAPIClientTests(SimpleTestCase):
         self.assertIn("deviceId=42", url)
         self.assertIn("from=2026-10-21T07%3A00%3A00Z", url)
         self.assertIn("to=2026-10-21T08%3A00%3A00Z", url)
+        self.assertNotIn("limit=", url)
+        self.assertNotIn("offset=", url)
         self.assertEqual(result, [])
 
     @patch("fleet.traccar_api.urlopen")
@@ -1098,7 +1100,7 @@ class PersonalDeviceAccessQueryTests(TestCase):
 
         self.assertEqual(first_response.status_code, 200, first_response.data)
         self.assertEqual(first_response.data['next_cursor']['cursor_id'], 5000)
-        self.assertEqual(fetch_positions.call_args.kwargs['limit'], 5001)
+        self.assertEqual(fetch_positions.call_args.kwargs, {})
 
         cursor = first_response.data['next_cursor']
         second_request = APIRequestFactory().get(
