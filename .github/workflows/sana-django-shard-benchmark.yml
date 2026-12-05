@@ -1,3 +1,4 @@
+# Repeat-run benchmark configuration; production CI remains unchanged.
 name: SANA Django sharding benchmark
 
 on:
