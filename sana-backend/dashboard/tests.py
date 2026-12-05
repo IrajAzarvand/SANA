@@ -300,6 +300,28 @@ class PersonalDashboardGPSStatusTests(TestCase):
         self.assertIsNone(response.data['gps_status']['offline'])
 
 
+    def test_personal_dashboard_excludes_archived_vehicles_and_devices(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from fleet.models import Vehicle
+        from organizations.models import VehicleType
+
+        archived_device = self.make_accessible_device('860000000000307')
+        archived_device.is_archived = True
+        archived_device.save(update_fields=['is_archived'])
+        vehicle = Vehicle.objects.create(
+            plate='11الف111', owner_user=self.user, is_archived=True
+        )
+        self.client.force_authenticate(user=self.user)
+        with patch('dashboard.views.traccar_devices', return_value=[]), patch(
+            'dashboard.views.traccar_current_positions', return_value=[],
+        ):
+            response = self.client.get('/api/dashboard/stats/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['vehicles'], 0)
+        self.assertEqual(response.data['devices'], 0)
+
 
 class MainUserDashboardSubscriptionTests(TestCase):
     def test_main_user_sees_current_active_organization_subscription(self):
@@ -554,6 +576,112 @@ class MainUserDashboardDeviceAccessTests(TestCase):
         self.assertEqual(response.data['gps_status']['total'], 1)
 
 
+class MainUserDashboardBranchPerformanceTests(TestCase):
+    def test_branch_metrics_are_tenant_scoped_exclude_archived_and_share_one_gps_snapshot(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+        from django.utils import timezone
+        from fleet.models import Device, DeviceCustomerAccessPeriod, Driver, Vehicle
+        from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
+
+        organization = Organization.objects.create(
+            name='Branch Performance Org',
+            code='BR-PERF-ORG',
+        )
+        other_organization = Organization.objects.create(
+            name='Other Branch Performance Org',
+            code='BR-PERF-OTHER',
+        )
+        first_branch = Branch.objects.create(
+            organization=organization, name='North Branch', code='NORTH'
+        )
+        second_branch = Branch.objects.create(
+            organization=organization, name='South Branch', code='SOUTH'
+        )
+        manager = User.objects.create_user(
+            username='branch_performance_manager',
+            password='test-password',
+            role='main_user',
+            account_type='organization',
+            organization=organization,
+        )
+        first_vehicle = Vehicle.objects.create(
+            plate='12الف345', organization=organization, branch=first_branch
+        )
+        Vehicle.objects.create(
+            plate='13الف345', organization=organization, branch=first_branch,
+            is_archived=True,
+        )
+        Vehicle.objects.create(
+            plate='14الف345', organization=other_organization, branch=first_branch
+        )
+        Driver.objects.create(
+            first_name='Active', last_name='Driver', mobile='09120000011',
+            organization=organization, branch=first_branch,
+        )
+        Driver.objects.create(
+            first_name='Archived', last_name='Driver', mobile='09120000012',
+            organization=organization, branch=first_branch, is_archived=True,
+        )
+        today = timezone.localdate()
+        now = timezone.now()
+        subscription = Subscription.objects.create(
+            contract_number='BR-PERF-CONTRACT',
+            customer_type='organization',
+            organization=organization,
+            start_date=today - timedelta(days=5),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        first_device = Device.objects.create(
+            imei='860000000001101', organization=organization,
+            branch=first_branch, vehicle=first_vehicle,
+        )
+        second_device = Device.objects.create(
+            imei='860000000001102', organization=organization,
+            branch=second_branch,
+        )
+        for device, branch_obj in (
+            (first_device, first_branch), (second_device, second_branch)
+        ):
+            SubscriptionDevice.objects.create(
+                subscription=subscription, device=device,
+                start_date=subscription.start_date, end_date=subscription.end_date,
+            )
+            DeviceCustomerAccessPeriod.objects.create(
+                device=device, organization=organization, branch=branch_obj,
+                subscription=subscription, started_at=now - timedelta(days=1),
+            )
+
+        self.client = APIClient()
+        self.client.force_authenticate(user=manager)
+        with patch('dashboard.views.traccar_devices', return_value=[
+            {'id': 1101, 'uniqueId': first_device.imei, 'status': 'online'},
+            {'id': 1102, 'uniqueId': second_device.imei, 'status': 'offline'},
+        ]) as devices_mock, patch('dashboard.views.traccar_current_positions', return_value=[
+            {
+                'deviceId': 1101, 'serverTime': now.isoformat(),
+                'speed': 0, 'attributes': {'motion': False},
+            },
+        ]) as positions_mock:
+            response = self.client.get('/api/dashboard/stats/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['vehicles'], 1)
+        self.assertEqual(response.data['drivers'], 1)
+        self.assertEqual(devices_mock.call_count, 1)
+        self.assertEqual(positions_mock.call_count, 1)
+        branches = {item['code']: item for item in response.data['branch_performance']}
+        self.assertEqual(set(branches), {'NORTH', 'SOUTH'})
+        self.assertEqual(branches['NORTH']['vehicles'], 1)
+        self.assertEqual(branches['NORTH']['drivers'], 1)
+        self.assertEqual(branches['NORTH']['devices'], 1)
+        self.assertEqual(branches['NORTH']['gps_status']['online'], 1)
+        self.assertEqual(branches['SOUTH']['vehicles'], 0)
+        self.assertEqual(branches['SOUTH']['devices'], 1)
+        self.assertEqual(branches['SOUTH']['gps_status']['offline'], 1)
+
+
 class BranchManagerDashboardTenantScopeTests(TestCase):
     def test_dashboard_counts_only_vehicles_and_drivers_from_branch_organization(self):
         from unittest.mock import patch
@@ -604,6 +732,20 @@ class BranchManagerDashboardTenantScopeTests(TestCase):
             mobile='09120000003',
             organization=organization,
             branch=branch,
+        )
+        Vehicle.objects.create(
+            plate='55الف555',
+            organization=organization,
+            branch=branch,
+            is_archived=True,
+        )
+        Driver.objects.create(
+            first_name='Archived',
+            last_name='Driver',
+            mobile='09120000005',
+            organization=organization,
+            branch=branch,
+            is_archived=True,
         )
         Driver.objects.create(
             first_name='Foreign',
