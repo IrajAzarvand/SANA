@@ -740,6 +740,41 @@ class MainUserDashboardBranchPerformanceTests(TestCase):
             'without_device': 1,
         })
 
+    def test_branch_metric_query_count_does_not_grow_with_branch_count(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from organizations.models import Branch, Organization
+
+        organization = Organization.objects.create(
+            name='Branch Query Count Org', code='BR-QUERY-COUNT'
+        )
+        manager = User.objects.create_user(
+            username='branch_query_count_manager', password='test-password',
+            role='main_user', account_type='organization', organization=organization,
+        )
+        Branch.objects.create(
+            organization=organization, name='First Query Branch', code='QUERY-1'
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=manager)
+
+        with CaptureQueriesContext(connection) as one_branch_queries:
+            first_response = self.client.get('/api/dashboard/stats/')
+        self.assertEqual(first_response.status_code, 200)
+
+        Branch.objects.create(
+            organization=organization, name='Second Query Branch', code='QUERY-2'
+        )
+        with CaptureQueriesContext(connection) as two_branch_queries:
+            second_response = self.client.get('/api/dashboard/stats/')
+        self.assertEqual(second_response.status_code, 200)
+
+        self.assertEqual(
+            len(two_branch_queries),
+            len(one_branch_queries),
+            'Adding a branch must not add per-branch database queries.',
+        )
+
     def test_traccar_outage_is_fetched_once_for_all_branch_metrics(self):
         from datetime import timedelta
         from unittest.mock import patch
