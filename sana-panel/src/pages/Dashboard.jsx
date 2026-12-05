@@ -124,11 +124,16 @@ function CustomerDashboard() {
   }, []);
 
   const { data: stats, loading, error, refetch } = useApi(fetchStats, []);
+  const pageTitle = isPersonal
+    ? 'داشبورد شخصی'
+    : isBranchManager
+      ? `داشبورد شعبه ${user?.branch_name || ''}`
+      : 'داشبورد سازمان';
 
   if (loading) {
     return (
       <div className="space-y-6">
-        <PageHeader title={getTitle()} subtitle="در حال بارگذاری..." />
+        <PageHeader title={pageTitle} subtitle="در حال بارگذاری..." />
         <Card><LoadingSpinner /></Card>
       </div>
     );
