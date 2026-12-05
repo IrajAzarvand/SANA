@@ -85,7 +85,7 @@ class GPSMonitoringPermissionsTests(TestCase):
             )
             stream = iter(response.streaming_content)
             chunks = [next(stream) for _ in range(15)]
-            response.close()
+            response._iterator.close()
 
         self.assertEqual(popen.call_count, 5)
         combined = "".join(
@@ -142,7 +142,7 @@ class GPSMonitoringPermissionsTests(TestCase):
             )
             stream = iter(response.streaming_content)
             chunks = [next(stream) for _ in range(15)]
-            response.close()
+            response._iterator.close()
 
         payloads = [
             json.loads(
