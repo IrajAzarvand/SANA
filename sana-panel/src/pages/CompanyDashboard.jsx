@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity, Building2, Car, Cpu, Users, Navigation,
@@ -93,31 +93,26 @@ export default function CompanyDashboard({ stats, onRefresh }) {
   const [sortBy, setSortBy] = useState('vehicles');
   const [expandedBranch, setExpandedBranch] = useState(null);
 
-  const branches = useMemo(
-    () => Array.isArray(stats?.branch_performance) ? stats.branch_performance : [],
-    [stats?.branch_performance],
-  );
+  const branches = Array.isArray(stats?.branch_performance) ? stats.branch_performance : [];
   const gps = stats?.gps_status;
-  const filteredBranches = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase('fa-IR');
-    return [...branches]
-      .filter((branch) => !query || [branch.name, branch.code].some((value) => String(value || '').toLocaleLowerCase('fa-IR').includes(query)))
-      .sort((a, b) => {
-        const getValue = (branch) => {
-          if (sortBy === 'online') return branch.gps_status?.available ? Number(branch.gps_status.online || 0) : -1;
-          if (sortBy === 'offline') return branch.gps_status?.available ? Number(branch.gps_status.offline || 0) : -1;
-          return Number(branch[sortBy] || 0);
-        };
-        return getValue(b) - getValue(a) || String(a.name).localeCompare(String(b.name), 'fa');
-      });
-  }, [branches, search, sortBy]);
+  const query = search.trim().toLocaleLowerCase('fa-IR');
+  const filteredBranches = [...branches]
+    .filter((branch) => !query || [branch.name, branch.code].some((value) => String(value || '').toLocaleLowerCase('fa-IR').includes(query)))
+    .sort((a, b) => {
+      const getValue = (branch) => {
+        if (sortBy === 'online') return branch.gps_status?.available ? Number(branch.gps_status.online || 0) : -1;
+        if (sortBy === 'offline') return branch.gps_status?.available ? Number(branch.gps_status.offline || 0) : -1;
+        return Number(branch[sortBy] || 0);
+      };
+      return getValue(b) - getValue(a) || String(a.name).localeCompare(String(b.name), 'fa');
+    });
 
   return (
     <div className="space-y-6 pb-8">
       <PageHeader
         title="داشبورد سازمان"
         subtitle="نمای یکپارچه ناوگان، دستگاه‌ها و مقایسه عملکرد شعب شرکت"
-        action={
+        actions={
           <button type="button" onClick={onRefresh} className="inline-flex items-center gap-2 rounded-xl border border-border-base bg-bg-elevated px-3 py-2 text-xs font-medium text-text-secondary transition-colors hover:bg-bg-hover">
             <RefreshCw size={15} /> به‌روزرسانی اطلاعات
           </button>
