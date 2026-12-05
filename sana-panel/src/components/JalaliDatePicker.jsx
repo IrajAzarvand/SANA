@@ -346,7 +346,8 @@ export default function JalaliDatePicker({
           <input
             id={timeInputId}
             type="time"
-            value={timeValue || '00:00'}
+            value={timeValue || ''}
+            required={required}
             min={minTime || undefined}
             max={maxTime || undefined}
             onChange={(event) => onTimeChange?.(event.target.value)}
