@@ -120,8 +120,6 @@ export function getJalaliMonthName(month) {
 }
 
 const TEHRAN_TIME_ZONE = 'Asia/Tehran';
-const TEHRAN_OFFSET_MINUTES = 210;
-
 function getTehranParts(value) {
   const instant = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(instant.getTime())) return null;
@@ -143,8 +141,8 @@ function getTehranParts(value) {
 
 function isValidGregorianDate(year, month, day) {
   if (![year, month, day].every(Number.isInteger) || month < 1 || month > 12 || day < 1) return false;
-  const date = new Date(year, month - 1, day);
-  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
 export function parseGregorianDate(value) {
@@ -180,7 +178,27 @@ export function tehranDateTimeToISOString(value) {
     !Number.isInteger(hour) || hour < 0 || hour > 23 ||
     !Number.isInteger(minute) || minute < 0 || minute > 59
   ) return '';
-  return new Date(Date.UTC(year, month - 1, day, hour, minute) - TEHRAN_OFFSET_MINUTES * 60_000).toISOString();
+  const wallClockUtc = Date.UTC(year, month - 1, day, hour, minute);
+  let instant = new Date(wallClockUtc - 210 * 60_000);
+
+  // Resolve the IANA timezone offset for the selected date (including historical DST rules).
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const parts = getTehranParts(instant);
+    if (!parts) return '';
+    const tehranClockUtc = Date.UTC(
+      parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second,
+    );
+    const offsetMinutes = (tehranClockUtc - instant.getTime()) / 60_000;
+    instant = new Date(wallClockUtc - offsetMinutes * 60_000);
+  }
+
+  const resolved = getTehranParts(instant);
+  if (
+    !resolved ||
+    resolved.year !== year || resolved.month !== month || resolved.day !== day ||
+    resolved.hour !== hour || resolved.minute !== minute
+  ) return '';
+  return instant.toISOString();
 }
 
 export function toJalali(gregorianDate, separator = '/') {
