@@ -25,11 +25,14 @@ const positions = [
 ];
 
 const licenseTypes = [
-  { value: 'base2',   label: 'پایه دوم' },
-  { value: 'base1',   label: 'پایه اول' },
+  { value: 'base1', label: 'پایه یکم' },
+  { value: 'base2', label: 'پایه دوم' },
+  { value: 'base3', label: 'پایه سوم' },
   { value: 'special', label: 'ویژه' },
-  { value: 'heavy',   label: 'تخصصی سنگین' },
+  { value: 'motorcycle', label: 'موتور سیکلت' },
 ];
+
+const licenseTypeLabels = Object.fromEntries(licenseTypes.map(({ value, label }) => [value, label]));
 
 export default function Drivers() {
   const [search, setSearch] = useState('');
@@ -414,7 +417,7 @@ export default function Drivers() {
                   <div className="mt-3 grid grid-cols-2 gap-3 border-t border-border-base pt-3 text-xs">
                     <div><div className="text-text-muted">تماس</div><div className="mt-1 font-mono text-text-primary">{d.mobile || '—'}</div></div>
                     <div><div className="text-text-muted">سمت</div><div className="mt-1 text-text-primary">{positionLabel}</div></div>
-                    <div><div className="text-text-muted">گواهینامه</div><div className="mt-1 font-mono text-text-primary">{d.license_number || '—'}</div>{d.license_expiry && <div className="mt-1 text-[10px] text-text-muted">انقضا: {toJalali(d.license_expiry)}</div>}</div>
+                    <div><div className="text-text-muted">گواهینامه</div><div className="mt-1 font-mono text-text-primary">{d.license_number || '—'}</div><div className="mt-1 text-text-primary">{licenseTypeLabels[d.license_type] || (d.license_type === 'heavy' ? 'تخصصی سنگین (قدیمی)' : '—')}</div>{d.license_expiry && <div className="mt-1 text-[10px] text-text-muted">انقضا: {toJalali(d.license_expiry)}</div>}</div>
                     {showBranchColumn && <div><div className="text-text-muted">شعبه</div><div className="mt-1 text-text-primary">{d.branch_name || '—'}</div></div>}
                   </div>
                 </article>
@@ -468,20 +471,17 @@ export default function Drivers() {
                       </td>
                       <td className="py-3 px-4 text-text-secondary text-xs">{positionLabel}</td>
                       <td className="py-3 px-4">
-                        {d.license_number ? (
-                          <>
-                            <div className="flex items-center gap-1.5 text-text-secondary font-mono text-xs">
-                              <CreditCard size={12} className="text-text-muted" />
-                              {d.license_number}
-                            </div>
-                            {d.license_expiry && (
-                              <div className="text-[10px] text-text-muted mt-0.5">
-                                انقضا: {toJalali(d.license_expiry)}
-                              </div>
-                            )}
-                          </>
-                        ) : (
-                          <span className="text-text-muted text-xs">—</span>
+                        <div className="flex items-center gap-1.5 text-text-secondary font-mono text-xs">
+                          <CreditCard size={12} className="text-text-muted" />
+                          {d.license_number || '—'}
+                        </div>
+                        <div className="text-xs text-text-secondary mt-1">
+                          {licenseTypeLabels[d.license_type] || (d.license_type === 'heavy' ? 'تخصصی سنگین (قدیمی)' : '—')}
+                        </div>
+                        {d.license_expiry && (
+                          <div className="text-[10px] text-text-muted mt-0.5">
+                            انقضا: {toJalali(d.license_expiry)}
+                          </div>
                         )}
                       </td>
                       {showBranchColumn && (
