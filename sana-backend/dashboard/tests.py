@@ -278,6 +278,7 @@ class PersonalDashboardGPSStatusTests(TestCase):
             'offline': 2,
             'moving': 1,
             'stopped': 1,
+            'last_position_at': self.now,
         })
         self.assertNotIn('devices_by_management_status', response.data)
         self.assertNotIn('devices_by_status', response.data)
@@ -298,6 +299,7 @@ class PersonalDashboardGPSStatusTests(TestCase):
         self.assertEqual(response.data['gps_status']['total'], 1)
         self.assertIsNone(response.data['gps_status']['online'])
         self.assertIsNone(response.data['gps_status']['offline'])
+        self.assertIsNone(response.data['gps_status']['last_position_at'])
 
 
     def test_personal_dashboard_excludes_archived_vehicles_and_devices(self):
@@ -328,6 +330,9 @@ class PersonalDashboardGPSStatusTests(TestCase):
             'with_device': 0,
             'without_device': 1,
         })
+        self.assertTrue(response.data['gps_status']['available'])
+        self.assertEqual(response.data['gps_status']['total'], 0)
+        self.assertIsNone(response.data['gps_status']['last_position_at'])
 
 
 class MainUserDashboardSubscriptionTests(TestCase):
