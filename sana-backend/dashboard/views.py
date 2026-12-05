@@ -81,7 +81,7 @@ class DashboardStatsView(APIView):
                     is_archived=False,
                 ).only('id', 'imei')
             )
-            gps_snapshot = self.get_traccar_snapshot()
+            gps_snapshot = self.get_traccar_snapshot() if organization_devices else None
             gps_status = self.get_personal_gps_status(
                 organization_devices, traccar_snapshot=gps_snapshot
             )
@@ -348,13 +348,15 @@ class DashboardStatsView(APIView):
         }
 
     def get_devices_by_status(self, org=None, branch=None, owner=None, access_user=None):
-        qs = Device.objects.filter(is_archived=False)
+        qs = Device.objects.all()
         if org:
             qs = qs.filter(organization_id=org)
         if branch:
             qs = qs.filter(branch_id=branch, organization_id=branch.organization_id)
         if owner:
             qs = qs.filter(owner_user=owner)
+        if org or branch or owner or access_user:
+            qs = qs.filter(is_archived=False)
         if access_user:
             now = timezone.now()
             today = timezone.localdate()
@@ -372,13 +374,16 @@ class DashboardStatsView(APIView):
         return {item['management_status']: item['count'] for item in result}
 
     def get_vehicles_by_status(self, org=None, branch=None, owner=None):
-        qs = Vehicle.objects.filter(is_archived=False)
+        qs = Vehicle.objects.all()
         if org:
             qs = qs.filter(organization_id=org)
         if branch:
             qs = qs.filter(branch_id=branch.pk, organization_id=branch.organization_id)
         if owner:
             qs = qs.filter(owner_user=owner)
+
+        if org or branch or owner:
+            qs = qs.filter(is_archived=False)
 
         if org or branch:
             organization_id = org or branch.organization_id
