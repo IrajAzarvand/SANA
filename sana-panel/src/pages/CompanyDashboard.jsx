@@ -93,9 +93,11 @@ export default function CompanyDashboard({ stats, onRefresh }) {
   const [sortBy, setSortBy] = useState('vehicles');
   const [expandedBranch, setExpandedBranch] = useState(null);
 
-  const branches = Array.isArray(stats?.branch_performance) ? stats.branch_performance : [];
+  const branches = useMemo(
+    () => Array.isArray(stats?.branch_performance) ? stats.branch_performance : [],
+    [stats?.branch_performance],
+  );
   const gps = stats?.gps_status;
-  const gpsAvailable = gps?.available === true;
   const filteredBranches = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('fa-IR');
     return [...branches]
