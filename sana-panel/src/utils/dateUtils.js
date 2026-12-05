@@ -119,22 +119,67 @@ export function getJalaliMonthName(month) {
   return months[month - 1] || '';
 }
 
+const TEHRAN_TIME_ZONE = 'Asia/Tehran';
+const TEHRAN_OFFSET_MINUTES = 210;
+
+function getTehranParts(value) {
+  const instant = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(instant.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: TEHRAN_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(instant);
+  const values = Object.fromEntries(parts.map(({ type, value: part }) => [type, Number(part)]));
+  return values.year && values.month && values.day
+    ? values
+    : null;
+}
+
+function isValidGregorianDate(year, month, day) {
+  if (![year, month, day].every(Number.isInteger) || month < 1 || month > 12 || day < 1) return false;
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}
+
 export function parseGregorianDate(value) {
   if (!value) return null;
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
 
   // Date-only API values are calendar dates, not UTC instants.
   const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
   if (dateOnly) {
     const [, year, month, day] = dateOnly.map((part, index) => index ? Number(part) : part);
-    const date = new Date(year, month - 1, day);
-    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
-      ? date
-      : null;
+    return isValidGregorianDate(year, month, day) ? new Date(year, month - 1, day) : null;
   }
 
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
+  // Instants are consistently interpreted in Tehran, regardless of browser timezone.
+  const parts = getTehranParts(value);
+  if (!parts) return null;
+  return new Date(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+}
+
+export function formatTehranDateTimeLocal(value) {
+  const parts = getTehranParts(value);
+  if (!parts) return '';
+  const pad = (part) => String(part).padStart(2, '0');
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}`;
+}
+
+export function tehranDateTimeToISOString(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value || '');
+  if (!match) return '';
+  const [, year, month, day, hour, minute] = match.map((part, index) => index ? Number(part) : part);
+  if (
+    !isValidGregorianDate(year, month, day) ||
+    !Number.isInteger(hour) || hour < 0 || hour > 23 ||
+    !Number.isInteger(minute) || minute < 0 || minute > 59
+  ) return '';
+  return new Date(Date.UTC(year, month - 1, day, hour, minute) - TEHRAN_OFFSET_MINUTES * 60_000).toISOString();
 }
 
 export function toJalali(gregorianDate, separator = '/') {
@@ -163,46 +208,43 @@ export function formatJalaliDateTime(value, separator = '/') {
   if (!date) return '';
   const jalaliDate = formatJalaliDate(date, separator);
   const time = new Intl.DateTimeFormat('fa-IR', {
+    timeZone: 'UTC',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
     hourCycle: 'h23',
-  }).format(date);
+  }).format(new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds())));
   return `${jalaliDate}، ${time}`;
 }
 
 export function toGregorian(jalaliDate) {
   if (!jalaliDate) return '';
   try {
-    const parts = jalaliDate.split('/');
-    if (parts.length !== 3) return '';
-    const jy = parseInt(parts[0]);
-    const jm = parseInt(parts[1]);
-    const jd = parseInt(parts[2]);
-    if (isNaN(jy) || isNaN(jm) || isNaN(jd)) return '';
+    const normalized = String(jalaliDate)
+      .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+      .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+      .trim();
+    const match = /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/.exec(normalized);
+    if (!match) return '';
+    const [, jy, jm, jd] = match.map((part, index) => index ? Number(part) : part);
+    if (!Number.isInteger(jy) || !Number.isInteger(jm) || !Number.isInteger(jd)) return '';
+    if (jm < 1 || jm > 12 || jd < 1 || jd > getJalaliMonthDays(jy, jm)) return '';
     const g = toGregorianNum(jy, jm, jd);
-    const gy = g.gy;
-    const gm = String(g.gm).padStart(2, '0');
-    const gd = String(g.gd).padStart(2, '0');
-    return `${gy}-${gm}-${gd}`;
-  } catch (e) {
-    console.error('Error converting to Gregorian:', e, jalaliDate);
+    return `${g.gy}-${String(g.gm).padStart(2, '0')}-${String(g.gd).padStart(2, '0')}`;
+  } catch {
     return '';
   }
 }
 
 export function todayJalali() {
-  const d = new Date();
-  const j = toJalaaliNum(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  const today = getTehranParts(new Date());
+  const j = toJalaaliNum(today.year, today.month, today.day);
   return { jy: j.jy, jm: j.jm, jd: j.jd };
 }
 
 export function todayGregorian() {
-  const today = new Date();
-  const y = today.getFullYear();
-  const m = String(today.getMonth() + 1).padStart(2, '0');
-  const d = String(today.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  const today = getTehranParts(new Date());
+  return `${today.year}-${String(today.month).padStart(2, '0')}-${String(today.day).padStart(2, '0')}`;
 }
 
 export function toPersianDigits(input) {
