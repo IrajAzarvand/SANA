@@ -87,6 +87,7 @@ class DashboardStatsView(APIView):
                 if period.branch_id:
                     devices_by_branch.setdefault(period.branch_id, set()).add(period.device_id)
 
+            devices_by_id = {device.pk: device for device in organization_devices}
             branch_performance = []
             for branch in Branch.objects.filter(organization_id=org).order_by('name', 'id'):
                 branch_vehicles = Vehicle.objects.filter(
@@ -97,8 +98,9 @@ class DashboardStatsView(APIView):
                 )
                 branch_device_ids = devices_by_branch.get(branch.pk, set())
                 branch_devices = [
-                    device for device in organization_devices
-                    if device.pk in branch_device_ids
+                    devices_by_id[device_id]
+                    for device_id in branch_device_ids
+                    if device_id in devices_by_id
                 ]
                 branch_performance.append({
                     'id': branch.pk,
