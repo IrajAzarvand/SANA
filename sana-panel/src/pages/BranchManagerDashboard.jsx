@@ -2,6 +2,7 @@ import { Activity, AlertTriangle, ArrowUpLeft, Car, Cpu, Navigation, RefreshCw, 
 import { Link } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
 import Card from '../components/Card';
+import GpsFreshness from '../components/GpsFreshness';
 
 const number = (value) => value == null ? '—' : Number(value).toLocaleString('fa-IR');
 
@@ -81,6 +82,7 @@ function GpsStatus({ status }) {
       <p className="text-[11px] leading-5 text-text-muted">
         وضعیت آنلاین بر اساس پاسخ Traccar و دریافت موقعیت در پنج دقیقه اخیر محاسبه می‌شود.
       </p>
+      <GpsFreshness status={status} className="text-[11px] leading-5 text-text-muted" />
     </div>
   );
 }
