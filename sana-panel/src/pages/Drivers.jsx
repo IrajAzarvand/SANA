@@ -119,10 +119,10 @@ export default function Drivers() {
     return (branches || [])
       .filter((branch) => (
         (!isSiteAdmin || (form.organization && branch.organization === Number(form.organization))) &&
-        (branch.status === 'active' || branch.id === Number(form.branch))
+        (branch.status === 'active' || branch.id === Number(form.branch) || branch.id === Number(filterBranch))
       ))
       .map((branch) => ({ value: branch.id, label: branch.name }));
-  }, [branches, form.organization, form.branch, isSiteAdmin]);
+  }, [branches, form.organization, form.branch, isSiteAdmin, filterBranch]);
 
   // اگه Branch Manager بود، شعبه‌اش رو پیش‌فرض کن
   useEffect(() => {
