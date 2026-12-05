@@ -157,9 +157,9 @@ export function parseGregorianDate(value) {
   }
 
   // Local date-time strings without an offset are calendar input drafts, not instants.
-  const localDateTime = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})(?::(\\d{2}))?$/.exec(String(value));
+  const localDateTime = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(value));
   if (localDateTime) {
-    const [, year, month, day, hour, minute, second = '0'] = localDateTime.map((part, index) => index ? part : part);
+    const [, year, month, day, hour, minute, second = '0'] = localDateTime;
     const y = Number(year), m = Number(month), d = Number(day);
     const h = Number(hour), min = Number(minute), sec = Number(second);
     if (
