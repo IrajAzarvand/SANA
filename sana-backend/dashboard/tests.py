@@ -255,6 +255,12 @@ class PersonalDashboardGPSStatusTests(TestCase):
                 'attributes': {'motion': False},
             },
             {
+                'deviceId': 303,
+                'serverTime': (self.now + self.timedelta(minutes=1)).isoformat(),
+                'speed': 10,
+                'attributes': {'motion': True},
+            },
+            {
                 'deviceId': 305,
                 'serverTime': (self.now + self.timedelta(minutes=1)).isoformat(),
                 'speed': 10,
