@@ -149,6 +149,7 @@ function isValidGregorianDate(year, month, day) {
 
 export function parseGregorianDate(value) {
   if (!value) return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
 
   // Date-only API values are calendar dates, not UTC instants.
   const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
@@ -185,15 +186,21 @@ export function tehranDateTimeToISOString(value) {
 export function toJalali(gregorianDate, separator = '/') {
   if (!gregorianDate) return '';
   try {
-    const date = parseGregorianDate(gregorianDate);
+    let date;
+    if (gregorianDate instanceof Date) {
+      const parts = getTehranParts(gregorianDate);
+      if (!parts) return '';
+      date = new Date(parts.year, parts.month - 1, parts.day);
+    } else {
+      date = parseGregorianDate(gregorianDate);
+    }
     if (!date) return '';
     const j = toJalaaliNum(date.getFullYear(), date.getMonth() + 1, date.getDate());
     const jy = j.jy;
     const jm = String(j.jm).padStart(2, '0');
     const jd = String(j.jd).padStart(2, '0');
     return toPersianDigits(`${jy}${separator}${jm}${separator}${jd}`);
-  } catch (e) {
-    console.error('Error converting to Jalali:', e, gregorianDate);
+  } catch {
     return '';
   }
 }
@@ -204,16 +211,17 @@ export function formatJalaliDate(value, separator = '/') {
 }
 
 export function formatJalaliDateTime(value, separator = '/') {
-  const date = parseGregorianDate(value);
-  if (!date) return '';
-  const jalaliDate = formatJalaliDate(date, separator);
+  const parts = getTehranParts(value);
+  if (!parts) return '';
+  const j = toJalaaliNum(parts.year, parts.month, parts.day);
+  const jalaliDate = toPersianDigits(`${j.jy}${separator}${String(j.jm).padStart(2, '0')}${separator}${String(j.jd).padStart(2, '0')}`);
   const time = new Intl.DateTimeFormat('fa-IR', {
     timeZone: 'UTC',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
     hourCycle: 'h23',
-  }).format(new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds())));
+  }).format(new Date(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)));
   return `${jalaliDate}، ${time}`;
 }
 
