@@ -280,6 +280,8 @@ class PersonalDashboardGPSStatusTests(TestCase):
             'stopped': 1,
             'last_position_at': self.now,
         })
+        self.assertGreaterEqual(response.data['gps_status']['last_position_age_seconds'], 0)
+        self.assertLessEqual(response.data['gps_status']['last_position_age_seconds'], 300)
         self.assertNotIn('devices_by_management_status', response.data)
         self.assertNotIn('devices_by_status', response.data)
 
@@ -300,6 +302,7 @@ class PersonalDashboardGPSStatusTests(TestCase):
         self.assertIsNone(response.data['gps_status']['online'])
         self.assertIsNone(response.data['gps_status']['offline'])
         self.assertIsNone(response.data['gps_status']['last_position_at'])
+        self.assertIsNone(response.data['gps_status']['last_position_age_seconds'])
 
 
     def test_personal_dashboard_excludes_archived_vehicles_and_devices(self):
