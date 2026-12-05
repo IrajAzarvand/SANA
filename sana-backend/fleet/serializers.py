@@ -1319,6 +1319,21 @@ class DriverVehicleAssignmentSerializer(serializers.ModelSerializer):
         started_at = attrs.get('started_at', getattr(self.instance, 'started_at', None))
         ended_at = attrs.get('ended_at', getattr(self.instance, 'ended_at', None))
 
+        if self.instance:
+            immutable_fields = {'driver', 'vehicle', 'started_at'}
+            attempted_changes = immutable_fields.intersection(attrs)
+            if attempted_changes:
+                raise serializers.ValidationError(
+                    'راننده، خودرو و زمان شروع تخصیص پس از ثبت قابل تغییر نیستند؛ '
+                    'برای تغییر راننده باید تخصیص قبلی پایان یابد و تخصیص جدید ثبت شود.'
+                )
+            if self.instance.ended_at is not None and (
+                'ended_at' in attrs and attrs['ended_at'] != self.instance.ended_at
+            ):
+                raise serializers.ValidationError(
+                    {'ended_at': 'زمان پایان تخصیص ثبت‌شده قابل تغییر یا بازگشایی نیست.'}
+                )
+
         if not driver or not vehicle:
             raise serializers.ValidationError('راننده و خودرو الزامی هستند.')
         if driver.is_archived:

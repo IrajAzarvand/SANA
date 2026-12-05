@@ -12,7 +12,8 @@ import ActionMenu from '../components/ActionMenu';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorState from '../components/ErrorState';
 import { useAuth } from '../context/AuthContext';
-import { vehiclesAPI, vehicleTypesAPI } from '../api/services/fleet';
+import { vehiclesAPI, vehicleTypesAPI, driverVehicleAssignmentsAPI } from '../api/services/fleet';
+import { formatJalaliDateTime } from '../utils/dateUtils';
 import { branchesAPI, organizationsAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
 import { fetchAllPages } from '../utils/fetchAllPages';
@@ -43,6 +44,10 @@ export default function Vehicles() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [assignmentHistoryVehicle, setAssignmentHistoryVehicle] = useState(null);
+  const [vehicleAssignments, setVehicleAssignments] = useState([]);
+  const [assignmentHistoryLoading, setAssignmentHistoryLoading] = useState(false);
+  const [assignmentHistoryError, setAssignmentHistoryError] = useState('');
   const [form, setForm] = useState({
     plate: '', vehicle_type: '', branch: '', organization: '',
   });
@@ -188,6 +193,21 @@ export default function Vehicles() {
     setModalOpen(true);
   };
 
+  const openVehicleAssignmentHistory = async (vehicle) => {
+    setAssignmentHistoryVehicle(vehicle);
+    setVehicleAssignments([]);
+    setAssignmentHistoryError('');
+    setAssignmentHistoryLoading(true);
+    try {
+      const result = await driverVehicleAssignmentsAPI.list({ vehicle: vehicle.id });
+      setVehicleAssignments(Array.isArray(result) ? result : result.results || []);
+    } catch {
+      setAssignmentHistoryError('دریافت سوابق رانندگان این خودرو ناموفق بود. لطفاً دوباره تلاش کنید.');
+    } finally {
+      setAssignmentHistoryLoading(false);
+    }
+  };
+
   const handleArchive = async (vehicle) => {
     const confirmation = prompt(`برای بایگانی خودرو، پلاک آن را دقیقاً وارد کنید:\n${vehicle.plate}`);
     if (confirmation === null) return;
@@ -212,6 +232,14 @@ export default function Vehicles() {
 
   const getMenuItems = (vehicle) => {
     const items = [];
+
+    if (isSiteAdmin || isMainUser || isBranchManager) {
+      items.push({
+        label: 'سوابق رانندگان',
+        icon: Eye,
+        onClick: () => openVehicleAssignmentHistory(vehicle),
+      });
+    }
 
     if (vehicle.is_archived) {
       if (isSiteAdmin) items.push({ label: 'بازیابی از بایگانی', icon: RotateCcw, onClick: () => handleRestore(vehicle.id) });
@@ -415,6 +443,59 @@ export default function Vehicles() {
           </>
         )}
       </Card>
+
+      <Modal
+        open={Boolean(assignmentHistoryVehicle)}
+        onClose={() => {
+          setAssignmentHistoryVehicle(null);
+          setVehicleAssignments([]);
+          setAssignmentHistoryError('');
+        }}
+        title={assignmentHistoryVehicle ? `سوابق رانندگان خودرو — ${assignmentHistoryVehicle.plate}` : 'سوابق رانندگان خودرو'}
+      >
+        <div className="space-y-4">
+          {assignmentHistoryLoading && (
+            <div className="py-4 text-center text-sm text-text-muted">در حال دریافت سوابق رانندگان...</div>
+          )}
+          {assignmentHistoryError && (
+            <div className="space-y-3 rounded-lg border border-border-base p-3 text-sm text-text-secondary">
+              <div>{assignmentHistoryError}</div>
+              <Button variant="secondary" size="sm" onClick={() => openVehicleAssignmentHistory(assignmentHistoryVehicle)}>
+                تلاش دوباره
+              </Button>
+            </div>
+          )}
+          {!assignmentHistoryLoading && !assignmentHistoryError && vehicleAssignments.length === 0 && (
+            <div className="py-4 text-center text-sm text-text-muted">برای این خودرو سابقهٔ تخصیص راننده ثبت نشده است.</div>
+          )}
+          {!assignmentHistoryLoading && !assignmentHistoryError && vehicleAssignments.length > 0 && (
+            <div className="space-y-3">
+              <h4 className="text-xs font-medium text-text-muted">تاریخچه تخصیص‌ها</h4>
+              {vehicleAssignments.map((assignment) => (
+                <div key={assignment.id} className="rounded-lg border border-border-base p-3">
+                  <div className="font-medium text-text-primary">{assignment.driver_name || 'راننده نامشخص'}</div>
+                  <div className="mt-2 grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <div className="text-text-muted">شروع تخصیص</div>
+                      <div className="mt-1 text-text-secondary">{formatJalaliDateTime(assignment.started_at)}</div>
+                    </div>
+                    <div>
+                      <div className="text-text-muted">پایان تخصیص</div>
+                      <div className="mt-1 text-text-secondary">
+                        {assignment.ended_at ? formatJalaliDateTime(assignment.ended_at) : 'فعال'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-text-muted">شعبه راننده</div>
+                      <div className="mt-1 text-text-secondary">{assignment.driver_branch_name || '—'}</div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Modal>
 
       {/* مودال */}
       {canCreate && (
