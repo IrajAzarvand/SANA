@@ -271,7 +271,9 @@ class PersonalDashboardGPSStatusTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['devices'], 4)
-        self.assertEqual(response.data['gps_status'], {
+        gps_status = response.data['gps_status']
+        last_position_age_seconds = gps_status.pop('last_position_age_seconds')
+        self.assertEqual(gps_status, {
             'available': True,
             'total': 4,
             'online': 2,
@@ -280,8 +282,8 @@ class PersonalDashboardGPSStatusTests(TestCase):
             'stopped': 1,
             'last_position_at': self.now,
         })
-        self.assertGreaterEqual(response.data['gps_status']['last_position_age_seconds'], 0)
-        self.assertLessEqual(response.data['gps_status']['last_position_age_seconds'], 300)
+        self.assertGreaterEqual(last_position_age_seconds, 0)
+        self.assertLessEqual(last_position_age_seconds, 300)
         self.assertNotIn('devices_by_management_status', response.data)
         self.assertNotIn('devices_by_status', response.data)
 
