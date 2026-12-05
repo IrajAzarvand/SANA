@@ -1390,7 +1390,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
         # and detect a saturated Traccar response so we never silently treat
         # its server-side cap as the end of the selected history.
         limit = 5000
-        traccar_max_report_positions = 50000
         query_start = cursor_fix_time or raw_start
         try:
             traccar_device_id = traccar_history_device_id(device.imei)
@@ -1404,7 +1403,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
         except TraccarAPIError:
             return Response({'detail': 'دریافت تاریخچه از Traccar موقتاً ممکن نیست.'}, status=503)
 
-        traccar_response_saturated = len(traccar_positions) >= traccar_max_report_positions
+        traccar_response_saturated = (
+            len(traccar_positions) >= settings.TRACCAR_REPORT_MAX_POSITIONS
+        )
 
         def fix_time_key(item):
             value = parse_datetime(str(item.get('fixTime') or ''))
