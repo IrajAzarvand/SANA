@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   formatJalaliDateTime,
   formatTehranDateTimeLocal,
+  nextGregorianDate,
   parseGregorianDate,
   tehranDateTimeToISOString,
   toGregorian,
@@ -29,6 +30,12 @@ test('accepts the last day of a leap Jalali year', () => {
   const leapYear = [1403, 1408, 1399].find((year) => toGregorian(`${year}/12/30`));
   assert.ok(leapYear);
   assert.match(toGregorian(`${leapYear}/12/30`), /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('calculates the next Gregorian calendar date without timezone drift', () => {
+  assert.equal(nextGregorianDate('2026-03-20'), '2026-03-21');
+  assert.equal(nextGregorianDate('2024-02-28'), '2024-02-29');
+  assert.equal(nextGregorianDate('2026-02-30'), '');
 });
 
 test('rejects invalid Gregorian date-only values', () => {
