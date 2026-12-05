@@ -974,6 +974,53 @@ class BranchManagerDashboardTenantScopeTests(TestCase):
             'without_device': 1,
         })
  
+    def test_branch_manager_dashboard_excludes_archived_authorized_devices(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from accounts.models import User
+        from fleet.models import Device, DeviceCustomerAccessPeriod
+        from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
+
+        organization = Organization.objects.create(
+            name='Archived Branch Manager Device Org', code='ARCHIVED-BM-DEVICE'
+        )
+        branch = Branch.objects.create(
+            organization=organization, name='Archived BM Branch', code='ARCHIVED-BM'
+        )
+        manager = User.objects.create_user(
+            username='archived_branch_manager_device', password='test-password',
+            role='branch_manager', account_type='organization',
+            organization=organization, branch=branch,
+        )
+        device = Device.objects.create(
+            imei='860000000001297', organization=organization,
+            branch=branch, is_archived=True,
+        )
+        today = timezone.localdate()
+        now = timezone.now()
+        subscription = Subscription.objects.create(
+            contract_number='ARCHIVED-BM-DEVICE-CONTRACT',
+            customer_type='organization', organization=organization,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=20), status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=subscription, device=device,
+            start_date=subscription.start_date, end_date=subscription.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=device, organization=organization, branch=branch,
+            subscription=subscription, started_at=now - timedelta(hours=1),
+        )
+
+        self.client = APIClient()
+        self.client.force_authenticate(user=manager)
+        response = self.client.get('/api/dashboard/stats/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['devices'], 0)
+        self.assertEqual(response.data['gps_status']['total'], 0)
+
     def test_conflicting_direct_organization_binding_fails_closed(self):
         from datetime import timedelta
         from unittest.mock import patch
