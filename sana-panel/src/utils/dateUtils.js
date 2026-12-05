@@ -156,6 +156,21 @@ export function parseGregorianDate(value) {
     return isValidGregorianDate(year, month, day) ? new Date(year, month - 1, day) : null;
   }
 
+  // Local date-time strings without an offset are calendar input drafts, not instants.
+  const localDateTime = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})(?::(\\d{2}))?$/.exec(String(value));
+  if (localDateTime) {
+    const [, year, month, day, hour, minute, second = '0'] = localDateTime.map((part, index) => index ? part : part);
+    const y = Number(year), m = Number(month), d = Number(day);
+    const h = Number(hour), min = Number(minute), sec = Number(second);
+    if (
+      !isValidGregorianDate(y, m, d) ||
+      !Number.isInteger(h) || h < 0 || h > 23 ||
+      !Number.isInteger(min) || min < 0 || min > 59 ||
+      !Number.isInteger(sec) || sec < 0 || sec > 59
+    ) return null;
+    return new Date(y, m - 1, d, h, min, sec);
+  }
+
   // Instants are consistently interpreted in Tehran, regardless of browser timezone.
   const parts = getTehranParts(value);
   if (!parts) return null;
