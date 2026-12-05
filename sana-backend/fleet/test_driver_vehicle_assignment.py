@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.db.models.deletion import ProtectedError
 from django.test import TestCase
+from django.utils.dateparse import parse_datetime
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -296,8 +297,10 @@ class DriverVehicleAssignmentApiTests(TestCase):
         item = results[0]
         self.assertEqual(item['id'], assignment.pk)
         self.assertEqual(item['vehicle_plate'], self.vehicle.plate)
-        self.assertEqual(item['started_at'], started_at.isoformat().replace('+00:00', 'Z'))
-        self.assertEqual(item['ended_at'], ended_at.isoformat().replace('+00:00', 'Z'))
+        # Compare instants rather than serialized offsets: the API emits the
+        # configured local timezone (+03:30), not necessarily UTC with a Z suffix.
+        self.assertEqual(parse_datetime(item['started_at']), started_at)
+        self.assertEqual(parse_datetime(item['ended_at']), ended_at)
 
     def test_personal_user_cannot_view_any_assignment_history(self):
         DriverVehicleAssignment.objects.create(
