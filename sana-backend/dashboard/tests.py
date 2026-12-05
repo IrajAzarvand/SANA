@@ -688,6 +688,58 @@ class MainUserDashboardBranchPerformanceTests(TestCase):
         self.assertEqual(branches['SOUTH']['devices'], 1)
         self.assertEqual(branches['SOUTH']['gps_status']['offline'], 1)
 
+    def test_archived_device_does_not_make_branch_vehicle_count_as_equipped(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from fleet.models import Device, DeviceCustomerAccessPeriod, Vehicle
+        from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
+
+        organization = Organization.objects.create(
+            name='Archived Branch Device Org', code='ARCHIVED-BR-DEVICE'
+        )
+        branch = Branch.objects.create(
+            organization=organization, name='Archived Device Branch', code='ARCHIVED-BR'
+        )
+        manager = User.objects.create_user(
+            username='archived_branch_device_manager', password='test-password',
+            role='main_user', account_type='organization', organization=organization,
+        )
+        vehicle = Vehicle.objects.create(
+            plate='19الف119', organization=organization, branch=branch,
+        )
+        device = Device.objects.create(
+            imei='860000000001299', organization=organization, branch=branch,
+            vehicle=vehicle, is_archived=True,
+        )
+        today = timezone.localdate()
+        now = timezone.now()
+        subscription = Subscription.objects.create(
+            contract_number='ARCHIVED-BR-DEVICE-CONTRACT',
+            customer_type='organization', organization=organization,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=20), status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=subscription, device=device,
+            start_date=subscription.start_date, end_date=subscription.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=device, organization=organization, branch=branch,
+            subscription=subscription, started_at=now - timedelta(hours=1),
+        )
+
+        self.client = APIClient()
+        self.client.force_authenticate(user=manager)
+        response = self.client.get('/api/dashboard/stats/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['devices'], 0)
+        self.assertEqual(response.data['branch_performance'][0]['devices'], 0)
+        self.assertEqual(response.data['branch_performance'][0]['vehicles_by_status'], {
+            'with_device': 0,
+            'without_device': 1,
+        })
+
     def test_traccar_outage_is_fetched_once_for_all_branch_metrics(self):
         from datetime import timedelta
         from unittest.mock import patch
