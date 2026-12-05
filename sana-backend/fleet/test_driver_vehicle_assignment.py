@@ -230,6 +230,61 @@ class DriverVehicleAssignmentApiTests(TestCase):
         self.assertEqual(response.status_code, 400, response.data)
         self.assertEqual(DriverVehicleAssignment.objects.count(), 1)
 
+    def test_driver_cannot_have_overlapping_assignments_to_different_vehicles(self):
+        other_vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=self.branch,
+            plate='۲۹الف۳۲۹',
+        )
+        started_at = timezone.now() - timedelta(hours=2)
+        DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=started_at,
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(
+                vehicle=other_vehicle.pk,
+                started_at=(started_at + timedelta(minutes=30)).isoformat(),
+            ),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('driver', response.data)
+        self.assertEqual(DriverVehicleAssignment.objects.count(), 1)
+
+    def test_driver_can_receive_sequential_non_overlapping_assignments(self):
+        other_vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=self.branch,
+            plate='۳۰الف۳۳۰',
+        )
+        started_at = timezone.now() - timedelta(hours=2)
+        ended_at = started_at + timedelta(minutes=45)
+        DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=started_at,
+            ended_at=ended_at,
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(
+                vehicle=other_vehicle.pk,
+                started_at=ended_at.isoformat(),
+            ),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(DriverVehicleAssignment.objects.count(), 2)
+
     def test_branch_manager_and_personal_user_cannot_create_assignments(self):
         for user in (self.branch_manager, self.personal_user):
             self.client.force_authenticate(user=user)

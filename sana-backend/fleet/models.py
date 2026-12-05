@@ -627,21 +627,15 @@ class DriverVehicleAssignment(models.Model):
         if self.driver.branch_id and self.vehicle.branch_id and self.driver.branch_id != self.vehicle.branch_id:
             raise ValidationError({'vehicle': 'شعبه راننده و خودرو باید یکسان باشد.'})
 
-        overlap = DriverVehicleAssignment.objects.filter(
-            vehicle=self.vehicle,
-        ).exclude(pk=self.pk)
-
+        overlap = DriverVehicleAssignment.objects.exclude(pk=self.pk)
         if self.ended_at:
-            overlap = overlap.filter(
-                started_at__lt=self.ended_at,
-            ).filter(
-                models.Q(ended_at__isnull=True) | models.Q(ended_at__gt=self.started_at)
-            )
-        else:
-            overlap = overlap.filter(
-                models.Q(ended_at__isnull=True) | models.Q(ended_at__gt=self.started_at)
-            )
-        if overlap.exists():
+            overlap = overlap.filter(started_at__lt=self.ended_at)
+        overlap = overlap.filter(
+            models.Q(ended_at__isnull=True) | models.Q(ended_at__gt=self.started_at)
+        )
+        if overlap.filter(driver=self.driver).exists():
+            raise ValidationError({'driver': 'این راننده در بازه زمانی انتخاب‌شده به خودروی دیگری تخصیص دارد.'})
+        if overlap.filter(vehicle=self.vehicle).exists():
             raise ValidationError({'vehicle': 'این بازه زمانی با تخصیص دیگری به این خودرو تداخل دارد.'})
 
     def __str__(self):

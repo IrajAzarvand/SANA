@@ -1360,20 +1360,17 @@ class DriverVehicleAssignmentSerializer(serializers.ModelSerializer):
         if ended_at and ended_at <= started_at:
             raise serializers.ValidationError({'ended_at': 'پایان تخصیص باید بعد از شروع تخصیص باشد.'})
 
-        overlap = DriverVehicleAssignment.objects.filter(vehicle=vehicle)
+        overlap = DriverVehicleAssignment.objects.all()
         if ended_at:
-            overlap = overlap.filter(
-                started_at__lt=ended_at,
-            ).filter(
-                Q(ended_at__isnull=True) | Q(ended_at__gt=started_at)
-            )
-        else:
-            overlap = overlap.filter(
-                Q(ended_at__isnull=True) | Q(ended_at__gt=started_at)
-            )
+            overlap = overlap.filter(started_at__lt=ended_at)
+        overlap = overlap.filter(
+            Q(ended_at__isnull=True) | Q(ended_at__gt=started_at)
+        )
         if self.instance:
             overlap = overlap.exclude(pk=self.instance.pk)
-        if overlap.exists():
+        if overlap.filter(driver=driver).exists():
+            raise serializers.ValidationError({'driver': 'این راننده در بازه زمانی انتخاب‌شده به خودروی دیگری تخصیص دارد.'})
+        if overlap.filter(vehicle=vehicle).exists():
             raise serializers.ValidationError({'vehicle': 'این بازه زمانی با تخصیص دیگری به این خودرو تداخل دارد.'})
 
         return attrs
