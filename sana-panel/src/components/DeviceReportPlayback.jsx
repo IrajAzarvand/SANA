@@ -117,7 +117,8 @@ const pointCoordinates = (point) => [
   Number(point.matched_longitude ?? point.longitude),
 ];
 const distanceBetween = (a, b) => {
-  const [lat1, lon1] = pointCoordinates(a).map((value) => value * Math.PI / 180);  const [lat2, lon2] = pointCoordinates(b).map((value) => value * Math.PI / 180);
+  const [lat1, lon1] = pointCoordinates(a).map((value) => value * Math.PI / 180);
+  const [lat2, lon2] = pointCoordinates(b).map((value) => value * Math.PI / 180);
   if (![lat1, lon1, lat2, lon2].every(Number.isFinite)) return 0;
   const dLat = lat2 - lat1;
   const dLon = lon2 - lon1;
@@ -242,6 +243,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     device.vehicle_plate || '',
     ...(device.driverNames || []),
   ].filter(Boolean).join(' · ');
+
   useEffect(() => {
     if (!deviceId) return undefined;
     let active = true;
@@ -365,7 +367,8 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     return () => window.clearTimeout(timer);
   }, [playing, points.length, pointIndex, speed]);
 
-  const routeSegments = useMemo(() => {    const colorForSpeed = (value) => {
+  const routeSegments = useMemo(() => {
+    const colorForSpeed = (value) => {
       const speedValue = Number(value);
       if (!Number.isFinite(speedValue) || speedValue < 20) return { color: '#2563EB', speedBand: '0-20' };
       if (speedValue < 40) return { color: '#16A34A', speedBand: '20-40' };
@@ -484,7 +487,8 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     const sampledSpeeds = speedSamples.length <= sampleCount
       ? speedSamples.map((point) => Number(point.speed))
       : Array.from({ length: sampleCount }, (_, index) => Number(speedSamples[Math.round(index * (speedSamples.length - 1) / (sampleCount - 1))].speed));
-    return {      tripCount: trips,
+    return {
+      tripCount: trips,
       movingMs,
       ignitionOnMs,
       ignitionOffMs,
@@ -603,7 +607,8 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
                         setDevicePickerOpen(false);
                       }}
                       className={`block w-full rounded-lg px-3 py-2 text-right text-sm transition hover:bg-brand-500/10 ${String(device.id) === String(deviceId) ? 'bg-brand-500/10 text-brand-600' : 'text-text-primary'}`}
-                    >                      <span className="block font-medium">{device.imei || `دستگاه ${device.id}`}</span>
+                    >
+                      <span className="block font-medium">{device.imei || `دستگاه ${device.id}`}</span>
                       <span className="mt-0.5 block text-xs text-text-muted">
                         {[device.sim_number ? `سیم‌کارت: ${device.sim_number}` : '', device.vehicle_plate ? `پلاک: ${device.vehicle_plate}` : '', ...(device.driverNames || [])].filter(Boolean).join(' · ') || 'اطلاعات تکمیلی ثبت نشده'}
                       </span>
@@ -722,6 +727,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
             </div>
           </div>
         )}
+
         <div className="absolute inset-x-2 bottom-2 z-[1002] rounded-xl border border-white/30 bg-bg-elevated/95 p-2.5 shadow-xl backdrop-blur-md sm:inset-x-auto sm:bottom-3 sm:right-3 sm:w-[min(43%,440px)] sm:p-3">
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-text-muted">
@@ -841,7 +847,8 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
                 ['ولتاژ', showValue(currentPoint.external_voltage, ' V'), 'external_voltage'],
                 ['سیگنال', showValue(currentPoint.gsm_signal, '', 0), 'gsm_signal'],
                 ['کیلومترشمار', showValue(currentPoint.odometer), 'odometer'],
-                ['کارکرد', showValue(currentPoint.engine_hours), 'engine_hours'],                ['سطح سوخت', showValue(currentPoint.fuel_level)],
+                ['کارکرد', showValue(currentPoint.engine_hours), 'engine_hours'],
+                ['سطح سوخت', showValue(currentPoint.fuel_level)],
                 ['زمان دریافت سرور', formatDate(currentPoint.server_received_at)],
                 ['منبع تطبیق', currentPoint.match_provider || '—'],
                 ['زمان تطبیق', formatDate(currentPoint.matched_at)],
