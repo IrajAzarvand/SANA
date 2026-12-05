@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatJalaliDateTime, formatTehranDateTimeLocal, tehranDateTimeToISOString } from '../utils/dateUtils';
+import { formatJalaliDateTime, formatTehranDateTimeLocal, tehranDateTimeToISOString, todayGregorian } from '../utils/dateUtils';
+import { calculateReportMovementStats, isReportPointMoving } from '../utils/reportMovementStats';
 import { Activity, CalendarClock, ChevronLeft, ChevronRight, CircleAlert, Download, Gauge, Play, Search, SkipBack, SkipForward } from 'lucide-react';
 import apiClient from '../api/client';
 import { TRACCAR_ATTRIBUTE_LABELS as attributeLabels } from '../utils/traccarAttributes';
@@ -247,8 +248,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
         if (!active) return;
         setMetadata(data);
         if (!dateSelectionTouchedRef.current) {
-          const now = new Date();
-          const todayDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+          const todayDate = todayGregorian();
           const todayStart = `${todayDate}T00:00`;
           const todayEnd = `${todayDate}T23:59`;
           let initialStart = todayStart;
@@ -405,8 +405,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     }
     const speeds = points.filter((point) => point.speed != null && point.speed !== '')
       .map((point) => Number(point.speed)).filter(Number.isFinite);
-    const movingPoints = points.filter((point) => point.motion === true
-      || (point.motion == null && Number(point.speed) >= 3)).length;
+    const movingPoints = points.filter(isReportPointMoving).length;
     const start = new Date(points[0].server_received_at).getTime();
     const end = new Date(points[points.length - 1].server_received_at).getTime();
     return {
@@ -421,77 +420,40 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
 
   const advancedStats = useMemo(() => {
     if (!points.length) return null;
-    const isMoving = (point) => point.motion === true || (point.motion == null && Number(point.speed || 0) >= 3);
+    const movementStats = calculateReportMovementStats(points);
     const ignitionState = (point) => typeof point.ignition === 'boolean' ? point.ignition : null;
-    let movingMs = 0;
     let ignitionOnMs = 0;
     let ignitionOffMs = 0;
     let unknownIgnitionMs = 0;
-    let ignoredGapCount = 0;
-    let ignoredGapMs = 0;
-    let trips = 0;
-    let wasMoving = false;
-    let activeStop = null;
-    const stops = [];
-    const speedSamples = points.filter((point) => point.speed != null && point.speed !== '' && Number.isFinite(Number(point.speed)));
 
-    const finishStop = () => {
-      if (!activeStop) return;
-      const duration = new Date(activeStop.end).getTime() - new Date(activeStop.start).getTime();
-      if (Number.isFinite(duration) && duration >= 180000) stops.push({ ...activeStop, duration });
-      activeStop = null;
-    };
-
-    for (let index = 0; index < points.length; index += 1) {
-      const point = points[index];
-      const moving = isMoving(point);
-      if (index > 0) {
-        const previous = points[index - 1];
-        const previousTime = new Date(previous.server_received_at).getTime();
-        const currentTime = new Date(point.server_received_at).getTime();
-        const delta = currentTime - previousTime;
-        if (!Number.isFinite(delta) || delta <= 0 || delta > 600000) {
-          if (Number.isFinite(delta) && delta > 600000) {
-            ignoredGapCount += 1;
-            ignoredGapMs += delta;
-          }
-          finishStop();
-          wasMoving = false;
-        } else {
-          const trustedDelta = delta;
-          if (isMoving(previous)) movingMs += trustedDelta;
-          const ignition = ignitionState(previous);
-          if (ignition === true) ignitionOnMs += trustedDelta;
-          else if (ignition === false) ignitionOffMs += trustedDelta;
-          else unknownIgnitionMs += trustedDelta;
-        }
-      }
-      if (moving && !wasMoving) trips += 1;
-      wasMoving = moving;
-      if (!moving) {
-        if (!activeStop) activeStop = { start: point.server_received_at, end: point.server_received_at, points: 0 };
-        activeStop.end = point.server_received_at;
-        activeStop.points += 1;
-      } else {
-        finishStop();
-      }
+    for (let index = 1; index < points.length; index += 1) {
+      const previous = points[index - 1];
+      const current = points[index];
+      const previousTime = new Date(previous.server_received_at).getTime();
+      const currentTime = new Date(current.server_received_at).getTime();
+      const delta = currentTime - previousTime;
+      if (!Number.isFinite(delta) || delta <= 0 || delta > 600000) continue;
+      const ignition = ignitionState(previous);
+      if (ignition === true) ignitionOnMs += delta;
+      else if (ignition === false) ignitionOffMs += delta;
+      else unknownIgnitionMs += delta;
     }
-    finishStop();
 
+    const speedSamples = points.filter((point) => point.speed != null
+      && point.speed !== '' && Number.isFinite(Number(point.speed)));
     const sampleCount = 36;
     const sampledSpeeds = speedSamples.length <= sampleCount
       ? speedSamples.map((point) => Number(point.speed))
-      : Array.from({ length: sampleCount }, (_, index) => Number(speedSamples[Math.round(index * (speedSamples.length - 1) / (sampleCount - 1))].speed));
+      : Array.from({ length: sampleCount }, (_, index) => Number(
+        speedSamples[Math.round(index * (speedSamples.length - 1) / (sampleCount - 1))].speed
+      ));
+
     return {
-      tripCount: trips,
-      movingMs,
+      ...movementStats,
       ignitionOnMs,
       ignitionOffMs,
       unknownIgnitionMs,
-      ignoredGapCount,
-      ignoredGapMs,
       speedSampleCount: speedSamples.length,
-      stops: stops.sort((a, b) => b.duration - a.duration),
       sampledSpeeds,
       maxSample: Math.max(1, ...sampledSpeeds),
       minSpeed: speedSamples.length ? Math.min(...speedSamples.map((point) => Number(point.speed))) : 0,
@@ -764,9 +726,10 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
             </div>
             <span className="rounded-lg bg-bg-base px-2.5 py-1.5 text-[10px] text-text-muted">برآورد بر اساس داده‌های موجود</span>
           </div>
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
             <div className="rounded-xl border border-border-base bg-bg-base p-3"><div className="text-[11px] text-text-muted">مسافت برآوردی</div><div className="mt-1 text-lg font-bold tabular-nums text-text-primary">{formatNumeric(reportStats?.distanceKm ?? 0, 2)} <span className="text-xs font-medium">کیلومتر</span></div><p className="mt-1 text-[10px] leading-4 text-text-muted">محاسبه‌شده از فاصله بین موقعیت‌های متوالی.</p></div>
             <div className="rounded-xl border border-border-base bg-bg-base p-3"><div className="text-[11px] text-text-muted">مدت حرکت برآوردی</div><div className="mt-1 text-base font-bold tabular-nums text-text-primary">{formatDuration(advancedStats.movingMs)}</div><p className="mt-1 text-[10px] leading-4 text-text-muted">بر اساس وضعیت حرکت یا سرعت ثبت‌شده.</p></div>
+            <div className="rounded-xl border border-border-base bg-bg-base p-3"><div className="text-[11px] text-text-muted">مدت توقف برآوردی</div><div className="mt-1 text-base font-bold tabular-nums text-text-primary">{formatDuration(advancedStats.stoppedMs)}</div><p className="mt-1 text-[10px] leading-4 text-text-muted">بر اساس فاصله زمانی پیام‌های متوالی در وضعیت توقف.</p></div>
             <div className="rounded-xl border border-border-base bg-bg-base p-3"><div className="text-[11px] text-text-muted">شروع‌های حرکت</div><div className="mt-1 text-lg font-bold tabular-nums text-text-primary">{advancedStats.tripCount.toLocaleString('fa-IR')}</div><p className="mt-1 text-[10px] leading-4 text-text-muted">هر تغییر از توقف به حرکت، یک شروع شمرده می‌شود.</p></div>
             <div className="rounded-xl border border-border-base bg-bg-base p-3"><div className="text-[11px] text-text-muted">توقف‌های ۳ دقیقه‌ای و بیشتر</div><div className="mt-1 text-lg font-bold tabular-nums text-text-primary">{advancedStats.stops.length.toLocaleString('fa-IR')}</div><p className="mt-1 text-[10px] leading-4 text-text-muted">توقف‌های کوتاه‌تر در این شمارش نیستند.</p></div>
           </div>
