@@ -54,11 +54,9 @@ class ShardedDiscoverRunner(DiscoverRunner):
                 f"Shard {self.shard_index}/{self.shard_count} contains no tests."
             )
 
-        self.stdout.write(
-            self.style.SUCCESS(
-                f"Django test shard {self.shard_index + 1}/{self.shard_count}: "
-                f"{len(selected)} of {len(all_tests)} discovered tests"
-            )
+        print(
+            f"Django test shard {self.shard_index + 1}/{self.shard_count}: "
+            f"{len(selected)} of {len(all_tests)} discovered tests"
         )
         return self.test_suite(selected)
 
