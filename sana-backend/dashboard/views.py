@@ -392,7 +392,7 @@ class DashboardStatsView(APIView):
                 organization_id=organization_id,
                 branch_id=branch.pk if branch else None,
                 now=now,
-            ).filter(device__vehicle_id=OuterRef('pk'))
+            ).filter(device__vehicle_id=OuterRef('pk'), device__is_archived=False)
             qs = qs.annotate(
                 has_authorized_device=Exists(authorized_vehicle_devices)
             )
@@ -405,7 +405,7 @@ class DashboardStatsView(APIView):
             now = timezone.now()
             authorized_vehicle_devices = active_personal_contract_links(
                 user_id=owner.pk, now=now
-            ).filter(device__vehicle_id=OuterRef('pk'))
+            ).filter(device__vehicle_id=OuterRef('pk'), device__is_archived=False)
             qs = qs.annotate(
                 has_authorized_device=Exists(authorized_vehicle_devices)
             )
