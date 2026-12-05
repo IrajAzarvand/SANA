@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.db.models.deletion import ProtectedError
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -36,13 +37,6 @@ class DriverVehicleAssignmentApiTests(TestCase):
             account_type='organization',
             role='main_user',
             organization=self.organization,
-        )
-        self.other_main_user = User.objects.create_user(
-            username='driver-assignment-other-main',
-            password='test-password',
-            account_type='organization',
-            role='main_user',
-            organization=self.other_organization,
         )
         self.branch_manager = User.objects.create_user(
             username='driver-assignment-branch',
@@ -292,6 +286,20 @@ class DriverVehicleAssignmentApiTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 405)
+        self.assertTrue(DriverVehicleAssignment.objects.filter(pk=assignment.pk).exists())
+
+    def test_vehicle_cannot_be_hard_deleted_while_assignment_history_exists(self):
+        assignment = DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+            ended_at=timezone.now() - timedelta(hours=1),
+        )
+
+        with self.assertRaises(ProtectedError):
+            self.vehicle.delete()
+
+        self.assertTrue(Vehicle.objects.filter(pk=self.vehicle.pk).exists())
         self.assertTrue(DriverVehicleAssignment.objects.filter(pk=assignment.pk).exists())
 
     def test_main_user_can_end_assignment_without_losing_history(self):
