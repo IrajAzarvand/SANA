@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-process.env.TZ = 'America/Los_Angeles';
 import {
   formatJalaliDateTime,
   formatTehranDateTimeLocal,
