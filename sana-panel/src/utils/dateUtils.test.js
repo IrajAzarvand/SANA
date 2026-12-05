@@ -21,7 +21,7 @@ test('rejects invalid Jalali month, day, leap day, and malformed values', () => 
   assert.equal(toGregorian('1405/07/32'), '');
   assert.equal(toGregorian('1404/12/30'), '');
   assert.equal(toGregorian('1405/01/01abc'), '');
-  assert.equal(toGregorian('1405/02/30'), '');
+  assert.equal(toGregorian('1405/07/31'), '');
 });
 
 test('accepts the last day of a leap Jalali year', () => {
