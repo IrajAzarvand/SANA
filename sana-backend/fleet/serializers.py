@@ -1150,6 +1150,8 @@ class DeviceListSerializer(serializers.ModelSerializer):
 class DriverSerializer(serializers.ModelSerializer):
     national_id = serializers.CharField(required=False, allow_blank=True, max_length=10)
     mobile = serializers.CharField(max_length=11)
+    # CharField keeps unchanged legacy values readable/editable without allowing new ones.
+    license_type = serializers.CharField(required=False, allow_blank=True, max_length=50)
 
     organization_name = serializers.CharField(source='organization.name', read_only=True)
 
@@ -1187,6 +1189,14 @@ class DriverSerializer(serializers.ModelSerializer):
         if len(normalized) != 10 or not normalized.isascii() or not normalized.isdigit():
             raise serializers.ValidationError('کد ملی باید دقیقاً ۱۰ رقم باشد.')
         return normalized
+
+    def validate_license_type(self, value):
+        allowed_values = {choice[0] for choice in Driver.LICENSE_TYPE_CHOICES}
+        if value in allowed_values or value == '':
+            return value
+        if self.instance and value == self.instance.license_type:
+            return value
+        raise serializers.ValidationError('نوع گواهینامه انتخاب‌شده معتبر نیست.')
 
     def validate_mobile(self, value):
         normalized = value.strip().translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789'))
