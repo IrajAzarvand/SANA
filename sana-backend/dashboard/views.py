@@ -20,6 +20,9 @@ from fleet.traccar_api import TraccarAPIError, traccar_current_positions, tracca
 from .models import SiteSettings
 
 
+_TRACCAR_SNAPSHOT_UNSET = object()
+
+
 class DashboardStatsView(APIView):
     """آمار داشبورد بر اساس نقش کاربر"""
     permission_classes = [IsAuthenticated]
@@ -257,7 +260,7 @@ class DashboardStatsView(APIView):
             return None
 
     @staticmethod
-    def get_personal_gps_status(devices, traccar_snapshot=None):
+    def get_personal_gps_status(devices, traccar_snapshot=_TRACCAR_SNAPSHOT_UNSET):
         """Summarize live GPS connectivity for only the customer's authorized devices."""
         total = len(devices)
         unavailable = {
@@ -278,7 +281,7 @@ class DashboardStatsView(APIView):
                 'stopped': 0,
             }
 
-        if traccar_snapshot is None:
+        if traccar_snapshot is _TRACCAR_SNAPSHOT_UNSET:
             traccar_snapshot = DashboardStatsView.get_traccar_snapshot()
         if traccar_snapshot is None:
             return unavailable
