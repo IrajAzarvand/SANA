@@ -9,7 +9,9 @@ import {
   tehranDateTimeToISOString,
   toGregorian,
   toJalali,
+  todayGregorian,
 } from './dateUtils.js';
+import { calculateReportMovementStats, isReportPointMoving } from './reportMovementStats.js';
 
 test('converts valid Jalali dates and accepts Persian digits', () => {
   assert.equal(toGregorian('۱۴۰۳/۰۱/۰۱'), '2024-03-20');
@@ -60,4 +62,69 @@ test('rejects invalid Tehran local date-time values', () => {
   assert.equal(tehranDateTimeToISOString('2026-01-01T24:00'), '');
   assert.equal(tehranDateTimeToISOString('2026-01-01T12:60'), '');
   assert.equal(tehranDateTimeToISOString('2026-01-01 12:00'), '');
+});
+
+test('todayGregorian uses the Tehran calendar date regardless of browser timezone', () => {
+  const OriginalDate = globalThis.Date;
+  class FixedDate extends OriginalDate {
+    constructor(...args) {
+      super(...(args.length ? args : ['2026-01-01T21:00:00.000Z']));
+    }
+  }
+  globalThis.Date = FixedDate;
+  try {
+    assert.equal(todayGregorian(), '2026-01-02');
+  } finally {
+    globalThis.Date = OriginalDate;
+  }
+});
+
+test('report movement treats a speed of at least 3 km/h as moving even when motion is false', () => {
+  assert.equal(isReportPointMoving({ motion: false, speed: 3 }), true);
+  assert.equal(isReportPointMoving({ motion: false, speed: 2.9 }), false);
+  assert.equal(isReportPointMoving({ motion: true, speed: 0 }), true);
+  assert.equal(isReportPointMoving({ motion: null, speed: null }), false);
+});
+
+test('report movement calculates moving and stopped intervals through the next sample', () => {
+  const points = [
+    { server_received_at: '2026-12-05T10:00:00Z', motion: false, speed: 0 },
+    { server_received_at: '2026-12-05T10:02:00Z', motion: false, speed: 0 },
+    { server_received_at: '2026-12-05T10:05:00Z', motion: false, speed: 0 },
+    { server_received_at: '2026-12-05T10:06:00Z', motion: true, speed: 5 },
+    { server_received_at: '2026-12-05T10:08:00Z', motion: false, speed: 0 },
+  ];
+  const stats = calculateReportMovementStats(points);
+  assert.equal(stats.stoppedMs, 6 * 60 * 1000);
+  assert.equal(stats.movingMs, 2 * 60 * 1000);
+  assert.equal(stats.tripCount, 1);
+  assert.equal(stats.stops.length, 1);
+  assert.equal(stats.stops[0].duration, 6 * 60 * 1000);
+  assert.equal(stats.stops[0].end, '2026-12-05T10:06:00Z');
+});
+
+test('report movement excludes long gaps and starts a new trip after the gap', () => {
+  const points = [
+    { server_received_at: '2026-12-05T10:00:00Z', motion: true, speed: 10 },
+    { server_received_at: '2026-12-05T10:02:00Z', motion: true, speed: 10 },
+    { server_received_at: '2026-12-05T10:20:00Z', motion: true, speed: 10 },
+    { server_received_at: '2026-12-05T10:22:00Z', motion: false, speed: 0 },
+    { server_received_at: '2026-12-05T10:24:00Z', motion: false, speed: 0 },
+  ];
+  const stats = calculateReportMovementStats(points);
+  assert.equal(stats.movingMs, 4 * 60 * 1000);
+  assert.equal(stats.stoppedMs, 2 * 60 * 1000);
+  assert.equal(stats.ignoredGapCount, 1);
+  assert.equal(stats.ignoredGapMs, 18 * 60 * 1000);
+  assert.equal(stats.tripCount, 2);
+});
+
+test('report movement does not report a stop shorter than three minutes', () => {
+  const points = [
+    { server_received_at: '2026-12-05T10:00:00Z', motion: false, speed: 0 },
+    { server_received_at: '2026-12-05T10:02:59Z', motion: true, speed: 4 },
+  ];
+  const stats = calculateReportMovementStats(points);
+  assert.equal(stats.stoppedMs, 179000);
+  assert.equal(stats.stops.length, 0);
 });
