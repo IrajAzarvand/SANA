@@ -275,8 +275,8 @@ class DriverVehicleAssignmentApiTests(TestCase):
 
 
     def test_assignment_history_includes_vehicle_and_full_datetime_fields(self):
-        started_at = timezone.now() - timedelta(days=2, hours=3)
-        ended_at = timezone.now() - timedelta(days=1, hours=2)
+        started_at = (timezone.now() - timedelta(days=2, hours=3)).replace(microsecond=0)
+        ended_at = (timezone.now() - timedelta(days=1, hours=2)).replace(microsecond=0)
         assignment = DriverVehicleAssignment.objects.create(
             driver=self.driver,
             vehicle=self.vehicle,
