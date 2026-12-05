@@ -1165,6 +1165,8 @@ class PersonalDeviceAccessQueryTests(TestCase):
 
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['next_cursor']['cursor_id'], 2)
+        self.assertIsNone(response.data['results'][0]['matched_latitude'])
+        self.assertIsNone(response.data['results'][0]['matched_longitude'])
 
         # A saturated Traccar response that cannot move beyond the cursor must
         # fail explicitly instead of presenting a truncated report as complete.
