@@ -159,6 +159,10 @@ export default function JalaliDatePicker({
   }, [open]);
 
   const handleInputChange = (e) => {
+    if (value) {
+      skipValueSyncRef.current = true;
+      onChange('');
+    }
     const input = e.target.value
       .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
       .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
@@ -399,6 +403,7 @@ export default function JalaliDatePicker({
           placeholder={placeholder}
           maxLength={showTime ? 18 : 10}
           required={required}
+          pattern="[0-9۰-۹]{4}/[0-9۰-۹]{2}/[0-9۰-۹]{2}"
           aria-invalid={Boolean(error || inputError)}
           aria-describedby={inputError ? `${timeInputId}-error` : undefined}
           dir="ltr"
