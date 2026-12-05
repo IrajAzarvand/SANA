@@ -305,6 +305,11 @@ class PersonalDashboardGPSStatusTests(TestCase):
         from fleet.models import Vehicle
 
         archived_device = self.make_accessible_device('860000000000307')
+        active_vehicle = Vehicle.objects.create(
+            plate='12الف112', owner_user=self.user
+        )
+        archived_device.vehicle = active_vehicle
+        archived_device.save(update_fields=['vehicle'])
         archived_device.is_archived = True
         archived_device.save(update_fields=['is_archived'])
         Vehicle.objects.create(
@@ -317,8 +322,12 @@ class PersonalDashboardGPSStatusTests(TestCase):
             response = self.client.get('/api/dashboard/stats/')
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['vehicles'], 0)
+        self.assertEqual(response.data['vehicles'], 1)
         self.assertEqual(response.data['devices'], 0)
+        self.assertEqual(response.data['vehicles_by_status'], {
+            'with_device': 0,
+            'without_device': 1,
+        })
 
 
 class MainUserDashboardSubscriptionTests(TestCase):
