@@ -584,3 +584,59 @@ class DriverMutationTenantSecurityTests(TestCase):
         self.assertIsNone(self.own_driver.license_expiry)
         self.assertIsNone(self.own_driver.branch_id)
         self.assertEqual(self.own_driver.organization_id, self.organization_a.id)
+
+
+    def test_all_supported_driver_license_types_are_accepted(self):
+        self.client.force_authenticate(user=self.main_user)
+
+        for value, label in Driver.LICENSE_TYPE_CHOICES:
+            with self.subTest(license_type=value, label=label):
+                response = self.client.patch(
+                    f'/api/drivers/{self.own_driver.id}/',
+                    {'license_type': value},
+                    format='json',
+                )
+                self.assertEqual(response.status_code, 200, response.data)
+                self.own_driver.refresh_from_db()
+                self.assertEqual(self.own_driver.license_type, value)
+
+    def test_invalid_driver_license_type_is_rejected_without_partial_mutation(self):
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {'first_name': 'نباید ذخیره شود', 'license_type': 'heavy'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.first_name, 'راننده')
+        self.assertEqual(self.own_driver.license_type, '')
+
+    def test_existing_legacy_license_type_can_be_preserved_but_not_changed_to_it(self):
+        self.own_driver.license_type = 'heavy'
+        self.own_driver.save(update_fields=['license_type'])
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {'mobile': '09129998877', 'license_type': 'heavy'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.license_type, 'heavy')
+        self.assertEqual(self.own_driver.mobile, '09129998877')
+
+    def test_driver_license_type_remains_optional_and_can_be_cleared(self):
+        self.client.force_authenticate(user=self.main_user)
+        response = self.client.patch(
+            f'/api/drivers/{self.own_driver.id}/',
+            {'license_type': ''},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.own_driver.refresh_from_db()
+        self.assertEqual(self.own_driver.license_type, '')
