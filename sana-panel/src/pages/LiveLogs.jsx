@@ -62,7 +62,10 @@ function LiveTerminal() {
   const [statuses, setStatuses] = useState({});
   const [connectionStatus, setConnectionStatus] = useState('connecting');
   const [error, setError] = useState('');
-  const [following, setFollowing] = useState(true);\n  const [paused, setPaused] = useState(false);\n  const pausedRef = useRef(false);\n  const pendingLinesRef = useRef([]);
+  const [following, setFollowing] = useState(true);
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  const pendingLinesRef = useRef([]);
   const [capturePort, setCapturePort] = useState('');
   const [captureProtocol, setCaptureProtocol] = useState('both');
   const [activeCapture, setActiveCapture] = useState(null);
