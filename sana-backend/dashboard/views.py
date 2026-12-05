@@ -389,7 +389,7 @@ class DashboardStatsView(APIView):
             default=None,
         )
         last_position_age_seconds = (
-            max(0, int((now - last_position_at).total_seconds()))
+            max(0.0, (now - last_position_at).total_seconds())
             if last_position_at is not None
             else None
         )
