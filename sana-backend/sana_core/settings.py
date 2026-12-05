@@ -102,6 +102,10 @@ DATABASES = {
 TRACCAR_API_URL = config('TRACCAR_API_URL', default='http://127.0.0.1:8082/api')
 TRACCAR_API_USERNAME = config('TRACCAR_API_USERNAME', default='')
 TRACCAR_API_PASSWORD = config('TRACCAR_API_PASSWORD', default='')
+# Must match Traccar's report.maxPositions setting (50,000 by default in 6.16).
+TRACCAR_REPORT_MAX_POSITIONS = config('TRACCAR_REPORT_MAX_POSITIONS', default=50000, cast=int)
+if TRACCAR_REPORT_MAX_POSITIONS <= 0:
+    raise ValueError('TRACCAR_REPORT_MAX_POSITIONS must be a positive integer')
 
 AUTH_USER_MODEL = 'accounts.User'
 
