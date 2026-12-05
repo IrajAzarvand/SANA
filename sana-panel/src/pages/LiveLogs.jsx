@@ -44,16 +44,17 @@ const MAX_PENDING_LINES = MAX_LINES_PER_SOURCE * Object.keys(LOG_SOURCES).length
 
 function appendLogLines(current, additions) {
   const next = [...current, ...additions];
-  for (const item of additions) {
-    const sourceIndexes = [];
-    next.forEach((line, index) => {
-      if (line.source === item.source) sourceIndexes.push(index);
-    });
-    if (sourceIndexes.length > MAX_LINES_PER_SOURCE) {
-      next.splice(sourceIndexes[0], 1);
+  const counts = {};
+  const retained = [];
+  for (let index = next.length - 1; index >= 0; index -= 1) {
+    const line = next[index];
+    const count = counts[line.source] || 0;
+    if (count < MAX_LINES_PER_SOURCE) {
+      retained.push(line);
+      counts[line.source] = count + 1;
     }
   }
-  return next.slice(-MAX_PENDING_LINES);
+  return retained.reverse().slice(-MAX_PENDING_LINES);
 }
 
 function LiveTerminal() {
