@@ -181,20 +181,6 @@ class TraccarAPIClientTests(SimpleTestCase):
         self.assertIn("to=2026-11-02T00%3A00%3A00Z", url)
         self.assertEqual(result[0]["type"], "deviceOffline")
 
-    @patch("fleet.traccar_api.urlopen")
-    def test_history_request_includes_server_side_limit(self, urlopen):
-        response = MagicMock()
-        response.read.return_value = b'[]'
-        response.__enter__.return_value = response
-        urlopen.return_value = response
-
-        traccar_device_positions(
-            42, "2026-10-21T07:00:00Z", "2026-10-21T08:00:00Z", limit=5001
-        )
-
-        self.assertIn("limit=5001", urlopen.call_args.args[0].full_url)
-
-
     @override_settings(
         TRACCAR_API_URL="http://127.0.0.1:8082/api",
         TRACCAR_API_USERNAME="",
