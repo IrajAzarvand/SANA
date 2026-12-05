@@ -16,7 +16,7 @@ import { driversAPI, vehiclesAPI, driverVehicleAssignmentsAPI } from '../api/ser
 import { branchesAPI, organizationsAPI } from '../api/services/organizations';
 import { fetchAllPages } from '../utils/fetchAllPages';
 import { useApi } from '../hooks/useApi';
-import { toJalali } from '../utils/dateUtils';
+import { formatJalaliDateTime, toJalali } from '../utils/dateUtils';
 
 const positions = [
   { value: 'driver',     label: 'راننده' },
@@ -49,6 +49,8 @@ export default function Drivers() {
   const [assignmentStartTime, setAssignmentStartTime] = useState('');
   const [assignmentSaving, setAssignmentSaving] = useState(false);
   const [driverAssignments, setDriverAssignments] = useState([]);
+  const [assignmentsLoading, setAssignmentsLoading] = useState(false);
+  const [assignmentsError, setAssignmentsError] = useState('');
 
 
   const [form, setForm] = useState({
@@ -203,18 +205,26 @@ export default function Drivers() {
     setDriverAssignments(Array.isArray(result) ? result : result.results || []);
   };
 
-  const handleOpenAssignment = async (driver) => {
+  const openDriverAssignmentHistory = async (driver) => {
     setAssignmentDriver(driver);
     setAssignmentVehicle('');
     setAssignmentStartDate('');
     setAssignmentStartTime('');
+    setDriverAssignments([]);
+    setAssignmentsError('');
+    setAssignmentsLoading(true);
     setAssignmentModalOpen(true);
     try {
       await loadDriverAssignments(driver.id);
     } catch {
-      setDriverAssignments([]);
+      setAssignmentsError('دریافت سوابق تخصیص راننده ناموفق بود. لطفاً دوباره تلاش کنید.');
+    } finally {
+      setAssignmentsLoading(false);
     }
   };
+
+  const handleOpenAssignment = (driver) => openDriverAssignmentHistory(driver);
+  const handleViewDriverAssignments = (driver) => openDriverAssignmentHistory(driver);
 
   const handleCreateAssignment = async (e) => {
     e.preventDefault();
@@ -315,7 +325,7 @@ export default function Drivers() {
       items.push({
         label: 'مشاهده',
         icon: Eye,
-        onClick: () => console.log('View driver:', driver.id),
+        onClick: () => handleViewDriverAssignments(driver),
       });
     }
 
@@ -502,7 +512,7 @@ export default function Drivers() {
         )}
       </Card>
 
-      {canEdit && assignmentModalOpen && assignmentDriver && (
+      {assignmentModalOpen && assignmentDriver && (
         <Modal
           open={assignmentModalOpen}
           onClose={() => {
@@ -520,7 +530,17 @@ export default function Drivers() {
               تخصیص‌ها به‌صورت تاریخی ذخیره می‌شوند و بازه‌های زمانی یک خودرو نباید با هم تداخل داشته باشند.
             </div>
 
-            {driverAssignments.length > 0 && (
+            {assignmentsLoading && <div className="py-4 text-center text-sm text-text-muted">در حال دریافت سوابق تخصیص...</div>}
+            {assignmentsError && (
+              <div className="rounded-lg border border-border-base p-3 text-sm text-text-secondary">
+                <div>{assignmentsError}</div>
+                <Button variant="secondary" size="sm" onClick={() => openDriverAssignmentHistory(assignmentDriver)}>تلاش دوباره</Button>
+              </div>
+            )}
+            {!assignmentsLoading && !assignmentsError && driverAssignments.length === 0 && (
+              <div className="py-4 text-center text-sm text-text-muted">برای این راننده سابقهٔ تخصیصی ثبت نشده است.</div>
+            )}
+            {!assignmentsLoading && !assignmentsError && driverAssignments.length > 0 && (
               <div className="space-y-2">
                 <h4 className="text-xs font-medium text-text-muted">سوابق تخصیص</h4>
                 {driverAssignments.map((assignment) => (
@@ -528,12 +548,12 @@ export default function Drivers() {
                     <div>
                       <div className="text-sm text-text-primary">{assignment.vehicle_plate}</div>
                       <div className="text-[11px] text-text-muted">
-                        {toJalali(assignment.started_at?.slice(0, 10))}
-                        {' تا '}
-                        {assignment.ended_at ? toJalali(assignment.ended_at.slice(0, 10)) : 'فعال'}
+                        شروع: {formatJalaliDateTime(assignment.started_at)}
+                        {' · '}
+                        پایان: {assignment.ended_at ? formatJalaliDateTime(assignment.ended_at) : 'فعال'}
                       </div>
                     </div>
-                    {!assignment.ended_at && (
+                    {canEdit && !assignmentsLoading && !assignmentsError && !assignment.ended_at && (
                       <Button
                         variant="secondary"
                         size="sm"
@@ -548,6 +568,7 @@ export default function Drivers() {
               </div>
             )}
 
+            {canEdit && <>
             <div className="border-t border-border-base" />
 
             <form onSubmit={handleCreateAssignment} className="space-y-4">
@@ -589,6 +610,7 @@ export default function Drivers() {
                 </Button>
               </div>
             </form>
+            </>}
           </div>
         </Modal>
       )}
