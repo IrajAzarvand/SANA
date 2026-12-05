@@ -2302,6 +2302,27 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
         return super().get_permissions()
 
 
+    @staticmethod
+    def _validate_assignment_conflicts(driver, vehicle, started_at, ended_at, exclude_pk=None):
+        # Called only after locking the driver and vehicle rows. Every API writer
+        # takes these same locks before this check, closing the validation race.
+        overlaps = DriverVehicleAssignment.objects.all()
+        if ended_at is not None:
+            overlaps = overlaps.filter(started_at__lt=ended_at)
+        overlaps = overlaps.filter(
+            Q(ended_at__isnull=True) | Q(ended_at__gt=started_at)
+        )
+        if exclude_pk is not None:
+            overlaps = overlaps.exclude(pk=exclude_pk)
+        if overlaps.filter(driver=driver).exists():
+            raise ValidationError({
+                'driver': 'این راننده در بازه زمانی انتخاب‌شده به خودروی دیگری تخصیص دارد.'
+            })
+        if overlaps.filter(vehicle=vehicle).exists():
+            raise ValidationError({
+                'vehicle': 'این بازه زمانی با تخصیص دیگری به این خودرو تداخل دارد.'
+            })
+
     def perform_create(self, serializer):
         driver = serializer.validated_data.get('driver')
         vehicle = serializer.validated_data.get('vehicle')
@@ -2309,7 +2330,6 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
             (driver and driver.organization.status == 'archived')
             or (vehicle and vehicle.organization_id and vehicle.organization.status == 'archived')
         ):
-            from rest_framework.exceptions import ValidationError
             raise ValidationError('شرکت بایگانی شده و امکان ثبت تخصیص جدید ندارد.')
         with transaction.atomic():
             if driver is not None:
@@ -2320,6 +2340,11 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
                 locked_vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
                 if locked_vehicle.is_archived:
                     raise ValidationError({'vehicle': 'خودروی بایگانی‌شده قابل تخصیص راننده نیست.'})
+            self._validate_assignment_conflicts(
+                driver, vehicle,
+                serializer.validated_data['started_at'],
+                serializer.validated_data.get('ended_at'),
+            )
             serializer.save()
 
     def perform_update(self, serializer):
@@ -2334,6 +2359,12 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
                 locked_vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
                 if locked_vehicle.is_archived:
                     raise ValidationError({'vehicle': 'خودروی بایگانی‌شده قابل تخصیص راننده نیست.'})
+            self._validate_assignment_conflicts(
+                driver, vehicle,
+                serializer.instance.started_at,
+                serializer.validated_data.get('ended_at', serializer.instance.ended_at),
+                exclude_pk=serializer.instance.pk,
+            )
             serializer.save()
 
 class DeviceLifecycleEventViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
