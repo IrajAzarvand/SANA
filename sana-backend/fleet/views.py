@@ -1553,7 +1553,13 @@ class DeviceViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'], url_path='map-positions', throttle_classes=[ScopedRateThrottle], throttle_scope='personal_map_positions')
     def map_positions(self, request):
         """Return one live-map record for every device the current user may access."""
-        devices = list(self.filter_queryset(self.get_queryset()).select_related('vehicle'))
+        queryset = self.filter_queryset(self.get_queryset())
+        # Archived devices are excluded from live operations for every role,
+        # including site administrators. They remain available in the archive
+        # views and historical records.
+        if getattr(getattr(request, 'user', None), 'is_site_admin', False):
+            queryset = queryset.filter(is_archived=False)
+        devices = list(queryset.select_related('vehicle'))
         if not devices:
             return Response([])
 
