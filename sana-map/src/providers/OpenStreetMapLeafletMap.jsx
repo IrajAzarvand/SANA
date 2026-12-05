@@ -121,7 +121,8 @@ function FitInitialBounds({ positions, followPosition = false, routeSegments = [
 
 export default function OpenStreetMapLeafletMap({ positions = [], onSelectDevice, followPosition = false, animationDuration = 10000, routeSegments = [] }) {
   const validPositions = positions.filter((item) => (
-    item.latitude !== null && item.latitude !== undefined && item.latitude !== ''
+    item.has_position === true
+    && item.latitude !== null && item.latitude !== undefined && item.latitude !== ''
     && item.longitude !== null && item.longitude !== undefined && item.longitude !== ''
     && Number.isFinite(Number(item.latitude))
     && Number.isFinite(Number(item.longitude))
