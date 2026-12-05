@@ -50,6 +50,9 @@ export default function Vehicles() {
   const [vehicleAssignments, setVehicleAssignments] = useState([]);
   const [assignmentHistoryLoading, setAssignmentHistoryLoading] = useState(false);
   const [assignmentHistoryError, setAssignmentHistoryError] = useState('');
+  const [vehicleDetails, setVehicleDetails] = useState(null);
+  const [vehicleDetailsLoading, setVehicleDetailsLoading] = useState(false);
+  const [vehicleDetailsError, setVehicleDetailsError] = useState('');
   const [form, setForm] = useState({
     plate: '', vehicle_type: '', branch: '', organization: '',
   });
@@ -195,6 +198,20 @@ export default function Vehicles() {
     setModalOpen(true);
   };
 
+  const openVehicleDetails = async (vehicle) => {
+    setVehicleDetails(vehicle);
+    setVehicleDetailsError('');
+    setVehicleDetailsLoading(true);
+    try {
+      const details = await vehiclesAPI.get(vehicle.id);
+      setVehicleDetails((current) => current?.id === vehicle.id ? { ...current, ...details } : current);
+    } catch {
+      setVehicleDetailsError('دریافت جزئیات کامل خودرو ناموفق بود. اطلاعات فهرست همچنان قابل مشاهده است.');
+    } finally {
+      setVehicleDetailsLoading(false);
+    }
+  };
+
   const openVehicleAssignmentHistory = async (vehicle) => {
     setAssignmentHistoryVehicle(vehicle);
     setVehicleAssignments([]);
@@ -269,7 +286,7 @@ export default function Vehicles() {
       items.push({
         label: 'مشاهده جزئیات',
         icon: Eye,
-        onClick: () => console.log('View vehicle:', vehicle.id),
+        onClick: () => openVehicleDetails(vehicle),
       });
     }
 
@@ -321,6 +338,32 @@ export default function Vehicles() {
           ) : null
         }
       />
+
+      {isPersonal && (
+        <Card>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-xl bg-bg-base p-4">
+              <div className="text-xs text-text-muted">کل خودروهای من</div>
+              <div className="mt-2 text-2xl font-bold tabular-nums text-text-primary">{(vehicles || []).length.toLocaleString('fa-IR')}</div>
+            </div>
+            <div className="rounded-xl bg-bg-base p-4">
+              <div className="text-xs text-text-muted">دارای سرویس فعال</div>
+              <div className="mt-2 text-2xl font-bold tabular-nums text-success">{(vehicles || []).filter((vehicle) => vehicle.device_status === 'active').length.toLocaleString('fa-IR')}</div>
+            </div>
+            <div className="rounded-xl bg-bg-base p-4">
+              <div className="text-xs text-text-muted">سرویس غیرفعال</div>
+              <div className="mt-2 text-2xl font-bold tabular-nums text-text-secondary">{(vehicles || []).filter((vehicle) => vehicle.device_status === 'offline').length.toLocaleString('fa-IR')}</div>
+            </div>
+            <div className="rounded-xl bg-bg-base p-4">
+              <div className="text-xs text-text-muted">بدون دستگاه قابل مشاهده</div>
+              <div className="mt-2 text-2xl font-bold tabular-nums text-text-muted">{(vehicles || []).filter((vehicle) => vehicle.device_status === 'none').length.toLocaleString('fa-IR')}</div>
+            </div>
+          </div>
+          <p className="mt-3 text-[11px] leading-5 text-text-muted">
+            این آمار از فهرست خودروهای متعلق به حساب شما و دستگاه‌های مجاز قابل مشاهده محاسبه می‌شود.
+          </p>
+        </Card>
+      )}
 
       {isSiteAdmin && (
         <Card>
@@ -556,6 +599,62 @@ export default function Vehicles() {
               />
             )}
           </form>
+        </Modal>
+      )}
+
+      {isPersonal && (
+        <Modal
+          open={Boolean(vehicleDetails)}
+          onClose={() => {
+            setVehicleDetails(null);
+            setVehicleDetailsLoading(false);
+            setVehicleDetailsError('');
+          }}
+          title={vehicleDetails ? `جزئیات خودرو — ${vehicleDetails.plate}` : 'جزئیات خودرو'}
+        >
+          <div className="space-y-4">
+            {vehicleDetailsLoading && (
+              <div className="py-3 text-center text-sm text-text-muted">در حال دریافت جزئیات خودرو...</div>
+            )}
+            {vehicleDetailsError && (
+              <div className="rounded-xl border border-warning/25 bg-warning/5 p-3 text-sm leading-6 text-text-secondary">
+                {vehicleDetailsError}
+                <div className="mt-3">
+                  <Button variant="secondary" size="sm" onClick={() => openVehicleDetails(vehicleDetails)}>
+                    تلاش دوباره
+                  </Button>
+                </div>
+              </div>
+            )}
+            {vehicleDetails && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl bg-bg-base p-3">
+                  <div className="text-xs text-text-muted">پلاک</div>
+                  <div className="mt-1 font-mono font-semibold text-text-primary">{vehicleDetails.plate}</div>
+                </div>
+                <div className="rounded-xl bg-bg-base p-3">
+                  <div className="text-xs text-text-muted">نوع خودرو</div>
+                  <div className="mt-1 text-sm font-semibold text-text-primary">{vehicleDetails.vehicle_type_name || 'ثبت نشده'}</div>
+                </div>
+                <div className="rounded-xl bg-bg-base p-3">
+                  <div className="text-xs text-text-muted">دستگاه مجاز متصل</div>
+                  <div className="mt-1 font-mono text-sm text-text-primary" dir="ltr">{vehicleDetails.device_imei || 'دستگاه قابل مشاهده‌ای متصل نیست'}</div>
+                </div>
+                <div className="rounded-xl bg-bg-base p-3">
+                  <div className="text-xs text-text-muted">وضعیت سرویس</div>
+                  <div className="mt-1 text-sm text-text-primary">{deviceStatusMap[vehicleDetails.device_status]?.label || (vehicleDetails.device_imei ? 'دستگاه متصل' : 'بدون دستگاه')}</div>
+                </div>
+                <div className="rounded-xl bg-bg-base p-3">
+                  <div className="text-xs text-text-muted">تاریخ ثبت</div>
+                  <div className="mt-1 text-sm text-text-primary">{vehicleDetails.created_at ? formatJalaliDateTime(vehicleDetails.created_at) : '—'}</div>
+                </div>
+                <div className="rounded-xl bg-bg-base p-3">
+                  <div className="text-xs text-text-muted">آخرین ویرایش</div>
+                  <div className="mt-1 text-sm text-text-primary">{vehicleDetails.updated_at ? formatJalaliDateTime(vehicleDetails.updated_at) : '—'}</div>
+                </div>
+              </div>
+            )}
+          </div>
         </Modal>
       )}
 
