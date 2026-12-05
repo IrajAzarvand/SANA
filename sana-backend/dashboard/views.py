@@ -308,6 +308,7 @@ class DashboardStatsView(APIView):
             'offline': None,
             'moving': None,
             'stopped': None,
+            'last_position_at': None,
         }
         if not total:
             return {
@@ -317,6 +318,7 @@ class DashboardStatsView(APIView):
                 'offline': 0,
                 'moving': 0,
                 'stopped': 0,
+                'last_position_at': None,
             }
 
         if traccar_snapshot is _TRACCAR_SNAPSHOT_UNSET:
@@ -376,6 +378,10 @@ class DashboardStatsView(APIView):
             else:
                 stopped += 1
 
+        last_position_at = max(
+            (received_at for received_at, _position in position_by_device.values()),
+            default=None,
+        )
         return {
             'available': True,
             'total': total,
@@ -383,6 +389,7 @@ class DashboardStatsView(APIView):
             'offline': total - online,
             'moving': moving,
             'stopped': stopped,
+            'last_position_at': last_position_at,
         }
 
     def get_devices_by_status(self, org=None, branch=None, owner=None, access_user=None):
