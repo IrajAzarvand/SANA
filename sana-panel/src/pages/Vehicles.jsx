@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, Plus, Truck, Pencil, Archive, Eye, RotateCcw } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
@@ -53,6 +53,7 @@ export default function Vehicles() {
   const [vehicleDetails, setVehicleDetails] = useState(null);
   const [vehicleDetailsLoading, setVehicleDetailsLoading] = useState(false);
   const [vehicleDetailsError, setVehicleDetailsError] = useState('');
+  const vehicleDetailsRequestId = useRef(0);
   const [form, setForm] = useState({
     plate: '', vehicle_type: '', branch: '', organization: '',
   });
@@ -199,16 +200,23 @@ export default function Vehicles() {
   };
 
   const openVehicleDetails = async (vehicle) => {
+    const requestId = ++vehicleDetailsRequestId.current;
     setVehicleDetails(vehicle);
     setVehicleDetailsError('');
     setVehicleDetailsLoading(true);
     try {
       const details = await vehiclesAPI.get(vehicle.id);
-      setVehicleDetails({ ...vehicle, ...details });
+      if (vehicleDetailsRequestId.current === requestId) {
+        setVehicleDetails({ ...vehicle, ...details });
+      }
     } catch {
-      setVehicleDetailsError('دریافت جزئیات کامل خودرو ناموفق بود. اطلاعات فهرست همچنان قابل مشاهده است.');
+      if (vehicleDetailsRequestId.current === requestId) {
+        setVehicleDetailsError('دریافت جزئیات کامل خودرو ناموفق بود. اطلاعات فهرست همچنان قابل مشاهده است.');
+      }
     } finally {
-      setVehicleDetailsLoading(false);
+      if (vehicleDetailsRequestId.current === requestId) {
+        setVehicleDetailsLoading(false);
+      }
     }
   };
 
@@ -606,7 +614,9 @@ export default function Vehicles() {
         <Modal
           open={Boolean(vehicleDetails)}
           onClose={() => {
+            vehicleDetailsRequestId.current += 1;
             setVehicleDetails(null);
+            setVehicleDetailsLoading(false);
             setVehicleDetailsError('');
           }}
           title={vehicleDetails ? `جزئیات خودرو — ${vehicleDetails.plate}` : 'جزئیات خودرو'}
@@ -618,9 +628,11 @@ export default function Vehicles() {
             {vehicleDetailsError && (
               <div className="rounded-xl border border-warning/25 bg-warning/5 p-3 text-sm leading-6 text-text-secondary">
                 {vehicleDetailsError}
-                <Button variant="secondary" size="sm" className="mt-3" onClick={() => openVehicleDetails(vehicleDetails)}>
-                  تلاش دوباره
-                </Button>
+                <div className="mt-3">
+                  <Button variant="secondary" size="sm" onClick={() => openVehicleDetails(vehicleDetails)}>
+                    تلاش دوباره
+                  </Button>
+                </div>
               </div>
             )}
             {vehicleDetails && (
