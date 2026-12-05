@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Search, Plus, Users, Pencil, Archive, RotateCcw, Phone, CreditCard, Eye, Car, X } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import Card from '../components/Card';
@@ -35,8 +36,9 @@ const licenseTypes = [
 const licenseTypeLabels = Object.fromEntries(licenseTypes.map(({ value, label }) => [value, label]));
 
 export default function Drivers() {
+  const [searchParams] = useSearchParams();
   const [search, setSearch] = useState('');
-  const [filterBranch, setFilterBranch] = useState('');
+  const [filterBranch, setFilterBranch] = useState(() => searchParams.get('branch') || '');
   const [filterPosition, setFilterPosition] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -112,6 +114,15 @@ export default function Drivers() {
       .filter((organization) => organization.status === 'active')
       .map((organization) => ({ value: organization.id, label: organization.name }))
   ), [organizations]);
+
+  const branchFilterOptions = useMemo(() => (
+    (branches || []).map((branch) => ({
+      value: branch.id,
+      label: isSiteAdmin && branch.organization_name
+        ? `${branch.organization_name} — ${branch.name}`
+        : branch.name,
+    }))
+  ), [branches, isSiteAdmin]);
 
   const branchOptions = useMemo(() => {
     return (branches || [])
@@ -384,7 +395,7 @@ export default function Drivers() {
               placeholder="همه شعبه‌ها"
               value={filterBranch}
               onChange={(e) => setFilterBranch(e.target.value)}
-              options={branchOptions}
+              options={branchFilterOptions}
             />
           )}
           <Select
