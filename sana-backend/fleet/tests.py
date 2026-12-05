@@ -146,6 +146,8 @@ class TraccarAPIClientTests(SimpleTestCase):
         self.assertIn("deviceId=42", url)
         self.assertIn("from=2026-10-21T07%3A00%3A00Z", url)
         self.assertIn("to=2026-10-21T08%3A00%3A00Z", url)
+        self.assertNotIn("limit=", url)
+        self.assertNotIn("offset=", url)
         self.assertEqual(result, [])
 
     @patch("fleet.traccar_api.urlopen")
@@ -178,20 +180,6 @@ class TraccarAPIClientTests(SimpleTestCase):
         self.assertIn("from=2026-11-01T00%3A00%3A00Z", url)
         self.assertIn("to=2026-11-02T00%3A00%3A00Z", url)
         self.assertEqual(result[0]["type"], "deviceOffline")
-
-    @patch("fleet.traccar_api.urlopen")
-    def test_history_request_includes_server_side_limit(self, urlopen):
-        response = MagicMock()
-        response.read.return_value = b'[]'
-        response.__enter__.return_value = response
-        urlopen.return_value = response
-
-        traccar_device_positions(
-            42, "2026-10-21T07:00:00Z", "2026-10-21T08:00:00Z", limit=5001
-        )
-
-        self.assertIn("limit=5001", urlopen.call_args.args[0].full_url)
-
 
     @override_settings(
         TRACCAR_API_URL="http://127.0.0.1:8082/api",
@@ -1098,7 +1086,7 @@ class PersonalDeviceAccessQueryTests(TestCase):
 
         self.assertEqual(first_response.status_code, 200, first_response.data)
         self.assertEqual(first_response.data['next_cursor']['cursor_id'], 5000)
-        self.assertEqual(fetch_positions.call_args.kwargs['limit'], 5001)
+        self.assertEqual(fetch_positions.call_args.kwargs, {})
 
         cursor = first_response.data['next_cursor']
         second_request = APIRequestFactory().get(
@@ -1120,6 +1108,85 @@ class PersonalDeviceAccessQueryTests(TestCase):
             fetch_positions.call_args_list[1].args[1],
             cursor['cursor_fix_time'].replace('+00:00', 'Z'),
         )
+
+    @override_settings(TRACCAR_REPORT_MAX_POSITIONS=2)
+    @patch('fleet.views.traccar_device_positions')
+    @patch('fleet.views.traccar_device_by_unique_id')
+    def test_report_history_detects_configured_traccar_response_cap(
+        self, lookup_device, fetch_positions
+    ):
+        today = timezone.localdate()
+        device = Device.objects.create(
+            imei='860000000000111',
+            management_status='installed',
+        )
+        subscription = Subscription.objects.create(
+            contract_number='PERSONAL-REPORT-CAP-TEST-001',
+            customer_type='personal',
+            user=self.user,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=2),
+            status='active',
+        )
+        link = SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=device,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=2),
+        )
+        SubscriptionDevice.objects.filter(pk=link.pk).update(
+            assigned_at=timezone.now() - timedelta(minutes=1)
+        )
+        lookup_device.return_value = {'id': 42}
+        base_time = timezone.now().replace(microsecond=0)
+        fetch_positions.return_value = [
+            {
+                'id': position_id,
+                'fixTime': (base_time + timedelta(seconds=position_id)).isoformat(),
+                'serverTime': (base_time + timedelta(seconds=position_id)).isoformat(),
+                'latitude': 35.7,
+                'longitude': 51.4,
+            }
+            for position_id in (1, 2)
+        ]
+
+        request = APIRequestFactory().get(
+            '/api/devices/report-history/',
+            {
+                'device_id': str(device.pk),
+                'from': base_time.isoformat().replace('+00:00', 'Z'),
+                'to': timezone.make_aware(
+                    datetime.combine(today, datetime.max.time())
+                ).isoformat(),
+            },
+        )
+        force_authenticate(request, user=self.user)
+        response = DeviceViewSet.as_view({'get': 'report_history'})(request)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['next_cursor']['cursor_id'], 2)
+        self.assertIsNone(response.data['points'][0]['matched_latitude'])
+        self.assertIsNone(response.data['points'][0]['matched_longitude'])
+
+        # A saturated Traccar response that cannot move beyond the cursor must
+        # fail explicitly instead of presenting a truncated report as complete.
+        cursor = response.data['next_cursor']
+        next_request = APIRequestFactory().get(
+            '/api/devices/report-history/',
+            {
+                'device_id': str(device.pk),
+                'from': base_time.isoformat().replace('+00:00', 'Z'),
+                'to': timezone.make_aware(
+                    datetime.combine(today, datetime.max.time())
+                ).isoformat(),
+                **cursor,
+            },
+        )
+        force_authenticate(next_request, user=self.user)
+        next_response = DeviceViewSet.as_view({'get': 'report_history'})(next_request)
+
+        self.assertEqual(next_response.status_code, 422)
+        self.assertIn('سقف تعداد موقعیت‌های یک گزارش', next_response.data['detail'])
 
     def test_personal_report_history_accepts_current_contract_link_without_access_period(self):
         today = timezone.localdate()

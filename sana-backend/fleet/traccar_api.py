@@ -64,10 +64,10 @@ def traccar_current_positions() -> list[dict]:
     return [item for item in result if isinstance(item, dict)]
 
 
-def traccar_device_positions(device_id: int, start: str, end: str, *, limit: int | None = None) -> list[dict]:
+def traccar_device_positions(device_id: int, start: str, end: str) -> list[dict]:
+    # Traccar 6.16.0 accepts only deviceId/from/to for this endpoint.
+    # Its server-side report.maxPositions setting controls the response cap.
     params = {"deviceId": int(device_id), "from": start, "to": end}
-    if limit is not None:
-        params["limit"] = max(1, int(limit))
     result = traccar_request(
         "positions",
         params=params,

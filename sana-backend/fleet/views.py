@@ -1,5 +1,6 @@
 from bisect import bisect_right
 
+from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -373,6 +374,13 @@ def _map_matched_positions_by_traccar_ids(position_ids):
         return {}
 
     with connection.cursor() as cursor:
+        # Map matching is an optional enrichment maintained outside Django's
+        # test schema. History must remain available when that schema/table has
+        # not been provisioned yet.
+        cursor.execute("SELECT to_regclass('gps.map_matched_position')")
+        if cursor.fetchone()[0] is None:
+            return {}
+
         cursor.execute(
             """
             SELECT traccar_position_id, matched_latitude, matched_longitude,
@@ -1384,23 +1392,28 @@ class DeviceViewSet(viewsets.ModelViewSet):
         except ValueError:
             return Response({'detail': 'نشانگر صفحه‌بندی نامعتبر است.'}, status=400)
 
-        # Traccar filters historical positions by fixTime and returns them
-        # oldest-first. Continue from the last fixTime of the previous page;
-        # do not refetch the complete selected period on every page.
+        # Traccar 6.16.0 does not support a request-level limit/offset.
+        # PositionResource applies report.maxPositions (50,000 by default)
+        # and orders only by fixTime. Keep SANA's smaller page size locally,
+        # and detect a saturated Traccar response so we never silently treat
+        # its server-side cap as the end of the selected history.
         limit = 5000
         query_start = cursor_fix_time or raw_start
         try:
             traccar_device_id = traccar_history_device_id(device.imei)
             if traccar_device_id is None:
                 return Response({'detail': 'دستگاه در Traccar ثبت نشده است.'}, status=404)
-            positions = traccar_device_positions(
+            traccar_positions = traccar_device_positions(
                 traccar_device_id,
                 query_start.isoformat().replace('+00:00', 'Z'),
                 raw_end.isoformat().replace('+00:00', 'Z'),
-                limit=limit + 1,
             )
         except TraccarAPIError:
             return Response({'detail': 'دریافت تاریخچه از Traccar موقتاً ممکن نیست.'}, status=503)
+
+        traccar_response_saturated = (
+            len(traccar_positions) >= settings.TRACCAR_REPORT_MAX_POSITIONS
+        )
 
         def fix_time_key(item):
             value = parse_datetime(str(item.get('fixTime') or ''))
@@ -1415,7 +1428,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
             return value, position_id
 
         positions = [
-            item for item in positions
+            item for item in traccar_positions
             if fix_time_key(item) is not None
             and (
                 cursor_fix_time is None
@@ -1423,9 +1436,16 @@ class DeviceViewSet(viewsets.ModelViewSet):
             )
         ]
         positions.sort(key=fix_time_key)
-        has_more = len(positions) > limit
+        has_more = len(positions) > limit or traccar_response_saturated
         page_positions = positions[:limit]
         next_cursor = None
+        if has_more and not page_positions:
+            return Response({
+                'detail': (
+                    'Traccar به سقف تعداد موقعیت‌های یک گزارش رسیده و از نشانگر فعلی '
+                    'موقعیت جدیدتری برنگردانده است؛ دریافت کامل این بازه با محدودیت نسخه فعلی Traccar ممکن نیست.'
+                )
+            }, status=422)
         if has_more and page_positions:
             latest_key = fix_time_key(page_positions[-1])
             next_cursor = {
