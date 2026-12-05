@@ -551,9 +551,17 @@ class Driver(models.Model):
     personnel_code = models.CharField(max_length=50, blank=True, verbose_name='کد پرسنلی')
     position = models.CharField(max_length=20, choices=POSITION_CHOICES, default='driver', verbose_name='سمت')
 
+    LICENSE_TYPE_CHOICES = [
+        ('base1', 'پایه یکم'),
+        ('base2', 'پایه دوم'),
+        ('base3', 'پایه سوم'),
+        ('special', 'ویژه'),
+        ('motorcycle', 'موتور سیکلت'),
+    ]
+
     # گواهینامه
     license_number = models.CharField(max_length=50, blank=True, verbose_name='شماره گواهینامه')
-    license_type = models.CharField(max_length=50, blank=True, verbose_name='نوع گواهینامه')
+    license_type = models.CharField(max_length=50, choices=LICENSE_TYPE_CHOICES, blank=True, verbose_name='نوع گواهینامه')
     license_expiry = models.DateField(null=True, blank=True, verbose_name='تاریخ انقضا گواهینامه')
 
     is_archived = models.BooleanField(default=False, db_index=True, verbose_name='بایگانی شده')
