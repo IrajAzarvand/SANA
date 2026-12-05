@@ -142,7 +142,7 @@ function CustomerDashboard() {
   if (error) {
     return (
       <div className="space-y-6">
-        <PageHeader title={getTitle()} subtitle="خطا در دریافت اطلاعات" />
+        <PageHeader title={pageTitle} subtitle="خطا در دریافت اطلاعات" />
         <Card><ErrorState error={error} onRetry={refetch} /></Card>
       </div>
     );
