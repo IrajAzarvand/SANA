@@ -32,6 +32,8 @@ jobs:
         run: npm ci --registry=https://registry.npmjs.org/ --replace-registry-host=always --fetch-retries=3 --fetch-timeout=120000
       - name: Test date utilities
         run: npm test
+        env:
+          TZ: America/Los_Angeles
       - name: Lint panel
         run: npm run lint
       - name: Build panel
