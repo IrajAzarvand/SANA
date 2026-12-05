@@ -17,10 +17,70 @@ on:
     - cron: "0 21 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
+  classify:
+    runs-on: ubuntu-24.04
+    outputs:
+      shards: ${{ steps.matrix.outputs.shards }}
+      full: ${{ steps.matrix.outputs.full }}
+      dashboard: ${{ steps.changes.outputs.dashboard }}
+      ops: ${{ steps.changes.outputs.ops }}
+      decoder: ${{ steps.changes.outputs.decoder }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Classify changed backend areas
+        if: github.event_name == 'pull_request'
+        id: changes
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            full:
+              - "sana-backend/**"
+              - "!sana-backend/dashboard/**"
+              - "!sana-backend/ops_monitoring/**"
+              - "!sana-backend/decoder_discovery/**"
+              - "scripts/reset_sana_db.sh"
+              - ".github/workflows/sana-django-migrations.yml"
+            dashboard:
+              - "sana-backend/dashboard/**"
+            ops:
+              - "sana-backend/ops_monitoring/**"
+            decoder:
+              - "sana-backend/decoder_discovery/**"
+
+      - name: Select full-suite shards or targeted checks
+        id: matrix
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          FULL: ${{ steps.changes.outputs.full }}
+          DASHBOARD: ${{ steps.changes.outputs.dashboard }}
+          OPS: ${{ steps.changes.outputs.ops }}
+          DECODER: ${{ steps.changes.outputs.decoder }}
+        shell: bash
+        run: |
+          if [[ "$EVENT_NAME" != "pull_request" || "$FULL" == "true" ]] ||
+             [[ "$DASHBOARD" != "true" && "$OPS" != "true" && "$DECODER" != "true" ]]; then
+            echo 'shards=[0,1]' >> "$GITHUB_OUTPUT"
+            echo 'full=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'shards=[0]' >> "$GITHUB_OUTPUT"
+            echo 'full=false' >> "$GITHUB_OUTPUT"
+          fi
+
   django:
+    needs: classify
+    name: Django test shard ${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.classify.outputs.shards) }}
     services:
       postgres:
         image: postgis/postgis:16-3.4
@@ -52,82 +112,67 @@ jobs:
       TRACCAR_API_PASSWORD: ci
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: sana-backend/requirements-production.lock
+
       - name: Install GIS and PostgreSQL system dependencies
         run: |
           sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y --no-install-recommends gdal-bin libgdal-dev libgeos-dev libproj-dev postgresql-client-16
+
       - name: Validate deployment script syntax
         run: bash -n ../scripts/deploy_sana.sh
+
       - name: Install backend dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-production.lock
+
       - name: Enable PostGIS
         run: psql -h 127.0.0.1 -U postgres -d sana_ci -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS postgis;"
         env:
           PGPASSWORD: postgres
 
-      - name: Classify changed backend areas
-        if: github.event_name == 'pull_request'
-        id: changes
-        uses: dorny/paths-filter@v3
-        with:
-          filters: |
-            full:
-              - "sana-backend/**"
-              - "!sana-backend/dashboard/**"
-              - "!sana-backend/ops_monitoring/**"
-              - "!sana-backend/decoder_discovery/**"
-              - "scripts/reset_sana_db.sh"
-              - ".github/workflows/sana-django-migrations.yml"
-            dashboard:
-              - "sana-backend/dashboard/**"
-            ops:
-              - "sana-backend/ops_monitoring/**"
-            decoder:
-              - "sana-backend/decoder_discovery/**"
-
       - name: Apply migrations to a clean database
-        if: github.event_name != 'pull_request' || steps.changes.outputs.full == 'true'
         run: python manage.py migrate --noinput
 
       - name: Check model and migration consistency
-        if: github.event_name != 'pull_request' || steps.changes.outputs.full == 'true'
         run: python manage.py makemigrations --check --dry-run
 
-      - name: Run full Django test suite
-        if: github.event_name != 'pull_request' || steps.changes.outputs.full == 'true'
-        run: python manage.py test --verbosity 2 --parallel 2
-
-      - name: Validate migrations for targeted backend changes
-        if: github.event_name == 'pull_request' && steps.changes.outputs.full != 'true'
-        run: |
-          python manage.py migrate --noinput
-          python manage.py makemigrations --check --dry-run
+      - name: Run deterministic Django test shard
+        if: needs.classify.outputs.full == 'true'
+        run: >-
+          python scripts/run_django_test_shard.py
+          --shard-index ${{ matrix.shard }}
+          --shard-count 2
+          --parallel 2
 
       - name: Run targeted Django tests and shared contract regression
-        if: github.event_name == 'pull_request' && steps.changes.outputs.full != 'true'
+        if: needs.classify.outputs.full != 'true' && matrix.shard == 0
         shell: bash
+        env:
+          DASHBOARD_CHANGED: ${{ needs.classify.outputs.dashboard }}
+          OPS_CHANGED: ${{ needs.classify.outputs.ops }}
+          DECODER_CHANGED: ${{ needs.classify.outputs.decoder }}
         run: |
           set -euo pipefail
           ran_targeted=false
 
-          if [[ "${{ steps.changes.outputs.dashboard }}" == "true" ]]; then
+          if [[ "$DASHBOARD_CHANGED" == "true" ]]; then
             python manage.py test dashboard --verbosity 2 --parallel 2
             ran_targeted=true
           fi
 
-          if [[ "${{ steps.changes.outputs.ops }}" == "true" ]]; then
+          if [[ "$OPS_CHANGED" == "true" ]]; then
             python manage.py test ops_monitoring --verbosity 2 --parallel 2
             ran_targeted=true
           fi
 
-          if [[ "${{ steps.changes.outputs.decoder }}" == "true" ]]; then
+          if [[ "$DECODER_CHANGED" == "true" ]]; then
             python manage.py test decoder_discovery --verbosity 2 --parallel 2
             ran_targeted=true
           fi
