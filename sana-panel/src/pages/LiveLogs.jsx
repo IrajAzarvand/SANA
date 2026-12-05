@@ -226,6 +226,7 @@ function LiveTerminal() {
     live: 'زنده',
     connecting: 'در حال اتصال',
     error: 'خطا',
+    disconnected: 'جریان قطع شده',
     stopped: 'متوقف',
   }[status] || 'آماده');
 
@@ -273,7 +274,7 @@ function LiveTerminal() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-semibold text-text-primary">{source.label}</span>
                   <span className="mt-1 flex items-center gap-1.5 text-[11px] text-text-muted">
-                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status === 'live' ? 'bg-emerald-500' : status === 'error' ? 'bg-danger' : status === 'stopped' ? 'bg-text-muted' : 'bg-amber-500'}`} />
+                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status === 'live' ? 'bg-emerald-500' : status === 'error' ? 'bg-danger' : status === 'stopped' || status === 'disconnected' ? 'bg-text-muted' : 'bg-amber-500'}`} />
                     {statusText(status)}
                   </span>
                 </span>
