@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, Plus, Truck, Pencil, Archive, Eye, RotateCcw } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
@@ -53,7 +53,6 @@ export default function Vehicles() {
   const [vehicleDetails, setVehicleDetails] = useState(null);
   const [vehicleDetailsLoading, setVehicleDetailsLoading] = useState(false);
   const [vehicleDetailsError, setVehicleDetailsError] = useState('');
-  const vehicleDetailsRequestId = useRef(0);
   const [form, setForm] = useState({
     plate: '', vehicle_type: '', branch: '', organization: '',
   });
@@ -200,23 +199,16 @@ export default function Vehicles() {
   };
 
   const openVehicleDetails = async (vehicle) => {
-    const requestId = ++vehicleDetailsRequestId.current;
     setVehicleDetails(vehicle);
     setVehicleDetailsError('');
     setVehicleDetailsLoading(true);
     try {
       const details = await vehiclesAPI.get(vehicle.id);
-      if (vehicleDetailsRequestId.current === requestId) {
-        setVehicleDetails({ ...vehicle, ...details });
-      }
+      setVehicleDetails({ ...vehicle, ...details });
     } catch {
-      if (vehicleDetailsRequestId.current === requestId) {
-        setVehicleDetailsError('دریافت جزئیات کامل خودرو ناموفق بود. اطلاعات فهرست همچنان قابل مشاهده است.');
-      }
+      setVehicleDetailsError('دریافت جزئیات کامل خودرو ناموفق بود. اطلاعات فهرست همچنان قابل مشاهده است.');
     } finally {
-      if (vehicleDetailsRequestId.current === requestId) {
-        setVehicleDetailsLoading(false);
-      }
+      setVehicleDetailsLoading(false);
     }
   };
 
@@ -614,7 +606,6 @@ export default function Vehicles() {
         <Modal
           open={Boolean(vehicleDetails)}
           onClose={() => {
-            vehicleDetailsRequestId.current += 1;
             setVehicleDetails(null);
             setVehicleDetailsLoading(false);
             setVehicleDetailsError('');
