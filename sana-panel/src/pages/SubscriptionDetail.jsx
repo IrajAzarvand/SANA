@@ -25,7 +25,7 @@ import { organizationsAPI } from '../api/services/organizations';
 import { devicesAPI } from '../api/services/fleet';
 import { usersAPI } from '../api/services/fleet';
 import { useApi } from '../hooks/useApi';
-import { toJalali, toPersianDigits, todayGregorian } from '../utils/dateUtils';
+import { formatJalaliDateTime, toJalali, toPersianDigits, todayGregorian } from '../utils/dateUtils';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchAllPages } from '../utils/fetchAllPages';
 
@@ -2144,15 +2144,7 @@ function formatChangeValue(value, fieldName = '') {
 }
 
 function formatOperationDateTime(value) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  const jalaliDate = toJalali(date);
-  const time = date.toLocaleTimeString('fa-IR', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-  return jalaliDate ? `${jalaliDate} · ${time}` : time;
+  return formatJalaliDateTime(value) || String(value);
 }
 
 function getChangeDisplay(change) {
