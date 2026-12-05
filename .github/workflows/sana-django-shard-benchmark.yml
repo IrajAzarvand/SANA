@@ -7,10 +7,6 @@ on:
     paths:
       - "sana-backend/scripts/run_django_test_shard.py"
       - ".github/workflows/sana-django-shard-benchmark.yml"
-  pull_request:
-    paths:
-      - "sana-backend/scripts/run_django_test_shard.py"
-      - ".github/workflows/sana-django-shard-benchmark.yml"
   workflow_dispatch:
 
 permissions:
