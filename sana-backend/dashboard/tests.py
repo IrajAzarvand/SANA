@@ -740,6 +740,61 @@ class MainUserDashboardBranchPerformanceTests(TestCase):
             'without_device': 1,
         })
 
+    def test_inactive_branch_remains_visible_to_company_manager_with_consistent_device_counts(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from fleet.models import Device, DeviceCustomerAccessPeriod, Vehicle
+        from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
+
+        organization = Organization.objects.create(
+            name='Inactive Branch Metrics Org', code='INACTIVE-BR-METRICS'
+        )
+        branch = Branch.objects.create(
+            organization=organization, name='Inactive Metrics Branch',
+            code='INACTIVE-METRICS', status='inactive',
+        )
+        manager = User.objects.create_user(
+            username='inactive_branch_metrics_manager', password='test-password',
+            role='main_user', account_type='organization', organization=organization,
+        )
+        vehicle = Vehicle.objects.create(
+            plate='20الف120', organization=organization, branch=branch,
+        )
+        device = Device.objects.create(
+            imei='860000000001298', organization=organization,
+            branch=branch, vehicle=vehicle,
+        )
+        today = timezone.localdate()
+        now = timezone.now()
+        subscription = Subscription.objects.create(
+            contract_number='INACTIVE-BR-METRICS-CONTRACT',
+            customer_type='organization', organization=organization,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=20), status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=subscription, device=device,
+            start_date=subscription.start_date, end_date=subscription.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=device, organization=organization, branch=branch,
+            subscription=subscription, started_at=now - timedelta(hours=1),
+        )
+
+        self.client = APIClient()
+        self.client.force_authenticate(user=manager)
+        response = self.client.get('/api/dashboard/stats/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['devices'], 1)
+        branch_data = response.data['branch_performance'][0]
+        self.assertEqual(branch_data['status'], 'inactive')
+        self.assertEqual(branch_data['devices'], 1)
+        self.assertEqual(branch_data['vehicles_by_status'], {
+            'with_device': 1,
+            'without_device': 0,
+        })
+
     def test_branch_metric_query_count_does_not_grow_with_branch_count(self):
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
