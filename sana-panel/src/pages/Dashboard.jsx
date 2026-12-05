@@ -17,6 +17,7 @@ import { dashboardAPI } from '../api/services/dashboard';
 import { useApi } from '../hooks/useApi';
 import AdminDashboard from './AdminDashboard';
 import CompanyDashboard from './CompanyDashboard';
+import BranchManagerDashboard from './BranchManagerDashboard';
 
 // داده‌ی Mock نمودار (تا وقتی Ingestion Server راه بیفته)
 import { movementData, recentAlerts, recentTrips, movingVehicles } from '../data/mockData';
@@ -69,6 +70,7 @@ function CustomerDashboard() {
   }
 
   if (isMainUser) return <CompanyDashboard stats={stats} onRefresh={refetch} />;
+  if (isBranchManager) return <BranchManagerDashboard stats={stats} user={user} onRefresh={refetch} />;
 
   // محاسبه آمار
   const gpsStatus = stats?.gps_status;
