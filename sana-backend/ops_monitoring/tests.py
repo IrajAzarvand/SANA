@@ -49,7 +49,204 @@ class GPSMonitoringPermissionsTests(TestCase):
             {"gps", "traccar", "backend", "postgres", "system"},
         )
         self.assertIn("--unit=traccar.service", STREAM_COMMANDS["traccar"])
-        self.assertIn("--unit=sana-backend.service", STREAM_COMMANDS["backend"])
+        self.assertIn("--unit=sana-backend-production.service", STREAM_COMMANDS["backend"])
+        self.assertIn("--unit=postgresql@*.service", STREAM_COMMANDS["postgres"])
+
+    def test_source_filter_does_not_stop_background_readers(self):
+        self.client.force_authenticate(user=self.site_admin)
+
+        class FakeProcess:
+            def __init__(self):
+                self.stdout = io.StringIO("synthetic source log line\\n")
+            def wait(self, timeout=None):
+                return 0
+            def poll(self):
+                return 0
+            def terminate(self):
+                pass
+            def kill(self):
+                pass
+
+        class ImmediateThread:
+            def __init__(self, target, args=(), name=None, daemon=None):
+                self.target = target
+                self.args = args
+            def start(self):
+                self.target(*self.args)
+            def join(self, timeout=None):
+                pass
+
+        with patch("ops_monitoring.views.shutil.which", return_value="/usr/bin/journalctl"), patch(
+            "ops_monitoring.views.subprocess.Popen", side_effect=lambda *args, **kwargs: FakeProcess()
+        ) as popen, patch("ops_monitoring.views.threading.Thread", ImmediateThread):
+            response = self.client.get(
+                "/api/gps-monitor/logs/?source=backend",
+                HTTP_ACCEPT="text/event-stream",
+            )
+            stream = iter(response.streaming_content)
+            chunks = [next(stream) for _ in range(15)]
+            response._iterator.close()
+
+        self.assertEqual(popen.call_count, 5)
+        combined = "".join(
+            chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
+            for chunk in chunks
+        )
+        for source in ("gps", "traccar", "backend", "postgres", "system"):
+            with self.subTest(source=source):
+                self.assertIn('"source": "' + source + '"', combined)
+        commands = [call.args[0] for call in popen.call_args_list]
+        self.assertTrue(any("--unit=sana-gps.service" in command for command in commands))
+        self.assertTrue(any("--unit=traccar.service" in command for command in commands))
+        self.assertTrue(any("--unit=sana-backend-production.service" in command for command in commands))
+        self.assertTrue(any("--unit=postgresql@*.service" in command for command in commands))
+        self.assertTrue(any("--priority=warning" in command for command in commands))
+
+    def test_reader_io_failure_stops_child_process_group(self):
+        self.client.force_authenticate(user=self.site_admin)
+
+        class BrokenStdout:
+            def __iter__(self):
+                raise OSError("synthetic pipe read failure")
+
+            def close(self):
+                pass
+
+        class FakeProcess:
+            next_pid = 2000
+
+            def __init__(self):
+                self.pid = FakeProcess.next_pid
+                FakeProcess.next_pid += 1
+                self.stdout = BrokenStdout()
+                self.return_code = None
+
+            def wait(self, timeout=None):
+                return self.return_code
+
+            def poll(self):
+                return self.return_code
+
+            def terminate(self):
+                self.return_code = -15
+
+            def kill(self):
+                self.return_code = -9
+
+        class ImmediateThread:
+            def __init__(self, target, args=(), name=None, daemon=None):
+                self.target = target
+                self.args = args
+
+            def start(self):
+                self.target(*self.args)
+
+            def join(self, timeout=None):
+                pass
+
+        processes = []
+
+        def fake_popen(*args, **kwargs):
+            process = FakeProcess()
+            processes.append(process)
+            return process
+
+        def stop_process_group(pid, signum):
+            process = next(item for item in processes if item.pid == pid)
+            process.return_code = -15
+
+        with patch("ops_monitoring.views.shutil.which", return_value="/usr/bin/journalctl"), patch(
+            "ops_monitoring.views.subprocess.Popen", side_effect=fake_popen
+        ), patch("ops_monitoring.views.os.killpg", side_effect=stop_process_group) as killpg, patch(
+            "ops_monitoring.views.threading.Thread", ImmediateThread
+        ):
+            response = self.client.get(
+                "/api/gps-monitor/logs/",
+                HTTP_ACCEPT="text/event-stream",
+            )
+            stream = iter(response.streaming_content)
+            # Each source emits a live status followed by its reader error.
+            # Consume both events for all five synchronous test readers.
+            chunks = [next(stream) for _ in range(10)]
+            response._iterator.close()
+
+        self.assertEqual(len(processes), 5)
+        self.assertEqual(killpg.call_count, 5)
+        self.assertTrue(all(process.return_code is not None for process in processes))
+        payloads = [
+            chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
+            for chunk in chunks
+        ]
+        error_events = [
+            item for item in payloads
+            if '"kind": "status"' in item and '"status": "error"' in item
+        ]
+        self.assertEqual(len(error_events), 5)
+
+    def test_live_source_exit_reports_error_for_that_source_only(self):
+        import json
+
+        self.client.force_authenticate(user=self.site_admin)
+
+        class FakeProcess:
+            def __init__(self, return_code):
+                self.stdout = io.StringIO("synthetic source log line\\n")
+                self.return_code = return_code
+            def wait(self, timeout=None):
+                return self.return_code
+            def poll(self):
+                return self.return_code
+            def terminate(self):
+                pass
+            def kill(self):
+                pass
+
+        class ImmediateThread:
+            def __init__(self, target, args=(), name=None, daemon=None):
+                self.target = target
+                self.args = args
+            def start(self):
+                self.target(*self.args)
+            def join(self, timeout=None):
+                pass
+
+        def fake_popen(command, **kwargs):
+            failed = "--unit=sana-backend-production.service" in command
+            return FakeProcess(1 if failed else 0)
+
+        with patch("ops_monitoring.views.shutil.which", return_value="/usr/bin/journalctl"), patch(
+            "ops_monitoring.views.subprocess.Popen", side_effect=fake_popen
+        ), patch("ops_monitoring.views.threading.Thread", ImmediateThread):
+            response = self.client.get(
+                "/api/gps-monitor/logs/",
+                HTTP_ACCEPT="text/event-stream",
+            )
+            stream = iter(response.streaming_content)
+            chunks = [next(stream) for _ in range(15)]
+            response._iterator.close()
+
+        payloads = [
+            json.loads(
+                (chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk)
+                .split("data: ", 1)[1]
+            )
+            for chunk in chunks
+            if (chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk).startswith("data: ")
+        ]
+        backend_errors = [
+            item for item in payloads
+            if item.get("kind") == "status"
+            and item.get("source") == "backend"
+            and item.get("status") == "error"
+        ]
+        gps_disconnected = [
+            item for item in payloads
+            if item.get("kind") == "status"
+            and item.get("source") == "gps"
+            and item.get("status") == "disconnected"
+        ]
+        self.assertEqual(len(backend_errors), 1)
+        self.assertEqual(len(gps_disconnected), 1)
 
     def test_network_capture_uses_a_dedicated_validating_helper(self):
         self.assertEqual(

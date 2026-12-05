@@ -40,6 +40,22 @@ const LOG_SOURCES = {
 };
 
 const MAX_LINES_PER_SOURCE = 500;
+const MAX_PENDING_LINES = MAX_LINES_PER_SOURCE * Object.keys(LOG_SOURCES).length;
+
+function appendLogLines(current, additions) {
+  const next = [...current, ...additions];
+  const counts = {};
+  const retained = [];
+  for (let index = next.length - 1; index >= 0; index -= 1) {
+    const line = next[index];
+    const count = counts[line.source] || 0;
+    if (count < MAX_LINES_PER_SOURCE) {
+      retained.push(line);
+      counts[line.source] = count + 1;
+    }
+  }
+  return retained.reverse().slice(-MAX_PENDING_LINES);
+}
 
 function LiveTerminal() {
   const [selectedSource, setSelectedSource] = useState('all');
@@ -48,6 +64,9 @@ function LiveTerminal() {
   const [connectionStatus, setConnectionStatus] = useState('connecting');
   const [error, setError] = useState('');
   const [following, setFollowing] = useState(true);
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  const pendingLinesRef = useRef([]);
   const [capturePort, setCapturePort] = useState('');
   const [captureProtocol, setCaptureProtocol] = useState('both');
   const [activeCapture, setActiveCapture] = useState(null);
@@ -64,6 +83,14 @@ function LiveTerminal() {
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
+
+    const queueIncomingLine = (item) => {
+      if (pausedRef.current) {
+        pendingLinesRef.current = [...pendingLinesRef.current, item].slice(-MAX_PENDING_LINES);
+        return;
+      }
+      setLines((previous) => appendLogLines(previous, [item]));
+    };
 
     const connect = async () => {
       setConnectionStatus('connecting');
@@ -122,14 +149,11 @@ function LiveTerminal() {
                   [payload.source]: payload.status,
                 }));
                 if (payload.message) {
-                  setLines((previous) => [
-                    ...previous,
-                    {
-                      id: ++lineIdRef.current,
-                      source: payload.source,
-                      text: `[وضعیت] ${payload.message}`,
-                    },
-                  ].slice(-MAX_LINES_PER_SOURCE * Object.keys(LOG_SOURCES).length));
+                  queueIncomingLine({
+                    id: ++lineIdRef.current,
+                    source: payload.source,
+                    text: `[وضعیت] ${payload.message}`,
+                  });
                 }
               } else if (payload.kind === 'line' && payload.source && payload.line) {
                 const item = {
@@ -137,18 +161,7 @@ function LiveTerminal() {
                   source: payload.source,
                   text: payload.line,
                 };
-                setLines((previous) => {
-                  const next = [...previous, item];
-                  const sourceIndexes = [];
-                  next.forEach((line, index) => {
-                    if (line.source === item.source) sourceIndexes.push(index);
-                  });
-                  if (sourceIndexes.length > MAX_LINES_PER_SOURCE) {
-                    const removeIndex = sourceIndexes[0];
-                    next.splice(removeIndex, 1);
-                  }
-                  return next.slice(-MAX_LINES_PER_SOURCE * Object.keys(LOG_SOURCES).length);
-                });
+                queueIncomingLine(item);
               }
             } catch {
               // Ignore malformed or incomplete server-sent events.
@@ -178,6 +191,22 @@ function LiveTerminal() {
     }
   }, [visibleLines, following]);
 
+  const handlePauseToggle = () => {
+    const nextPaused = !pausedRef.current;
+    pausedRef.current = nextPaused;
+    setPaused(nextPaused);
+    if (!nextPaused && pendingLinesRef.current.length) {
+      const pending = pendingLinesRef.current;
+      pendingLinesRef.current = [];
+      setLines((previous) => appendLogLines(previous, pending));
+    }
+  };
+
+  const handleClear = () => {
+    pendingLinesRef.current = [];
+    setLines([]);
+  };
+
   const handleCaptureToggle = () => {
     if (activeCapture) {
       setActiveCapture(null);
@@ -198,6 +227,7 @@ function LiveTerminal() {
     live: 'زنده',
     connecting: 'در حال اتصال',
     error: 'خطا',
+    disconnected: 'جریان قطع شده',
     stopped: 'متوقف',
   }[status] || 'آماده');
 
@@ -245,7 +275,7 @@ function LiveTerminal() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-semibold text-text-primary">{source.label}</span>
                   <span className="mt-1 flex items-center gap-1.5 text-[11px] text-text-muted">
-                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status === 'live' ? 'bg-emerald-500' : status === 'error' ? 'bg-danger' : status === 'stopped' ? 'bg-text-muted' : 'bg-amber-500'}`} />
+                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status === 'live' ? 'bg-emerald-500' : status === 'error' ? 'bg-danger' : status === 'stopped' || status === 'disconnected' ? 'bg-text-muted' : 'bg-amber-500'}`} />
                     {statusText(status)}
                   </span>
                 </span>
@@ -336,7 +366,7 @@ function LiveTerminal() {
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => setLines([])}
+              onClick={handleClear}
               title="پاک کردن نمایش"
               className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white"
             >
@@ -346,10 +376,21 @@ function LiveTerminal() {
               type="button"
               onClick={() => setFollowing((value) => !value)}
               title={following ? 'توقف اسکرول خودکار' : 'ادامه اسکرول خودکار'}
+              aria-pressed={following}
               className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-2 text-xs text-slate-100 hover:bg-white/15"
             >
               {following ? <Pause size={13} /> : <Play size={13} />}
               <span>{following ? 'توقف اسکرول' : 'دنبال‌کردن'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePauseToggle}
+              title={paused ? 'ادامه نمایش خطوط' : 'توقف نمایش خطوط'}
+              aria-pressed={paused}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-2 text-xs text-slate-100 hover:bg-white/15"
+            >
+              {paused ? <Play size={13} /> : <Pause size={13} />}
+              <span>{paused ? 'ادامه نمایش' : 'توقف نمایش'}</span>
             </button>
           </div>
         </div>
@@ -360,6 +401,11 @@ function LiveTerminal() {
           dir="ltr"
           className="h-[55vh] min-h-72 max-h-[72vh] overflow-auto overscroll-contain p-3 font-mono text-[11px] leading-5 text-emerald-300 sm:p-4 sm:text-xs"
         >
+          {paused && (
+            <p className="mb-3 whitespace-pre-wrap break-words text-amber-300">
+              نمایش متوقف است؛ جمع‌آوری منابع ادامه دارد و حداکثر {MAX_PENDING_LINES} خط در انتظار نمایش نگهداری می‌شود.
+            </p>
+          )}
           {error && <p className="mb-3 whitespace-pre-wrap break-words text-rose-300">Connection error: {error}</p>}
           {visibleLines.length === 0 && !error && (
             <div className="text-slate-500">

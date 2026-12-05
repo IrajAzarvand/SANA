@@ -41,11 +41,11 @@ STREAM_COMMANDS = {
     ],
     "backend": [
         "journalctl", "--no-pager", "--follow", "--lines=50",
-        "--unit=sana-backend.service", "--output=short-iso",
+        "--unit=sana-backend-production.service", "--output=short-iso",
     ],
     "postgres": [
         "journalctl", "--no-pager", "--follow", "--lines=50",
-        "--unit=postgresql.service", "--output=short-iso",
+        "--unit=postgresql.service", "--unit=postgresql@*.service", "--output=short-iso",
     ],
     "system": [
         "journalctl", "--no-pager", "--follow", "--lines=50",
@@ -161,6 +161,40 @@ class LiveLogStreamView(APIView):
                     )
                     with process_lock:
                         processes.append(process)
+                        disconnected_before_registration = stop_event.is_set()
+                    if disconnected_before_registration:
+                        try:
+                            os.killpg(process.pid, signal.SIGTERM)
+                        except ProcessLookupError:
+                            pass
+                        except OSError:
+                            try:
+                                process.terminate()
+                            except OSError:
+                                pass
+                        try:
+                            process.wait(timeout=2)
+                        except subprocess.TimeoutExpired:
+                            try:
+                                os.killpg(process.pid, signal.SIGKILL)
+                            except (ProcessLookupError, OSError):
+                                try:
+                                    process.kill()
+                                except OSError:
+                                    pass
+                            try:
+                                process.wait(timeout=2)
+                            except (OSError, subprocess.SubprocessError):
+                                logger.warning(
+                                    "Could not fully stop disconnected live log source %s",
+                                    source,
+                                )
+                        except (OSError, subprocess.SubprocessError):
+                            logger.warning(
+                                "Could not stop disconnected live log source %s",
+                                source,
+                            )
+                        return
                     publish({"kind": "status", "source": source, "status": "live"})
                     assert process.stdout is not None
                     for line in process.stdout:
@@ -172,13 +206,51 @@ class LiveLogStreamView(APIView):
                             "line": line.rstrip("\r\n"),
                         })
                     return_code = process.wait()
-                    if not stop_event.is_set() and return_code:
-                        publish({
-                            "kind": "status", "source": source, "status": "error",
-                            "message": f"فرایند منبع با کد {return_code} متوقف شد.",
-                        })
+                    if not stop_event.is_set():
+                        if return_code:
+                            publish({
+                                "kind": "status", "source": source, "status": "error",
+                                "message": f"فرایند منبع با کد {return_code} متوقف شد.",
+                            })
+                        else:
+                            publish({
+                                "kind": "status", "source": source, "status": "disconnected",
+                                "message": "جریان این منبع پایان یافت.",
+                            })
                 except (OSError, ValueError, subprocess.SubprocessError) as exc:
-                    logger.warning("Could not start live log source %s: %s", source, exc)
+                    logger.warning("Could not read live log source %s: %s", source, exc)
+                    # A reader-side pipe/I/O failure must not leave journalctl,
+                    # sudo, or tcpdump running after its consumer has exited.
+                    # Normal browser disconnect cleanup is handled by the stream
+                    # generator; this path covers a reader failing while SSE lives.
+                    if process is not None and not stop_event.is_set():
+                        try:
+                            if process.poll() is None:
+                                try:
+                                    os.killpg(process.pid, signal.SIGTERM)
+                                except ProcessLookupError:
+                                    pass
+                                except OSError:
+                                    try:
+                                        process.terminate()
+                                    except OSError:
+                                        pass
+                                try:
+                                    process.wait(timeout=2)
+                                except subprocess.TimeoutExpired:
+                                    try:
+                                        os.killpg(process.pid, signal.SIGKILL)
+                                    except (ProcessLookupError, OSError):
+                                        try:
+                                            process.kill()
+                                        except OSError:
+                                            pass
+                                    try:
+                                        process.wait(timeout=2)
+                                    except (OSError, subprocess.SubprocessError):
+                                        pass
+                        except (OSError, subprocess.SubprocessError):
+                            logger.warning("Could not fully stop failed live log source %s", source)
                     publish({
                         "kind": "status", "source": source, "status": "error",
                         "message": "اجرای منبع لاگ ممکن نشد؛ مجوزها و نصب ابزار را بررسی کنید.",
