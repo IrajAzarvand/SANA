@@ -85,7 +85,6 @@ class GPSMonitoringPermissionsTests(TestCase):
             )
             stream = iter(response.streaming_content)
             chunks = [next(stream) for _ in range(15)]
-            stream.close()
             response.close()
 
         self.assertEqual(popen.call_count, 5)
