@@ -72,14 +72,6 @@ function LiveTerminal() {
   const bodyRef = useRef(null);
   const lineIdRef = useRef(0);
 
-  const queueIncomingLine = (item) => {
-    if (pausedRef.current) {
-      pendingLinesRef.current = [...pendingLinesRef.current, item].slice(-MAX_PENDING_LINES);
-      return;
-    }
-    setLines((previous) => appendLogLines(previous, [item]));
-  };
-
   const visibleLines = useMemo(
     () => selectedSource === 'all'
       ? lines
@@ -90,6 +82,14 @@ function LiveTerminal() {
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
+
+    const queueIncomingLine = (item) => {
+      if (pausedRef.current) {
+        pendingLinesRef.current = [...pendingLinesRef.current, item].slice(-MAX_PENDING_LINES);
+        return;
+      }
+      setLines((previous) => appendLogLines(previous, [item]));
+    };
 
     const connect = async () => {
       setConnectionStatus('connecting');
