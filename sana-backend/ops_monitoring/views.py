@@ -165,15 +165,35 @@ class LiveLogStreamView(APIView):
                     if disconnected_before_registration:
                         try:
                             os.killpg(process.pid, signal.SIGTERM)
-                        except (ProcessLookupError, OSError):
+                        except ProcessLookupError:
+                            pass
+                        except OSError:
                             try:
                                 process.terminate()
                             except OSError:
                                 pass
                         try:
                             process.wait(timeout=2)
+                        except subprocess.TimeoutExpired:
+                            try:
+                                os.killpg(process.pid, signal.SIGKILL)
+                            except (ProcessLookupError, OSError):
+                                try:
+                                    process.kill()
+                                except OSError:
+                                    pass
+                            try:
+                                process.wait(timeout=2)
+                            except (OSError, subprocess.SubprocessError):
+                                logger.warning(
+                                    "Could not fully stop disconnected live log source %s",
+                                    source,
+                                )
                         except (OSError, subprocess.SubprocessError):
-                            pass
+                            logger.warning(
+                                "Could not stop disconnected live log source %s",
+                                source,
+                            )
                         return
                     publish({"kind": "status", "source": source, "status": "live"})
                     assert process.stdout is not None
