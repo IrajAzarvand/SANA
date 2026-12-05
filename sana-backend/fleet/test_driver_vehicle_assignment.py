@@ -1,0 +1,315 @@
+from datetime import timedelta
+
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from accounts.models import User
+from fleet.models import Driver, DriverVehicleAssignment, Vehicle
+from organizations.models import Branch, Organization
+
+
+class DriverVehicleAssignmentApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.organization = Organization.objects.create(
+            name='سازمان تخصیص راننده',
+            code='DRV-ASG-A',
+        )
+        self.other_organization = Organization.objects.create(
+            name='سازمان دیگر تخصیص',
+            code='DRV-ASG-B',
+        )
+        self.branch = Branch.objects.create(
+            organization=self.organization,
+            name='شعبه اول تخصیص',
+            code='DRV-ASG-BR1',
+        )
+        self.other_branch = Branch.objects.create(
+            organization=self.organization,
+            name='شعبه دوم تخصیص',
+            code='DRV-ASG-BR2',
+        )
+        self.main_user = User.objects.create_user(
+            username='driver-assignment-main',
+            password='test-password',
+            account_type='organization',
+            role='main_user',
+            organization=self.organization,
+        )
+        self.other_main_user = User.objects.create_user(
+            username='driver-assignment-other-main',
+            password='test-password',
+            account_type='organization',
+            role='main_user',
+            organization=self.other_organization,
+        )
+        self.branch_manager = User.objects.create_user(
+            username='driver-assignment-branch',
+            password='test-password',
+            account_type='organization',
+            role='branch_manager',
+            organization=self.organization,
+            branch=self.branch,
+        )
+        self.personal_user = User.objects.create_user(
+            username='driver-assignment-personal',
+            password='test-password',
+            account_type='personal',
+            role='personal_user',
+        )
+        self.site_admin = User.objects.create_user(
+            username='driver-assignment-admin',
+            password='test-password',
+            account_type='admin',
+            role='site_admin',
+        )
+        self.driver = Driver.objects.create(
+            organization=self.organization,
+            branch=self.branch,
+            first_name='راننده',
+            last_name='آزمایشی',
+            mobile='09120000321',
+        )
+        self.vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=self.branch,
+            plate='۲۱الف۳۲۱',
+        )
+
+    def assignment_payload(self, **overrides):
+        payload = {
+            'driver': self.driver.pk,
+            'vehicle': self.vehicle.pk,
+            'started_at': (timezone.now() - timedelta(hours=1)).isoformat(),
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_main_user_can_assign_own_organization_driver_to_vehicle(self):
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        assignment = DriverVehicleAssignment.objects.get()
+        self.assertEqual(assignment.driver_id, self.driver.pk)
+        self.assertEqual(assignment.vehicle_id, self.vehicle.pk)
+        self.assertIsNone(assignment.ended_at)
+
+    def test_site_admin_can_assign_driver_across_organizations(self):
+        foreign_driver = Driver.objects.create(
+            organization=self.other_organization,
+            first_name='راننده',
+            last_name='سازمان دوم',
+            mobile='09120000322',
+        )
+        foreign_vehicle = Vehicle.objects.create(
+            organization=self.other_organization,
+            plate='۲۲ب۳۲۲',
+        )
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(
+                driver=foreign_driver.pk,
+                vehicle=foreign_vehicle.pk,
+            ),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        assignment = DriverVehicleAssignment.objects.get()
+        self.assertEqual(assignment.driver_id, foreign_driver.pk)
+        self.assertEqual(assignment.vehicle_id, foreign_vehicle.pk)
+
+    def test_main_user_cannot_assign_foreign_organization_driver_or_vehicle(self):
+        foreign_driver = Driver.objects.create(
+            organization=self.other_organization,
+            first_name='راننده',
+            last_name='خارجی',
+            mobile='09120000323',
+        )
+        foreign_vehicle = Vehicle.objects.create(
+            organization=self.other_organization,
+            plate='۲۳ب۳۲۳',
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(
+                driver=foreign_driver.pk,
+                vehicle=foreign_vehicle.pk,
+            ),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(DriverVehicleAssignment.objects.exists())
+
+    def test_assignment_rejects_driver_and_vehicle_from_different_organizations(self):
+        foreign_vehicle = Vehicle.objects.create(
+            organization=self.other_organization,
+            plate='۲۴ب۳۲۴',
+        )
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(vehicle=foreign_vehicle.pk),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(DriverVehicleAssignment.objects.exists())
+
+    def test_assignment_rejects_incompatible_nonempty_branches(self):
+        other_branch_vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=self.other_branch,
+            plate='۲۵الف۳۲۵',
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(vehicle=other_branch_vehicle.pk),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(DriverVehicleAssignment.objects.exists())
+
+    def test_archived_vehicle_cannot_receive_assignment(self):
+        self.vehicle.is_archived = True
+        self.vehicle.archived_at = timezone.now()
+        self.vehicle.save(update_fields=['is_archived', 'archived_at'])
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(DriverVehicleAssignment.objects.exists())
+
+    def test_assignment_rejects_end_time_not_after_start_time(self):
+        started_at = timezone.now() - timedelta(hours=1)
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(
+                started_at=started_at.isoformat(),
+                ended_at=started_at.isoformat(),
+            ),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(DriverVehicleAssignment.objects.exists())
+
+    def test_assignment_rejects_overlapping_period_for_same_vehicle(self):
+        started_at = timezone.now() - timedelta(hours=2)
+        DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=started_at,
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(started_at=(started_at + timedelta(minutes=30)).isoformat()),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(DriverVehicleAssignment.objects.count(), 1)
+
+    def test_branch_manager_and_personal_user_cannot_create_assignments(self):
+        for user in (self.branch_manager, self.personal_user):
+            self.client.force_authenticate(user=user)
+            response = self.client.post(
+                '/api/driver-vehicle-assignments/',
+                self.assignment_payload(),
+                format='json',
+            )
+            self.assertEqual(response.status_code, 403, response.data)
+        self.assertFalse(DriverVehicleAssignment.objects.exists())
+
+    def test_branch_manager_history_is_limited_to_own_branch(self):
+        own_assignment = DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+        other_branch_driver = Driver.objects.create(
+            organization=self.organization,
+            branch=self.other_branch,
+            first_name='راننده',
+            last_name='شعبه دوم',
+            mobile='09120000324',
+        )
+        other_branch_vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=self.other_branch,
+            plate='۲۶الف۳۲۶',
+        )
+        other_assignment = DriverVehicleAssignment.objects.create(
+            driver=other_branch_driver,
+            vehicle=other_branch_vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+        self.client.force_authenticate(user=self.branch_manager)
+
+        response = self.client.get('/api/driver-vehicle-assignments/')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        results = response.data.get('results', response.data)
+        ids = {item['id'] for item in results}
+        self.assertIn(own_assignment.pk, ids)
+        self.assertNotIn(other_assignment.pk, ids)
+
+    def test_assignment_records_cannot_be_hard_deleted(self):
+        assignment = DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.delete(
+            f'/api/driver-vehicle-assignments/{assignment.pk}/',
+        )
+
+        self.assertEqual(response.status_code, 405)
+        self.assertTrue(DriverVehicleAssignment.objects.filter(pk=assignment.pk).exists())
+
+    def test_main_user_can_end_assignment_without_losing_history(self):
+        assignment = DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+        ended_at = timezone.now()
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/driver-vehicle-assignments/{assignment.pk}/',
+            {'ended_at': ended_at.isoformat()},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.ended_at, ended_at)
+        self.assertTrue(DriverVehicleAssignment.objects.filter(pk=assignment.pk).exists())
