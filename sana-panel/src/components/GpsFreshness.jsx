@@ -3,9 +3,7 @@ import { formatJalaliDateTime } from '../utils/dateUtils';
 export default function GpsFreshness({ status, className = '' }) {
   if (!status?.available) return null;
 
-  if (!status.total) {
-    return <p className={className}>دستگاه دارای دسترسی معتبر برای دریافت موقعیت وجود ندارد.</p>;
-  }
+  if (!status.total) return null;
 
   if (!status.last_position_at) {
     return <p className={className}>هنوز موقعیتی از دستگاه‌های مجاز دریافت نشده است.</p>;
