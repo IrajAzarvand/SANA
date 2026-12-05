@@ -51,6 +51,8 @@ export default function JalaliDatePicker({
   const [open, setOpen] = useState(false);
   const timeInputId = useId();
   const [displayValue, setDisplayValue] = useState('');
+  const [inputError, setInputError] = useState('');
+  const skipValueSyncRef = useRef(false);
   const [popupPos, setPopupPos] = useState({ top: 0, left: 0 });
 
   const today = useMemo(() => todayJalali(), []);
@@ -74,10 +76,14 @@ export default function JalaliDatePicker({
   const popupRef = useRef(null);
 
   useEffect(() => {
+    if (skipValueSyncRef.current) {
+      skipValueSyncRef.current = false;
+      return;
+    }
     // Keep the editable draft synchronized when the parent value changes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (value) setDisplayValue(toPersianDigits(toJalali(value)));
-    else setDisplayValue('');
+    setDisplayValue(value ? toPersianDigits(toJalali(value)) : '');
+    setInputError('');
   }, [value]);
 
   useEffect(() => {
@@ -158,18 +164,27 @@ export default function JalaliDatePicker({
       .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
       .replace(/[^0-9/]/g, '');
     setDisplayValue(toPersianDigits(input));
+    setInputError('');
+
+    if (input === '') {
+      onChange('');
+      return;
+    }
 
     if (input.length === 10) {
       const g = toGregorian(input);
-      if (
-        g &&
+      const withinRange = g &&
         (!minDate || jalaliCompare(g, minDate)) &&
-        (!maxDate || g <= maxDate)
-      ) {
+        (!maxDate || g <= maxDate);
+      if (withinRange) {
         onChange(g);
+      } else {
+        setInputError(g ? 'تاریخ انتخاب‌شده خارج از محدوده مجاز است.' : 'تاریخ شمسی واردشده معتبر نیست.');
+        if (value) {
+          skipValueSyncRef.current = true;
+          onChange('');
+        }
       }
-    } else if (input === '') {
-      onChange('');
     }
   };
 
@@ -383,6 +398,9 @@ export default function JalaliDatePicker({
           readOnly={showTime}
           placeholder={placeholder}
           maxLength={showTime ? 18 : 10}
+          required={required}
+          aria-invalid={Boolean(error || inputError)}
+          aria-describedby={inputError ? `${timeInputId}-error` : undefined}
           dir="ltr"
           className="w-full bg-bg-base border border-border-base rounded-field
                      pr-11 pl-4 py-2.5 text-sm text-text-primary
@@ -394,7 +412,7 @@ export default function JalaliDatePicker({
 
       {popupContent}
 
-      {error && <p className="text-xs text-danger mt-1.5">{error}</p>}
+      {(error || inputError) && <p id={`${timeInputId}-error`} className="text-xs text-danger mt-1.5">{error || inputError}</p>}
     </div>
   );
 }
