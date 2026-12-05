@@ -1,5 +1,6 @@
 from bisect import bisect_right
 
+from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
