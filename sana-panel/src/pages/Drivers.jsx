@@ -17,7 +17,7 @@ import { driversAPI, vehiclesAPI, driverVehicleAssignmentsAPI } from '../api/ser
 import { branchesAPI, organizationsAPI } from '../api/services/organizations';
 import { fetchAllPages } from '../utils/fetchAllPages';
 import { useApi } from '../hooks/useApi';
-import { formatJalaliDateTime, toJalali } from '../utils/dateUtils';
+import { formatJalaliDateTime, tehranDateTimeToISOString, toJalali } from '../utils/dateUtils';
 
 const positions = [
   { value: 'driver',     label: 'راننده' },
@@ -246,7 +246,7 @@ export default function Drivers() {
       await driverVehicleAssignmentsAPI.create({
         driver: assignmentDriver.id,
         vehicle: Number(assignmentVehicle),
-        started_at: new Date(`${assignmentStartDate}T${assignmentStartTime}:00`).toISOString(),
+        started_at: tehranDateTimeToISOString(`${assignmentStartDate}T${assignmentStartTime}`),
       });
       await loadDriverAssignments(assignmentDriver.id);
       setAssignmentVehicle('');
