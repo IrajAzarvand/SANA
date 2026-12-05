@@ -403,7 +403,7 @@ export default function JalaliDatePicker({
           placeholder={placeholder}
           maxLength={showTime ? 18 : 10}
           required={required}
-          pattern="[0-9۰-۹]{4}/[0-9۰-۹]{2}/[0-9۰-۹]{2}"
+          pattern={showTime ? undefined : "[0-9۰-۹]{4}/[0-9۰-۹]{2}/[0-9۰-۹]{2}"}
           aria-invalid={Boolean(error || inputError)}
           aria-describedby={inputError ? `${timeInputId}-error` : undefined}
           dir="ltr"
