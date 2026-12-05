@@ -18,9 +18,10 @@ export default function GpsFreshness({ status, className = '' }) {
 
   const age = status.last_position_age_seconds;
   const fresh = Number.isFinite(age) && age >= 0 && age <= 5 * 60;
+  const freshnessClassName = fresh ? className : `${className} text-warning`;
 
   return (
-    <p className={className}>
+    <p className={freshnessClassName}>
       آخرین دریافت موقعیت: {formatJalaliDateTime(status.last_position_at)}
       {' — '}
       {fresh ? 'در پنج دقیقه اخیر' : 'قدیمی‌تر از پنج دقیقه'}
