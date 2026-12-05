@@ -4,7 +4,6 @@ import {
   RefreshCw, Search, WifiOff, X, CircleHelp,
 } from 'lucide-react';
 import apiClient from '../api/client';
-import { useAuth } from '../context/AuthContext';
 import { formatJalaliDateTime } from '../utils/dateUtils';
 import { TRACCAR_ATTRIBUTE_LABELS as ATTRIBUTE_LABELS } from '../utils/traccarAttributes';
 import LiveDeviceMap from '../../../sana-map/src/LiveDeviceMap';
@@ -53,7 +52,6 @@ function hasCoordinates(position) {
 }
 
 export default function Map() {
-  const { isPersonal } = useAuth();
   const [positions, setPositions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -182,9 +180,7 @@ export default function Map() {
         <div className="min-w-0">
           <h1 className="text-base font-semibold text-text-primary sm:text-lg">نقشه زنده</h1>
           <p className="mt-0.5 text-[11px] text-text-muted sm:text-xs">
-            {isPersonal
-              ? 'موقعیت و وضعیت لحظه‌ای دستگاه‌های شما'
-              : 'نمای لحظه‌ای موقعیت و وضعیت دستگاه‌های GPS'}
+            نمای لحظه‌ای موقعیت و وضعیت دستگاه‌های مجاز حساب شما
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2 text-[10px] text-text-muted">
@@ -215,7 +211,7 @@ export default function Map() {
       <section className="relative isolate z-0 flex min-h-[520px] flex-1 flex-col overflow-hidden rounded-2xl border border-border-base bg-bg-elevated shadow-sm sm:min-h-[580px]">
         <div className="absolute inset-0">
           <LiveDeviceMap
-            positions={positions}
+            positions={filteredDevices}
             provider={mapProvider}
             followPosition={activeFollowedDeviceId || false}
             onSelectDevice={setFollowedDeviceId}
@@ -234,46 +230,42 @@ export default function Map() {
           </div>
         </div>
 
-        {isPersonal && (
-          <>
-            <div className="absolute right-2 top-[126px] z-[1000] hidden w-[276px] bottom-[72px] flex-col overflow-hidden rounded-xl border border-white/10 bg-bg-elevated/95 shadow-xl backdrop-blur-md lg:flex">
-              <DeviceList
-                devices={filteredDevices}
-                selectedId={activeFollowedDeviceId}
-                search={search}
-                setSearch={setSearch}
-                statusFilter={statusFilter}
-                setStatusFilter={setStatusFilter}
-                onSelect={selectDevice}
-                total={positions.length}
-              />
-            </div>
+        <div className="absolute right-2 top-[126px] z-[1000] hidden w-[276px] bottom-[72px] flex-col overflow-hidden rounded-xl border border-white/10 bg-bg-elevated/95 shadow-xl backdrop-blur-md lg:flex">
+          <DeviceList
+            devices={filteredDevices}
+            selectedId={activeFollowedDeviceId}
+            search={search}
+            setSearch={setSearch}
+            statusFilter={statusFilter}
+            setStatusFilter={setStatusFilter}
+            onSelect={selectDevice}
+            total={positions.length}
+          />
+        </div>
 
-            <button
-              type="button"
-              onClick={() => setMobileListOpen((value) => !value)}
-              className="absolute right-2 top-[126px] z-[1000] flex items-center gap-2 rounded-lg border border-white/10 bg-bg-elevated/95 px-3 py-2 text-xs font-semibold text-text-primary shadow-lg backdrop-blur-md lg:hidden"
-            >
-              <CarFront size={15} />
-              دستگاه‌ها ({positions.length.toLocaleString('fa-IR')})
-              {mobileListOpen ? <X size={14} /> : <Search size={14} />}
-            </button>
+        <button
+          type="button"
+          onClick={() => setMobileListOpen((value) => !value)}
+          className="absolute right-2 top-[126px] z-[1000] flex items-center gap-2 rounded-lg border border-white/10 bg-bg-elevated/95 px-3 py-2 text-xs font-semibold text-text-primary shadow-lg backdrop-blur-md lg:hidden"
+        >
+          <CarFront size={15} />
+          دستگاه‌ها ({positions.length.toLocaleString('fa-IR')})
+          {mobileListOpen ? <X size={14} /> : <Search size={14} />}
+        </button>
 
-            {mobileListOpen && (
-              <div className="absolute inset-x-2 bottom-[68px] top-[172px] z-[1000] flex flex-col overflow-hidden rounded-xl border border-white/10 bg-bg-elevated/95 shadow-xl backdrop-blur-md lg:hidden">
-                <DeviceList
-                  devices={filteredDevices}
-                  selectedId={activeFollowedDeviceId}
-                  search={search}
-                  setSearch={setSearch}
-                  statusFilter={statusFilter}
-                  setStatusFilter={setStatusFilter}
-                  onSelect={selectDevice}
-                  total={positions.length}
-                />
-              </div>
-            )}
-          </>
+        {mobileListOpen && (
+          <div className="absolute inset-x-2 bottom-[68px] top-[172px] z-[1000] flex flex-col overflow-hidden rounded-xl border border-white/10 bg-bg-elevated/95 shadow-xl backdrop-blur-md lg:hidden">
+            <DeviceList
+              devices={filteredDevices}
+              selectedId={activeFollowedDeviceId}
+              search={search}
+              setSearch={setSearch}
+              statusFilter={statusFilter}
+              setStatusFilter={setStatusFilter}
+              onSelect={selectDevice}
+              total={positions.length}
+            />
+          </div>
         )}
 
         {selectedDevice && !mobileListOpen && (
@@ -345,7 +337,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
     <>
       <div className="shrink-0 border-b border-border-base p-3">
         <div className="mb-2 flex items-center justify-between">
-          <div className="text-xs font-bold text-text-primary">دستگاه‌های من</div>
+          <div className="text-xs font-bold text-text-primary">فهرست دستگاه‌ها</div>
           <span className="text-[10px] text-text-muted">{devices.length.toLocaleString('fa-IR')} از {total.toLocaleString('fa-IR')}</span>
         </div>
         <div className="relative">
