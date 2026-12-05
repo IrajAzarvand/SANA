@@ -379,7 +379,11 @@ class DashboardStatsView(APIView):
                 stopped += 1
 
         last_position_at = max(
-            (received_at for received_at, _position in position_by_device.values()),
+            (
+                received_at
+                for received_at, _position in position_by_device.values()
+                if received_at <= now
+            ),
             default=None,
         )
         return {
