@@ -43,6 +43,7 @@ test('rejects invalid Gregorian date-only values', () => {
   assert.equal(parseGregorianDate('2026-13-01'), null);
   assert.equal(parseGregorianDate('2026-02-28')?.getDate(), 28);
   assert.equal(parseGregorianDate('2026-01-02T12:00:00')?.getDate(), 2);
+  assert.equal(parseGregorianDate('2026-03-08T02:30:00'), null);
 });
 
 test('interprets instants and report date-time fields in Asia/Tehran', () => {
