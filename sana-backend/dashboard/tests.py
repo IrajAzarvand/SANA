@@ -307,7 +307,7 @@ class PersonalDashboardGPSStatusTests(TestCase):
         archived_device = self.make_accessible_device('860000000000307')
         archived_device.is_archived = True
         archived_device.save(update_fields=['is_archived'])
-        vehicle = Vehicle.objects.create(
+        Vehicle.objects.create(
             plate='11الف111', owner_user=self.user, is_archived=True
         )
         self.client.force_authenticate(user=self.user)
