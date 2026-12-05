@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatJalaliDateTime } from '../utils/dateUtils';
+import { formatJalaliDateTime, formatTehranDateTimeLocal, tehranDateTimeToISOString } from '../utils/dateUtils';
 import { Activity, CalendarClock, ChevronLeft, ChevronRight, CircleAlert, Download, Gauge, Play, Search, SkipBack, SkipForward } from 'lucide-react';
 import apiClient from '../api/client';
 import { TRACCAR_ATTRIBUTE_LABELS as attributeLabels } from '../utils/traccarAttributes';
@@ -7,31 +7,11 @@ import JalaliDatePicker from './JalaliDatePicker';
 import LiveDeviceMap from '../../../sana-map/src/LiveDeviceMap';
 import { MAP_PROVIDER, MAP_PROVIDERS } from '../../../sana-map/src/config';
 
-const dateTimeLocal = (value) => {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 16);
-};
+const dateTimeLocal = (value) => formatTehranDateTimeLocal(value);
 const datePart = (value) => value ? value.slice(0, 10) : '';
 const timePart = (value) => value ? value.slice(11, 16) : '';
 const composeDateTime = (date, time) => date && time ? `${date}T${time}` : '';
-const parseLocalDateTime = (value) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value || '');
-  if (!match) return null;
-  const [, year, month, day, hour, minute] = match.map((part, index) => index ? Number(part) : part);
-  const date = new Date(year, month - 1, day, hour, minute, 0, 0);
-  if (
-    date.getFullYear() !== year || date.getMonth() !== month - 1 ||
-    date.getDate() !== day || date.getHours() !== hour || date.getMinutes() !== minute
-  ) return null;
-  return date;
-};
-const toApiDate = (value) => {
-  const date = parseLocalDateTime(value);
-  return date ? date.toISOString() : ''; 
-};
+const toApiDate = (value) => tehranDateTimeToISOString(value);
 const formatDate = (value) => value ? formatJalaliDateTime(value) : '—';
 const formatNumeric = (value, maximumFractionDigits = 2) => {
   if (value === null || value === undefined || value === '') return '—';
@@ -305,13 +285,13 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       setError('ابتدا یک دستگاه را از فهرست انتخاب کنید.');
       return;
     }
-    const startDate = parseLocalDateTime(from);
-    const endDate = parseLocalDateTime(to);
+    const startDate = toApiDate(from);
+    const endDate = toApiDate(to);
     if (!startDate || !endDate) {
       setError('تاریخ و ساعت شروع و پایان را کامل انتخاب کنید.');
       return;
     }
-    if (startDate.getTime() > endDate.getTime()) {
+    if (new Date(startDate).getTime() > new Date(endDate).getTime()) {
       setError('زمان شروع باید قبل از زمان پایان باشد.');
       return;
     }
@@ -330,8 +310,8 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       do {
         const params = {
           device_id: deviceId,
-          from: toApiDate(from),
-          to: toApiDate(to),
+          from: startDate,
+          to: endDate,
         };
         if (cursor) Object.assign(params, cursor);
         const { data } = await apiClient.get('/devices/report-history/', {

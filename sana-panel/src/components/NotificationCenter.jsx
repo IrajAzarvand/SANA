@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bell, Check, ExternalLink, LoaderCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { notificationsAPI } from '../api/services/fleet';
+import { formatJalaliDateTime } from '../utils/dateUtils';
 
 const alertKey = (alert) => `${alert.device_id}:${alert.id}`;
 
@@ -287,7 +288,7 @@ export default function NotificationCenter() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-xs font-medium text-text-primary">{item.title}</span>
                     <span className="mt-1 block text-[11px] text-text-muted">{item.message}</span>
-                    <span className="mt-1 block text-[10px] text-text-muted">{item.created_at ? new Date(item.created_at).toLocaleString('fa-IR') : 'زمان نامشخص'}</span>
+                    <span className="mt-1 block text-[10px] text-text-muted">{item.created_at ? formatJalaliDateTime(item.created_at) : 'زمان نامشخص'}</span>
                   </span>
                   {updating === item.notification_key ? <LoaderCircle size={14} className="animate-spin text-text-muted" /> : !item.is_read ? <Check size={14} className="text-text-muted" /> : null}
                 </button>
