@@ -346,6 +346,72 @@ class DriverVehicleAssignmentApiTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data.get('results', response.data), [])
 
+    def test_assignment_history_identity_fields_cannot_be_modified(self):
+        assignment = DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+        other_driver = Driver.objects.create(
+            organization=self.organization,
+            branch=self.branch,
+            first_name='راننده',
+            last_name='دوم',
+            mobile='09120000326',
+        )
+        other_vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=self.branch,
+            plate='۲۸الف۳۲۸',
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        attempts = (
+            {'driver': other_driver.pk},
+            {'vehicle': other_vehicle.pk},
+            {'started_at': (assignment.started_at + timedelta(minutes=5)).isoformat()},
+        )
+        for payload in attempts:
+            response = self.client.patch(
+                f'/api/driver-vehicle-assignments/{assignment.pk}/',
+                payload,
+                format='json',
+            )
+            self.assertEqual(response.status_code, 400, response.data)
+
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.driver_id, self.driver.pk)
+        self.assertEqual(assignment.vehicle_id, self.vehicle.pk)
+
+    def test_ended_assignment_cannot_be_reopened_or_retimed(self):
+        original_end = timezone.now() - timedelta(minutes=30)
+        assignment = DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+            ended_at=original_end,
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/driver-vehicle-assignments/{assignment.pk}/',
+            {'ended_at': None},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.ended_at, original_end)
+
+        response = self.client.patch(
+            f'/api/driver-vehicle-assignments/{assignment.pk}/',
+            {'ended_at': (original_end + timedelta(minutes=5)).isoformat()},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.ended_at, original_end)
+
     def test_assignment_records_cannot_be_hard_deleted(self):
         assignment = DriverVehicleAssignment.objects.create(
             driver=self.driver,

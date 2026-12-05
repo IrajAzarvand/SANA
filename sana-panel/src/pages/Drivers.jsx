@@ -201,8 +201,8 @@ export default function Drivers() {
   };
 
   const loadDriverAssignments = async (driverId) => {
-    const result = await driverVehicleAssignmentsAPI.list({ driver: driverId });
-    setDriverAssignments(Array.isArray(result) ? result : result.results || []);
+    const result = await fetchAllPages(driverVehicleAssignmentsAPI.list, { driver: driverId });
+    setDriverAssignments(result);
   };
 
   const openDriverAssignmentHistory = async (driver) => {
