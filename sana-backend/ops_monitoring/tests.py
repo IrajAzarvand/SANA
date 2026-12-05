@@ -140,7 +140,8 @@ class GPSMonitoringPermissionsTests(TestCase):
                 "/api/gps-monitor/logs/",
                 HTTP_ACCEPT="text/event-stream",
             )
-            chunks = list(response.streaming_content)
+            stream = iter(response.streaming_content)
+            chunks = [next(stream) for _ in range(15)]
             response.close()
 
         payloads = [
