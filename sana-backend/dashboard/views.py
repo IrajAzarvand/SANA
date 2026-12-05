@@ -340,6 +340,7 @@ class DashboardStatsView(APIView):
             if imei in authorized_by_imei:
                 traccar_by_id[traccar_id] = item
 
+        now = timezone.now()
         position_by_device = {}
         for position in positions:
             try:
@@ -353,11 +354,12 @@ class DashboardStatsView(APIView):
                 continue
             if timezone.is_naive(received_at):
                 received_at = timezone.make_aware(received_at)
+            if received_at > now:
+                continue
             previous = position_by_device.get(traccar_id)
             if previous is None or received_at > previous[0]:
                 position_by_device[traccar_id] = (received_at, position)
 
-        now = timezone.now()
         online = moving = stopped = 0
         for traccar_id, traccar_device in traccar_by_id.items():
             current = position_by_device.get(traccar_id)
