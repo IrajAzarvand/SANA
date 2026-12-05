@@ -273,6 +273,76 @@ class DriverVehicleAssignmentApiTests(TestCase):
         self.assertIn(own_assignment.pk, ids)
         self.assertNotIn(other_assignment.pk, ids)
 
+
+    def test_assignment_history_includes_vehicle_and_full_datetime_fields(self):
+        started_at = timezone.now() - timedelta(days=2, hours=3)
+        ended_at = timezone.now() - timedelta(days=1, hours=2)
+        assignment = DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=started_at,
+            ended_at=ended_at,
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.get(
+            '/api/driver-vehicle-assignments/',
+            {'driver': self.driver.pk},
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        results = response.data.get('results', response.data)
+        self.assertEqual(len(results), 1)
+        item = results[0]
+        self.assertEqual(item['id'], assignment.pk)
+        self.assertEqual(item['vehicle_plate'], self.vehicle.plate)
+        self.assertEqual(item['started_at'], started_at.isoformat().replace('+00:00', 'Z'))
+        self.assertEqual(item['ended_at'], ended_at.isoformat().replace('+00:00', 'Z'))
+
+    def test_personal_user_cannot_view_any_assignment_history(self):
+        DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+        self.client.force_authenticate(user=self.personal_user)
+
+        response = self.client.get(
+            '/api/driver-vehicle-assignments/',
+            {'driver': self.driver.pk},
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data.get('results', response.data), [])
+
+    def test_branch_manager_cannot_bypass_branch_scope_with_driver_filter(self):
+        other_branch_driver = Driver.objects.create(
+            organization=self.organization,
+            branch=self.other_branch,
+            first_name='راننده',
+            last_name='شعبه دیگر',
+            mobile='09120000325',
+        )
+        other_branch_vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=self.other_branch,
+            plate='۲۷الف۳۲۷',
+        )
+        DriverVehicleAssignment.objects.create(
+            driver=other_branch_driver,
+            vehicle=other_branch_vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+        self.client.force_authenticate(user=self.branch_manager)
+
+        response = self.client.get(
+            '/api/driver-vehicle-assignments/',
+            {'driver': other_branch_driver.pk},
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data.get('results', response.data), [])
+
     def test_assignment_records_cannot_be_hard_deleted(self):
         assignment = DriverVehicleAssignment.objects.create(
             driver=self.driver,
