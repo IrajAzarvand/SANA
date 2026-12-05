@@ -162,6 +162,13 @@ export function parseGregorianDate(value) {
   return new Date(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
 }
 
+export function nextGregorianDate(value) {
+  const date = parseGregorianDate(value);
+  if (!date) return '';
+  const next = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate() + 1));
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`;
+}
+
 export function formatTehranDateTimeLocal(value) {
   const parts = getTehranParts(value);
   if (!parts) return '';
