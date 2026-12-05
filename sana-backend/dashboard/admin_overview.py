@@ -38,7 +38,10 @@ def _cpu_stats():
             line = Path("/proc/stat").read_text().splitlines()[0]
             values = [int(value) for value in line.split()[1:]]
             idle = values[3] + (values[4] if len(values) > 4 else 0)
-            return sum(values), idle
+                        # Linux reports guest and guest_nice separately even though they are
+            # already included in user and nice. Exclude those trailing fields
+            # to avoid double-counting CPU time.
+            return sum(values[:8]), idle
         except (OSError, ValueError, IndexError):
             return None
 
