@@ -102,6 +102,81 @@ class GPSMonitoringPermissionsTests(TestCase):
         self.assertTrue(any("--unit=postgresql@*.service" in command for command in commands))
         self.assertTrue(any("--priority=warning" in command for command in commands))
 
+    def test_reader_io_failure_stops_child_process_group(self):
+        self.client.force_authenticate(user=self.site_admin)
+
+        class BrokenStdout:
+            def __iter__(self):
+                raise OSError("synthetic pipe read failure")
+
+            def close(self):
+                pass
+
+        class FakeProcess:
+            next_pid = 2000
+
+            def __init__(self):
+                self.pid = FakeProcess.next_pid
+                FakeProcess.next_pid += 1
+                self.stdout = BrokenStdout()
+                self.return_code = None
+
+            def wait(self, timeout=None):
+                return self.return_code
+
+            def poll(self):
+                return self.return_code
+
+            def terminate(self):
+                self.return_code = -15
+
+            def kill(self):
+                self.return_code = -9
+
+        class ImmediateThread:
+            def __init__(self, target, args=(), name=None, daemon=None):
+                self.target = target
+                self.args = args
+
+            def start(self):
+                self.target(*self.args)
+
+            def join(self, timeout=None):
+                pass
+
+        processes = []
+
+        def fake_popen(*args, **kwargs):
+            process = FakeProcess()
+            processes.append(process)
+            return process
+
+        def stop_process_group(pid, signum):
+            process = next(item for item in processes if item.pid == pid)
+            process.return_code = -15
+
+        with patch("ops_monitoring.views.shutil.which", return_value="/usr/bin/journalctl"), patch(
+            "ops_monitoring.views.subprocess.Popen", side_effect=fake_popen
+        ), patch("ops_monitoring.views.os.killpg", side_effect=stop_process_group) as killpg, patch(
+            "ops_monitoring.views.threading.Thread", ImmediateThread
+        ):
+            response = self.client.get(
+                "/api/gps-monitor/logs/",
+                HTTP_ACCEPT="text/event-stream",
+            )
+            stream = iter(response.streaming_content)
+            chunks = [next(stream) for _ in range(5)]
+            response._iterator.close()
+
+        self.assertEqual(len(processes), 5)
+        self.assertEqual(killpg.call_count, 5)
+        self.assertTrue(all(process.return_code is not None for process in processes))
+        combined = "".join(
+            chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
+            for chunk in chunks
+        )
+        self.assertEqual(combined.count('"status": "error"'), 5)
+
     def test_live_source_exit_reports_error_for_that_source_only(self):
         import json
 
