@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Activity, Building2, Car, Cpu, Users, Radio, WifiOff, Navigation,
-  Gauge, Search, ArrowUpLeft, RefreshCw, ChevronDown, ChevronUp,
+  Activity, Building2, Car, Cpu, Users, Navigation,
+  Search, ArrowUpLeft, RefreshCw, ChevronDown, ChevronUp,
   AlertTriangle, FileText,
 } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
@@ -246,7 +246,7 @@ export default function CompanyDashboard({ stats, onRefresh }) {
                         <div className="rounded-lg bg-bg-base px-3 py-2"><div className="text-[10px] text-text-muted">خودرو</div><div className="mt-1 text-lg font-bold tabular-nums text-text-primary">{number(branch.vehicles)}</div></div>
                         <div className="rounded-lg bg-bg-base px-3 py-2"><div className="text-[10px] text-text-muted">راننده</div><div className="mt-1 text-lg font-bold tabular-nums text-text-primary">{number(branch.drivers)}</div></div>
                         <div className="rounded-lg bg-bg-base px-3 py-2"><div className="text-[10px] text-text-muted">دستگاه مجاز</div><div className="mt-1 text-lg font-bold tabular-nums text-text-primary">{number(branch.devices)}</div></div>
-                        <div className="rounded-lg bg-bg-base px-3 py-2"><div className="text-[10px] text-text-muted">GPS آنلاین</div><div className="mt-1 text-lg font-bold tabular-nums ${available ? 'text-success' : 'text-text-muted'}">{available ? number(branchGps.online) : '—'}</div></div>
+                        <div className="rounded-lg bg-bg-base px-3 py-2"><div className="text-[10px] text-text-muted">GPS آنلاین</div><div className={`mt-1 text-lg font-bold tabular-nums ${available ? 'text-success' : 'text-text-muted'}`}>{available ? number(branchGps.online) : '—'}</div></div>
                       </div>
                       <span className="self-end text-text-muted lg:self-center">{isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</span>
                     </div>
