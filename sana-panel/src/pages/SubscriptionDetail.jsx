@@ -25,7 +25,7 @@ import { organizationsAPI } from '../api/services/organizations';
 import { devicesAPI } from '../api/services/fleet';
 import { usersAPI } from '../api/services/fleet';
 import { useApi } from '../hooks/useApi';
-import { formatJalaliDateTime, toJalali, toPersianDigits, todayGregorian } from '../utils/dateUtils';
+import { formatJalaliDateTime, nextGregorianDate, toJalali, toPersianDigits, todayGregorian } from '../utils/dateUtils';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchAllPages } from '../utils/fetchAllPages';
 
@@ -1547,7 +1547,7 @@ export default function SubscriptionDetail() {
               }
               return <div key={p.id} className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 bg-bg-base border border-border-base rounded-field">
                 <Input type="number" label="مبلغ دریافتی" value={payment.amount} onChange={(e) => updateEditPayment(p.id,'amount',e.target.value)} />
-                <JalaliDatePicker label="تاریخ واقعی دریافت وجه" value={payment.payment_date} onChange={(val) => updateEditPayment(p.id,'payment_date',val)} />
+                <JalaliDatePicker label="تاریخ واقعی دریافت وجه" value={payment.payment_date} maxDate={todayGregorian()} onChange={(val) => updateEditPayment(p.id,'payment_date',val)} />
                 <Input label="توضیحات" value={payment.description || ''} onChange={(e) => updateEditPayment(p.id,'description',e.target.value)} />
               </div>;
             })}
@@ -1601,7 +1601,11 @@ export default function SubscriptionDetail() {
               onChange={(val) => {
                 setRenewForm({ ...renewForm, new_end_date: val });
               }}
-              minDate={subscription.end_date}
+              minDate={nextGregorianDate(
+                subscription.end_date && subscription.end_date > todayGregorian()
+                  ? subscription.end_date
+                  : todayGregorian()
+              )}
               required
             />
             <Input
@@ -1687,6 +1691,7 @@ export default function SubscriptionDetail() {
               <JalaliDatePicker
                 label="تاریخ واقعی دریافت وجه"
                 value={renewPaymentDraft.payment_date}
+                maxDate={todayGregorian()}
                 onChange={(val) => setRenewPaymentDraft({ ...renewPaymentDraft, payment_date: val })}
               />
               <Input
