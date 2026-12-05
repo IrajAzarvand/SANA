@@ -2256,6 +2256,8 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
     ).all()
     serializer_class = DriverVehicleAssignmentSerializer
     permission_classes = [IsAuthenticated]
+    # Assignment rows are historical records; expose no hard-delete endpoint.
+    http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']
     filter_backends = [filters.OrderingFilter]
     ordering_fields = ['started_at', 'ended_at', 'created_at']
 

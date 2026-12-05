@@ -598,7 +598,7 @@ class DriverVehicleAssignment(models.Model):
     )
     vehicle = models.ForeignKey(
         Vehicle,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='driver_assignments',
         verbose_name='خودرو',
     )
