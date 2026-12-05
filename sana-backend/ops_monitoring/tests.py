@@ -49,7 +49,59 @@ class GPSMonitoringPermissionsTests(TestCase):
             {"gps", "traccar", "backend", "postgres", "system"},
         )
         self.assertIn("--unit=traccar.service", STREAM_COMMANDS["traccar"])
-        self.assertIn("--unit=sana-backend.service", STREAM_COMMANDS["backend"])
+        self.assertIn("--unit=sana-backend-production.service", STREAM_COMMANDS["backend"])
+        self.assertIn("--unit=postgresql@*.service", STREAM_COMMANDS["postgres"])
+
+    def test_source_filter_does_not_stop_background_readers(self):
+        self.client.force_authenticate(user=self.site_admin)
+
+        class FakeProcess:
+            def __init__(self):
+                self.stdout = io.StringIO("synthetic source log line\\n")
+            def wait(self, timeout=None):
+                return 0
+            def poll(self):
+                return 0
+            def terminate(self):
+                pass
+            def kill(self):
+                pass
+
+        class ImmediateThread:
+            def __init__(self, target, args=(), name=None, daemon=None):
+                self.target = target
+                self.args = args
+            def start(self):
+                self.target(*self.args)
+            def join(self, timeout=None):
+                pass
+
+        with patch("ops_monitoring.views.shutil.which", return_value="/usr/bin/journalctl"), patch(
+            "ops_monitoring.views.subprocess.Popen", side_effect=lambda *args, **kwargs: FakeProcess()
+        ) as popen, patch("ops_monitoring.views.threading.Thread", ImmediateThread):
+            response = self.client.get(
+                "/api/gps-monitor/logs/?source=backend",
+                HTTP_ACCEPT="text/event-stream",
+            )
+            stream = iter(response.streaming_content)
+            chunks = [next(stream) for _ in range(15)]
+            stream.close()
+            response.close()
+
+        self.assertEqual(popen.call_count, 5)
+        combined = "".join(
+            chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
+            for chunk in chunks
+        )
+        for source in ("gps", "traccar", "backend", "postgres", "system"):
+            with self.subTest(source=source):
+                self.assertIn('"source": "' + source + '"', combined)
+        commands = [call.args[0] for call in popen.call_args_list]
+        self.assertTrue(any("--unit=sana-gps.service" in command for command in commands))
+        self.assertTrue(any("--unit=traccar.service" in command for command in commands))
+        self.assertTrue(any("--unit=sana-backend-production.service" in command for command in commands))
+        self.assertTrue(any("--unit=postgresql@*.service" in command for command in commands))
+        self.assertTrue(any("--priority=warning" in command for command in commands))
 
     def test_network_capture_uses_a_dedicated_validating_helper(self):
         self.assertEqual(
