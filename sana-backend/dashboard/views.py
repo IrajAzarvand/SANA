@@ -115,7 +115,6 @@ class DashboardStatsView(APIView):
                 organization_id=org, now=now
             ).filter(
                 branch_id=OuterRef('branch_id'),
-                branch__status='active',
                 device__vehicle_id=OuterRef('pk'),
                 device__is_archived=False,
             )
