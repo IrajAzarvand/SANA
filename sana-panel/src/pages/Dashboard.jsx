@@ -1,55 +1,129 @@
 import { useCallback } from 'react';
-import { formatJalaliDate } from '../utils/dateUtils';
+import { formatJalaliDate, formatJalaliDateTime } from '../utils/dateUtils';
 import {
-  Truck, Navigation, WifiOff, AlertTriangle, Building2, Cpu, Car, Bell, Users,
+  Truck, Navigation, WifiOff, AlertTriangle, Cpu, Car,
   Activity, Radio, Signal, FileText, ArrowUpLeft,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
-import StatCard from '../components/StatCard';
 import Card from '../components/Card';
 import Badge from '../components/Badge';
-import MovementChart from '../components/MovementChart';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorState from '../components/ErrorState';
 import { useAuth } from '../context/AuthContext';
 import { dashboardAPI } from '../api/services/dashboard';
+import { notificationsAPI } from '../api/services/fleet';
+import GpsFreshness from '../components/GpsFreshness';
 import { useApi } from '../hooks/useApi';
 import AdminDashboard from './AdminDashboard';
 import CompanyDashboard from './CompanyDashboard';
 import BranchManagerDashboard from './BranchManagerDashboard';
 
-// داده‌ی Mock نمودار (تا وقتی Ingestion Server راه بیفته)
-import { movementData, recentAlerts, recentTrips, movingVehicles } from '../data/mockData';
+
+const gpsEventTitles = {
+  alarm: 'هشدار دستگاه',
+  deviceOffline: 'قطع ارتباط دستگاه',
+  deviceOnline: 'اتصال مجدد دستگاه',
+  deviceUnknown: 'وضعیت ارتباط نامشخص',
+  deviceInactive: 'عدم فعالیت دستگاه',
+  deviceOverspeed: 'سرعت غیرمجاز',
+  overspeed: 'سرعت غیرمجاز',
+  deviceMoving: 'شروع حرکت',
+  deviceStopped: 'توقف خودرو',
+  geofenceEnter: 'ورود به محدوده',
+  geofenceExit: 'خروج از محدوده',
+};
+
+function PersonalRecentAlerts() {
+  const fetchRecentAlerts = useCallback(async () => {
+    const { businessResult, gpsResult } = await notificationsAPI.list();
+    if (businessResult.status === 'rejected' && gpsResult.status === 'rejected') {
+      throw new Error('دریافت اعلان‌ها ناموفق بود.');
+    }
+
+    const businessItems = businessResult.status === 'fulfilled'
+      ? (businessResult.value?.results || []).map((item) => ({
+          id: `business-${item.id}`,
+          title: item.title || 'اعلان حساب کاربری',
+          message: item.message || '',
+          created_at: item.created_at,
+          is_read: Boolean(item.is_read),
+          category: 'business',
+        }))
+      : [];
+    const gpsItems = gpsResult.status === 'fulfilled'
+      ? (gpsResult.value?.results || []).map((item) => ({
+          id: `gps-${item.device_id}-${item.id}`,
+          title: gpsEventTitles[item.type] || 'رویداد GPS',
+          message: item.vehicle_plate ? `خودرو: ${item.vehicle_plate}` : 'رویداد از دستگاه مجاز دریافت شد',
+          created_at: item.event_time,
+          is_read: item.status !== 'unread',
+          category: 'gps',
+        }))
+      : [];
+
+    const items = [...businessItems, ...gpsItems].sort((a, b) => (
+      (Date.parse(b.created_at || '') || 0) - (Date.parse(a.created_at || '') || 0)
+    ));
+    return {
+      items: items.slice(0, 4),
+      partialFailure: businessResult.status === 'rejected' || gpsResult.status === 'rejected',
+    };
+  }, []);
+
+  const { data, loading, error, refetch } = useApi(fetchRecentAlerts, []);
+  const items = data?.items || [];
+
+  return (
+    <Card
+      title="آخرین هشدارها و اعلان‌ها"
+      subtitle="رویدادهای واقعی دستگاه‌ها و اعلان‌های حساب شما"
+      action={<Link to="/panel/alerts" className="text-xs font-medium text-brand-400 hover:text-brand-300">مشاهده همه ←</Link>}
+    >
+      {loading && !data ? (
+        <LoadingSpinner />
+      ) : error && !data ? (
+        <ErrorState error={error} onRetry={refetch} />
+      ) : (
+        <div className="space-y-3">
+          {data?.partialFailure && (
+            <p className="rounded-lg border border-warning/25 bg-warning/5 px-3 py-2 text-xs text-text-secondary">
+              بخشی از اعلان‌ها موقتاً در دسترس نیست.
+            </p>
+          )}
+          {items.length === 0 ? (
+            <div className="rounded-xl bg-bg-base px-4 py-6 text-center text-sm text-text-muted">
+              هنوز هشدار یا اعلان تازه‌ای ثبت نشده است.
+            </div>
+          ) : items.map((item) => (
+            <div key={item.id} className="flex items-start gap-3 rounded-xl border border-border-base bg-bg-base p-3">
+              <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${item.category === 'gps' ? 'bg-info/10 text-info' : 'bg-brand-500/10 text-brand-400'}`}>
+                {item.category === 'gps' ? <Radio size={17} /> : <FileText size={17} />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-text-primary">{item.title}</span>
+                  <Badge variant={item.is_read ? 'neutral' : 'warning'}>{item.is_read ? 'خوانده‌شده' : 'جدید'}</Badge>
+                </div>
+                {item.message && <p className="mt-1 text-xs leading-5 text-text-secondary">{item.message}</p>}
+                <p className="mt-1 text-[10px] text-text-muted">{item.created_at ? formatJalaliDateTime(item.created_at) : 'زمان نامشخص'}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
 
 function CustomerDashboard() {
-  const { isSiteAdmin, isMainUser, isPersonal, isBranchManager, user } = useAuth();
+  const { isMainUser, isPersonal, isBranchManager, user } = useAuth();
 
   const fetchStats = useCallback(async () => {
     return await dashboardAPI.getStats();
   }, []);
 
   const { data: stats, loading, error, refetch } = useApi(fetchStats, []);
-
-  const severityMap = {
-    danger:  { variant: 'danger',  icon: '⚠️' },
-    warning: { variant: 'warning', icon: '⚡' },
-    info:    { variant: 'info',    icon: 'ℹ️' },
-  };
-
-  const getTitle = () => {
-    if (isSiteAdmin) return 'داشبورد مدیریت سامانه';
-    if (isPersonal) return 'داشبورد شخصی';
-    if (isBranchManager) return `داشبورد شعبه ${user?.branch_name || ''}`;
-    return 'داشبورد سازمان';
-  };
-
-  const getSubtitle = () => {
-    if (isSiteAdmin) return 'نمای کلی سامانه سانا — امروز';
-    if (isPersonal) return 'خلاصه وضعیت خودروهای شما — امروز';
-    if (isBranchManager) return 'خلاصه وضعیت ناوگان شعبه — امروز';
-    return 'خلاصه وضعیت ناوگان — امروز';
-  };
 
   if (loading) {
     return (
@@ -72,11 +146,8 @@ function CustomerDashboard() {
   if (isMainUser) return <CompanyDashboard stats={stats} onRefresh={refetch} />;
   if (isBranchManager) return <BranchManagerDashboard stats={stats} user={user} onRefresh={refetch} />;
 
-  // محاسبه آمار
   const gpsStatus = stats?.gps_status;
   const gpsAvailable = gpsStatus?.available === true;
-  const isDevicesActive = gpsAvailable ? Number(gpsStatus.online || 0) : '—';
-  const isDevicesOffline = gpsAvailable ? Number(gpsStatus.offline || 0) : '—';
 
   if (isPersonal) {
     const gpsTotal = Number(gpsStatus?.total ?? stats?.devices ?? 0);
@@ -183,10 +254,7 @@ function CustomerDashboard() {
               <p className="mt-1 text-xs text-text-muted">اطلاعات اتصال و حرکت دریافت‌شده از سامانه GPS</p>
             </div>
             {gpsAvailable && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-success/20 bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success">
-                <span className="h-1.5 w-1.5 rounded-full bg-success" />
-                اطلاعات به‌روز
-              </span>
+              <GpsFreshness status={gpsStatus} className="text-[11px] leading-5 text-text-muted" />
             )}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -353,248 +421,13 @@ function CustomerDashboard() {
             </div>
           )}
         </section>
+
+        <PersonalRecentAlerts />
       </div>
     );
   }
 
-  return (
-    <div className="space-y-6">
-
-      <PageHeader title={getTitle()} subtitle={getSubtitle()} />
-      {/* هشدار قرارداد نزدیک به انقضا — فقط برای کاربران سازمانی و شخصی */}
-      {!isSiteAdmin && stats?.current_subscription?.is_expiring_soon && (
-        <div className="bg-warning/10 border border-warning/30 rounded-card p-4 flex items-start gap-3">
-          <AlertTriangle size={20} className="text-warning flex-shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <h4 className="text-sm font-semibold text-warning mb-1">
-              قرارداد شما به‌زودی منقضی می‌شود
-            </h4>
-            <p className="text-xs text-text-secondary leading-relaxed">
-              قرارداد
-              <span className="font-mono mx-1">{stats.current_subscription.contract_number}</span>
-              تا
-              <span className="font-bold text-warning mx-1">
-                {stats.current_subscription.days_until_expiry} روز دیگر
-              </span>
-              منقضی می‌شود. لطفاً برای تمدید با پشتیبانی سانا تماس بگیرید.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* KPIهای ادمین کل */}
-      {isSiteAdmin && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard
-            title="کل شرکت‌ها"
-            value={stats.companies || 0}
-            icon={Building2}
-            color="brand"
-          />
-          <StatCard
-            title="کل دستگاه‌ها"
-            value={stats.devices || 0}
-            icon={Cpu}
-            color="info"
-          />
-          <StatCard
-            title="کل کاربران"
-            value={stats.users || 0}
-            icon={Users}
-            color="success"
-          />
-          <StatCard
-            title="نزدیک به انقضا"
-            value={stats.subscriptions_expiring_soon || 0}
-            icon={AlertTriangle}
-            color={stats.subscriptions_expiring_soon > 0 ? 'warning' : 'muted'}
-          />
-        </div>
-      )}
-
-      {/* KPIهای مدیر شرکت / شعبه */}
-      {!isSiteAdmin && !isPersonal && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard title="خودروها"        value={stats.vehicles || 0}  icon={Truck}         color="brand" />
-          <StatCard title="دستگاه‌های آنلاین" value={isDevicesActive} icon={Cpu} color="success" />
-          <StatCard title="دستگاه‌های آفلاین" value={isDevicesOffline} icon={WifiOff} color="muted" />
-          <StatCard title="کل دستگاه‌ها" value={stats.devices || 0} icon={Activity} color="info" />
-        </div>
-      )}
-
-      {/* KPIهای مشتری شخصی */}
-      {isPersonal && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard title="خودروهای من"     value={stats.vehicles || 0}   icon={Car}    color="brand" />
-          <StatCard title="دستگاه‌های من"    value={stats.devices || 0}    icon={Cpu}    color="info" />
-          <StatCard title="دستگاه‌های آنلاین" value={isDevicesActive} icon={Cpu} color="success" />
-          <StatCard title="هشدارهای امروز"  value={3}                       icon={Bell}   color="warning" />
-        </div>
-      )}
-
-      {/* نمودار */}
-      {!isPersonal && (
-        <Card
-          title="حرکت خودروها در ۲۴ ساعت گذشته"
-          subtitle="تعداد خودروها به تفکیک وضعیت (داده‌ی نمونه تا فعال‌سازی Ingestion)"
-          action={
-            <div className="flex items-center gap-3 text-xs">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-brand-500"></span>
-                <span className="text-text-secondary">در حال حرکت</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-warning"></span>
-                <span className="text-text-secondary">متوقف</span>
-              </div>
-            </div>
-          }
-        >
-          <MovementChart data={movementData} />
-        </Card>
-      )}
-
-      {isPersonal && (
-        <Card title="مسافت خودروهای من در ۲۴ ساعت گذشته" subtitle="کیلومتر طي‌شده (داده‌ی نمونه)">
-          <MovementChart data={movementData} />
-        </Card>
-      )}
-
-      {/* آخرین هشدارها + خودروهای در حال حرکت */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-
-        <Card
-          title={isPersonal ? 'آخرین هشدارهای من' : 'آخرین هشدارها'}
-          subtitle="۵ هشدار اخیر (داده‌ی نمونه)"
-          className="lg:col-span-2"
-          action={
-            <Link to="/panel/alerts" className="text-xs text-brand-400 hover:text-brand-500 transition-colors">
-              مشاهده همه ←
-            </Link>
-          }
-        >
-          <div className="space-y-3">
-            {recentAlerts.slice(0, isPersonal ? 3 : 5).map((alert) => {
-              const sev = severityMap[alert.severity] || severityMap.info;
-              return (
-                <div
-                  key={alert.id}
-                  className="flex items-start gap-3 p-3 rounded-field bg-bg-base border border-border-base hover:border-border-strong transition-colors"
-                >
-                  <div className={`w-9 h-9 rounded-field flex items-center justify-center text-base flex-shrink-0
-                    ${alert.severity === 'danger'  ? 'bg-danger/10'  : ''}
-                    ${alert.severity === 'warning' ? 'bg-warning/10' : ''}
-                    ${alert.severity === 'info'    ? 'bg-info/10'    : ''}
-                  `}>
-                    {sev.icon}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-sm font-medium text-text-primary font-mono">{alert.vehicle}</span>
-                      <Badge variant={sev.variant}>
-                        {alert.severity === 'danger'  ? 'بحرانی' : ''}
-                        {alert.severity === 'warning' ? 'هشدار'  : ''}
-                        {alert.severity === 'info'    ? 'اطلاع'  : ''}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-text-secondary truncate">{alert.message}</p>
-                    <div className="flex items-center gap-3 mt-1.5 text-[10px] text-text-muted">
-                      <span>{alert.driver}</span>
-                      <span>•</span>
-                      <span>{alert.time}</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </Card>
-
-        <Card
-          title={isPersonal ? 'خودروهای من' : 'خودروهای در حال حرکت'}
-          subtitle={`${isPersonal ? 2 : movingVehicles.length} خودرو (داده‌ی نمونه)`}
-          action={
-            <Link to="/panel/map" className="text-xs text-brand-400 hover:text-brand-500 transition-colors">
-              نقشه ←
-            </Link>
-          }
-        >
-          <div className="space-y-3">
-            {(isPersonal ? movingVehicles.slice(0, 2) : movingVehicles).map((v) => (
-              <div
-                key={v.id}
-                className="flex items-center gap-3 p-3 rounded-field bg-bg-base border border-border-base"
-              >
-                <div className={`w-9 h-9 rounded-field flex items-center justify-center flex-shrink-0
-                  ${v.status === 'moving' ? 'bg-brand-900/40' : 'bg-warning/10'}`}>
-                  <Navigation size={16} className={v.status === 'moving' ? 'text-brand-400' : 'text-warning'} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-medium text-text-primary font-mono">{v.plate}</div>
-                  <div className="text-[10px] text-text-muted truncate">{v.driver}</div>
-                </div>
-                <div className="text-left">
-                  <div className={`text-sm font-bold font-mono ${v.status === 'moving' ? 'text-brand-400' : 'text-warning'}`}>
-                    {v.speed}
-                  </div>
-                  <div className="text-[10px] text-text-muted">km/h</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-
-      </div>
-
-      {/* آخرین سفرها */}
-      {!isPersonal && (
-        
-        <Card
-          title="آخرین سفرها"
-          subtitle="۵ سفر اخیر (داده‌ی نمونه)"
-          action={
-            <Link to="/panel/reports" className="text-xs text-brand-400 hover:text-brand-500 transition-colors">
-              گزارش کامل ←
-            </Link>
-          }
-        >
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border-base">
-                  <th className="text-right py-3 px-3 text-xs font-medium text-text-muted">شناسه</th>
-                  <th className="text-right py-3 px-3 text-xs font-medium text-text-muted">خودرو</th>
-                  <th className="text-right py-3 px-3 text-xs font-medium text-text-muted">راننده</th>
-                  <th className="text-right py-3 px-3 text-xs font-medium text-text-muted">شروع</th>
-                  <th className="text-right py-3 px-3 text-xs font-medium text-text-muted">پایان</th>
-                  <th className="text-right py-3 px-3 text-xs font-medium text-text-muted">مسافت</th>
-                  <th className="text-right py-3 px-3 text-xs font-medium text-text-muted">وضعیت</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentTrips.map((trip) => (
-                  <tr key={trip.id} className="border-b border-border-base last:border-0 hover:bg-bg-hover transition-colors">
-                    <td className="py-3 px-3 text-text-secondary font-mono text-xs">#{trip.id}</td>
-                    <td className="py-3 px-3 text-text-primary font-mono text-xs">{trip.vehicle}</td>
-                    <td className="py-3 px-3 text-text-secondary text-xs">{trip.driver}</td>
-                    <td className="py-3 px-3 text-text-secondary font-mono text-xs">{trip.start}</td>
-                    <td className="py-3 px-3 text-text-secondary font-mono text-xs">{trip.end}</td>
-                    <td className="py-3 px-3 text-text-primary font-mono text-xs">{trip.distance} km</td>
-                    <td className="py-3 px-3">
-                      <Badge variant={trip.status === 'active' ? 'success' : 'neutral'}>
-                        {trip.status === 'active' ? 'در جریان' : 'تکمیل شده'}
-                      </Badge>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-
-    </div>
-  );
+  return <div className="rounded-xl border border-border-base bg-bg-elevated p-5 text-sm text-text-secondary">برای این حساب داشبورد اختصاصی تعریف نشده است.</div>;
 }
 
 export default function Dashboard() {
