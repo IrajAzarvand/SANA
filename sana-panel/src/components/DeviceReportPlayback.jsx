@@ -186,6 +186,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     setFromTime('00:00');
     setToTime('23:59');
     setPoints([]);
+    setLoadingHistory(false);
     setPointIndex(0);
     setPlaying(false);
     setNotice('');
