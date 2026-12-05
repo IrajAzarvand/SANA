@@ -43,7 +43,8 @@ function formatAttribute(value) {
 }
 
 function hasCoordinates(position) {
-  return position?.latitude !== null && position?.latitude !== undefined && position?.latitude !== ''
+  return position?.has_position === true
+    && position?.latitude !== null && position?.latitude !== undefined && position?.latitude !== ''
     && position?.longitude !== null && position?.longitude !== undefined && position?.longitude !== ''
     && Number.isFinite(Number(position.latitude))
     && Number.isFinite(Number(position.longitude))
