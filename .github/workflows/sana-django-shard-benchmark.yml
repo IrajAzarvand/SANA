@@ -1,6 +1,12 @@
 name: SANA Django sharding benchmark
 
 on:
+  push:
+    branches:
+      - "ci/benchmark-django-test-sharding"
+    paths:
+      - "sana-backend/scripts/run_django_test_shard.py"
+      - ".github/workflows/sana-django-shard-benchmark.yml"
   pull_request:
     paths:
       - "sana-backend/scripts/run_django_test_shard.py"
