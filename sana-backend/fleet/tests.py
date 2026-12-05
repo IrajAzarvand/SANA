@@ -1652,6 +1652,21 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
         self.assertTrue(all(item["has_position"] is False for item in response.data))
 
 
+    def test_site_admin_live_map_excludes_archived_devices(self):
+        queryset = MagicMock()
+        queryset.filter.return_value.select_related.return_value = []
+
+        view = DeviceViewSet()
+        view.get_queryset = MagicMock(return_value=queryset)
+        view.filter_queryset = MagicMock(return_value=queryset)
+        request = SimpleNamespace(user=SimpleNamespace(is_site_admin=True))
+
+        response = view.map_positions(request)
+
+        self.assertEqual(response.data, [])
+        queryset.filter.assert_called_once_with(is_archived=False)
+
+
     @patch(
         "fleet.views.timezone.now",
         return_value=parse_datetime("2026-12-03T12:00:00Z"),
