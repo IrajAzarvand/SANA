@@ -16,12 +16,13 @@ import { useAuth } from '../context/AuthContext';
 import { dashboardAPI } from '../api/services/dashboard';
 import { useApi } from '../hooks/useApi';
 import AdminDashboard from './AdminDashboard';
+import CompanyDashboard from './CompanyDashboard';
 
 // داده‌ی Mock نمودار (تا وقتی Ingestion Server راه بیفته)
 import { movementData, recentAlerts, recentTrips, movingVehicles } from '../data/mockData';
 
 function CustomerDashboard() {
-  const { isSiteAdmin, isPersonal, isBranchManager, user } = useAuth();
+  const { isSiteAdmin, isMainUser, isPersonal, isBranchManager, user } = useAuth();
 
   const fetchStats = useCallback(async () => {
     return await dashboardAPI.getStats();
@@ -66,6 +67,8 @@ function CustomerDashboard() {
       </div>
     );
   }
+
+  if (isMainUser) return <CompanyDashboard stats={stats} onRefresh={refetch} />;
 
   // محاسبه آمار
   const gpsStatus = stats?.gps_status;
