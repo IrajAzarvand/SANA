@@ -301,10 +301,8 @@ class PersonalDashboardGPSStatusTests(TestCase):
 
 
     def test_personal_dashboard_excludes_archived_vehicles_and_devices(self):
-        from datetime import timedelta
-        from django.utils import timezone
+        from unittest.mock import patch
         from fleet.models import Vehicle
-        from organizations.models import VehicleType
 
         archived_device = self.make_accessible_device('860000000000307')
         archived_device.is_archived = True
