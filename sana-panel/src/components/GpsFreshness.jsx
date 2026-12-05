@@ -4,7 +4,7 @@ export default function GpsFreshness({ status, className = '' }) {
   if (!status?.available) return null;
 
   if (!status.total) {
-    return <p className={className}>دستگاه مجازی برای دریافت موقعیت وجود ندارد.</p>;
+    return <p className={className}>دستگاه دارای دسترسی معتبر برای دریافت موقعیت وجود ندارد.</p>;
   }
 
   if (!status.last_position_at) {
