@@ -66,14 +66,55 @@ class DashboardStatsView(APIView):
             org = user.organization_id
             subscriptions = Subscription.objects.filter(organization_id=org)
             now = timezone.now()
+            organization_access_periods = list(
+                active_customer_access_periods(
+                    organization_id=org, now=now
+                ).select_related('branch')
+            )
+            organization_device_ids = {period.device_id for period in organization_access_periods}
             organization_devices = list(
                 Device.objects.filter(
-                    pk__in=active_customer_access_periods(
-                        organization_id=org, now=now
-                    ).values('device_id')
+                    pk__in=organization_device_ids,
+                    is_archived=False,
                 ).only('id', 'imei')
             )
-            gps_status = self.get_personal_gps_status(organization_devices)
+            gps_snapshot = self.get_traccar_snapshot()
+            gps_status = self.get_personal_gps_status(
+                organization_devices, traccar_snapshot=gps_snapshot
+            )
+            devices_by_branch = {}
+            for period in organization_access_periods:
+                if period.branch_id:
+                    devices_by_branch.setdefault(period.branch_id, set()).add(period.device_id)
+
+            branch_performance = []
+            for branch in Branch.objects.filter(organization_id=org).order_by('name', 'id'):
+                branch_vehicles = Vehicle.objects.filter(
+                    organization_id=org, branch_id=branch.pk, is_archived=False
+                )
+                branch_drivers = Driver.objects.filter(
+                    organization_id=org, branch_id=branch.pk, is_archived=False
+                )
+                branch_device_ids = devices_by_branch.get(branch.pk, set())
+                branch_devices = [
+                    device for device in organization_devices
+                    if device.pk in branch_device_ids
+                ]
+                branch_performance.append({
+                    'id': branch.pk,
+                    'name': branch.name,
+                    'code': branch.code,
+                    'status': branch.status,
+                    'vehicles': branch_vehicles.count(),
+                    'drivers': branch_drivers.count(),
+                    'devices': len(branch_devices),
+                    'gps_status': self.get_personal_gps_status(
+                        branch_devices, traccar_snapshot=gps_snapshot
+                    ),
+                    'vehicles_by_status': self.get_vehicles_by_status(
+                        org=org, branch=branch
+                    ),
+                })
             active_sub = subscriptions.filter(
                 status='active',
                 start_date__lte=today,
@@ -81,9 +122,9 @@ class DashboardStatsView(APIView):
             ).order_by('-end_date').first()
 
             return Response({
-                'vehicles': Vehicle.objects.filter(organization_id=org).count(),
+                'vehicles': Vehicle.objects.filter(organization_id=org, is_archived=False).count(),
                 'devices': len(organization_devices),
-                'drivers': Driver.objects.filter(organization_id=org).count(),
+                'drivers': Driver.objects.filter(organization_id=org, is_archived=False).count(),
                 'users': User.objects.filter(
                     (
                         Q(organization_id=org)
@@ -107,6 +148,7 @@ class DashboardStatsView(APIView):
                 } if active_sub else None,
                 'gps_status': gps_status,
                 'vehicles_by_status': self.get_vehicles_by_status(org),
+                'branch_performance': branch_performance,
             })
 
         # مدیر شعبه
@@ -136,7 +178,8 @@ class DashboardStatsView(APIView):
                         organization_id=branch_organization_id,
                         branch_id=branch.pk,
                         now=now,
-                    ).values('device_id')
+                    ).values('device_id'),
+                    is_archived=False,
                 ).only('id', 'imei')
             )
             gps_status = self.get_personal_gps_status(branch_devices)
@@ -147,9 +190,9 @@ class DashboardStatsView(APIView):
             ).order_by('-end_date').first()
 
             return Response({
-                'vehicles': Vehicle.objects.filter(branch_id=branch.id, organization_id=branch_organization_id).count(),
+                'vehicles': Vehicle.objects.filter(branch_id=branch.id, organization_id=branch_organization_id, is_archived=False).count(),
                 'devices': len(branch_devices),
-                'drivers': Driver.objects.filter(branch_id=branch.id, organization_id=branch_organization_id).count(),
+                'drivers': Driver.objects.filter(branch_id=branch.id, organization_id=branch_organization_id, is_archived=False).count(),
                 'current_subscription': {
                     'contract_number': active_sub.contract_number,
                     'end_date': active_sub.end_date,
@@ -170,7 +213,8 @@ class DashboardStatsView(APIView):
                 user_id=user.pk, now=now
             ).filter(device=OuterRef('pk'))
             personal_devices = Device.objects.filter(
-                Q(Exists(active_access)) | Q(Exists(active_contract_link))
+                Q(Exists(active_access)) | Q(Exists(active_contract_link)),
+                is_archived=False,
             )
             subscriptions = Subscription.objects.filter(user=user)
             active_sub = subscriptions.filter(
@@ -183,7 +227,7 @@ class DashboardStatsView(APIView):
             gps_status = self.get_personal_gps_status(personal_device_list)
 
             return Response({
-                'vehicles': Vehicle.objects.filter(owner_user=user).count(),
+                'vehicles': Vehicle.objects.filter(owner_user=user, is_archived=False).count(),
                 'devices': len(personal_device_list),
                 'subscriptions_total': subscriptions.count(),
                 'current_subscription': {
@@ -203,7 +247,15 @@ class DashboardStatsView(APIView):
         })
 
     @staticmethod
-    def get_personal_gps_status(devices):
+    def get_traccar_snapshot():
+        """Fetch Traccar's shared live snapshot once for a dashboard response."""
+        try:
+            return traccar_devices(), traccar_current_positions()
+        except TraccarAPIError:
+            return None
+
+    @staticmethod
+    def get_personal_gps_status(devices, traccar_snapshot=None):
         """Summarize live GPS connectivity for only the customer's authorized devices."""
         total = len(devices)
         unavailable = {
@@ -224,11 +276,11 @@ class DashboardStatsView(APIView):
                 'stopped': 0,
             }
 
-        try:
-            traccar_device_list = traccar_devices()
-            positions = traccar_current_positions()
-        except TraccarAPIError:
+        if traccar_snapshot is None:
+            traccar_snapshot = DashboardStatsView.get_traccar_snapshot()
+        if traccar_snapshot is None:
             return unavailable
+        traccar_device_list, positions = traccar_snapshot
 
         authorized_by_imei = {str(device.imei).strip(): device for device in devices}
         traccar_by_id = {}
@@ -291,7 +343,7 @@ class DashboardStatsView(APIView):
         }
 
     def get_devices_by_status(self, org=None, branch=None, owner=None, access_user=None):
-        qs = Device.objects.all()
+        qs = Device.objects.filter(is_archived=False)
         if org:
             qs = qs.filter(organization_id=org)
         if branch:
@@ -315,7 +367,7 @@ class DashboardStatsView(APIView):
         return {item['management_status']: item['count'] for item in result}
 
     def get_vehicles_by_status(self, org=None, branch=None, owner=None):
-        qs = Vehicle.objects.all()
+        qs = Vehicle.objects.filter(is_archived=False)
         if org:
             qs = qs.filter(organization_id=org)
         if branch:
