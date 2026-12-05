@@ -168,7 +168,12 @@ export function parseGregorianDate(value) {
       !Number.isInteger(min) || min < 0 || min > 59 ||
       !Number.isInteger(sec) || sec < 0 || sec > 59
     ) return null;
-    return new Date(y, m - 1, d, h, min, sec);
+    const date = new Date(y, m - 1, d, h, min, sec);
+    return date.getFullYear() === y && date.getMonth() === m - 1 &&
+      date.getDate() === d && date.getHours() === h &&
+      date.getMinutes() === min && date.getSeconds() === sec
+      ? date
+      : null;
   }
 
   // Instants are consistently interpreted in Tehran, regardless of browser timezone.
