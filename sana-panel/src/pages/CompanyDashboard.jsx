@@ -50,6 +50,16 @@ function GpsSummary({ status, compact = false }) {
   const moving = Number(status.moving || 0);
   const stopped = Number(status.stopped || 0);
   const onlinePercent = percent(online, total);
+
+  if (total === 0) {
+    return (
+      <div className={`space-y-3 rounded-xl bg-bg-base p-4 text-xs leading-6 text-text-secondary ${compact ? '' : 'mt-4'}`}>
+        <p>برای این شرکت دستگاه دارای دسترسی معتبر جهت دریافت موقعیت ثبت نشده است.</p>
+        <GpsFreshness status={status} className="text-[11px] leading-5 text-text-muted" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex items-end justify-between gap-3">
