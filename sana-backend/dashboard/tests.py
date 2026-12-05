@@ -338,6 +338,7 @@ class PersonalDashboardGPSStatusTests(TestCase):
         self.assertTrue(response.data['gps_status']['available'])
         self.assertEqual(response.data['gps_status']['total'], 0)
         self.assertIsNone(response.data['gps_status']['last_position_at'])
+        self.assertIsNone(response.data['gps_status']['last_position_age_seconds'])
 
 
 class MainUserDashboardSubscriptionTests(TestCase):
