@@ -14,7 +14,7 @@ import unittest
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "sana_core.settings")
 
 import django
-from django.test.runner import DiscoverRunner
+from django.test.runner import DiscoverRunner, partition_suite_by_case
 
 
 def iter_test_cases(suite):
@@ -33,7 +33,12 @@ class ShardedDiscoverRunner(DiscoverRunner):
         super().__init__(*args, **kwargs)
 
     def build_suite(self, test_labels=None, **kwargs):
-        complete_suite = super().build_suite(test_labels, **kwargs)
+        requested_parallel = self.parallel
+        self.parallel = 0
+        try:
+            complete_suite = super().build_suite(test_labels, **kwargs)
+        finally:
+            self.parallel = requested_parallel
         all_tests = list(iter_test_cases(complete_suite))
         test_ids = [test.id() for test in all_tests]
 
@@ -58,7 +63,22 @@ class ShardedDiscoverRunner(DiscoverRunner):
             f"Django test shard {self.shard_index + 1}/{self.shard_count}: "
             f"{len(selected)} of {len(all_tests)} discovered tests"
         )
-        return self.test_suite(selected)
+        suite = self.test_suite(selected)
+        if requested_parallel > 1:
+            subsuites = partition_suite_by_case(suite)
+            processes = min(requested_parallel, len(subsuites))
+            self.parallel = processes
+            if processes > 1:
+                suite = self.parallel_test_suite(
+                    subsuites,
+                    processes,
+                    self.failfast,
+                    self.debug_mode,
+                    self.buffer,
+                )
+        else:
+            self.parallel = 0
+        return suite
 
 
 def main():
