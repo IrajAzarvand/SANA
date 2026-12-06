@@ -4194,7 +4194,7 @@ class BranchSettingsApiTests(TestCase):
         )
 
     def test_branch_list_and_detail_return_real_active_manager_name(self):
-        expected_name = self.branch_manager.get_full_name()
+        expected_name = self.branch_manager.full_name
         self.client.force_authenticate(user=self.company_manager)
 
         list_response = self.client.get('/api/branches/')
