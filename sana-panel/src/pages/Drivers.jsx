@@ -37,7 +37,7 @@ const licenseTypes = [
 const licenseTypeLabels = Object.fromEntries(licenseTypes.map(({ value, label }) => [value, label]));
 
 export default function Drivers() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [filterBranch, setFilterBranch] = useState(() => searchParams.get('branch') || '');
   const [filterPosition, setFilterPosition] = useState('');
@@ -428,6 +428,11 @@ export default function Drivers() {
                 setSearch('');
                 setFilterBranch('');
                 setFilterPosition('');
+                setSearchParams((current) => {
+                  const next = new URLSearchParams(current);
+                  next.delete('branch');
+                  return next;
+                });
               }}>
                 پاک کردن جستجو و فیلترها
               </Button>
