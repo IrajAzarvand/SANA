@@ -751,7 +751,10 @@ class DeviceViewSet(viewsets.ModelViewSet):
 
         if request.method == 'GET':
             preference = PersonalAlertPreference.objects.filter(user=request.user).first()
-            disabled = preference.disabled_event_types if preference else []
+            disabled = [
+                event_type for event_type in preference.disabled_event_types
+                if event_type != 'maintenance'
+            ] if preference else []
             return Response({'disabled_event_types': disabled})
 
         disabled = request.data.get('disabled_event_types', [])
@@ -762,7 +765,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
         ):
             return Response({'detail': 'فهرست انواع هشدار نامعتبر است.'}, status=400)
 
-        allowed_types = set(["commandResult","deviceOnline","deviceUnknown","deviceOffline","deviceInactive","queuedCommandSent","deviceMoving","deviceStopped","deviceOverspeed","overspeed","deviceFuelDrop","deviceFuelIncrease","geofenceEnter","geofenceExit","geofenceCrossed","proximityEnter","proximityExit","unaccompaniedMotion","alarm","ignitionOn","ignitionOff","maintenance","driverChanged","media"])
+        allowed_types = set(["commandResult","deviceOnline","deviceUnknown","deviceOffline","deviceInactive","queuedCommandSent","deviceMoving","deviceStopped","deviceOverspeed","overspeed","deviceFuelDrop","deviceFuelIncrease","geofenceEnter","geofenceExit","geofenceCrossed","proximityEnter","proximityExit","unaccompaniedMotion","alarm","ignitionOn","ignitionOff","driverChanged","media"])
         if any(item not in allowed_types for item in disabled):
             return Response({'detail': 'یکی از انواع هشدار انتخاب‌شده معتبر نیست.'}, status=400)
 
@@ -824,7 +827,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     device_id__in=visible_device_ids,
                     notification_type='gps',
                     status='unread',
-                )
+                ).exclude(event_type='maintenance')
                 if disabled_event_types:
                     unread_states = unread_states.exclude(event_type__in=disabled_event_types)
                 updated = unread_states.update(status='read', read_at=now)
@@ -845,7 +848,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 return Response({'detail': 'دستگاه یافت نشد یا مجوز مشاهده آن را ندارید.'}, status=404)
             state = DeviceAlertState.objects.filter(
                 user=request.user, device=device, traccar_event_id=event_id
-            ).first()
+            ).exclude(event_type='maintenance').first()
             if state is None:
                 return Response({'detail': 'رویداد موردنظر یافت نشد.'}, status=404)
             now = timezone.now()
@@ -939,7 +942,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 user=request.user,
                 device_id__in=authorized_device_ids,
                 notification_type='gps',
-            )
+            ).exclude(event_type='maintenance')
             if disabled_event_types:
                 states = states.exclude(event_type__in=disabled_event_types)
             return {
@@ -1117,6 +1120,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 device = context['device']
                 event_id = str(event.get('id') or '').strip()
                 event_type = str(event.get('type') or '').strip()
+                if event_type == 'maintenance':
+                    continue
                 event_time = parse_datetime(str(event.get('eventTime') or ''))
                 if not event_id or not event_type or event_time is None:
                     continue
