@@ -421,7 +421,6 @@ export default function Branches() {
         >
           <form id="add-branch-form" onSubmit={handleSubmit} className="space-y-4">
             {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
-            {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
 
             {isSiteAdmin && (
               <Select
