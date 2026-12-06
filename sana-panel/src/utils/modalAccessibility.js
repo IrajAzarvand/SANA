@@ -4,6 +4,7 @@ const FOCUSABLE_SELECTOR = [
   'input:not([disabled])',
   'select:not([disabled])',
   'textarea:not([disabled])',
+  '[contenteditable="true"]',
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
@@ -34,16 +35,41 @@ export function acquireBodyScrollLock(body) {
   };
 }
 
+function isFocusableVisible(element) {
+  if (
+    element.disabled
+    || element.matches?.(':disabled')
+    || element.hidden
+    || element.getAttribute('aria-hidden') === 'true'
+    || element.getAttribute('tabindex') === '-1'
+    || element.type === 'hidden'
+    || element.closest?.('[hidden], [inert], [aria-hidden="true"]')
+  ) {
+    return false;
+  }
+
+  const view = element.ownerDocument?.defaultView;
+  const style = view?.getComputedStyle?.(element);
+  if (style && (
+    style.display === 'none'
+    || style.visibility === 'hidden'
+    || style.visibility === 'collapse'
+  )) {
+    return false;
+  }
+
+  // In a browser, elements without layout boxes cannot receive keyboard focus.
+  if (typeof element.getClientRects === 'function' && element.getClientRects().length === 0) {
+    return false;
+  }
+
+  return true;
+}
+
 export function getFocusableElements(dialog) {
   if (!dialog?.querySelectorAll) return [];
 
-  return Array.from(dialog.querySelectorAll(FOCUSABLE_SELECTOR)).filter((element) => (
-    !element.disabled
-    && !element.hidden
-    && element.getAttribute('aria-hidden') !== 'true'
-    && element.getAttribute('tabindex') !== '-1'
-    && element.type !== 'hidden'
-  ));
+  return Array.from(dialog.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isFocusableVisible);
 }
 
 export function isTopmostModal(dialog, documentRef = document) {
