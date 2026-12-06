@@ -11,6 +11,7 @@ import EmptyState from '../components/EmptyState';
 import ActionMenu from '../components/ActionMenu';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorState from '../components/ErrorState';
+import { getListEmptyState } from '../utils/listEmptyState';
 import JalaliDatePicker from '../components/JalaliDatePicker';
 import { useAuth } from '../context/AuthContext';
 import { driversAPI, vehiclesAPI, driverVehicleAssignmentsAPI } from '../api/services/fleet';
@@ -416,8 +417,21 @@ export default function Drivers() {
         {filtered.length === 0 ? (
           <EmptyState
             icon={Users}
-            title="راننده‌ای یافت نشد"
-            description="هنوز راننده‌ای ثبت نشده یا با فیلترهای فعلی مطابقت ندارد."
+            {...getListEmptyState({
+              entity: 'راننده‌ای',
+              hasRecords: Boolean(drivers?.length),
+              hasFilters: Boolean(search.trim() || filterBranch || filterPosition),
+              archived: showArchived,
+            })}
+            action={(search || filterBranch || filterPosition) ? (
+              <Button variant="secondary" size="sm" onClick={() => {
+                setSearch('');
+                setFilterBranch('');
+                setFilterPosition('');
+              }}>
+                پاک کردن جستجو و فیلترها
+              </Button>
+            ) : null}
           />
         ) : (
           <>
