@@ -322,15 +322,21 @@ export const notificationsAPI = {
     } else {
       setCachedFeedRead('businessResult', (item) => String(item.id) === String(eventKey));
     }
+    notificationCacheAt = 0;
     return result;
   },
   updateGpsStatus: async ({ deviceId, eventId, status }) => {
     const result = await alertsAPI.updateStatus({ deviceId, eventId, status });
     updateCachedNotificationFeed('gpsResult', (results) => results.map((item) => (
       String(item.device_id) === String(deviceId) && String(item.id) === String(eventId)
-        ? { ...item, status, is_read: true }
+        ? {
+          ...item,
+          status,
+          ...(status === 'resolved' ? { is_resolved: true } : { is_read: true }),
+        }
         : item
     )));
+    notificationCacheAt = 0;
     return result;
   },
   markAllRead: async () => {
@@ -344,6 +350,7 @@ export const notificationsAPI = {
     if (results[1].status === 'fulfilled') {
       setCachedFeedRead('gpsResult', () => true);
     }
+    notificationCacheAt = 0;
     return results;
   },
 };
