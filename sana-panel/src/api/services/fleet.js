@@ -232,8 +232,8 @@ export const deviceOperationsAPI = {
 };
 
 export const panelNotificationsAPI = {
-  list: async () => {
-    const response = await apiClient.get('/users/notifications/');
+  list: async (params = {}) => {
+    const response = await apiClient.get('/users/notifications/', { params });
     return response.data;
   },
   markRead: async (eventKey) => {
@@ -254,6 +254,8 @@ let notificationCacheAt = 0;
 let notificationCacheToken = null;
 let notificationCacheGeneration = 0;
 let notificationRequest = null;
+const notificationPageCache = new Map();
+const notificationPageRequests = new Map();
 
 function invalidateNotificationCache() {
   // A list request started before a read/resolve action must not repopulate
@@ -261,6 +263,8 @@ function invalidateNotificationCache() {
   notificationCacheGeneration += 1;
   notificationCacheAt = 0;
   notificationRequest = null;
+  notificationPageCache.clear();
+  notificationPageRequests.clear();
 }
 
 function updateCachedNotificationFeed(feedName, updater) {
@@ -326,6 +330,44 @@ export const notificationsAPI = {
       }
     });
     notificationRequest = request;
+    return request;
+  },
+  listPage: async ({ page = 1, page_size = 10 } = {}) => {
+    const token = getAuthToken();
+    if (token !== notificationCacheToken) {
+      notificationCache = null;
+      invalidateNotificationCache();
+      notificationCacheToken = token;
+    }
+
+    const normalizedPage = Math.max(1, Number(page) || 1);
+    const normalizedPageSize = Math.min(100, Math.max(1, Number(page_size) || 10));
+    const key = `${token || ''}:${normalizedPage}:${normalizedPageSize}`;
+    const cached = notificationPageCache.get(key);
+    if (cached && Date.now() - cached.at < NOTIFICATION_CACHE_TTL_MS) {
+      return cached.value;
+    }
+    if (notificationPageRequests.has(key)) {
+      return notificationPageRequests.get(key);
+    }
+
+    const requestGeneration = notificationCacheGeneration;
+    const params = { page: normalizedPage, page_size: normalizedPageSize };
+    const request = Promise.allSettled([
+      panelNotificationsAPI.list(params),
+      alertsAPI.list(params),
+    ]).then((results) => {
+      if (getAuthToken() !== token || notificationCacheGeneration !== requestGeneration) {
+        return notificationsAPI.listPage(params);
+      }
+      notificationPageCache.set(key, { value: results, at: Date.now() });
+      return results;
+    }).finally(() => {
+      if (notificationPageRequests.get(key) === request) {
+        notificationPageRequests.delete(key);
+      }
+    });
+    notificationPageRequests.set(key, request);
     return request;
   },
   markRead: async ({ isGps, eventKey, deviceId, eventId }) => {
