@@ -23,6 +23,7 @@ import { branchesAPI, organizationsAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
 import { fetchAllPages } from '../utils/fetchAllPages';
 import { managementStatusMap, getManagementStatus } from '../utils/deviceStatus';
+import { getListEmptyState } from '../utils/listEmptyState';
 
 const protocolLabelMap = {
   teltonika: 'Teltonika',
@@ -699,8 +700,25 @@ function DevicesTab() {
         {filtered.length === 0 ? (
           <EmptyState
             icon={Cpu}
-            title={showArchived ? 'دستگاه بایگانی‌شده‌ای یافت نشد' : 'دستگاهی یافت نشد'}
-            description={showArchived ? 'در حال حاضر دستگاهی در بایگانی وجود ندارد.' : 'هنوز دستگاهی ثبت نشده یا با فیلترهای فعلی مطابقت ندارد.'}
+            {...getListEmptyState({
+              entity: 'دستگاهی',
+              hasRecords: Boolean(devices?.length),
+              hasFilters: Boolean(search.trim() || filterStatus || filterWarehouse || filterActive || filterOrganization || filterBranch || connectionFilter),
+              archived: showArchived,
+            })}
+            action={(search || filterStatus || filterWarehouse || filterActive || filterOrganization || filterBranch || connectionFilter) ? (
+              <Button variant="secondary" size="sm" onClick={() => {
+                setSearch('');
+                setFilterStatus('');
+                setFilterWarehouse('');
+                setFilterActive('');
+                setFilterOrganization('');
+                setFilterBranch('');
+                setConnectionFilter('');
+              }}>
+                پاک کردن جستجو و فیلترها
+              </Button>
+            ) : null}
           />
         ) : (
           <>
