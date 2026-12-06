@@ -486,7 +486,10 @@ export default function Users() {
         footer={
           <>
             <Button variant="secondary" onClick={() => { setModalOpen(false); setEditingUser(null); }}>انصراف</Button>
-            <Button onClick={async () => {
+            <Button disabled={Boolean(
+              (isSiteAdmin && form.role !== 'site_admin' && form.role !== 'personal_user' && organizationsError)
+              || ((form.role === 'branch_manager' || (!isSiteAdmin && !editingUser)) && branchesError)
+            )} onClick={async () => {
               setFormError('');
               try {
                 const payload = {
@@ -521,6 +524,8 @@ export default function Users() {
       >
         <div className="space-y-5">
           {formError && <div className="rounded-field border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{formError}</div>}
+          {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
+          {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
           {!editingUser && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Input label="نام کاربری" value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} required />
