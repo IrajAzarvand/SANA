@@ -60,6 +60,24 @@ class DeviceAssignmentIntervalTests(TestCase):
         second.assigned_at = first_end
         second.save(update_fields=['assigned_at', 'unassigned_at'])
 
+    def test_subscription_device_rejects_reversed_technical_assignment_times(self):
+        link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=self.device,
+            start_date=self.subscription.start_date,
+            end_date=self.subscription.end_date,
+        )
+        invalid_end = link.assigned_at - timedelta(seconds=1)
+        link.unassigned_at = invalid_end
+        with self.assertRaises(ValidationError):
+            link.save(update_fields=['unassigned_at'])
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                SubscriptionDevice.objects.filter(pk=link.pk).update(
+                    unassigned_at=invalid_end,
+                )
+
     def test_customer_access_save_rejects_overlap_and_allows_boundary(self):
         first_end = self.base + timedelta(days=1)
         DeviceCustomerAccessPeriod.objects.create(
