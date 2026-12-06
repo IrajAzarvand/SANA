@@ -554,7 +554,6 @@ def execute_device_operation(
         previous_event_vehicle_id = DeviceLifecycleEvent.objects.filter(
             device_id=device.pk,
             event_type='sent_to_repair',
-            event_date__lte=pending_replacement_relation.replacement_date,
         ).order_by('-event_date', '-id').values_list('vehicle_id', flat=True).first()
     elif operation_type in {'temporary_replacement', 'permanent_replacement'}:
         previous_event_vehicle_id = DeviceLifecycleEvent.objects.filter(
@@ -1273,7 +1272,6 @@ def execute_device_operation(
         repair_event = DeviceLifecycleEvent.objects.filter(
             device=device,
             event_type='sent_to_repair',
-            event_date__lte=relation.replacement_date,
         ).select_related('subscription', 'organization', 'user', 'vehicle', 'branch').order_by(
             '-event_date', '-id'
         ).first()
