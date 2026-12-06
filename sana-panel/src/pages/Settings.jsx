@@ -15,7 +15,7 @@ import SettingsNav from '../components/SettingsNav';
 import { useAuth } from '../context/AuthContext';
 import { authAPI } from '../api/services/auth';
 import { organizationsAPI, branchesAPI } from '../api/services/organizations';
-import { alertsAPI } from '../api/services/fleet';
+import { alertsAPI, deviceModelsAPI } from '../api/services/fleet';
 import apiClient, { getAuthToken } from '../api/client';
 import { MAP_PROVIDERS } from '../../../sana-map/src/config';
 import { fetchAllPages } from '../utils/fetchAllPages';
@@ -370,10 +370,9 @@ function OrganizationSection() {
 
   useEffect(() => {
     let active = true;
-    organizationsAPI.list()
-      .then((response) => {
+    fetchAllPages(organizationsAPI.list)
+      .then((items) => {
         if (!active) return;
-        const items = Array.isArray(response) ? response : (response.results || []);
         setOrganizations(items);
         if (items.length && !isSiteAdmin) {
           setSelectedId(String(items[0].id));
@@ -1120,9 +1119,9 @@ function TraccarPortManager() {
 
   useEffect(() => {
     let active = true;
-    apiClient.get('/device-models/')
-      .then(({ data }) => {
-        if (active) setModels(Array.isArray(data) ? data : (data.results || []));
+    fetchAllPages(deviceModelsAPI.list)
+      .then((items) => {
+        if (active) setModels(items);
       })
       .catch((requestError) => {
         if (active) setError(requestError.response?.data?.detail || 'دریافت فهرست مدل‌های دستگاه ناموفق بود.');
