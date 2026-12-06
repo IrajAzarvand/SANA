@@ -751,7 +751,7 @@ class UserViewSet(viewsets.ModelViewSet):
                     'راننده به خودرو تخصیص یافت',
                     f'{driver_name} · خودرو {vehicle_label} · شروع تخصیص {start_label}',
                     assignment.created_at,
-                    '/panel/drivers',
+                    '/panel/alerts' if is_admin else '/panel/drivers',
                 )
             if assignment.ended_at and cutoff <= assignment.ended_at <= now:
                 end_label = timezone.localtime(assignment.ended_at).strftime('%Y-%m-%d %H:%M')
@@ -760,7 +760,7 @@ class UserViewSet(viewsets.ModelViewSet):
                     'تخصیص راننده به پایان رسید',
                     f'{driver_name} · خودرو {vehicle_label} · پایان تخصیص {end_label}',
                     assignment.ended_at,
-                    '/panel/drivers',
+                    '/panel/alerts' if is_admin else '/panel/drivers',
                 )
 
         for operation in device_operations:
