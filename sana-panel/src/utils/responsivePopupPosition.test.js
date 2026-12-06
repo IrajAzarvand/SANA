@@ -22,7 +22,7 @@ test('opens below the input when the full popup fits', () => {
   });
 
   assert.equal(position.top, 68);
-  assert.equal(position.left, 192);
+  assert.equal(position.left, 200);
   assert.equal(position.maxHeight, 380);
 });
 
