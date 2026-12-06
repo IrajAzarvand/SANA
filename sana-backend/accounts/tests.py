@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient, APIRequestFactory
+from rest_framework.request import Request
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import User, UserSession
@@ -1610,9 +1611,9 @@ class OrganizationRelatedUsersQueryTests(TestCase):
 
 class BusinessNotificationPaginationTests(SimpleTestCase):
     def test_requested_page_returns_only_its_bounded_slice_and_metadata(self):
-        request = APIRequestFactory().get(
+        request = Request(APIRequestFactory().get(
             '/api/users/notifications/?page=2&page_size=2'
-        )
+        ))
         items = [{'id': value} for value in range(5)]
 
         response = paginate_notification_results(
@@ -1631,7 +1632,7 @@ class BusinessNotificationPaginationTests(SimpleTestCase):
         })
 
     def test_legacy_request_keeps_existing_two_hundred_item_limit(self):
-        request = APIRequestFactory().get('/api/users/notifications/')
+        request = Request(APIRequestFactory().get('/api/users/notifications/'))
         items = [{'id': value} for value in range(205)]
 
         response = paginate_notification_results(
@@ -1642,9 +1643,9 @@ class BusinessNotificationPaginationTests(SimpleTestCase):
         self.assertEqual(response.data['counts']['all_total'], 205)
 
     def test_invalid_page_parameters_return_bad_request(self):
-        request = APIRequestFactory().get(
+        request = Request(APIRequestFactory().get(
             '/api/users/notifications/?page=zero&page_size=10'
-        )
+        ))
         response = paginate_notification_results(request, [], {})
 
         self.assertEqual(response.status_code, 400)
