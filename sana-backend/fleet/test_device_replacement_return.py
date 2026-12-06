@@ -158,6 +158,7 @@ class TemporaryReplacementReturnApiTests(TestCase):
             operation_type='return_replacement',
         )
         self.assertEqual(relation.return_operation_id, operation.pk)
+        self.assertEqual(relation.returned_at, operation.performed_at)
         self.assertEqual(response.data['id'], operation.pk)
         self.assertEqual(operation.new_status, 'installed')
         self.assertEqual(operation.replacement_type, 'temporary_repair')
