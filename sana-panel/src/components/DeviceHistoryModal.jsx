@@ -29,6 +29,7 @@ const getVehiclesWithoutBranch = (vehicles) => vehicles.filter((vehicle) => !veh
 const deviceOperationTypeMap = {
   return_for_repair: 'بازگشت برای تعمیر',
   return_to_warehouse: 'بازگشت به انبار سانا',
+  return_replacement: 'بازگشت دستگاه جایگزین پس از تعمیر',
   repaired: 'اتمام تعمیر',
   temporary_replacement: 'جایگزینی موقت',
   permanent_replacement: 'تعویض دائمی',
@@ -132,6 +133,46 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         setHistoryDevice(device);
         setHistoryEvents(historyResult);
         setReplacementRelations(replacementResult);
+        if (isSiteAdmin) {
+          setOperationForm({
+            operation_type: 'return_for_repair',
+            replacement_type: 'temporary_repair',
+            replacement_device: '',
+            reason: 'repair',
+            description: '',
+            target_organization: '',
+            target_user: '',
+            target_branch: '',
+            target_vehicle: '',
+            target_subscription: '',
+          });
+          const pendingForSource = replacementResult.filter((relation) => (
+            relation.source_device === device.id
+            && relation.replacement_type === 'temporary_repair'
+            && !relation.returned_at
+          ));
+          const isPendingReplacementUnit = replacementResult.some((relation) => (
+            relation.replacement_device === device.id
+            && relation.replacement_type === 'temporary_repair'
+            && !relation.returned_at
+          ));
+          if (device.management_status === 'in_repair' && pendingForSource.length === 1) {
+            setOperationForm((current) => ({
+              ...current,
+              operation_type: 'return_replacement',
+              replacement_type: 'temporary_repair',
+              replacement_device: pendingForSource[0].replacement_device,
+              reason: 'repair',
+            }));
+          } else if (pendingForSource.length > 0 || isPendingReplacementUnit) {
+            setOperationForm((current) => ({
+              ...current,
+              operation_type: '',
+              replacement_device: '',
+              replacement_type: '',
+            }));
+          }
+        }
         setOperationHistory(operationResult);
         setOwnershipHistory(ownershipResult);
         setCustomerAccessHistory(accessResult);
@@ -398,8 +439,24 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
     }));
   };
 
-  const canAddFollowUpReplacement = ['faulty', 'in_repair', 'lost', 'stolen'].includes(historyDevice?.management_status);
-  const canReturnToWarehouse = ['installed', 'active', 'ready', 'disconnected'].includes(historyDevice?.management_status);
+  const pendingTemporaryReplacements = replacementRelations.filter((relation) => (
+    relation.source_device === historyDevice?.id
+    && relation.replacement_type === 'temporary_repair'
+    && !relation.returned_at
+  ));
+  const isPendingTemporaryReplacementUnit = replacementRelations.some((relation) => (
+    relation.replacement_device === historyDevice?.id
+    && relation.replacement_type === 'temporary_repair'
+    && !relation.returned_at
+  ));
+  const hasPendingTemporaryReplacement = pendingTemporaryReplacements.length > 0
+    || isPendingTemporaryReplacementUnit;
+  const canReturnTemporaryReplacement = historyDevice?.management_status === 'in_repair'
+    && pendingTemporaryReplacements.length === 1;
+  const canAddFollowUpReplacement = ['faulty', 'in_repair', 'lost', 'stolen'].includes(historyDevice?.management_status)
+    && pendingTemporaryReplacements.length === 0;
+  const canReturnToWarehouse = ['installed', 'active', 'ready', 'disconnected'].includes(historyDevice?.management_status)
+    && !isPendingTemporaryReplacementUnit;
   const operationNeedsReplacement = ['return_for_repair', 'lost', 'temporary_replacement', 'permanent_replacement'].includes(operationForm.operation_type);
   const operationNeedsReplacementType = operationNeedsReplacement && Boolean(operationForm.replacement_device);
 
@@ -669,6 +726,13 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                               {relation.replacement_date ? toJalali(relation.replacement_date) : '—'}
                             </span>
                           </div>
+                          <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-text-secondary">
+                            <Badge variant={relation.returned_at ? 'success' : relation.replacement_type === 'temporary_repair' ? 'warning' : 'brand'}>
+                              {relation.returned_at ? 'بازگشت انجام شد' : relation.replacement_type === 'temporary_repair' ? 'در انتظار بازگشت' : 'جایگزینی دائمی'}
+                            </Badge>
+                            {relation.returned_at && <span>زمان بازگشت: {toJalali(relation.returned_at)}</span>}
+                            {relation.returned_by_name && <span>ثبت‌کننده: {relation.returned_by_name}</span>}
+                          </div>
                           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-text-secondary">
                             <span>شروع اتصال جایگزین: {relation.replacement_start_date ? toJalali(relation.replacement_start_date) : '—'}</span>
                             <span>پایان اتصال: {relation.replacement_end_date ? toJalali(relation.replacement_end_date) : '—'}</span>
@@ -686,6 +750,18 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
             {isSiteAdmin && (
               <>
                 <div className="border-t border-border-base pt-4">
+                  {pendingTemporaryReplacements.length > 1 && (
+                    <p className="mb-3 text-xs text-warning">
+                      برای این دستگاه بیش از یک جایگزینی موقتِ باز ثبت شده است؛ پیش از بازگشت، سوابق باید توسط مدیر سامانه بررسی شود.
+                    </p>
+                  )}
+                  {hasPendingTemporaryReplacement && !canReturnTemporaryReplacement ? (
+                    <p className="mb-3 text-xs text-text-muted">
+                      {isPendingTemporaryReplacementUnit
+                        ? 'این دستگاه جایگزین موقت است؛ تکمیل بازگشت باید از صفحه دستگاه اصلی انجام شود.'
+                        : 'تا زمان بررسی و تعیین تکلیف جایگزینی موقتِ باز، عملیات دیگری روی این دستگاه در دسترس نیست.'}
+                    </p>
+                  ) : (
                   <form onSubmit={handleDeviceOperation} className="space-y-4">
                     <div className="flex items-center gap-2 text-sm font-semibold text-text-primary">
                       <RotateCcw size={16} />عملیات دستگاه
@@ -701,8 +777,12 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                         setOperationForm((current) => ({
                           ...current,
                           operation_type: value,
-                          replacement_type: value === 'temporary_replacement' ? 'temporary_repair' : value === 'permanent_replacement' ? 'permanent_replacement' : '',
-                          replacement_device: '',
+                          replacement_type: value === 'return_replacement' || value === 'temporary_replacement'
+                            ? 'temporary_repair'
+                            : value === 'permanent_replacement' ? 'permanent_replacement' : '',
+                          replacement_device: value === 'return_replacement' && pendingTemporaryReplacements.length === 1
+                            ? pendingTemporaryReplacements[0].replacement_device
+                            : '',
                           target_organization: '',
                           target_user: '',
                           target_branch: '',
@@ -713,19 +793,23 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                         if (['return_for_repair', 'lost', 'temporary_replacement', 'permanent_replacement'].includes(value)) await loadReplacementCandidates();
                         if (['transfer_customer', 'transfer_branch', 'transfer_vehicle'].includes(value)) await loadOperationTargets(value);
                       }}
-                      options={[
-                        { value: 'return_for_repair', label: 'بازگشت برای تعمیر' },
-                        ...(canReturnToWarehouse ? [{ value: 'return_to_warehouse', label: 'بازگشت به انبار سانا' }] : []),
-                        ...(canAddFollowUpReplacement ? [
-                          { value: 'temporary_replacement', label: 'جایگزینی موقت' },
-                          { value: 'permanent_replacement', label: 'تعویض دائمی' },
-                        ] : []),
-                        { value: 'lost', label: 'گم‌شدن' },
-                        { value: 'transfer_customer', label: 'انتقال به مشتری دیگر' },
-                        ...(historyDevice.branch ? [{ value: 'transfer_branch', label: 'انتقال بین شعب' }] : []),
-                        { value: 'transfer_vehicle', label: historyDevice.vehicle ? 'انتقال به خودروی دیگر' : 'اتصال دستگاه به خودرو' },
-                        { value: 'dispose', label: 'امحاء' },
-                      ]}
+                      options={hasPendingTemporaryReplacement
+                        ? (canReturnTemporaryReplacement
+                          ? [{ value: 'return_replacement', label: 'اتمام تعمیر و بازگشت دستگاه جایگزین' }]
+                          : [])
+                        : [
+                            { value: 'return_for_repair', label: 'بازگشت برای تعمیر' },
+                            ...(canReturnToWarehouse ? [{ value: 'return_to_warehouse', label: 'بازگشت به انبار سانا' }] : []),
+                            ...(canAddFollowUpReplacement ? [
+                              { value: 'temporary_replacement', label: 'جایگزینی موقت' },
+                              { value: 'permanent_replacement', label: 'تعویض دائمی' },
+                            ] : []),
+                            { value: 'lost', label: 'گم‌شدن' },
+                            { value: 'transfer_customer', label: 'انتقال به مشتری دیگر' },
+                            ...(historyDevice.branch ? [{ value: 'transfer_branch', label: 'انتقال بین شعب' }] : []),
+                            { value: 'transfer_vehicle', label: historyDevice.vehicle ? 'انتقال به خودروی دیگر' : 'اتصال دستگاه به خودرو' },
+                            { value: 'dispose', label: 'امحاء' },
+                          ]}
                     />
                     {operationForm.operation_type === 'transfer_customer' && (
                       <div className="space-y-3 rounded-card border border-border-base bg-bg-base p-3">
@@ -759,6 +843,23 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                         <p className="text-xs text-text-muted">شعبه دستگاه پس از اتصال، مطابق شعبه خودروی مقصد تنظیم می‌شود. فقط خودروهای آزاد و متعلق به مشتری فعلی قابل انتخاب هستند؛ شعبه خودرو نیز باید فعال باشد.</p>
                       </div>
                     )}
+                    {operationForm.operation_type === 'return_replacement' && (
+                      <div className="space-y-3 rounded-card border border-border-base bg-bg-base p-3">
+                        <Select
+                          label="دستگاه جایگزین در حال بازگشت"
+                          required
+                          value={operationForm.replacement_device}
+                          onChange={(e) => setOperationForm((current) => ({ ...current, replacement_device: e.target.value }))}
+                          options={pendingTemporaryReplacements.map((relation) => ({
+                            value: relation.replacement_device,
+                            label: relation.replacement_device_imei,
+                          }))}
+                        />
+                        <p className="text-xs text-text-muted">
+                          در صورت معتبر بودن قرارداد و آزاد بودن محل قبلی، دستگاه اصلی به همان مشتری و محل بازمی‌گردد؛ در غیر این صورت هر دو دستگاه به انبار سانا منتقل می‌شوند تا دستگاهی به قرارداد منقضی یا مقصد نامعتبر متصل نماند.
+                        </p>
+                      </div>
+                    )}
                     {operationNeedsReplacement && (
                       <div className="space-y-3 rounded-card border border-border-base bg-bg-base p-3">
                         <div className="flex items-center justify-between gap-3">
@@ -771,8 +872,9 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                     )}
                     <Select label="دلیل" value={operationForm.reason} onChange={(e) => setOperationForm({ ...operationForm, reason: e.target.value })} options={[{ value: 'repair', label: 'تعمیر' }, { value: 'replacement', label: 'تعویض' }, { value: 'defective', label: 'خرابی' }, { value: 'other', label: 'سایر' }]} />
                     <Input label="شرح" value={operationForm.description} onChange={(e) => setOperationForm({ ...operationForm, description: e.target.value })} placeholder="شرح کامل عملیات..." />
-                    <div className="flex justify-end"><Button type="submit" disabled={operationSaving || (operationForm.operation_type === 'transfer_customer' && (Boolean(operationForm.target_organization) === Boolean(operationForm.target_user) || !operationForm.target_subscription)) || (operationForm.operation_type === 'transfer_branch' && !operationForm.target_branch) || (operationForm.operation_type === 'transfer_vehicle' && !operationForm.target_vehicle)}>{operationSaving ? 'در حال ثبت...' : 'ثبت عملیات'}</Button></div>
+                    <div className="flex justify-end"><Button type="submit" disabled={operationSaving || (operationForm.operation_type === 'transfer_customer' && (Boolean(operationForm.target_organization) === Boolean(operationForm.target_user) || !operationForm.target_subscription)) || (operationForm.operation_type === 'transfer_branch' && !operationForm.target_branch) || (operationForm.operation_type === 'transfer_vehicle' && !operationForm.target_vehicle) || (operationForm.operation_type === 'return_replacement' && !operationForm.replacement_device)}>{operationSaving ? 'در حال ثبت...' : 'ثبت عملیات'}</Button></div>
                   </form>
+                  )}
                 </div>
                 <AddDeviceModal open={replacementModalOpen} onClose={() => setReplacementModalOpen(false)} onSuccess={handleReplacementCreated} />
               </>

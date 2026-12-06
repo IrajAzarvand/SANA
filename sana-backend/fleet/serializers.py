@@ -1416,6 +1416,7 @@ class DeviceReplacementRelationSerializer(serializers.ModelSerializer):
     replacement_device_imei = serializers.CharField(source='replacement_device.imei', read_only=True)
     replacement_start_date = serializers.SerializerMethodField()
     replacement_end_date = serializers.SerializerMethodField()
+    returned_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = DeviceReplacementRelation
@@ -1424,12 +1425,19 @@ class DeviceReplacementRelationSerializer(serializers.ModelSerializer):
             'replacement_device', 'replacement_device_imei',
             'replacement_type', 'replacement_type_display',
             'replacement_date', 'replacement_start_date', 'replacement_end_date',
+            'returned_at', 'returned_by', 'returned_by_name', 'return_operation',
             'description', 'created_at',
         ]
         read_only_fields = [
             'id', 'source_device_imei', 'replacement_device_imei',
-            'replacement_type_display', 'created_at',
+            'replacement_type_display', 'returned_at', 'returned_by',
+            'returned_by_name', 'return_operation', 'created_at',
         ]
+
+    def get_returned_by_name(self, obj):
+        if not obj.returned_by_id:
+            return None
+        return obj.returned_by.full_name or obj.returned_by.username
 
     def get_replacement_start_date(self, obj):
         return timezone.localdate(obj.replacement_date)

@@ -406,6 +406,7 @@ class DeviceOperation(models.Model):
     OPERATION_TYPE_CHOICES = [
         ('return_for_repair', 'بازگشت برای تعمیر'),
         ('return_to_warehouse', 'بازگشت به انبار سانا'),
+        ('return_replacement', 'بازگشت دستگاه جایگزین پس از تعمیر'),
         ('temporary_replacement', 'جایگزینی موقت'),
         ('permanent_replacement', 'تعویض دائمی'),
         ('lost', 'گم‌شدن'),
@@ -504,6 +505,15 @@ class DeviceReplacementRelation(models.Model):
         verbose_name='نوع جایگزینی',
     )
     replacement_date = models.DateTimeField(default=timezone.now, verbose_name='تاریخ جایگزینی')
+    returned_at = models.DateTimeField(null=True, blank=True, verbose_name='تاریخ بازگشت جایگزین')
+    returned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='returned_device_replacements', verbose_name='ثبت‌کننده بازگشت جایگزین'
+    )
+    return_operation = models.ForeignKey(
+        'fleet.DeviceOperation', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='returned_replacement_relations', verbose_name='عملیات بازگشت جایگزین'
+    )
     description = models.TextField(blank=True, verbose_name='شرح')
     created_at = models.DateTimeField(auto_now_add=True)
 
