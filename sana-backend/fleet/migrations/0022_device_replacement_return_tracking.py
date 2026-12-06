@@ -3,6 +3,38 @@ from django.db import migrations, models
 import django.db.models.deletion
 
 
+def backfill_previously_returned_temporary_replacements(apps, schema_editor):
+    ReplacementRelation = apps.get_model('fleet', 'DeviceReplacementRelation')
+    DeviceOperation = apps.get_model('fleet', 'DeviceOperation')
+    DeviceLifecycleEvent = apps.get_model('fleet', 'DeviceLifecycleEvent')
+
+    pending_relations = ReplacementRelation.objects.filter(
+        replacement_type='temporary_repair',
+        returned_at__isnull=True,
+    ).iterator()
+
+    for relation in pending_relations:
+        previous_return = DeviceOperation.objects.filter(
+            device_id=relation.replacement_device_id,
+            operation_type='return_to_warehouse',
+            performed_at__gte=relation.replacement_date,
+        ).order_by('performed_at', 'pk').first()
+        if previous_return is None:
+            continue
+        has_return_event = DeviceLifecycleEvent.objects.filter(
+            device_id=relation.replacement_device_id,
+            device_operation_id=previous_return.pk,
+            event_type='returned',
+        ).exists()
+        if not has_return_event:
+            continue
+
+        relation.returned_at = previous_return.performed_at
+        relation.returned_by_id = previous_return.performed_by_id
+        relation.return_operation_id = previous_return.pk
+        relation.save(update_fields=['returned_at', 'returned_by', 'return_operation'])
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -39,6 +71,10 @@ class Migration(migrations.Migration):
                 to='fleet.deviceoperation',
                 verbose_name='عملیات بازگشت جایگزین',
             ),
+        ),
+        migrations.RunPython(
+            backfill_previously_returned_temporary_replacements,
+            migrations.RunPython.noop,
         ),
         migrations.AlterField(
             model_name='deviceoperation',
