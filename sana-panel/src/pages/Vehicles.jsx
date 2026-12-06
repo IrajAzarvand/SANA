@@ -38,7 +38,7 @@ function normalizePlateSearch(value) {
 }
 
 export default function Vehicles() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [filterBranch, setFilterBranch] = useState(() => searchParams.get('branch') || '');
   const [filterType, setFilterType] = useState('');
@@ -427,6 +427,11 @@ export default function Vehicles() {
                 setSearch('');
                 setFilterBranch('');
                 setFilterType('');
+                setSearchParams((current) => {
+                  const next = new URLSearchParams(current);
+                  next.delete('branch');
+                  return next;
+                });
                 setFilterDeviceStatus('');
               }}>
                 پاک کردن جستجو و فیلترها
