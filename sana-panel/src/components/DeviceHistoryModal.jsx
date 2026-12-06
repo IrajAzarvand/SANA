@@ -118,9 +118,9 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
       try {
         const [device, historyResult, replacementResult, operationResult, ownershipResult, accessResult] = await Promise.all([
           devicesAPI.get(deviceId),
-          deviceLifecycleAPI.list({ device: deviceId }),
-          deviceReplacementAPI.list({ device: deviceId }),
-          deviceOperationsAPI.list({ device: deviceId }),
+          fetchAllPages(deviceLifecycleAPI.list, { device: deviceId }),
+          fetchAllPages(deviceReplacementAPI.list, { device: deviceId }),
+          fetchAllPages(deviceOperationsAPI.list, { device: deviceId }),
           ...(isSiteAdmin ? [
             fetchAllPages(deviceOwnershipHistoryAPI.list, { device: deviceId }),
             fetchAllPages(deviceCustomerAccessHistoryAPI.list, { device: deviceId }),
@@ -130,9 +130,9 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         if (cancelled) return;
 
         setHistoryDevice(device);
-        setHistoryEvents(Array.isArray(historyResult) ? historyResult : historyResult.results || []);
-        setReplacementRelations(Array.isArray(replacementResult) ? replacementResult : replacementResult.results || []);
-        setOperationHistory(Array.isArray(operationResult) ? operationResult : operationResult.results || []);
+        setHistoryEvents(historyResult);
+        setReplacementRelations(replacementResult);
+        setOperationHistory(operationResult);
         setOwnershipHistory(ownershipResult);
         setCustomerAccessHistory(accessResult);
         try {
@@ -363,14 +363,14 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
 
       const updatedDevice = await devicesAPI.get(historyDevice.id);
       const [historyResult, replacementResult, operationResult] = await Promise.all([
-        deviceLifecycleAPI.list({ device: historyDevice.id }),
-        deviceReplacementAPI.list({ device: historyDevice.id }),
-        deviceOperationsAPI.list({ device: historyDevice.id }),
+        fetchAllPages(deviceLifecycleAPI.list, { device: historyDevice.id }),
+        fetchAllPages(deviceReplacementAPI.list, { device: historyDevice.id }),
+        fetchAllPages(deviceOperationsAPI.list, { device: historyDevice.id }),
       ]);
       setHistoryDevice(updatedDevice);
-      setHistoryEvents(Array.isArray(historyResult) ? historyResult : historyResult.results || []);
-      setReplacementRelations(Array.isArray(replacementResult) ? replacementResult : replacementResult.results || []);
-      setOperationHistory(Array.isArray(operationResult) ? operationResult : operationResult.results || []);
+      setHistoryEvents(historyResult);
+      setReplacementRelations(replacementResult);
+      setOperationHistory(operationResult);
       if (onOperationSaved) await onOperationSaved();
       onClose();
     } catch (err) {
