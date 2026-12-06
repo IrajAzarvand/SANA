@@ -399,8 +399,8 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
             >
               <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs font-semibold text-text-primary">{device.vehicle_plate || device.imei || `دستگاه ${device.device_id}`}</span>
-                <span className="mt-1 block truncate text-[10px] text-text-muted" dir="ltr">{device.imei || 'IMEI ثبت نشده'}</span>
+                <span data-latin-digits="true" className="block truncate text-xs font-semibold text-text-primary">{device.vehicle_plate || device.imei || `دستگاه ${device.device_id}`}</span>
+                <span data-latin-digits="true" className="mt-1 block truncate text-[10px] text-text-muted" dir="ltr">{device.imei || 'IMEI ثبت نشده'}</span>
                 <span className={`mt-1 block text-[10px] ${meta.tone}`}>{meta.label} · {device.speed == null ? 'سرعت نامشخص' : `${Number(device.speed).toLocaleString('fa-IR')} km/h`}</span>
                 <span className="mt-0.5 block truncate text-[9px] text-text-muted">آخرین دریافت: {formatTime(device.last_seen)}</span>
               </span>
@@ -423,7 +423,7 @@ function DeviceDetails({ position, onClose }) {
     <div dir="rtl" className="flex max-h-[65vh] flex-col overflow-hidden rounded-xl border border-white/10 bg-bg-elevated/95 shadow-xl backdrop-blur-md">
       <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
         <div className="min-w-0">
-          <div className="truncate text-xs font-bold text-text-primary">{title}</div>
+          <div data-latin-digits="true" className="truncate text-xs font-bold text-text-primary">{title}</div>
           <div className={`mt-0.5 text-[10px] ${meta.tone}`}>{meta.label}</div>
         </div>
         <button type="button" onClick={onClose} aria-label="بستن جزئیات دستگاه" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-base hover:text-text-primary">
@@ -432,7 +432,7 @@ function DeviceDetails({ position, onClose }) {
       </div>
       <div className="grid grid-cols-2 gap-x-4 gap-y-2 px-3 py-2 text-[10px]">
         <Info label="سرعت" value={position.speed == null ? '—' : `${Number(position.speed).toLocaleString('fa-IR')} km/h`} />
-        <Info label="شماره سیم‌کارت" value={position.phone || 'ثبت نشده'} />
+        <Info label="شماره سیم‌کارت" value={position.phone || 'ثبت نشده'} latinDigits />
         <Info label="آخرین دریافت Traccar" value={formatTime(position.last_seen)} />
         <Info label="زمان پیام دستگاه" value={formatTime(position.device_time)} />
         <Info label="موقعیت" value={hasCoordinates(position) ? (position.position_is_current ? 'Fix معتبر' : 'آخرین مختصات معتبر') : 'مختصات موجود نیست'} />
@@ -447,7 +447,7 @@ function DeviceDetails({ position, onClose }) {
           {keys.map((key) => (
             <div key={key} className="flex items-start justify-between gap-3 border-b border-white/5 py-1 text-[10px]">
               <span className="text-text-muted">{ATTRIBUTE_LABELS[key] || key} <span className="opacity-60">({key})</span></span>
-              <strong className="break-all text-left font-medium text-text-primary">{Object.prototype.hasOwnProperty.call(attributes, key) ? formatAttribute(attributes[key]) : 'فاقد اطلاعات'}</strong>
+              <strong data-latin-digits="true" className="break-all text-left font-medium text-text-primary">{Object.prototype.hasOwnProperty.call(attributes, key) ? formatAttribute(attributes[key]) : 'فاقد اطلاعات'}</strong>
             </div>
           ))}
         </div>
@@ -456,11 +456,11 @@ function DeviceDetails({ position, onClose }) {
   );
 }
 
-function Info({ label, value }) {
+function Info({ label, value, latinDigits = false }) {
   return (
     <div className="min-w-0">
       <div className="text-text-muted">{label}</div>
-      <div className="mt-0.5 break-words font-medium text-text-primary">{value}</div>
+      <div data-latin-digits={latinDigits ? 'true' : undefined} className="mt-0.5 break-words font-medium text-text-primary">{value}</div>
     </div>
   );
 }
