@@ -53,7 +53,7 @@ export function useApi(apiFunction, deps = [], options = {}) {
         setLoading(false);
       }
     }
-  }, [apiFunction, keepDataOnRefetch]);
+  }, [apiFunction, keepDataOnRefetch, requestSequence]);
 
   useEffect(() => {
     isMountedRef.current = true;
