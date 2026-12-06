@@ -1381,13 +1381,15 @@ def execute_device_operation(
             vehicle_valid = locked_vehicle is not None and not locked_vehicle.is_archived
             if locked_vehicle is not None and customer_org is not None:
                 vehicle_valid = (
-                    locked_vehicle.organization_id == customer_org.pk
+                    not locked_vehicle.is_archived
+                    and locked_vehicle.organization_id == customer_org.pk
                     and locked_vehicle.owner_user_id is None
                     and locked_vehicle.branch_id == getattr(previous_branch, 'pk', None)
                 )
             elif locked_vehicle is not None and customer_user is not None:
                 vehicle_valid = (
-                    locked_vehicle.owner_user_id == customer_user.pk
+                    not locked_vehicle.is_archived
+                    and locked_vehicle.owner_user_id == customer_user.pk
                     and locked_vehicle.organization_id is None
                     and locked_vehicle.branch_id is None
                 )
