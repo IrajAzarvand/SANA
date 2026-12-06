@@ -974,13 +974,16 @@ class PersonalDeviceAccessQueryTests(TestCase):
             end_date=today + timedelta(days=30),
             status='active',
         )
-        SubscriptionDevice.objects.create(
+        link = SubscriptionDevice.objects.create(
             subscription=subscription,
             device=device,
             start_date=link_start,
             end_date=link_end,
-            unassigned_at=ended_at if ended_at and ended_at < timezone.now() else None,
         )
+        link_update = {'assigned_at': started_at}
+        if ended_at and ended_at < timezone.now():
+            link_update['unassigned_at'] = ended_at
+        SubscriptionDevice.objects.filter(pk=link.pk).update(**link_update)
         DeviceCustomerAccessPeriod.objects.create(
             device=device,
             user=user,
