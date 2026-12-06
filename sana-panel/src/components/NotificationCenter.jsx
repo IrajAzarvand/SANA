@@ -293,7 +293,7 @@ export default function NotificationCenter() {
           </header>
           {loading ? <div className="flex justify-center py-8"><LoaderCircle size={20} className="animate-spin text-text-muted" /></div>
             : error ? <p className="px-4 py-5 text-xs text-danger">{error}</p>
-            : items.length === 0 ? <p className="px-4 py-8 text-center text-sm text-text-muted">اعلانی برای نمایش وجود ندارد.</p>
+            : items.length === 0 ? <p className="px-4 py-8 text-center text-sm text-text-muted">{unreadCount > 0 ? `${unreadCount} اعلان خوانده‌نشده در سوابق ثبت شده است؛ برای مشاهده و مدیریت آن‌ها صفحهٔ هشدارها را باز کنید.` : 'اعلانی برای نمایش وجود ندارد.'}</p>
             : <div className="max-h-[60vh] overflow-y-auto divide-y divide-border-base">
               {items.slice(0, 10).map((item) => (
                 <button
