@@ -406,9 +406,15 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
   ));
   const canReturnTemporaryReplacement = historyDevice?.management_status === 'in_repair'
     && pendingTemporaryReplacements.length === 1;
+  const isPendingTemporaryReplacementUnit = replacementRelations.some((relation) => (
+    relation.replacement_device === historyDevice?.id
+    && relation.replacement_type === 'temporary_repair'
+    && !relation.returned_at
+  ));
   const canAddFollowUpReplacement = ['faulty', 'in_repair', 'lost', 'stolen'].includes(historyDevice?.management_status)
     && pendingTemporaryReplacements.length === 0;
-  const canReturnToWarehouse = ['installed', 'active', 'ready', 'disconnected'].includes(historyDevice?.management_status);
+  const canReturnToWarehouse = ['installed', 'active', 'ready', 'disconnected'].includes(historyDevice?.management_status)
+    && !isPendingTemporaryReplacementUnit;
   const operationNeedsReplacement = ['return_for_repair', 'lost', 'temporary_replacement', 'permanent_replacement'].includes(operationForm.operation_type);
   const operationNeedsReplacementType = operationNeedsReplacement && Boolean(operationForm.replacement_device);
 
