@@ -2515,7 +2515,9 @@ class DeviceLifecycleEventViewSet(mixins.ListModelMixin, viewsets.GenericViewSet
 
 class DeviceReplacementRelationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """تاریخچه فقط‌خواندنی روابط جایگزینی دستگاه‌ها."""
-    queryset = DeviceReplacementRelation.objects.select_related('source_device', 'replacement_device').all()
+    queryset = DeviceReplacementRelation.objects.select_related(
+        'source_device', 'replacement_device', 'returned_by'
+    ).all()
     serializer_class = DeviceReplacementRelationSerializer
     permission_classes = [IsAuthenticated]
     filter_backends = [filters.OrderingFilter]
