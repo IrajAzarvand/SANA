@@ -468,19 +468,17 @@ class ContractBackedDeviceAccessTests(TestCase):
             start_date=valid_subscription.start_date,
             end_date=valid_subscription.end_date,
         )
-        future_link = SubscriptionDevice.objects.create(
-            subscription=future_subscription,
-            device=device,
-            start_date=future_subscription.start_date,
-            end_date=future_subscription.end_date,
-            unassigned_at=now + timedelta(minutes=30),
-        )
         SubscriptionDevice.objects.filter(pk=valid_link.pk).update(
             assigned_at=now - timedelta(days=2)
         )
-        SubscriptionDevice.objects.filter(pk=future_link.pk).update(
-            assigned_at=now + timedelta(minutes=10)
-        )
+        with self.assertRaises(ValidationError):
+            SubscriptionDevice.objects.create(
+                subscription=future_subscription,
+                device=device,
+                start_date=future_subscription.start_date,
+                end_date=future_subscription.end_date,
+                unassigned_at=now + timedelta(minutes=30),
+            )
 
         self.client.force_authenticate(user=user)
         with patch('fleet.views.traccar_devices', return_value=[]), patch(
@@ -716,18 +714,19 @@ class ContractBackedDeviceAccessTests(TestCase):
             start_date=older_subscription.start_date,
             end_date=older_subscription.end_date,
         )
+        SubscriptionDevice.objects.filter(pk=older_link.pk).update(
+            assigned_at=now - timedelta(days=3),
+            unassigned_at=now - timedelta(days=1),
+        )
         newer_link = SubscriptionDevice.objects.create(
             subscription=newer_subscription,
             device=device,
             start_date=newer_subscription.start_date,
             end_date=newer_subscription.end_date,
-            unassigned_at=now - timedelta(minutes=1),
-        )
-        SubscriptionDevice.objects.filter(pk=older_link.pk).update(
-            assigned_at=now - timedelta(days=3)
         )
         SubscriptionDevice.objects.filter(pk=newer_link.pk).update(
-            assigned_at=now - timedelta(days=1)
+            assigned_at=now - timedelta(days=1),
+            unassigned_at=now - timedelta(minutes=1),
         )
         DeviceCustomerAccessPeriod.objects.create(
             device=device,
@@ -819,21 +818,20 @@ class DeviceActiveAssignmentSelectionTests(TestCase):
             start_date=current_subscription.start_date,
             end_date=current_subscription.end_date,
         )
-        future_link = SubscriptionDevice.objects.create(
-            subscription=future_subscription,
-            device=device,
-            start_date=future_subscription.start_date,
-            end_date=future_subscription.end_date,
-            unassigned_at=now + timedelta(minutes=30),
-        )
         SubscriptionDevice.objects.filter(pk=current_link.pk).update(
             assigned_at=now - timedelta(days=2)
         )
-        SubscriptionDevice.objects.filter(pk=future_link.pk).update(
-            assigned_at=now + timedelta(minutes=10)
-        )
 
-        # A future-dated history row cannot displace the only open assignment.
+        # A scheduled assignment cannot overlap an open current assignment.
+        with self.assertRaises(ValidationError):
+            SubscriptionDevice.objects.create(
+                subscription=future_subscription,
+                device=device,
+                start_date=future_subscription.start_date,
+                end_date=future_subscription.end_date,
+                unassigned_at=now + timedelta(minutes=30),
+            )
+        device.refresh_from_db()
         self.assertEqual(device.active_subscription_link.pk, current_link.pk)
         self.assertTrue(device.is_data_active)
 
