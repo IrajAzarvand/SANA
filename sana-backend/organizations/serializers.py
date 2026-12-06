@@ -254,7 +254,7 @@ class BranchListSerializer(serializers.ModelSerializer):
         model = Branch
         fields = [
             'id', 'organization', 'organization_name',
-            'name', 'code', 'phone', 'status',
+            'name', 'code', 'phone', 'status', 'manager_name',
             'vehicles_count', 'devices_count', 'drivers_count', 'users_count',
             'created_at',
         ]
