@@ -309,10 +309,13 @@ export const notificationsAPI = {
         alertsAPI.list(),
       ]);
       const result = { businessResult, gpsResult };
-      if (getAuthToken() === token && notificationCacheGeneration === requestGeneration) {
-        notificationCache = result;
-        notificationCacheAt = Date.now();
+      if (getAuthToken() !== token || notificationCacheGeneration !== requestGeneration) {
+        // A workflow mutation or account switch raced this read. Retry so
+        // callers never render the pre-mutation snapshot as the latest state.
+        return notificationsAPI.list();
       }
+      notificationCache = result;
+      notificationCacheAt = Date.now();
       if (businessResult.status === 'rejected' && gpsResult.status === 'rejected') {
         throw new Error('notification feeds unavailable');
       }
