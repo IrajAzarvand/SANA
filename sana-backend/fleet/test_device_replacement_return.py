@@ -264,6 +264,19 @@ class TemporaryReplacementReturnApiTests(TestCase):
         self.assertEqual(repair_response.status_code, 400, repair_response.data)
         self.assertEqual(DeviceOperation.objects.count(), before_operations)
 
+        for pending_device in (self.source, self.replacement):
+            lost_response = self.client.post(
+                '/api/device-operations/',
+                {
+                    'device': pending_device.pk,
+                    'operation_type': 'lost',
+                    'reason': 'other',
+                },
+                format='json',
+            )
+            self.assertEqual(lost_response.status_code, 400, lost_response.data)
+        self.assertEqual(DeviceOperation.objects.count(), before_operations)
+
     def test_occupied_original_vehicle_returns_both_devices_to_warehouse(self):
         self.start_temporary_replacement()
         competing_device = Device.objects.create(
