@@ -2230,6 +2230,8 @@ class SubscriptionDeviceCustomerAccessClosureTests(TestCase):
             started_at=timezone.now() - timedelta(hours=1),
             reason='contract_assignment',
         )
+        historical_link.refresh_from_db()
+        historical_access.refresh_from_db()
         historical_unassigned_at = historical_link.unassigned_at
         historical_access_ended_at = historical_access.ended_at
 
