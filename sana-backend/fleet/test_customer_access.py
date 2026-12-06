@@ -3147,6 +3147,12 @@ class SiteAdminDeviceBranchAssignmentApiTests(TestCase):
         )
         self.assertEqual(new_period.organization_id, self.organization_a.pk)
         self.assertEqual(new_period.branch_id, self.branch_a2.pk)
+        operation = DeviceOperation.objects.get(pk=response.data['operation_id'])
+        self.assertEqual(operation.operation_type, 'transfer_branch')
+        self.assertEqual(operation.target_branch_id, self.branch_a2.pk)
+        lifecycle_event = DeviceLifecycleEvent.objects.get(device_operation=operation)
+        self.assertEqual(lifecycle_event.event_type, 'transferred')
+        self.assertEqual(lifecycle_event.branch_id, self.branch_a2.pk)
 
     def test_site_admin_cannot_move_device_to_another_company_branch(self):
         self.client.force_authenticate(user=self.manager)
