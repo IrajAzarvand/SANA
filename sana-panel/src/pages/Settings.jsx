@@ -633,9 +633,13 @@ function BranchesSection() {
       } else {
         await branchesAPI.create(payload);
       }
-      await loadBranches();
       setModalOpen(false);
       setSuccess(editingBranch ? 'اطلاعات شعبه با موفقیت ویرایش شد.' : 'شعبه با موفقیت ثبت شد.');
+      try {
+        await loadBranches();
+      } catch {
+        setError('اطلاعات ذخیره شد، اما تازه‌سازی فهرست شعبه‌ها انجام نشد. صفحه را دوباره بارگذاری کنید.');
+      }
     } catch (requestError) {
       const data = requestError.response?.data;
       const firstError = data && Object.values(data).flat().find((item) => typeof item === 'string');
@@ -656,8 +660,12 @@ function BranchesSection() {
     setSuccess('');
     try {
       await branchesAPI.patch(branch.id, { status: nextStatus });
-      await loadBranches();
       setSuccess(nextStatus === 'active' ? 'شعبه فعال شد.' : 'شعبه غیرفعال شد.');
+      try {
+        await loadBranches();
+      } catch {
+        setError('وضعیت شعبه ذخیره شد، اما تازه‌سازی فهرست انجام نشد. صفحه را دوباره بارگذاری کنید.');
+      }
     } catch (requestError) {
       const data = requestError.response?.data;
       const firstError = data && Object.values(data).flat().find((item) => typeof item === 'string');
