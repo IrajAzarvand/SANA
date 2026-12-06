@@ -1,34 +1,40 @@
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import Button from './Button';
+import { getApiErrorMessage } from '../utils/apiErrorMessage.js';
 
-export default function ErrorState({ error, onRetry }) {
-  const getMessage = () => {
-    if (error?.response?.status === 403) {
-      return 'شما به این بخش دسترسی ندارید';
-    }
-    if (error?.response?.status === 404) {
-      return 'اطلاعات مورد نظر یافت نشد';
-    }
-    if (error?.response?.status === 500) {
-      return 'خطای سرور. لطفاً دوباره تلاش کنید';
-    }
-    if (error?.code === 'ERR_NETWORK') {
-      return 'ارتباط با سرور برقرار نشد';
-    }
-    return error?.response?.data?.detail || 'خطا در دریافت اطلاعات';
-  };
+export default function ErrorState({ error, onRetry, compact = false }) {
+  const message = getApiErrorMessage(error);
+
+  if (compact) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-field border border-warning/30 bg-warning/10 px-3 py-2"
+      >
+        <div className="flex items-start gap-2 min-w-0">
+          <AlertCircle size={16} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="text-xs text-text-secondary">{message}</p>
+        </div>
+        {onRetry && (
+          <Button size="sm" variant="secondary" icon={RefreshCw} onClick={onRetry}>
+            تلاش دوباره
+          </Button>
+        )}
+      </div>
+    );
+  }
 
   return (
-    <div className="flex flex-col items-center justify-center py-16 px-4 text-center gap-4">
+    <div role="alert" className="flex flex-col items-center justify-center py-16 px-4 text-center gap-4">
       <div className="w-16 h-16 rounded-card bg-danger/10 flex items-center justify-center">
-        <AlertCircle size={28} className="text-danger" />
+        <AlertCircle size={28} className="text-danger" aria-hidden="true" />
       </div>
       <div>
         <h3 className="text-base font-semibold text-text-primary mb-1">
           خطا در دریافت اطلاعات
         </h3>
         <p className="text-sm text-text-muted max-w-md">
-          {getMessage()}
+          {message}
         </p>
       </div>
       {onRetry && (
