@@ -382,6 +382,13 @@ export default function Drivers() {
         }
       />
 
+      {(branchesError || organizationsError) && (
+        <div className="space-y-2">
+          {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
+          {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
+        </div>
+      )}
+
       <Card>
         <div className={`grid grid-cols-1 gap-4 ${
           showBranchColumn ? 'md:grid-cols-3' : 'md:grid-cols-2'
