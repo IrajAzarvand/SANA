@@ -252,7 +252,16 @@ const NOTIFICATION_CACHE_TTL_MS = 11000;
 let notificationCache = null;
 let notificationCacheAt = 0;
 let notificationCacheToken = null;
+let notificationCacheGeneration = 0;
 let notificationRequest = null;
+
+function invalidateNotificationCache() {
+  // A list request started before a read/resolve action must not repopulate
+  // the cache with its stale response after the mutation has completed.
+  notificationCacheGeneration += 1;
+  notificationCacheAt = 0;
+  notificationRequest = null;
+}
 
 function updateCachedNotificationFeed(feedName, updater) {
   if (!notificationCache || notificationCache[feedName]?.status !== 'fulfilled') return;
@@ -280,8 +289,7 @@ export const notificationsAPI = {
     const token = getAuthToken();
     if (token !== notificationCacheToken) {
       notificationCache = null;
-      notificationRequest = null;
-      notificationCacheAt = 0;
+      invalidateNotificationCache();
       notificationCacheToken = token;
     }
 
@@ -294,13 +302,14 @@ export const notificationsAPI = {
     }
 
     notificationCacheAt = Date.now();
-    notificationRequest = (async () => {
+    const requestGeneration = notificationCacheGeneration;
+    const request = (async () => {
       const [businessResult, gpsResult] = await Promise.allSettled([
         panelNotificationsAPI.list(),
         alertsAPI.list(),
       ]);
       const result = { businessResult, gpsResult };
-      if (getAuthToken() === token) {
+      if (getAuthToken() === token && notificationCacheGeneration === requestGeneration) {
         notificationCache = result;
         notificationCacheAt = Date.now();
       }
@@ -309,9 +318,12 @@ export const notificationsAPI = {
       }
       return result;
     })().finally(() => {
-      if (notificationCacheToken === token) notificationRequest = null;
+      if (notificationCacheToken === token && notificationCacheGeneration === requestGeneration) {
+        notificationRequest = null;
+      }
     });
-    return notificationRequest;
+    notificationRequest = request;
+    return request;
   },
   markRead: async ({ isGps, eventKey, deviceId, eventId }) => {
     const result = isGps
@@ -322,7 +334,7 @@ export const notificationsAPI = {
     } else {
       setCachedFeedRead('businessResult', (item) => String(item.id) === String(eventKey));
     }
-    notificationCacheAt = 0;
+    invalidateNotificationCache();
     return result;
   },
   updateGpsStatus: async ({ deviceId, eventId, status }) => {
@@ -336,7 +348,7 @@ export const notificationsAPI = {
         }
         : item
     )));
-    notificationCacheAt = 0;
+    invalidateNotificationCache();
     return result;
   },
   markAllRead: async () => {
@@ -350,7 +362,7 @@ export const notificationsAPI = {
     if (results[1].status === 'fulfilled') {
       setCachedFeedRead('gpsResult', () => true);
     }
-    notificationCacheAt = 0;
+    invalidateNotificationCache();
     return results;
   },
 };
