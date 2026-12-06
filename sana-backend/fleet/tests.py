@@ -1454,7 +1454,7 @@ class PersonalTraccarAlertsTests(TestCase):
             'eventTime': event_time.isoformat(),
             'attributes': {},
         }]
-        request = APIRequestFactory().get('/api/devices/alerts/')
+        request = Request(APIRequestFactory().get('/api/devices/alerts/'))
         force_authenticate(request, user=self.user)
 
         response = DeviceViewSet.as_view({'get': 'alerts'})(request)
