@@ -337,7 +337,7 @@ export default function Alerts() {
           return { ...item, is_read: true, status: item.status === 'unread' ? 'read' : item.status };
         }
         if (item.category !== 'gps' && businessResult.status === 'fulfilled') {
-          return { ...item, is_read: true, status: 'read' };
+          return { ...item, is_read: true, status: item.status === 'unread' ? 'read' : item.status };
         }
         return item;
       }));
