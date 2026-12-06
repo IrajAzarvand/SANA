@@ -214,13 +214,16 @@ export default function Alerts() {
   const feedTotalsRef = useRef(feedTotals);
   const [page, setPage] = useState(1);
   const loadedPageRef = useRef(1);
+  const loadSequenceRef = useRef(0);
 
   const loadNotifications = useCallback(async () => {
+    const requestSequence = ++loadSequenceRef.current;
     if (loadedPageRef.current !== page) setItems([]);
     const [businessResult, gpsResult] = await notificationsAPI.listPage({
       page,
       page_size: ALERTS_PAGE_SIZE,
     });
+    if (requestSequence !== loadSequenceRef.current) return;
     if (businessResult.status === 'rejected' && gpsResult.status === 'rejected') {
       throw new Error('notification feeds unavailable');
     }
@@ -308,6 +311,7 @@ export default function Alerts() {
     document.addEventListener('visibilitychange', refreshNow);
     return () => {
       active = false;
+      loadSequenceRef.current += 1;
       window.clearTimeout(timer);
       window.removeEventListener('sana:notifications-updated', refreshNow);
       window.removeEventListener('sana:personal-alerts-updated', refreshNow);
