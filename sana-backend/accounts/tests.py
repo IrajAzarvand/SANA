@@ -11,6 +11,7 @@ from organizations.models import (
     SubscriptionInstallmentPlan, SubscriptionInstallment,
     SubscriptionPaymentAllocation,
 )
+from fleet.models import Driver, DriverVehicleAssignment, Vehicle
 
 
 class ContractExpirationAccessTests(TestCase):
@@ -858,6 +859,207 @@ class PanelNotificationTests(TestCase):
         self.assertEqual(len(updated_events), 1)
         self.assertEqual(updated_events[0]['title'], 'اطلاعات کاربر به‌روزرسانی شد')
 
+
+
+    def make_driver_assignment(
+        self, *, branch=None, organization=None, plate='11الف111'
+    ):
+        organization = organization or self.organization
+        branch = branch or self.branch
+        driver = Driver.objects.create(
+            organization=organization,
+            branch=branch,
+            first_name='علی',
+            last_name='رضایی',
+            mobile='09120000001',
+        )
+        vehicle = Vehicle.objects.create(
+            organization=organization,
+            branch=branch,
+            plate=plate,
+        )
+        assignment = DriverVehicleAssignment.objects.create(
+            driver=driver,
+            vehicle=vehicle,
+            started_at=timezone.now() - timedelta(minutes=5),
+        )
+        return assignment
+
+    def test_main_user_receives_internal_driver_assignment_notifications(self):
+        assignment = self.make_driver_assignment()
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.get('/api/users/notifications/')
+
+        self.assertEqual(response.status_code, 200)
+        event = next(
+            item for item in response.data['results']
+            if item['id'] == f'driver-assignment-started:{assignment.pk}'
+        )
+        self.assertIn('علی رضایی', event['message'])
+        self.assertIn('11الف111', event['message'])
+        self.assertEqual(event['path'], '/panel/drivers')
+
+    def test_branch_manager_receives_only_assignments_for_own_branch(self):
+        own_assignment = self.make_driver_assignment()
+        same_org_other_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Secondary Notification Branch',
+            code='NOTIF-BR-SECONDARY',
+        )
+        other_branch_assignment = self.make_driver_assignment(
+            branch=same_org_other_branch,
+            organization=self.organization,
+            plate='22ب222',
+        )
+        foreign_assignment = self.make_driver_assignment(
+            branch=self.other_branch,
+            organization=self.other_organization,
+            plate='23پ333',
+        )
+        self.client.force_authenticate(user=self.branch_user)
+
+        response = self.client.get('/api/users/notifications/')
+
+        self.assertEqual(response.status_code, 200)
+        event_ids = {item['id'] for item in response.data['results']}
+        self.assertIn(f'driver-assignment-started:{own_assignment.pk}', event_ids)
+        self.assertNotIn(f'driver-assignment-started:{other_branch_assignment.pk}', event_ids)
+        self.assertNotIn(f'driver-assignment-started:{foreign_assignment.pk}', event_ids)
+
+    def test_main_user_does_not_receive_foreign_organization_driver_assignments(self):
+        assignment = self.make_driver_assignment(
+            branch=self.other_branch,
+            organization=self.other_organization,
+            plate='32ج232',
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.get('/api/users/notifications/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(any(
+            item['id'] == f'driver-assignment-started:{assignment.pk}'
+            for item in response.data['results']
+        ))
+
+    def test_main_user_does_not_receive_driver_alerts_when_organization_is_inactive(self):
+        assignment = self.make_driver_assignment()
+        self.organization.status = 'inactive'
+        self.organization.save(update_fields=['status'])
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.get('/api/users/notifications/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(any(
+            item['id'] == f'driver-assignment-started:{assignment.pk}'
+            for item in response.data['results']
+        ))
+
+    def test_branch_manager_does_not_receive_driver_alerts_when_organization_is_suspended(self):
+        assignment = self.make_driver_assignment()
+        self.organization.status = 'suspended'
+        self.organization.save(update_fields=['status'])
+        self.client.force_authenticate(user=self.branch_user)
+
+        response = self.client.get('/api/users/notifications/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(any(
+            item['id'] == f'driver-assignment-started:{assignment.pk}'
+            for item in response.data['results']
+        ))
+
+    def test_site_admin_receives_driver_assignments_across_organizations(self):
+        assignment = self.make_driver_assignment(
+            branch=self.other_branch,
+            organization=self.other_organization,
+            plate='33ج333',
+        )
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.get('/api/users/notifications/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(any(
+            item['id'] == f'driver-assignment-started:{assignment.pk}'
+            for item in response.data['results']
+        ))
+        event = next(
+            item for item in response.data['results']
+            if item['id'] == f'driver-assignment-started:{assignment.pk}'
+        )
+        self.assertEqual(event['path'], '/panel/alerts')
+
+    def test_ending_driver_assignment_creates_a_separate_notification(self):
+        assignment = self.make_driver_assignment()
+        assignment.ended_at = timezone.now()
+        assignment.save(update_fields=['ended_at'])
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.get('/api/users/notifications/')
+
+        self.assertEqual(response.status_code, 200)
+        ended_event = next(
+            item for item in response.data['results']
+            if item['id'] == f'driver-assignment-ended:{assignment.pk}'
+        )
+        self.assertIn('تخصیص راننده به پایان رسید', ended_event['title'])
+        self.assertIn('11الف111', ended_event['message'])
+
+    def test_future_assignment_end_is_not_reported_as_already_ended(self):
+        assignment = self.make_driver_assignment()
+        assignment.ended_at = timezone.now() + timedelta(hours=2)
+        assignment.save(update_fields=['ended_at'])
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.get('/api/users/notifications/')
+
+        self.assertEqual(response.status_code, 200)
+        event_ids = {item['id'] for item in response.data['results']}
+        self.assertIn(f'driver-assignment-started:{assignment.pk}', event_ids)
+        self.assertNotIn(f'driver-assignment-ended:{assignment.pk}', event_ids)
+
+    def test_personal_customer_does_not_receive_internal_driver_assignment_alerts(self):
+        assignment = self.make_driver_assignment()
+        personal = User.objects.create_user(
+            username='driver-alert-personal',
+            password='test-password-123',
+            account_type='personal',
+            role='personal_user',
+        )
+        self.client.force_authenticate(user=personal)
+
+        response = self.client.get('/api/users/notifications/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(any(
+            item['id'] in {
+                f'driver-assignment-started:{assignment.pk}',
+                f'driver-assignment-ended:{assignment.pk}',
+            }
+            for item in response.data['results']
+        ))
+
+    def test_driver_assignment_notification_read_state_is_persisted(self):
+        assignment = self.make_driver_assignment()
+        event_key = f'driver-assignment-started:{assignment.pk}'
+        self.client.force_authenticate(user=self.main_user)
+
+        marked = self.client.post(
+            '/api/users/notifications/',
+            {'event_key': event_key},
+            format='json',
+        )
+        self.assertEqual(marked.status_code, 200)
+        self.assertTrue(marked.data['is_read'])
+
+        refreshed = self.client.get('/api/users/notifications/')
+        event = next(
+            item for item in refreshed.data['results'] if item['id'] == event_key
+        )
+        self.assertTrue(event['is_read'])
 
 
 class PersonalAndTenantFinancialNotificationTests(TestCase):
