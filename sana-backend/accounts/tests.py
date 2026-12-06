@@ -943,6 +943,34 @@ class PanelNotificationTests(TestCase):
             for item in response.data['results']
         ))
 
+    def test_main_user_does_not_receive_driver_alerts_when_organization_is_inactive(self):
+        assignment = self.make_driver_assignment()
+        self.organization.status = 'inactive'
+        self.organization.save(update_fields=['status'])
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.get('/api/users/notifications/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(any(
+            item['id'] == f'driver-assignment-started:{assignment.pk}'
+            for item in response.data['results']
+        ))
+
+    def test_branch_manager_does_not_receive_driver_alerts_when_organization_is_suspended(self):
+        assignment = self.make_driver_assignment()
+        self.organization.status = 'suspended'
+        self.organization.save(update_fields=['status'])
+        self.client.force_authenticate(user=self.branch_user)
+
+        response = self.client.get('/api/users/notifications/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(any(
+            item['id'] == f'driver-assignment-started:{assignment.pk}'
+            for item in response.data['results']
+        ))
+
     def test_site_admin_receives_driver_assignments_across_organizations(self):
         assignment = self.make_driver_assignment(
             branch=self.other_branch,
