@@ -4199,8 +4199,13 @@ class BranchSettingsApiTests(TestCase):
 
         list_response = self.client.get('/api/branches/')
         self.assertEqual(list_response.status_code, 200, list_response.data)
+        list_items = (
+            list_response.data.get('results', [])
+            if isinstance(list_response.data, dict)
+            else list_response.data
+        )
         listed_branch = next(
-            item for item in list_response.data['results']
+            item for item in list_items
             if item['id'] == self.branch.pk
         )
         self.assertEqual(listed_branch['manager_name'], expected_name)
