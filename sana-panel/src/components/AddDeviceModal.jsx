@@ -4,6 +4,7 @@ import Modal from './Modal';
 import Button from './Button';
 import Input from './Input';
 import { devicesAPI, deviceModelsAPI } from '../api/services/fleet';
+import { fetchAllPages } from '../utils/fetchAllPages';
 
 export function SearchablePicker({
   label, value, options, onChange, placeholder, disabled = false, required = false,
