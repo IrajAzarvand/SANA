@@ -7,6 +7,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.request import Request
 
 from accounts.models import User
 from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
@@ -846,7 +847,7 @@ class BranchManagerAlertPreferencesTests(TestCase):
 
 class AlertsEndpointUnsupportedRoleTests(SimpleTestCase):
     def test_alerts_endpoint_rejects_unsupported_roles(self):
-        request = APIRequestFactory().get('/api/devices/alerts/')
+        request = Request(APIRequestFactory().get('/api/devices/alerts/'))
         force_authenticate(
             request,
             user=SimpleNamespace(
@@ -2606,9 +2607,9 @@ class VehicleBranchCompanyBoundaryTests(TestCase):
 
 class GpsAlertPaginationTests(SimpleTestCase):
     def test_requested_page_returns_only_its_bounded_slice_and_metadata(self):
-        request = APIRequestFactory().get(
+        request = Request(APIRequestFactory().get(
             '/api/devices/alerts/?page=3&page_size=2'
-        )
+        ))
         items = [{'id': value} for value in range(5)]
 
         response = paginate_alert_results(request, items, {'all_total': 5})
@@ -2634,15 +2635,15 @@ class GpsAlertPaginationTests(SimpleTestCase):
         self.assertNotIn('pagination', response.data)
 
     def test_page_size_is_capped_and_invalid_values_are_rejected(self):
-        request = APIRequestFactory().get(
+        request = Request(APIRequestFactory().get(
             '/api/devices/alerts/?page=1&page_size=1000'
-        )
+        ))
         response = paginate_alert_results(request, [{'id': 1}], {})
 
         self.assertEqual(response.data['pagination']['page_size'], 100)
 
-        invalid_request = APIRequestFactory().get(
+        invalid_request = Request(APIRequestFactory().get(
             '/api/devices/alerts/?page=-1&page_size=10'
-        )
+        ))
         invalid_response = paginate_alert_results(invalid_request, [], {})
         self.assertEqual(invalid_response.status_code, 400)
