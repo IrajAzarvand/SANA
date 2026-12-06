@@ -335,6 +335,14 @@ export default function Vehicles() {
         }
       />
 
+      {(branchesError || vehicleTypesError || organizationsError) && (
+        <div className="space-y-2">
+          {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
+          {vehicleTypesError && <ErrorState error={vehicleTypesError} onRetry={refetchVehicleTypes} compact />}
+          {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
+        </div>
+      )}
+
       {isPersonal && (
         <Card>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
