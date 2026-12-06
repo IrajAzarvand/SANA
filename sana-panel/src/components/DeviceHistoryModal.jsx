@@ -493,7 +493,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
     <Modal
       open={open}
       onClose={closeModal}
-      title={historyDevice ? 'تاریخچه دستگاه ' + historyDevice.imei : 'تاریخچه دستگاه'}
+      title={historyDevice ? <span data-latin-digits="true">تاریخچه دستگاه {historyDevice.imei}</span> : 'تاریخچه دستگاه'}
       footer={<Button variant="secondary" onClick={handleClose}>بستن</Button>}
     >
       <div className="space-y-5">
