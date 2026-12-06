@@ -1013,21 +1013,26 @@ class CustomerAccessTimelineAndContractTests(TestCase):
             )
             for index in (1, 2)
         ]
-        links = [
-            SubscriptionDevice.objects.create(
-                subscription=subscriptions[0],
-                device=device,
-                start_date=subscriptions[0].start_date,
-                end_date=subscriptions[0].end_date,
-            ),
-            SubscriptionDevice.objects.create(
-                subscription=subscriptions[1],
-                device=device,
-                start_date=subscriptions[1].start_date,
-                end_date=subscriptions[1].end_date,
-                unassigned_at=timezone.now() - timedelta(minutes=1),
-            ),
-        ]
+        first_link = SubscriptionDevice.objects.create(
+            subscription=subscriptions[0],
+            device=device,
+            start_date=subscriptions[0].start_date,
+            end_date=subscriptions[0].end_date,
+        )
+        historical_end = timezone.now() - timedelta(days=1)
+        SubscriptionDevice.objects.filter(pk=first_link.pk).update(
+            assigned_at=historical_end - timedelta(days=1),
+            unassigned_at=historical_end,
+        )
+        second_link = SubscriptionDevice.objects.create(
+            subscription=subscriptions[1],
+            device=device,
+            start_date=subscriptions[1].start_date,
+            end_date=subscriptions[1].end_date,
+        )
+        SubscriptionDevice.objects.filter(pk=second_link.pk).update(
+            assigned_at=historical_end,
+        )
 
         _close_active_link(device, operation=None)
 
