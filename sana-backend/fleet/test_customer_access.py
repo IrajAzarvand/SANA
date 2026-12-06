@@ -835,7 +835,7 @@ class DeviceActiveAssignmentSelectionTests(TestCase):
         self.assertEqual(device.active_subscription_link.pk, current_link.pk)
         self.assertTrue(device.is_data_active)
 
-    def test_newer_ended_assignment_blocks_older_legacy_open_link(self):
+    def test_newer_ended_assignment_cannot_overlap_older_closed_history(self):
         organization = Organization.objects.create(
             name='Ended Device Assignment Organization',
             code='ENDED-DEVICE-ASSIGNMENT',
@@ -864,23 +864,32 @@ class DeviceActiveAssignmentSelectionTests(TestCase):
             start_date=subscriptions[0].start_date,
             end_date=subscriptions[0].end_date,
         )
+        older_end = now - timedelta(days=1)
+        SubscriptionDevice.objects.filter(pk=older_link.pk).update(
+            assigned_at=now - timedelta(days=3),
+            unassigned_at=older_end,
+        )
         newer_link = SubscriptionDevice.objects.create(
             subscription=subscriptions[1],
             device=device,
             start_date=subscriptions[1].start_date,
             end_date=subscriptions[1].end_date,
-            unassigned_at=now - timedelta(seconds=1),
-        )
-        SubscriptionDevice.objects.filter(pk=older_link.pk).update(
-            assigned_at=now - timedelta(days=3),
         )
         SubscriptionDevice.objects.filter(pk=newer_link.pk).update(
-            assigned_at=now - timedelta(days=1),
+            assigned_at=older_end,
+            unassigned_at=now - timedelta(seconds=1),
         )
 
-        # A legacy older open row must not revive service after a newer
-        # assignment has already ended.
-        self.assertEqual(device.active_subscription_link.pk, older_link.pk)
+        # Reopening an older assignment would overlap the newer one. The
+        # database exclusion constraint must reject even a QuerySet update.
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                SubscriptionDevice.objects.filter(pk=older_link.pk).update(
+                    unassigned_at=None,
+                )
+
+        device.refresh_from_db()
+        self.assertIsNone(device.active_subscription_link)
         self.assertFalse(device.is_data_active)
 
 
