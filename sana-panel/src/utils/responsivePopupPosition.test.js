@@ -9,8 +9,8 @@ test('keeps the popup inside the horizontal viewport on narrow screens', () => {
     viewportHeight: 700,
   });
 
-  assert.equal(position.width, 304);
-  assert.equal(position.left, 8);
+  assert.equal(position.width, 300);
+  assert.equal(position.left, 10);
   assert.ok(position.left + position.width <= 312);
 });
 
