@@ -422,7 +422,7 @@ export default function Vehicles() {
               hasFilters: Boolean(search.trim() || filterBranch || filterType || filterDeviceStatus),
               archived: showArchived,
             })}
-            action={(search || filterBranch || filterType || filterDeviceStatus) ? (
+            action={(search.trim() || filterBranch || filterType || filterDeviceStatus) ? (
               <Button variant="secondary" size="sm" onClick={() => {
                 setSearch('');
                 setFilterBranch('');
