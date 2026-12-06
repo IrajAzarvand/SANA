@@ -1028,7 +1028,7 @@ function Step4({ form, updateForm }) {
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm text-text-primary">{device.imei}</span>
+                        <span data-latin-digits="true" className="font-mono text-sm text-text-primary">{device.imei}</span>
                         {device.device_model_name && (
                           <Badge variant="brand">{device.device_model_name}</Badge>
                         )}
@@ -1339,7 +1339,7 @@ function Step6({ form }) {
           {form.devices.map((d) => (
             <div key={d.device_id} className="flex items-center justify-between p-2 bg-bg-base border border-border-base rounded-field text-xs">
               <div className="flex items-center gap-2">
-                <span className="font-mono text-text-primary">{d.device_imei || `#${d.device_id}`}</span>
+                <span data-latin-digits="true" className="font-mono text-text-primary">{d.device_imei || `#${d.device_id}`}</span>
                 {d.device_model && (
                   <span className="text-text-muted">({d.device_model})</span>
                 )}
