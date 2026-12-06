@@ -28,6 +28,7 @@ import { useApi } from '../hooks/useApi';
 import { formatJalaliDateTime, nextGregorianDate, toJalali, toPersianDigits, todayGregorian } from '../utils/dateUtils';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchAllPages } from '../utils/fetchAllPages';
+import { paymentChangeFieldLabels, paymentChangeDateFields } from '../utils/paymentChangeFields';
 
 const statusMap = {
   active:    { label: 'فعال',          variant: 'success' },
@@ -2102,6 +2103,7 @@ function DeviceHistoryModalHost({ deviceHistoryId, onClose, onOperationSaved }) 
 
 
 const changeFieldLabels = {
+  ...paymentChangeFieldLabels,
   name: 'نام سازمان',
   code: 'کد سازمان',
   registration_number: 'شماره ثبت',
@@ -2133,6 +2135,7 @@ const entityLabels = {
 };
 
 const dateChangeFields = new Set([
+  ...paymentChangeDateFields,
   'start_date',
   'end_date',
   'payment_date',
