@@ -4,6 +4,13 @@ import { getApiErrorMessage } from '../utils/apiErrorMessage.js';
 
 export default function ErrorState({ error, onRetry, compact = false }) {
   const message = getApiErrorMessage(error);
+  const handleRetry = async () => {
+    try {
+      await onRetry?.();
+    } catch {
+      // The owning request hook updates the visible error state.
+    }
+  };
 
   if (compact) {
     return (
@@ -16,7 +23,7 @@ export default function ErrorState({ error, onRetry, compact = false }) {
           <p className="text-xs text-text-secondary">{message}</p>
         </div>
         {onRetry && (
-          <Button size="sm" variant="secondary" icon={RefreshCw} onClick={onRetry}>
+          <Button size="sm" variant="secondary" icon={RefreshCw} onClick={handleRetry}>
             تلاش دوباره
           </Button>
         )}
