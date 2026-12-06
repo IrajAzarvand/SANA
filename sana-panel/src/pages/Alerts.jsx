@@ -211,6 +211,7 @@ export default function Alerts() {
   const [updating, setUpdating] = useState('');
   const [feedCounts, setFeedCounts] = useState({ business: 0, gps: 0 });
   const [feedTotals, setFeedTotals] = useState({ business: 0, gps: 0 });
+  const feedTotalsRef = useRef(feedTotals);
   const [page, setPage] = useState(1);
   const loadedPageRef = useRef(1);
 
@@ -244,11 +245,12 @@ export default function Alerts() {
     const nextFeedTotals = {
       business: businessResult.status === 'fulfilled'
         ? Number(businessResult.value?.pagination?.count ?? businessResult.value?.counts?.all_total ?? businessResult.value?.counts?.all ?? (business || []).length)
-        : feedTotals.business,
+        : feedTotalsRef.current.business,
       gps: gpsResult.status === 'fulfilled'
         ? Number(gpsResult.value?.pagination?.count ?? gpsResult.value?.counts?.all ?? (gps || []).length)
-        : feedTotals.gps,
+        : feedTotalsRef.current.gps,
     };
+    feedTotalsRef.current = nextFeedTotals;
     setFeedTotals((current) => (
       current.business === nextFeedTotals.business && current.gps === nextFeedTotals.gps
         ? current
@@ -272,7 +274,7 @@ export default function Alerts() {
     });
     loadedPageRef.current = page;
     setError(businessResult.status === 'rejected' || gpsResult.status === 'rejected' ? 'بخشی از اعلان‌ها موقتاً در دسترس نیست.' : '');
-  }, [category, feedTotals.business, feedTotals.gps, isPersonal, page]);
+  }, [category, isPersonal, page]);
 
   useEffect(() => {
     let active = true;
