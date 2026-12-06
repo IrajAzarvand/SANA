@@ -14,41 +14,8 @@ import { organizationsAPI, branchesAPI } from '../api/services/organizations';
 import { subscriptionsAPI } from '../api/services/subscriptions';
 import { usersAPI, vehiclesAPI, devicesAPI } from '../api/services/fleet';
 import { useApi } from '../hooks/useApi';
+import { fetchAllPages } from '../utils/fetchAllPages';
 
-async function fetchAllPages(listFn, params = {}) {
-  const results = [];
-  let page = Number(params.page) || 1;
-  const visitedPages = new Set();
-
-  for (let pageCount = 0; pageCount < 1000; pageCount += 1) {
-    if (visitedPages.has(page)) {
-      throw new Error('Pagination loop detected while loading organization details');
-    }
-    visitedPages.add(page);
-
-    const response = await listFn({ ...params, page });
-    if (Array.isArray(response)) {
-      results.push(...response);
-      return results;
-    }
-
-    const pageResults = Array.isArray(response?.results) ? response.results : [];
-    results.push(...pageResults);
-    if (!response?.next) return results;
-
-    let nextPage = page + 1;
-    try {
-      const nextUrl = new URL(response.next, window.location.origin);
-      const parsedPage = Number(nextUrl.searchParams.get('page'));
-      if (Number.isInteger(parsedPage) && parsedPage > 0) nextPage = parsedPage;
-    } catch {
-      // Fall back to sequential page numbers for an unparseable next link.
-    }
-    page = nextPage;
-  }
-
-  throw new Error('Organization details pagination exceeded the safety limit');
-}
 
 export default function Companies() {
   const [search, setSearch] = useState('');
@@ -77,8 +44,7 @@ export default function Companies() {
 
   // دریافت سازمان‌ها از API
   const fetchOrganizations = useCallback(async () => {
-    const result = await organizationsAPI.list();
-    return Array.isArray(result) ? result : result.results || [];
+    return fetchAllPages(organizationsAPI.list);
   }, []);
 
   const { data: organizations, loading, error, refetch } =
