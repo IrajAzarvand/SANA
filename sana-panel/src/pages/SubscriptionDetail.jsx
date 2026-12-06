@@ -1355,7 +1355,7 @@ export default function SubscriptionDetail() {
                             <div key={device.id} className="flex items-center gap-3 p-3 rounded-xl border border-danger/20 bg-danger/5">
                               <Trash2 size={16} className="text-danger flex-shrink-0" />
                               <div className="flex-1 min-w-0">
-                                <div className="text-xs font-mono text-text-primary">{device.device_imei || '—'}</div>
+                                <div data-latin-digits="true" className="text-xs font-mono text-text-primary">{device.device_imei || '—'}</div>
                                 <div className="text-[10px] text-text-muted mt-1">
                                   {device.device_model || 'بدون مدل'} · شروع {toJalali(device.start_date)} · پایان {toJalali(device.end_date)}
                                 </div>
