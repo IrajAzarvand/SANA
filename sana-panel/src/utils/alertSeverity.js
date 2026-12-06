@@ -12,7 +12,7 @@ const WARNING_ALARMS = new Set([
 const INFO_ALARMS = new Set(['poweron', 'powerrestored', 'lock', 'unlock']);
 
 function normalizeAlarmCode(value) {
-  return String(value || '').trim().replace(/[\\s_-]/g, '').toLowerCase();
+  return String(value || '').trim().replaceAll(' ', '').replaceAll('_', '').replaceAll('-', '').toLowerCase();
 }
 
 function alarmSeverity(value) {
