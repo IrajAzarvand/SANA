@@ -12,6 +12,11 @@ def validate_subscription_device_intervals(apps, schema_editor):
     unassigned_at = schema_editor.quote_name('unassigned_at')
     with schema_editor.connection.cursor() as cursor:
         cursor.execute(
+            f'SELECT COUNT(*) FROM {table} '
+            f'WHERE {unassigned_at} IS NOT NULL AND {unassigned_at} < {assigned_at}'
+        )
+        invalid_count = cursor.fetchone()[0]
+        cursor.execute(
             f'''
             SELECT COUNT(*)
             FROM {table} AS earlier
@@ -23,11 +28,11 @@ def validate_subscription_device_intervals(apps, schema_editor):
             '''
         )
         overlap_count = cursor.fetchone()[0]
-    if overlap_count:
+    if invalid_count or overlap_count:
         raise RuntimeError(
-            f'Device assignment interval migration blocked: {overlap_count} overlapping '
-            'historical SubscriptionDevice interval pairs were found. Resolve the records '
-            'before applying the exclusion constraint; no historical rows were changed.'
+            f'Device assignment interval migration blocked: {invalid_count} reversed '
+            f'assignment intervals and {overlap_count} overlapping historical interval pairs '
+            'were found. Resolve the records before applying constraints; no historical rows were changed.'
         )
 
 
@@ -42,6 +47,16 @@ class Migration(migrations.Migration):
         migrations.RunPython(
             validate_subscription_device_intervals,
             migrations.RunPython.noop,
+        ),
+        migrations.AddConstraint(
+            model_name='subscriptiondevice',
+            constraint=models.CheckConstraint(
+                condition=(
+                    models.Q(unassigned_at__isnull=True)
+                    | models.Q(unassigned_at__gte=models.F('assigned_at'))
+                ),
+                name='sub_device_valid_assignment_times',
+            ),
         ),
         migrations.AddConstraint(
             model_name='subscriptiondevice',
