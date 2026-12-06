@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Plus, Pencil, Trash2, Camera, Mail, Phone,
+  Plus, Pencil, Camera, Mail, Phone,
   Shield, Smartphone, Building2, MapPin, Globe,
   Globe as GlobeIcon, Database, Server, Copy,
 } from 'lucide-react';
@@ -14,11 +14,11 @@ import ActionMenu from '../components/ActionMenu';
 import SettingsNav from '../components/SettingsNav';
 import { useAuth } from '../context/AuthContext';
 import { authAPI } from '../api/services/auth';
-import { organizationsAPI } from '../api/services/organizations';
+import { organizationsAPI, branchesAPI } from '../api/services/organizations';
 import { alertsAPI } from '../api/services/fleet';
 import apiClient, { getAuthToken } from '../api/client';
 import { MAP_PROVIDERS } from '../../../sana-map/src/config';
-import { branchesList } from '../data/settingsData';
+import { fetchAllPages } from '../utils/fetchAllPages';
 
 export default function Settings() {
   const [section, setSection] = useState('profile');
@@ -530,84 +530,265 @@ function OrganizationSection() {
 /* ============ شعبه‌ها ============ */
 
 function BranchesSection() {
+  const { isSiteAdmin, isMainUser } = useAuth();
+  const [branches, setBranches] = useState([]);
+  const [organizations, setOrganizations] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingBranch, setEditingBranch] = useState(null);
+  const [form, setForm] = useState({
+    organization: '',
+    name: '',
+    code: '',
+    phone: '',
+    address: '',
+    status: 'active',
+  });
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const loadBranches = async () => {
+    const items = await fetchAllPages(branchesAPI.list);
+    setBranches(items);
+  };
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetchAllPages(branchesAPI.list),
+      isSiteAdmin ? fetchAllPages(organizationsAPI.list) : Promise.resolve([]),
+    ])
+      .then(([branchItems, organizationItems]) => {
+        if (!active) return;
+        setBranches(branchItems);
+        setOrganizations(organizationItems);
+      })
+      .catch(() => {
+        if (active) setError('دریافت اطلاعات شعبه‌ها ناموفق بود. دوباره تلاش کنید.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [isSiteAdmin]);
+
+  const openCreate = () => {
+    setEditingBranch(null);
+    setForm({
+      organization: '',
+      name: '',
+      code: '',
+      phone: '',
+      address: '',
+      status: 'active',
+    });
+    setError('');
+    setSuccess('');
+    setModalOpen(true);
+  };
+
+  const openEdit = (branch) => {
+    setEditingBranch(branch);
+    setForm({
+      organization: branch.organization ? String(branch.organization) : '',
+      name: branch.name || '',
+      code: branch.code || '',
+      phone: branch.phone || '',
+      address: branch.address || '',
+      status: branch.status || 'active',
+    });
+    setError('');
+    setSuccess('');
+    setModalOpen(true);
+  };
+
+  const handleSave = async () => {
+    if (!form.name.trim() || !form.code.trim()) {
+      setError('نام و کد شعبه الزامی است.');
+      return;
+    }
+    if (isSiteAdmin && !editingBranch && !form.organization) {
+      setError('برای ایجاد شعبه، ابتدا سازمان را انتخاب کنید.');
+      return;
+    }
+
+    const payload = {
+      name: form.name.trim(),
+      code: form.code.trim(),
+      phone: form.phone.trim(),
+      address: form.address.trim(),
+      status: form.status,
+    };
+    if (isSiteAdmin && !editingBranch) {
+      payload.organization = Number(form.organization);
+    }
+
+    setSaving(true);
+    setError('');
+    setSuccess('');
+    try {
+      if (editingBranch) {
+        await branchesAPI.patch(editingBranch.id, payload);
+      } else {
+        await branchesAPI.create(payload);
+      }
+      await loadBranches();
+      setModalOpen(false);
+      setSuccess(editingBranch ? 'اطلاعات شعبه با موفقیت ویرایش شد.' : 'شعبه با موفقیت ثبت شد.');
+    } catch (requestError) {
+      const data = requestError.response?.data;
+      const firstError = data && Object.values(data).flat().find((item) => typeof item === 'string');
+      setError(firstError || 'ذخیره اطلاعات شعبه انجام نشد. دوباره تلاش کنید.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleBranchStatus = async (branch) => {
+    const nextStatus = branch.status === 'active' ? 'inactive' : 'active';
+    const confirmation = nextStatus === 'inactive'
+      ? 'آیا از غیرفعال‌کردن این شعبه مطمئن هستید؟'
+      : 'آیا می‌خواهید این شعبه دوباره فعال شود؟';
+    if (!window.confirm(confirmation)) return;
+
+    setError('');
+    setSuccess('');
+    try {
+      await branchesAPI.patch(branch.id, { status: nextStatus });
+      await loadBranches();
+      setSuccess(nextStatus === 'active' ? 'شعبه فعال شد.' : 'شعبه غیرفعال شد.');
+    } catch (requestError) {
+      const data = requestError.response?.data;
+      const firstError = data && Object.values(data).flat().find((item) => typeof item === 'string');
+      setError(firstError || 'تغییر وضعیت شعبه انجام نشد.');
+    }
+  };
 
   const getMenuItems = (branch) => [
-    { label: 'ویرایش', icon: Pencil, onClick: () => console.log('Edit branch:', branch.id) },
-    { label: 'حذف', icon: Trash2, variant: 'danger', onClick: () => console.log('Delete branch:', branch.id) },
+    { label: 'ویرایش اطلاعات', icon: Pencil, onClick: () => openEdit(branch) },
+    {
+      label: branch.status === 'active' ? 'غیرفعال‌کردن شعبه' : 'فعال‌کردن شعبه',
+      onClick: () => toggleBranchStatus(branch),
+    },
   ];
 
   return (
     <>
       <Card
         title="شعبه‌ها"
-        subtitle={`${branchesList.length} شعبه ثبت شده`}
+        subtitle={loading ? 'در حال دریافت فهرست شعبه‌ها…' : `${branches.length.toLocaleString('fa-IR')} شعبه ثبت شده`}
         action={
-          <Button size="sm" icon={Plus} onClick={() => setModalOpen(true)}>
-            افزودن شعبه
-          </Button>
+          (isSiteAdmin || isMainUser) && (
+            <Button size="sm" icon={Plus} onClick={openCreate} disabled={loading}>
+              افزودن شعبه
+            </Button>
+          )
         }
       >
-        <div className="overflow-x-auto -m-5">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border-base">
-                <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">نام شعبه</th>
-                <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">کد</th>
-                <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">مدیر</th>
-                <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">تلفن</th>
-                <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">منابع</th>
-                <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">وضعیت</th>
-                <th className="w-12"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {branchesList.map((b) => (
-                <tr key={b.id} className="border-b border-border-base last:border-0 hover:bg-bg-hover transition-colors">
-                  <td className="py-3 px-4 font-medium text-text-primary">{b.name}</td>
-                  <td className="py-3 px-4 text-text-secondary font-mono text-xs">{b.code}</td>
-                  <td className="py-3 px-4 text-text-secondary text-xs">
-                    {b.manager || <span className="text-text-muted">تعیین نشده</span>}
-                  </td>
-                  <td className="py-3 px-4 text-text-secondary font-mono text-xs">{b.phone}</td>
-                  <td className="py-3 px-4">
-                    <div className="flex items-center gap-3 text-[10px] text-text-muted">
-                      <span>🚗 {b.vehiclesCount}</span>
-                      <span>📡 {b.devicesCount}</span>
-                      <span>👤 {b.driversCount}</span>
-                    </div>
-                  </td>
-                  <td className="py-3 px-4">
-                    <Badge variant={b.status === 'active' ? 'success' : 'muted'}>
-                      {b.status === 'active' ? 'فعال' : 'غیرفعال'}
-                    </Badge>
-                  </td>
-                  <td className="py-3 px-2">
-                    <ActionMenu items={getMenuItems(b)} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-4">
+          {error && !modalOpen && <p role="alert" className="text-sm text-danger">{error}</p>}
+          {success && <p role="status" className="text-sm text-success">{success}</p>}
+          {loading ? (
+            <p className="py-8 text-center text-sm text-text-muted">در حال دریافت اطلاعات…</p>
+          ) : branches.length === 0 ? (
+            <p className="py-8 text-center text-sm text-text-muted">هنوز شعبه‌ای برای این سازمان ثبت نشده است.</p>
+          ) : (
+            <div className="overflow-x-auto -mx-5">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border-base">
+                    <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">نام شعبه</th>
+                    <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">کد</th>
+                    {isSiteAdmin && <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">سازمان</th>}
+                    <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">مدیر شعبه</th>
+                    <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">تلفن</th>
+                    <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">منابع</th>
+                    <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">وضعیت</th>
+                    <th className="w-12" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {branches.map((branch) => (
+                    <tr key={branch.id} className="border-b border-border-base last:border-0 hover:bg-bg-hover transition-colors">
+                      <td className="py-3 px-4 font-medium text-text-primary">{branch.name}</td>
+                      <td className="py-3 px-4 text-text-secondary font-mono text-xs">{branch.code}</td>
+                      {isSiteAdmin && <td className="py-3 px-4 text-text-secondary text-xs">{branch.organization_name || '—'}</td>}
+                      <td className="py-3 px-4 text-text-secondary text-xs">{branch.manager_name || <span className="text-text-muted">تعیین نشده</span>}</td>
+                      <td className="py-3 px-4 text-text-secondary font-mono text-xs">{branch.phone || '—'}</td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-3 text-[10px] text-text-muted">
+                          <span>🚗 {Number(branch.vehicles_count || 0).toLocaleString('fa-IR')}</span>
+                          <span>📡 {Number(branch.devices_count || 0).toLocaleString('fa-IR')}</span>
+                          <span>👤 {Number(branch.drivers_count || 0).toLocaleString('fa-IR')}</span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <Badge variant={branch.status === 'active' ? 'success' : 'muted'}>
+                          {branch.status === 'active' ? 'فعال' : 'غیرفعال'}
+                        </Badge>
+                      </td>
+                      <td className="py-3 px-2">
+                        <ActionMenu items={getMenuItems(branch)} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </Card>
 
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title="افزودن شعبه"
+        onClose={() => !saving && setModalOpen(false)}
+        title={editingBranch ? 'ویرایش اطلاعات شعبه' : 'افزودن شعبه'}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setModalOpen(false)}>انصراف</Button>
-            <Button>ذخیره</Button>
+            <Button variant="secondary" onClick={() => setModalOpen(false)} disabled={saving}>انصراف</Button>
+            <Button onClick={handleSave} disabled={saving}>
+              {saving ? 'در حال ذخیره…' : 'ذخیره'}
+            </Button>
           </>
         }
       >
         <div className="space-y-4">
-          <Input label="نام شعبه" placeholder="مثلاً مشهد" />
-          <Input label="کد شعبه" placeholder="مثلاً MHD-01" />
-          <Input label="تلفن" icon={Phone} placeholder="۰۵۱-xxxxxxxx" />
-          <Input label="آدرس" icon={MapPin} placeholder="آدرس کامل شعبه" />
+          {isSiteAdmin && (
+            <div>
+              <label htmlFor="branch-organization" className="mb-2 block text-sm text-text-secondary">سازمان</label>
+              <select
+                id="branch-organization"
+                value={form.organization}
+                onChange={(event) => setForm((current) => ({ ...current, organization: event.target.value }))}
+                disabled={saving || Boolean(editingBranch)}
+                className="w-full rounded-field border border-border-base bg-bg-elevated px-4 py-3 text-sm text-text-primary disabled:opacity-60"
+              >
+                <option value="">انتخاب سازمان</option>
+                {organizations.map((organization) => (
+                  <option key={organization.id} value={organization.id}>{organization.name} — {organization.code}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          <Input label="نام شعبه" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} disabled={saving} />
+          <Input label="کد شعبه" value={form.code} onChange={(event) => setForm((current) => ({ ...current, code: event.target.value }))} disabled={saving} />
+          <Input label="تلفن" icon={Phone} value={form.phone} onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))} disabled={saving} />
+          <Input label="آدرس" icon={MapPin} value={form.address} onChange={(event) => setForm((current) => ({ ...current, address: event.target.value }))} disabled={saving} />
+          <div>
+            <label htmlFor="branch-status" className="mb-2 block text-sm text-text-secondary">وضعیت شعبه</label>
+            <select
+              id="branch-status"
+              value={form.status}
+              onChange={(event) => setForm((current) => ({ ...current, status: event.target.value }))}
+              disabled={saving}
+              className="w-full rounded-field border border-border-base bg-bg-elevated px-4 py-3 text-sm text-text-primary disabled:opacity-60"
+            >
+              <option value="active">فعال</option>
+              <option value="inactive">غیرفعال</option>
+            </select>
+          </div>
+          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         </div>
       </Modal>
     </>
