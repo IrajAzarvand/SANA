@@ -737,7 +737,7 @@ function BranchesSection() {
                         </Badge>
                       </td>
                       <td className="py-3 px-2">
-                        <ActionMenu items={getMenuItems(branch)} />
+                        {(isSiteAdmin || isMainUser) && <ActionMenu items={getMenuItems(branch)} />}
                       </td>
                     </tr>
                   ))}
