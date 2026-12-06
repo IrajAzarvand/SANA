@@ -16,6 +16,12 @@ def validate_subscription_device_intervals(apps, schema_editor):
             f'WHERE {unassigned_at} IS NOT NULL AND {unassigned_at} < {assigned_at}'
         )
         invalid_count = cursor.fetchone()[0]
+        if invalid_count:
+            raise RuntimeError(
+                f'Device assignment interval migration blocked: {invalid_count} reversed '
+                'technical assignment intervals were found. Resolve these records before '
+                'checking for overlaps; no historical rows were changed.'
+            )
         cursor.execute(
             f'''
             SELECT COUNT(*)
@@ -28,11 +34,11 @@ def validate_subscription_device_intervals(apps, schema_editor):
             '''
         )
         overlap_count = cursor.fetchone()[0]
-    if invalid_count or overlap_count:
+    if overlap_count:
         raise RuntimeError(
-            f'Device assignment interval migration blocked: {invalid_count} reversed '
-            f'assignment intervals and {overlap_count} overlapping historical interval pairs '
-            'were found. Resolve the records before applying constraints; no historical rows were changed.'
+            f'Device assignment interval migration blocked: {overlap_count} overlapping '
+            'historical SubscriptionDevice interval pairs were found. Resolve the records '
+            'before applying the exclusion constraint; no historical rows were changed.'
         )
 
 
