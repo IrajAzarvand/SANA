@@ -35,7 +35,7 @@ from fleet.customer_access import (
     active_personal_contract_links,
     branch_manager_organization_id,
 )
-from fleet.models import Device, DeviceOperation, DeviceLifecycleEvent, DeviceAlertState
+from fleet.models import Device, DeviceOperation, DeviceLifecycleEvent, DeviceAlertState, DriverVehicleAssignment
 
 
 class CustomTokenObtainPairView(TokenObtainPairView):
@@ -718,6 +718,50 @@ class UserViewSet(viewsets.ModelViewSet):
             # the device itself is inside the user's active access scope.
             device_operations = device_operations.filter(device__in=devices)
             lifecycle_events = lifecycle_events.filter(device__in=devices)
+
+        # Internal driver assignment changes are SANA business events, not Traccar telemetry.
+        driver_assignments = DriverVehicleAssignment.objects.select_related(
+            'driver', 'driver__organization', 'driver__branch',
+            'vehicle', 'vehicle__organization', 'vehicle__branch',
+        ).filter(Q(created_at__gte=cutoff) | Q(ended_at__gte=cutoff))
+        if is_admin:
+            pass
+        elif is_main:
+            driver_assignments = driver_assignments.filter(
+                driver__organization_id=user.organization_id,
+                vehicle__organization_id=user.organization_id,
+            ).exclude(driver__organization__status='archived')
+        elif is_branch:
+            driver_assignments = driver_assignments.filter(
+                driver__organization_id=organization_id,
+                driver__branch_id=branch_id,
+                vehicle__organization_id=organization_id,
+                vehicle__branch_id=branch_id,
+            ).exclude(driver__organization__status='archived')
+        else:
+            driver_assignments = driver_assignments.none()
+
+        for assignment in driver_assignments:
+            driver_name = str(assignment.driver)
+            vehicle_label = assignment.vehicle.plate
+            if assignment.created_at >= cutoff:
+                start_label = timezone.localtime(assignment.started_at).strftime('%Y-%m-%d %H:%M')
+                add(
+                    f'driver-assignment-started:{assignment.pk}',
+                    'راننده به خودرو تخصیص یافت',
+                    f'{driver_name} · خودرو {vehicle_label} · شروع تخصیص {start_label}',
+                    assignment.created_at,
+                    '/panel/drivers',
+                )
+            if assignment.ended_at and assignment.ended_at >= cutoff:
+                end_label = timezone.localtime(assignment.ended_at).strftime('%Y-%m-%d %H:%M')
+                add(
+                    f'driver-assignment-ended:{assignment.pk}',
+                    'تخصیص راننده به پایان رسید',
+                    f'{driver_name} · خودرو {vehicle_label} · پایان تخصیص {end_label}',
+                    assignment.ended_at,
+                    '/panel/drivers',
+                )
 
         for operation in device_operations:
             add(
