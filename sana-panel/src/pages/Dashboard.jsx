@@ -105,7 +105,7 @@ function PersonalRecentAlerts() {
                   <span className="text-sm font-medium text-text-primary">{item.title}</span>
                   <Badge variant={item.is_read ? 'neutral' : 'warning'}>{item.is_read ? 'خوانده‌شده' : 'جدید'}</Badge>
                 </div>
-                {item.message && <p className="mt-1 text-xs leading-5 text-text-secondary">{item.message}</p>}
+                {item.message && <p data-latin-digits="true" className="mt-1 text-xs leading-5 text-text-secondary">{item.message}</p>}
                 <p className="mt-1 text-[10px] text-text-muted">{item.created_at ? formatJalaliDateTime(item.created_at) : 'زمان نامشخص'}</p>
               </div>
             </div>
