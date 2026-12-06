@@ -1266,6 +1266,10 @@ def execute_device_operation(
         )
 
     elif operation_type == 'return_replacement':
+        if replacement_type != 'temporary_repair':
+            raise ValidationError({
+                'replacement_type': 'بازگشت فقط برای جایگزینی موقتِ مرتبط با تعمیر مجاز است.'
+            })
         if pending_replacement_relation is None or replacement_device is None:
             raise ValidationError({'replacement_device': 'جایگزینی موقتِ باز برای بازگشت پیدا نشد.'})
         if device.management_status != 'in_repair':
