@@ -847,7 +847,7 @@ class BranchManagerAlertPreferencesTests(TestCase):
 
 class AlertsEndpointUnsupportedRoleTests(SimpleTestCase):
     def test_alerts_endpoint_rejects_unsupported_roles(self):
-        request = Request(APIRequestFactory().get('/api/devices/alerts/'))
+        request = APIRequestFactory().get('/api/devices/alerts/')
         force_authenticate(
             request,
             user=SimpleNamespace(
@@ -1454,7 +1454,7 @@ class PersonalTraccarAlertsTests(TestCase):
             'eventTime': event_time.isoformat(),
             'attributes': {},
         }]
-        request = Request(APIRequestFactory().get('/api/devices/alerts/'))
+        request = APIRequestFactory().get('/api/devices/alerts/')
         force_authenticate(request, user=self.user)
 
         response = DeviceViewSet.as_view({'get': 'alerts'})(request)
@@ -2626,7 +2626,7 @@ class GpsAlertPaginationTests(SimpleTestCase):
         })
 
     def test_legacy_request_keeps_unpaginated_response_shape(self):
-        request = APIRequestFactory().get('/api/devices/alerts/')
+        request = Request(APIRequestFactory().get('/api/devices/alerts/'))
         items = [{'id': value} for value in range(3)]
 
         response = paginate_alert_results(request, items, {'all_total': 3})
