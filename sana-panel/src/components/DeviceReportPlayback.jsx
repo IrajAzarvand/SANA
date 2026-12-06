@@ -18,7 +18,7 @@ const formatNumeric = (value, maximumFractionDigits = 2) => {
   if (value === null || value === undefined || value === '') return '—';
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return String(value);
-  return new Intl.NumberFormat('fa-IR', {
+  return new Intl.NumberFormat('en-US', {
     useGrouping: false,
     maximumFractionDigits,
   }).format(numeric);
