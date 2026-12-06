@@ -656,7 +656,7 @@ export default function Vehicles() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl bg-bg-base p-3">
                   <div className="text-xs text-text-muted">پلاک</div>
-                  <div className="mt-1 font-mono font-semibold text-text-primary">{vehicleDetails.plate}</div>
+                  <div data-latin-digits="true" className="mt-1 font-mono font-semibold text-text-primary">{vehicleDetails.plate}</div>
                 </div>
                 <div className="rounded-xl bg-bg-base p-3">
                   <div className="text-xs text-text-muted">نوع خودرو</div>
@@ -664,7 +664,7 @@ export default function Vehicles() {
                 </div>
                 <div className="rounded-xl bg-bg-base p-3">
                   <div className="text-xs text-text-muted">دستگاه مجاز متصل</div>
-                  <div className="mt-1 font-mono text-sm text-text-primary" dir="ltr">{vehicleDetails.device_imei || 'دستگاه قابل مشاهده‌ای متصل نیست'}</div>
+                  <div data-latin-digits="true" className="mt-1 font-mono text-sm text-text-primary" dir="ltr">{vehicleDetails.device_imei || 'دستگاه قابل مشاهده‌ای متصل نیست'}</div>
                 </div>
                 <div className="rounded-xl bg-bg-base p-3">
                   <div className="text-xs text-text-muted">وضعیت سرویس</div>
