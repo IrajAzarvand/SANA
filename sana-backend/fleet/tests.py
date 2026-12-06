@@ -1383,6 +1383,86 @@ class PersonalTraccarAlertsTests(TestCase):
             subscription=self.subscription, device=self.device
         ).update(assigned_at=timezone.now() - timedelta(days=1))
 
+    def test_personal_user_can_read_and_update_only_own_alert_preferences(self):
+        request = APIRequestFactory().get('/api/devices/alert-preferences/')
+        force_authenticate(request, user=self.user)
+        initial = DeviceViewSet.as_view({'get': 'alert_preferences'})(request)
+        self.assertEqual(initial.status_code, 200)
+        self.assertEqual(initial.data, {'disabled_event_types': []})
+
+        update_request = APIRequestFactory().put(
+            '/api/devices/alert-preferences/',
+            {'disabled_event_types': ['deviceOffline', 'deviceOverspeed']},
+            format='json',
+        )
+        force_authenticate(update_request, user=self.user)
+        updated = DeviceViewSet.as_view({'put': 'alert_preferences'})(update_request)
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(
+            updated.data['disabled_event_types'],
+            ['deviceOffline', 'deviceOverspeed'],
+        )
+        self.assertEqual(
+            PersonalAlertPreference.objects.get(user=self.user).disabled_event_types,
+            ['deviceOffline', 'deviceOverspeed'],
+        )
+
+        other_request = APIRequestFactory().get('/api/devices/alert-preferences/')
+        force_authenticate(other_request, user=self.other_user)
+        other_response = DeviceViewSet.as_view({'get': 'alert_preferences'})(other_request)
+        self.assertEqual(other_response.status_code, 200)
+        self.assertEqual(other_response.data, {'disabled_event_types': []})
+        self.assertFalse(PersonalAlertPreference.objects.filter(user=self.other_user).exists())
+
+    def test_personal_alert_preferences_reject_invalid_types_and_payloads(self):
+        invalid_payloads = [
+            {'disabled_event_types': 'deviceOffline'},
+            {'disabled_event_types': ['not-a-traccar-event']},
+            {'disabled_event_types': ['maintenance']},
+            {'disabled_event_types': [1]},
+        ]
+        for payload in invalid_payloads:
+            with self.subTest(payload=payload):
+                request = APIRequestFactory().put(
+                    '/api/devices/alert-preferences/', payload, format='json'
+                )
+                force_authenticate(request, user=self.user)
+                response = DeviceViewSet.as_view({'put': 'alert_preferences'})(request)
+                self.assertEqual(response.status_code, 400)
+        self.assertFalse(PersonalAlertPreference.objects.filter(user=self.user).exists())
+
+    @patch('fleet.views.traccar_device_events')
+    @patch('fleet.views.traccar_devices')
+    def test_disabled_personal_alert_type_is_hidden_and_excluded_from_unread_counts(
+        self, list_devices, fetch_events
+    ):
+        PersonalAlertPreference.objects.create(
+            user=self.user,
+            disabled_event_types=['deviceOffline'],
+        )
+        event_time = timezone.now().replace(microsecond=0)
+        list_devices.return_value = [{'id': 42, 'uniqueId': self.device.imei}]
+        fetch_events.return_value = [{
+            'id': 711,
+            'deviceId': 42,
+            'type': 'deviceOffline',
+            'eventTime': event_time.isoformat(),
+            'attributes': {},
+        }]
+        request = APIRequestFactory().get('/api/devices/alerts/')
+        force_authenticate(request, user=self.user)
+
+        response = DeviceViewSet.as_view({'get': 'alerts'})(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['results'], [])
+        self.assertEqual(response.data['counts']['unread_total'], 0)
+        self.assertEqual(response.data['counts']['all_total'], 0)
+        state = DeviceAlertState.objects.get(
+            user=self.user, device=self.device, traccar_event_id='711'
+        )
+        self.assertEqual(state.status, 'unread')
+
     @patch('fleet.views.traccar_device_events')
     @patch('fleet.views.traccar_devices')
     def test_get_returns_real_traccar_events_for_contract_device(
