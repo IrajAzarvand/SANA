@@ -28,7 +28,7 @@ import { useApi } from '../hooks/useApi';
 import { formatJalaliDateTime, nextGregorianDate, toJalali, toPersianDigits, todayGregorian } from '../utils/dateUtils';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchAllPages } from '../utils/fetchAllPages';
-import { paymentChangeFieldLabels, paymentChangeDateFields } from '../utils/paymentChangeFields';
+import { paymentChangeFieldLabels, paymentChangeDateFields, formatPaymentChangeFieldValue } from '../utils/paymentChangeFields';
 
 const statusMap = {
   active:    { label: 'فعال',          variant: 'success' },
@@ -2145,6 +2145,9 @@ const dateChangeFields = new Set([
 
 function formatChangeValue(value, fieldName = '') {
   if (value === null || value === undefined || value === '') return '—';
+  if (paymentChangeDateFields.has(fieldName)) {
+    return formatPaymentChangeFieldValue(value, fieldName, toJalali);
+  }
   if (dateChangeFields.has(fieldName)) {
     return toJalali(value) || String(value);
   }
