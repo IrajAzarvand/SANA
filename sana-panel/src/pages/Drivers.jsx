@@ -11,6 +11,7 @@ import EmptyState from '../components/EmptyState';
 import ActionMenu from '../components/ActionMenu';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorState from '../components/ErrorState';
+import { getListEmptyState } from '../utils/listEmptyState';
 import JalaliDatePicker from '../components/JalaliDatePicker';
 import { useAuth } from '../context/AuthContext';
 import { driversAPI, vehiclesAPI, driverVehicleAssignmentsAPI } from '../api/services/fleet';
@@ -36,7 +37,7 @@ const licenseTypes = [
 const licenseTypeLabels = Object.fromEntries(licenseTypes.map(({ value, label }) => [value, label]));
 
 export default function Drivers() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [filterBranch, setFilterBranch] = useState(() => searchParams.get('branch') || '');
   const [filterPosition, setFilterPosition] = useState('');
@@ -416,8 +417,26 @@ export default function Drivers() {
         {filtered.length === 0 ? (
           <EmptyState
             icon={Users}
-            title="راننده‌ای یافت نشد"
-            description="هنوز راننده‌ای ثبت نشده یا با فیلترهای فعلی مطابقت ندارد."
+            {...getListEmptyState({
+              entity: 'راننده‌ای',
+              hasRecords: Boolean(drivers?.length),
+              hasFilters: Boolean(search.trim() || filterBranch || filterPosition),
+              archived: showArchived,
+            })}
+            action={(search.trim() || filterBranch || filterPosition) ? (
+              <Button variant="secondary" size="sm" onClick={() => {
+                setSearch('');
+                setFilterBranch('');
+                setFilterPosition('');
+                setSearchParams((current) => {
+                  const next = new URLSearchParams(current);
+                  next.delete('branch');
+                  return next;
+                });
+              }}>
+                پاک کردن جستجو و فیلترها
+              </Button>
+            ) : null}
           />
         ) : (
           <>

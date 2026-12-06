@@ -10,6 +10,8 @@ import Select from '../components/Select';
 import ActionMenu from '../components/ActionMenu';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorState from '../components/ErrorState';
+import EmptyState from '../components/EmptyState';
+import { getListEmptyState } from '../utils/listEmptyState';
 import { useAuth } from '../context/AuthContext';
 import { subscriptionsAPI } from '../api/services/subscriptions';
 import { useApi } from '../hooks/useApi';
@@ -133,15 +135,27 @@ export default function Subscriptions() {
 
       <Card>
         {filtered.length === 0 ? (
-          <div className="py-12 text-center">
-            <FileText size={40} className="text-text-muted mx-auto mb-3" />
-            <p className="text-sm text-text-muted mb-3">قراردادی یافت نشد</p>
-            {isSiteAdmin && (
+          <EmptyState
+            icon={FileText}
+            {...getListEmptyState({
+              entity: 'قراردادی',
+              hasRecords: Boolean(subscriptions?.length),
+              hasFilters: Boolean(search.trim() || filterStatus || filterType),
+            })}
+            action={(search.trim() || filterStatus || filterType) ? (
+              <Button variant="secondary" size="sm" onClick={() => {
+                setSearch('');
+                setFilterStatus('');
+                setFilterType('');
+              }}>
+                پاک کردن جستجو و فیلترها
+              </Button>
+            ) : isSiteAdmin ? (
               <Button icon={Plus} onClick={() => navigate('/panel/subscriptions/new')}>
                 ساخت اولین قرارداد
               </Button>
-            )}
-          </div>
+            ) : null}
+          />
         ) : (
           <>
           <div className="grid grid-cols-1 gap-3 sm:hidden">

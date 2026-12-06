@@ -8,6 +8,8 @@ import Input from '../components/Input';
 import Modal from '../components/Modal';
 import ActionMenu from '../components/ActionMenu';
 import LoadingSpinner from '../components/LoadingSpinner';
+import EmptyState from '../components/EmptyState';
+import { getListEmptyState } from '../utils/listEmptyState';
 import ErrorState from '../components/ErrorState';
 import { useAuth } from '../context/AuthContext';
 import { organizationsAPI, branchesAPI } from '../api/services/organizations';
@@ -356,10 +358,19 @@ export default function Companies() {
 
       <Card>
         {filtered.length === 0 ? (
-          <div className="py-12 text-center">
-            <Building2 size={40} className="text-text-muted mx-auto mb-3" />
-            <p className="text-sm text-text-muted">شرکتی یافت نشد</p>
-          </div>
+          <EmptyState
+            icon={Building2}
+            {...getListEmptyState({
+              entity: 'شرکتی',
+              hasRecords: Boolean(organizations?.length),
+              hasFilters: Boolean(search.trim()),
+            })}
+            action={search.trim() ? (
+              <Button variant="secondary" size="sm" onClick={() => setSearch('')}>
+                پاک کردن جستجو
+              </Button>
+            ) : null}
+          />
         ) : (
           <>
           <div className="grid grid-cols-1 gap-3 sm:hidden">

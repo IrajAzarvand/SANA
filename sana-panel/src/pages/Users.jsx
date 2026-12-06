@@ -8,6 +8,8 @@ import Input from '../components/Input';
 import Modal from '../components/Modal';
 import ActionMenu from '../components/ActionMenu';
 import LoadingSpinner from '../components/LoadingSpinner';
+import EmptyState from '../components/EmptyState';
+import { getListEmptyState } from '../utils/listEmptyState';
 import ErrorState from '../components/ErrorState';
 import { useAuth } from '../context/AuthContext';
 import { usersAPI } from '../api/services/fleet';
@@ -219,10 +221,20 @@ export default function Users() {
       {/* شرکت‌ها با کاربران درختی */}
       {filteredCompanies.length === 0 && filteredPersonal.length === 0 && filteredAdmins.length === 0 ? (
         <Card>
-          <div className="py-12 text-center">
-            <UsersIcon size={40} className="text-text-muted mx-auto mb-3" />
-            <p className="text-sm text-text-muted">کاربری یافت نشد</p>
-          </div>
+          <EmptyState
+            icon={UsersIcon}
+            {...getListEmptyState({
+              entity: 'کاربری',
+              hasRecords: Boolean(adminUsers.length || groupedCompanies.length || personalUsers.length),
+              hasFilters: Boolean(search.trim()),
+              archived: showArchived,
+            })}
+            action={search.trim() ? (
+              <Button variant="secondary" size="sm" onClick={() => setSearch('')}>
+                پاک کردن جستجو
+              </Button>
+            ) : null}
+          />
         </Card>
       ) : (
         <>

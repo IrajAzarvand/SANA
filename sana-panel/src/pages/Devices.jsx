@@ -23,6 +23,7 @@ import { branchesAPI, organizationsAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
 import { fetchAllPages } from '../utils/fetchAllPages';
 import { managementStatusMap, getManagementStatus } from '../utils/deviceStatus';
+import { getListEmptyState } from '../utils/listEmptyState';
 
 const protocolLabelMap = {
   teltonika: 'Teltonika',
@@ -699,8 +700,25 @@ function DevicesTab() {
         {filtered.length === 0 ? (
           <EmptyState
             icon={Cpu}
-            title={showArchived ? 'دستگاه بایگانی‌شده‌ای یافت نشد' : 'دستگاهی یافت نشد'}
-            description={showArchived ? 'در حال حاضر دستگاهی در بایگانی وجود ندارد.' : 'هنوز دستگاهی ثبت نشده یا با فیلترهای فعلی مطابقت ندارد.'}
+            {...getListEmptyState({
+              entity: 'دستگاهی',
+              hasRecords: Boolean(devices?.length),
+              hasFilters: Boolean(search.trim() || filterStatus || filterWarehouse || filterActive || filterOrganization || filterBranch || connectionFilter),
+              archived: showArchived,
+            })}
+            action={(search.trim() || filterStatus || filterWarehouse || filterActive || filterOrganization || filterBranch || connectionFilter) ? (
+              <Button variant="secondary" size="sm" onClick={() => {
+                setSearch('');
+                setFilterStatus('');
+                setFilterWarehouse('');
+                setFilterActive('');
+                setFilterOrganization('');
+                setFilterBranch('');
+                setConnectionFilter('');
+              }}>
+                پاک کردن جستجو و فیلترها
+              </Button>
+            ) : null}
           />
         ) : (
           <>
@@ -1202,8 +1220,16 @@ function PersonalDevicesView({ devices }) {
       {filtered.length === 0 ? (
         <EmptyState
           icon={Cpu}
-          title={devices.length ? 'دستگاهی با این مشخصات پیدا نشد' : 'هنوز دستگاهی به حساب شما متصل نشده است'}
-          description={devices.length ? 'عبارت جستجو یا فیلتر وضعیت را تغییر دهید.' : 'پس از اتصال دستگاه به قرارداد یا حساب شما، اطلاعات آن در این بخش نمایش داده می‌شود.'}
+          {...getListEmptyState({
+            entity: 'دستگاهی',
+            hasRecords: devices.length > 0,
+            hasFilters: Boolean(search.trim() || statusFilter),
+          })}
+          action={(search || statusFilter) ? (
+            <Button variant="secondary" size="sm" onClick={() => { setSearch(''); setStatusFilter(''); }}>
+              پاک کردن جستجو و فیلترها
+            </Button>
+          ) : null}
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
