@@ -1643,6 +1643,100 @@ class OrganizationAndBranchDeletionPermissionTests(TestCase):
 
 
 
+
+class SubscriptionFinancialDatabaseConstraintTests(TestCase):
+    def setUp(self):
+        user = User.objects.create_user(
+            username='financial-db-constraint-customer',
+            password='test-password-123',
+            account_type='personal',
+            role='personal_user',
+        )
+        today = timezone.localdate()
+        self.subscription = Subscription.objects.create(
+            contract_number='FINANCIAL-DB-CONSTRAINT-001',
+            customer_type='personal',
+            user=user,
+            start_date=today,
+            end_date=today + timedelta(days=30),
+            status='active',
+            price=1000,
+        )
+
+    def _assert_constraint_rejects(self, callback):
+        from django.db import IntegrityError
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                callback()
+
+    def test_payment_amount_must_be_positive_at_database_level(self):
+        self._assert_constraint_rejects(lambda: SubscriptionPayment.objects.create(
+            subscription=self.subscription,
+            amount=0,
+            received_at=timezone.localdate(),
+        ))
+        self._assert_constraint_rejects(lambda: SubscriptionPayment.objects.create(
+            subscription=self.subscription,
+            amount=-1,
+            received_at=timezone.localdate(),
+        ))
+
+    def test_installment_plan_amount_and_version_must_be_positive(self):
+        common = {
+            'subscription': self.subscription,
+            'version': 1,
+            'scheduled_amount': 1000,
+            'installment_count': 2,
+            'interval_months': 1,
+            'calculation_mode': 'equal',
+            'surplus_policy': 'credit',
+            'status': 'superseded',
+        }
+        self._assert_constraint_rejects(lambda: SubscriptionInstallmentPlan.objects.create(
+            **{**common, 'scheduled_amount': 0},
+        ))
+        self._assert_constraint_rejects(lambda: SubscriptionInstallmentPlan.objects.create(
+            **{**common, 'version': 0},
+        ))
+
+    def test_installment_count_and_interval_are_limited_to_one_through_120(self):
+        common = {
+            'subscription': self.subscription,
+            'version': 1,
+            'scheduled_amount': 1000,
+            'installment_count': 2,
+            'interval_months': 1,
+            'calculation_mode': 'equal',
+            'surplus_policy': 'credit',
+            'status': 'superseded',
+        }
+        for field, invalid_value in (
+            ('installment_count', 0),
+            ('installment_count', 121),
+            ('interval_months', 0),
+            ('interval_months', 121),
+        ):
+            with self.subTest(field=field, invalid_value=invalid_value):
+                self._assert_constraint_rejects(lambda: SubscriptionInstallmentPlan.objects.create(
+                    **{**common, field: invalid_value},
+                ))
+
+    def test_valid_boundary_values_are_accepted(self):
+        for version, count, interval in ((1, 1, 1), (2, 120, 120)):
+            plan = SubscriptionInstallmentPlan.objects.create(
+                subscription=self.subscription,
+                version=version,
+                scheduled_amount=1,
+                installment_count=count,
+                interval_months=interval,
+                calculation_mode='equal',
+                surplus_policy='credit',
+                status='superseded',
+            )
+            self.assertEqual(plan.installment_count, count)
+            self.assertEqual(plan.interval_months, interval)
+
+
 class SubscriptionPaymentMutationValidationTests(TestCase):
     def setUp(self):
         self.client = APIClient()
