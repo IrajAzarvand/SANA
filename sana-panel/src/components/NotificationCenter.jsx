@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Bell, Check, ExternalLink, LoaderCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { notificationsAPI } from '../api/services/fleet';
@@ -90,6 +90,7 @@ export default function NotificationCenter() {
   const [loading, setLoading] = useState(false);
   const [updating, setUpdating] = useState('');
   const [error, setError] = useState('');
+  const [feedCounts, setFeedCounts] = useState({ business: 0, gps: 0 });
 
   const load = useCallback(async ({ showError = false } = {}) => {
     try {
@@ -121,6 +122,15 @@ export default function NotificationCenter() {
         is_gps_alert: true,
       }))
       : null;
+
+    setFeedCounts((current) => ({
+      business: businessResult.status === 'fulfilled'
+        ? Number(businessResult.value?.counts?.unread_total ?? businessResult.value?.counts?.unread ?? (businessItems || []).filter((item) => !item.is_read).length)
+        : current.business,
+      gps: gpsResult.status === 'fulfilled'
+        ? Number(gpsResult.value?.counts?.unread_total ?? gpsResult.value?.counts?.unread ?? (gpsItems || []).filter((item) => !item.is_read).length)
+        : current.gps,
+    }));
 
     setItems((current) => {
       const currentBusiness = businessItems ?? current.filter((item) => !item.is_gps_alert);
@@ -179,18 +189,18 @@ export default function NotificationCenter() {
     };
   }, [load]);
 
-  const unread = useMemo(() => items.filter((item) => !item.is_read), [items]);
+  const unreadCount = feedCounts.business + feedCounts.gps;
 
   useEffect(() => {
     const publishCount = () => {
       window.dispatchEvent(new CustomEvent('sana:notification-count-updated', {
-        detail: { count: unread.length },
+        detail: { count: unreadCount },
       }));
     };
     window.addEventListener('sana:notification-count-request', publishCount);
     publishCount();
     return () => window.removeEventListener('sana:notification-count-request', publishCount);
-  }, [unread.length]);
+  }, [unreadCount]);
 
   const markRead = async (item) => {
     if (item.is_read) return true;
@@ -205,6 +215,10 @@ export default function NotificationCenter() {
       setItems((current) => current.map((entry) => entry.notification_key === key
         ? { ...entry, is_read: true, status: entry.status === 'unread' ? 'read' : entry.status }
         : entry));
+      setFeedCounts((current) => ({
+        ...current,
+        [item.is_gps_alert ? 'gps' : 'business']: Math.max(0, current[item.is_gps_alert ? 'gps' : 'business'] - 1),
+      }));
       window.dispatchEvent(new Event('sana:notifications-updated'));
       return true;
     } catch {
@@ -227,6 +241,10 @@ export default function NotificationCenter() {
           return { ...item, is_read: true };
         }
         return item;
+      }));
+      setFeedCounts((current) => ({
+        business: businessResult.status === 'fulfilled' ? 0 : current.business,
+        gps: gpsResult.status === 'fulfilled' ? 0 : current.gps,
       }));
       window.dispatchEvent(new Event('sana:notifications-updated'));
       if (businessResult.status === 'rejected' || gpsResult.status === 'rejected') {
@@ -257,11 +275,11 @@ export default function NotificationCenter() {
           }
         }}
         className="relative rounded-field p-2 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
-        aria-label={unread.length ? `اعلان‌ها، ${unread.length} خوانده‌نشده` : 'اعلان‌ها'}
+        aria-label={unreadCount ? `اعلان‌ها، ${unreadCount} خوانده‌نشده` : 'اعلان‌ها'}
         aria-expanded={open}
       >
         <Bell size={20} />
-        {unread.length > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-[17px] rounded-full bg-danger px-1 text-center text-[10px] leading-[17px] text-white">{unread.length > 99 ? '99+' : unread.length}</span>}
+        {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-[17px] rounded-full bg-danger px-1 text-center text-[10px] leading-[17px] text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>}
       </button>
       {open && <>
         <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
@@ -269,13 +287,13 @@ export default function NotificationCenter() {
           <header className="flex items-center justify-between border-b border-border-base px-4 py-3">
             <div>
               <h3 className="text-sm font-semibold text-text-primary">اعلان‌ها</h3>
-              <p className="mt-0.5 text-xs text-text-muted">{unread.length} خوانده‌نشده</p>
+              <p className="mt-0.5 text-xs text-text-muted">{unreadCount} خوانده‌نشده</p>
             </div>
-            {unread.length > 0 && <button type="button" onClick={markAllRead} disabled={!!updating} className="text-xs text-brand-500 hover:underline disabled:opacity-50">خواندن همه</button>}
+            {unreadCount > 0 && <button type="button" onClick={markAllRead} disabled={!!updating} className="text-xs text-brand-500 hover:underline disabled:opacity-50">خواندن همه</button>}
           </header>
           {loading ? <div className="flex justify-center py-8"><LoaderCircle size={20} className="animate-spin text-text-muted" /></div>
             : error ? <p className="px-4 py-5 text-xs text-danger">{error}</p>
-            : items.length === 0 ? <p className="px-4 py-8 text-center text-sm text-text-muted">اعلانی برای نمایش وجود ندارد.</p>
+            : items.length === 0 ? <p className="px-4 py-8 text-center text-sm text-text-muted">{unreadCount > 0 ? `${unreadCount} اعلان خوانده‌نشده در سوابق ثبت شده است؛ برای مشاهده و مدیریت آن‌ها صفحهٔ هشدارها را باز کنید.` : 'اعلانی برای نمایش وجود ندارد.'}</p>
             : <div className="max-h-[60vh] overflow-y-auto divide-y divide-border-base">
               {items.slice(0, 10).map((item) => (
                 <button

@@ -252,7 +252,16 @@ const NOTIFICATION_CACHE_TTL_MS = 11000;
 let notificationCache = null;
 let notificationCacheAt = 0;
 let notificationCacheToken = null;
+let notificationCacheGeneration = 0;
 let notificationRequest = null;
+
+function invalidateNotificationCache() {
+  // A list request started before a read/resolve action must not repopulate
+  // the cache with its stale response after the mutation has completed.
+  notificationCacheGeneration += 1;
+  notificationCacheAt = 0;
+  notificationRequest = null;
+}
 
 function updateCachedNotificationFeed(feedName, updater) {
   if (!notificationCache || notificationCache[feedName]?.status !== 'fulfilled') return;
@@ -280,8 +289,7 @@ export const notificationsAPI = {
     const token = getAuthToken();
     if (token !== notificationCacheToken) {
       notificationCache = null;
-      notificationRequest = null;
-      notificationCacheAt = 0;
+      invalidateNotificationCache();
       notificationCacheToken = token;
     }
 
@@ -294,24 +302,31 @@ export const notificationsAPI = {
     }
 
     notificationCacheAt = Date.now();
-    notificationRequest = (async () => {
+    const requestGeneration = notificationCacheGeneration;
+    const request = (async () => {
       const [businessResult, gpsResult] = await Promise.allSettled([
         panelNotificationsAPI.list(),
         alertsAPI.list(),
       ]);
       const result = { businessResult, gpsResult };
-      if (getAuthToken() === token) {
-        notificationCache = result;
-        notificationCacheAt = Date.now();
+      if (getAuthToken() !== token || notificationCacheGeneration !== requestGeneration) {
+        // A workflow mutation or account switch raced this read. Retry so
+        // callers never render the pre-mutation snapshot as the latest state.
+        return notificationsAPI.list();
       }
+      notificationCache = result;
+      notificationCacheAt = Date.now();
       if (businessResult.status === 'rejected' && gpsResult.status === 'rejected') {
         throw new Error('notification feeds unavailable');
       }
       return result;
     })().finally(() => {
-      if (notificationCacheToken === token) notificationRequest = null;
+      if (notificationCacheToken === token && notificationCacheGeneration === requestGeneration) {
+        notificationRequest = null;
+      }
     });
-    return notificationRequest;
+    notificationRequest = request;
+    return request;
   },
   markRead: async ({ isGps, eventKey, deviceId, eventId }) => {
     const result = isGps
@@ -322,15 +337,21 @@ export const notificationsAPI = {
     } else {
       setCachedFeedRead('businessResult', (item) => String(item.id) === String(eventKey));
     }
+    invalidateNotificationCache();
     return result;
   },
   updateGpsStatus: async ({ deviceId, eventId, status }) => {
     const result = await alertsAPI.updateStatus({ deviceId, eventId, status });
     updateCachedNotificationFeed('gpsResult', (results) => results.map((item) => (
       String(item.device_id) === String(deviceId) && String(item.id) === String(eventId)
-        ? { ...item, status, is_read: true }
+        ? {
+          ...item,
+          status,
+          ...(status === 'resolved' ? { is_resolved: true } : { is_read: true }),
+        }
         : item
     )));
+    invalidateNotificationCache();
     return result;
   },
   markAllRead: async () => {
@@ -344,6 +365,7 @@ export const notificationsAPI = {
     if (results[1].status === 'fulfilled') {
       setCachedFeedRead('gpsResult', () => true);
     }
+    invalidateNotificationCache();
     return results;
   },
 };

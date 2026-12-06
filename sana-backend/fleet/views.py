@@ -794,13 +794,41 @@ class DeviceViewSet(viewsets.ModelViewSet):
 
         if request.method == 'POST':
             if request.data.get('mark_all') is True:
-                visible_device_ids = self.get_queryset().values_list('pk', flat=True)
-                updated = DeviceAlertState.objects.filter(
+                now = timezone.now()
+                if request.user.is_personal_user:
+                    visible_device_ids = active_personal_contract_links(
+                        user_id=request.user.pk, now=now
+                    ).values_list('device_id', flat=True)
+                elif request.user.is_site_admin:
+                    visible_device_ids = Device.objects.values_list('pk', flat=True)
+                elif request.user.is_main_user:
+                    visible_device_ids = active_customer_access_periods(
+                        organization_id=request.user.organization_id, now=now
+                    ).values_list('device_id', flat=True)
+                else:
+                    visible_device_ids = active_customer_access_periods(
+                        organization_id=branch_tenant_id,
+                        branch_id=request.user.branch_id,
+                        now=now,
+                    ).values_list('device_id', flat=True)
+
+                disabled_event_types = set()
+                if request.user.is_personal_user or request.user.is_branch_manager:
+                    preference = PersonalAlertPreference.objects.filter(
+                        user=request.user
+                    ).only('disabled_event_types').first()
+                    disabled_event_types = set(preference.disabled_event_types or []) if preference else set()
+
+                unread_states = DeviceAlertState.objects.filter(
                     user=request.user,
                     device_id__in=visible_device_ids,
+                    notification_type='gps',
                     status='unread',
-                ).update(status='read', read_at=timezone.now())
-                return Response({'updated': updated})
+                )
+                if disabled_event_types:
+                    unread_states = unread_states.exclude(event_type__in=disabled_event_types)
+                updated = unread_states.update(status='read', read_at=now)
+                return Response({'updated': updated, 'unread_total': 0})
 
             raw_device_id = request.data.get('device_id')
             event_id = str(request.data.get('event_id') or '').strip()
@@ -892,7 +920,32 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 customer_access_periods__in=access_scope,
             ).distinct().select_related('vehicle'))
         if not devices:
-            return Response({'results': [], 'counts': {'all': 0, 'unread': 0, 'read': 0, 'reviewed': 0, 'resolved': 0}})
+            return Response({'results': [], 'counts': {
+                'all': 0, 'all_total': 0, 'unread': 0, 'unread_total': 0,
+                'read': 0, 'reviewed': 0, 'resolved': 0,
+            }})
+
+        authorized_device_ids = [device.pk for device in devices]
+        if request.user.is_personal_user or request.user.is_branch_manager:
+            preference = PersonalAlertPreference.objects.filter(
+                user=request.user
+            ).only('disabled_event_types').first()
+            disabled_event_types = set(preference.disabled_event_types or []) if preference else set()
+        else:
+            disabled_event_types = set()
+
+        def get_persisted_alert_counts():
+            states = DeviceAlertState.objects.filter(
+                user=request.user,
+                device_id__in=authorized_device_ids,
+                notification_type='gps',
+            )
+            if disabled_event_types:
+                states = states.exclude(event_type__in=disabled_event_types)
+            return {
+                'all_total': states.count(),
+                'unread_total': states.filter(status='unread').count(),
+            }
 
         links_by_device = {}
         access_by_device = {}
@@ -939,11 +992,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         link,
                     )
 
-        if request.user.is_personal_user or request.user.is_branch_manager:
-            preference = PersonalAlertPreference.objects.filter(user=request.user).only('disabled_event_types').first()
-            disabled_event_types = set(preference.disabled_event_types or []) if preference else set()
-        else:
-            disabled_event_types = set()
+
 
         results = []
         try:
@@ -1009,7 +1058,11 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     }
 
             if not device_context:
-                return Response({'results': [], 'counts': {'all': 0, 'unread': 0, 'read': 0, 'reviewed': 0, 'resolved': 0}})
+                persisted_counts = get_persisted_alert_counts()
+                return Response({'results': [], 'counts': {
+                    'all': 0, **persisted_counts, 'unread': 0,
+                    'read': 0, 'reviewed': 0, 'resolved': 0,
+                }})
 
             traccar_by_unique_id = {
                 str(item.get('uniqueId') or '').strip(): item
@@ -1226,8 +1279,10 @@ class DeviceViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'دریافت رویدادها از Traccar در حال حاضر ممکن نیست.'}, status=503)
 
         results.sort(key=lambda item: (item['event_time'], item['id']), reverse=True)
+        persisted_counts = get_persisted_alert_counts()
         counts = {
             'all': len(results),
+            **persisted_counts,
             'unread': sum(item['status'] == 'unread' for item in results),
             'read': sum(item['status'] == 'read' for item in results),
             'reviewed': sum(item['status'] == 'reviewed' for item in results),

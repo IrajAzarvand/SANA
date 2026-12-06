@@ -1572,12 +1572,61 @@ class PersonalTraccarAlertsTests(TestCase):
 
 
 
+    @patch('fleet.views.traccar_device_events')
+    @patch('fleet.views.traccar_devices')
+    def test_unread_total_includes_persisted_alerts_older_than_default_feed_window(
+        self, list_devices, fetch_events
+    ):
+        now = timezone.now()
+        old_start = timezone.localdate(now) - timedelta(days=90)
+        Subscription.objects.filter(pk=self.subscription.pk).update(start_date=old_start)
+        SubscriptionDevice.objects.filter(
+            subscription=self.subscription, device=self.device
+        ).update(start_date=old_start, assigned_at=now - timedelta(days=90))
+
+        old_event_time = now - timedelta(days=45)
+        DeviceAlertState.objects.create(
+            user=self.user,
+            device=self.device,
+            event_key=f'gps:{self.device.pk}:older-than-feed',
+            notification_type='gps',
+            traccar_event_id='older-than-feed',
+            event_type='deviceOffline',
+            event_time=old_event_time,
+            status='unread',
+        )
+
+        current_event_time = now - timedelta(days=5)
+        list_devices.return_value = [{'id': 42, 'uniqueId': self.device.imei}]
+        fetch_events.return_value = [{
+            'id': 710,
+            'deviceId': 42,
+            'type': 'deviceOffline',
+            'eventTime': current_event_time.isoformat(),
+            'attributes': {},
+        }]
+        request = APIRequestFactory().get('/api/devices/alerts/')
+        force_authenticate(request, user=self.user)
+
+        response = DeviceViewSet.as_view({'get': 'alerts'})(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data['results']), 1)
+        self.assertEqual(response.data['counts']['unread'], 1)
+        self.assertEqual(response.data['counts']['unread_total'], 2)
+        self.assertEqual(response.data['counts']['all_total'], 2)
+
     def test_bulk_mark_all_read_only_updates_alerts_for_accessible_devices(self):
         other_device = Device.objects.create(
             imei='860000000000399',
             management_status='active',
         )
         event_time = timezone.now()
+        old_start = timezone.localdate(event_time) - timedelta(days=90)
+        Subscription.objects.filter(pk=self.subscription.pk).update(start_date=old_start)
+        SubscriptionDevice.objects.filter(
+            subscription=self.subscription, device=self.device
+        ).update(start_date=old_start, assigned_at=event_time - timedelta(days=90))
         own_state = DeviceAlertState.objects.create(
             user=self.user,
             device=self.device,
@@ -1585,6 +1634,14 @@ class PersonalTraccarAlertsTests(TestCase):
             event_key=f'gps:{self.device.pk}:own-event',
             event_type='deviceOffline',
             event_time=event_time,
+        )
+        old_state = DeviceAlertState.objects.create(
+            user=self.user,
+            device=self.device,
+            traccar_event_id='old-own-event',
+            event_key=f'gps:{self.device.pk}:old-own-event',
+            event_type='deviceOffline',
+            event_time=event_time - timedelta(days=45),
         )
         outside_state = DeviceAlertState.objects.create(
             user=self.user,
@@ -1605,9 +1662,12 @@ class PersonalTraccarAlertsTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         own_state.refresh_from_db()
+        old_state.refresh_from_db()
         outside_state.refresh_from_db()
         self.assertEqual(own_state.status, 'read')
+        self.assertEqual(old_state.status, 'read')
         self.assertEqual(outside_state.status, 'unread')
+        self.assertEqual(response.data['unread_total'], 0)
 
 
 class PersonalLifecycleEventAccessTests(TestCase):

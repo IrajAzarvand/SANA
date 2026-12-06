@@ -188,6 +188,8 @@ export default function Alerts() {
   const [category, setCategory] = useState('all');
   const [readFilter, setReadFilter] = useState('all');
   const [updating, setUpdating] = useState('');
+  const [feedCounts, setFeedCounts] = useState({ business: 0, gps: 0 });
+  const [feedTotals, setFeedTotals] = useState({ business: 0, gps: 0 });
 
   const loadNotifications = useCallback(async () => {
     const { businessResult, gpsResult } = await notificationsAPI.list();
@@ -204,6 +206,22 @@ export default function Alerts() {
           ...(!isPersonal ? { path: '/panel/alerts' } : {}),
         }))
       : null;
+    setFeedCounts((current) => ({
+      business: businessResult.status === 'fulfilled'
+        ? Number(businessResult.value?.counts?.unread_total ?? businessResult.value?.counts?.unread ?? (business || []).filter((item) => !item.is_read).length)
+        : current.business,
+      gps: gpsResult.status === 'fulfilled'
+        ? Number(gpsResult.value?.counts?.unread_total ?? gpsResult.value?.counts?.unread ?? (gps || []).filter((item) => item.status === 'unread').length)
+        : current.gps,
+    }));
+    setFeedTotals((current) => ({
+      business: businessResult.status === 'fulfilled'
+        ? Number(businessResult.value?.counts?.all_total ?? businessResult.value?.counts?.all ?? (business || []).length)
+        : current.business,
+      gps: gpsResult.status === 'fulfilled'
+        ? Number(gpsResult.value?.counts?.all_total ?? (gps || []).length)
+        : current.gps,
+    }));
     setItems((current) => {
       const merged = [...(business ?? current.filter((item) => item.category !== 'gps')), ...(gps ?? current.filter((item) => item.category === 'gps'))];
       return merged.sort((a, b) => dateValue(b) - dateValue(a));
@@ -252,9 +270,10 @@ export default function Alerts() {
     };
   }, [loadNotifications]);
 
-  const unreadCount = useMemo(() => items.filter((item) => !item.is_read).length, [items]);
-  const gpsCount = useMemo(() => items.filter((item) => item.category === 'gps').length, [items]);
-  const businessCount = items.length - gpsCount;
+  const unreadCount = feedCounts.business + feedCounts.gps;
+  const totalCount = feedTotals.business + feedTotals.gps;
+  const gpsCount = feedTotals.gps;
+  const businessCount = feedTotals.business;
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('fa');
     return items.filter((item) => {
@@ -318,7 +337,7 @@ export default function Alerts() {
           return { ...item, is_read: true, status: item.status === 'unread' ? 'read' : item.status };
         }
         if (item.category !== 'gps' && businessResult.status === 'fulfilled') {
-          return { ...item, is_read: true, status: 'read' };
+          return { ...item, is_read: true, status: item.status === 'unread' ? 'read' : item.status };
         }
         return item;
       }));
@@ -335,7 +354,7 @@ export default function Alerts() {
 
   const roleTitle = isSiteAdmin ? 'مرکز اعلان‌های سامانه' : isMainUser ? 'مرکز اعلان‌های سازمان' : 'مرکز اعلان‌ها';
   const categoryTabs = [
-    { value: 'all', label: 'همه', count: items.length },
+    { value: 'all', label: 'همه', count: totalCount },
     { value: isPersonal ? 'contract' : 'management', label: isPersonal ? 'قرارداد و مالی' : 'مدیریتی', count: businessCount },
     { value: 'gps', label: 'خودرو و GPS', count: gpsCount },
   ];
@@ -360,9 +379,9 @@ export default function Alerts() {
           )}
         </div>
         <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3 sm:p-5">
-          <Metric icon={Inbox} label="مجموع اعلان‌ها" value={items.length} tone="brand" />
+          <Metric icon={Inbox} label="مجموع اعلان‌ها" value={totalCount} tone="brand" />
           <Metric icon={CircleAlert} label="خوانده‌نشده" value={unreadCount} tone="warning" />
-          <Metric icon={CheckCheck} label="خوانده‌شده" value={items.length - unreadCount} tone="success" />
+          <Metric icon={CheckCheck} label="خوانده‌شده" value={Math.max(0, totalCount - unreadCount)} tone="success" />
         </div>
       </section>
 
@@ -394,7 +413,7 @@ export default function Alerts() {
       <div className="flex items-center justify-between gap-3 px-1">
         <div>
           <h2 className="text-sm font-bold text-text-primary">فهرست اعلان‌ها</h2>
-          <p className="mt-1 text-[11px] text-text-muted">{filtered.length} مورد از {items.length} اعلان</p>
+          <p className="mt-1 text-[11px] text-text-muted">نمایش {filtered.length} مورد از {items.length} مورد بارگذاری‌شده · مجموع {totalCount} اعلان</p>
         </div>
         <span className="text-[11px] text-text-muted">مرتب‌سازی: جدیدترین</span>
       </div>
@@ -404,8 +423,8 @@ export default function Alerts() {
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border-base bg-bg-elevated px-5 py-14 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-bg-hover text-text-muted"><Bell size={25} /></div>
-          <h3 className="mt-4 text-sm font-semibold text-text-primary">{items.length ? 'اعلانی مطابق فیلترها پیدا نشد' : 'صندوق اعلان‌ها خالی است'}</h3>
-          <p className="mx-auto mt-2 max-w-md text-xs leading-6 text-text-muted">{items.length ? 'فیلتر نوع، وضعیت یا عبارت جستجو را تغییر دهید.' : 'به‌محض ثبت رویداد جدید در سامانه، قرارداد یا دستگاه‌های شما، اعلان آن در اینجا نمایش داده می‌شود.'}</p>
+          <h3 className="mt-4 text-sm font-semibold text-text-primary">{items.length ? (readFilter === 'unread' && unreadCount > 0 ? 'بخشی از اعلان‌های خوانده‌نشده خارج از فهرست بارگذاری‌شده‌اند' : 'اعلانی مطابق فیلترها پیدا نشد') : totalCount ? 'اعلان‌هایی خارج از فهرست اخیر ثبت شده‌اند' : 'صندوق اعلان‌ها خالی است'}</h3>
+          <p className="mx-auto mt-2 max-w-md text-xs leading-6 text-text-muted">{items.length ? (readFilter === 'unread' && unreadCount > 0 ? `شمارنده ${unreadCount} اعلان خوانده‌نشده را در همهٔ سوابق مجاز نشان می‌دهد؛ فهرست فعلی فقط بخشی از اعلان‌ها را بارگذاری کرده است. برای پاک‌کردن همهٔ موارد از گزینهٔ «خواندن همه اعلان‌ها» استفاده کنید.` : 'فیلتر نوع، وضعیت یا عبارت جستجو را تغییر دهید.') : totalCount ? `در مجموع ${totalCount} اعلان در سوابق ثبت شده است؛ ${unreadCount} مورد هنوز خوانده نشده‌اند. شمارنده و گزینهٔ خواندن همه، همهٔ سوابق مجاز را در نظر می‌گیرند.` : 'به‌محض ثبت رویداد جدید در سامانه، قرارداد یا دستگاه‌های شما، اعلان آن در اینجا نمایش داده می‌شود.'}</p>
         </div>
       ) : (
         <div className="space-y-3">

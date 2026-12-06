@@ -793,6 +793,42 @@ class PanelNotificationTests(TestCase):
         self.assertEqual(refreshed.data['counts']['unread'], 0)
         self.assertTrue(all(item['is_read'] for item in refreshed.data['results']))
 
+    def test_unread_count_and_mark_all_cover_business_notifications_beyond_display_limit(self):
+        from fleet.models import DeviceAlertState
+
+        for index in range(205):
+            Branch.objects.create(
+                organization=self.organization,
+                name=f'Additional Branch {index}',
+                code=f'NOTIF-BR-EXTRA-{index:03d}',
+            )
+
+        self.client.force_authenticate(user=self.main_user)
+        listing = self.client.get('/api/users/notifications/')
+
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(len(listing.data['results']), 200)
+        self.assertGreater(listing.data['counts']['all_total'], 200)
+        self.assertEqual(
+            listing.data['counts']['unread_total'],
+            listing.data['counts']['all_total'],
+        )
+
+        marked = self.client.post(
+            '/api/users/notifications/',
+            {'mark_all': True},
+            format='json',
+        )
+
+        self.assertEqual(marked.status_code, 200)
+        self.assertEqual(marked.data['total'], listing.data['counts']['all_total'])
+        self.assertEqual(
+            DeviceAlertState.objects.filter(user=self.main_user, status='unread').count(),
+            0,
+        )
+        refreshed = self.client.get('/api/users/notifications/')
+        self.assertEqual(refreshed.data['counts']['unread_total'], 0)
+
     def test_organization_user_receives_notifications_when_another_user_is_updated(self):
         colleague_branch = Branch.objects.create(
             organization=self.organization,

@@ -351,25 +351,39 @@ class UserViewSet(viewsets.ModelViewSet):
         if request.method == 'POST':
             now = timezone.now()
             if request.data.get('mark_all') is True:
-                updated = 0
-                for item in events:
-                    state, created = DeviceAlertState.objects.get_or_create(
+                if keys:
+                    existing_keys = set(DeviceAlertState.objects.filter(
                         user=user,
-                        event_key=item['id'],
-                        defaults={
-                            'notification_type': item.get('kind', 'business'),
-                            'event_type': item.get('kind', 'business'),
-                            'event_time': item['created_at'],
-                            'status': 'read',
-                            'read_at': now,
-                        },
-                    )
-                    if not created and state.status == 'unread':
-                        state.status = 'read'
-                        state.read_at = now
-                        state.save(update_fields=['status', 'read_at'])
-                    updated += 1
-                return Response({'updated': updated})
+                        event_key__in=keys,
+                    ).values_list('event_key', flat=True))
+                    missing_states = [
+                        DeviceAlertState(
+                            user=user,
+                            event_key=item['id'],
+                            notification_type=item.get('kind', 'business'),
+                            event_type=item.get('kind', 'business'),
+                            event_time=item['created_at'],
+                            status='read',
+                            read_at=now,
+                        )
+                        for item in events
+                        if item['id'] not in existing_keys
+                    ]
+                    if missing_states:
+                        DeviceAlertState.objects.bulk_create(
+                            missing_states,
+                            batch_size=500,
+                            ignore_conflicts=True,
+                        )
+                    DeviceAlertState.objects.filter(
+                        user=user,
+                        event_key__in=keys,
+                        status='unread',
+                    ).update(status='read', read_at=now)
+                    updated = len(keys)
+                else:
+                    updated = 0
+                return Response({'updated': updated, 'total': len(keys), 'unread_total': 0})
 
             event_key = str(request.data.get('event_key') or '').strip()
             requested_status = str(request.data.get('status') or 'read').strip()
@@ -426,15 +440,18 @@ class UserViewSet(viewsets.ModelViewSet):
             item['read_at'] = state.read_at if state else None
             item['reviewed_at'] = state.reviewed_at if state else None
             item['resolved_at'] = state.resolved_at if state else None
+        counts = {
+            'all': len(events),
+            'all_total': len(events),
+            'unread': sum(item['status'] == 'unread' for item in events),
+            'unread_total': sum(item['status'] == 'unread' for item in events),
+            'read': sum(item['status'] == 'read' for item in events),
+            'reviewed': sum(item['status'] == 'reviewed' for item in events),
+            'resolved': sum(item['status'] == 'resolved' for item in events),
+        }
         return Response({
-            'results': events,
-            'counts': {
-                'all': len(events),
-                'unread': sum(item['status'] == 'unread' for item in events),
-                'read': sum(item['status'] == 'read' for item in events),
-                'reviewed': sum(item['status'] == 'reviewed' for item in events),
-                'resolved': sum(item['status'] == 'resolved' for item in events),
-            },
+            'results': events[:200],
+            'counts': counts,
         })
 
     @staticmethod
@@ -528,7 +545,7 @@ class UserViewSet(viewsets.ModelViewSet):
                 })
 
         # Contract lifecycle and management operations.
-        for operation in subscription_ops.exclude(operation_type='payment')[:200]:
+        for operation in subscription_ops.exclude(operation_type='payment'):
             subscription = operation.subscription
             customer_name = (
                 subscription.organization.name if subscription.organization_id
@@ -547,7 +564,7 @@ class UserViewSet(viewsets.ModelViewSet):
         payments = SubscriptionPayment.objects.select_related(
             'subscription', 'subscription__organization', 'subscription__user'
         ).filter(subscription__in=subscriptions, created_at__gte=cutoff).order_by('-created_at')
-        for payment in payments[:200]:
+        for payment in payments:
             subscription = payment.subscription
             add(
                 f'payment-received:{payment.pk}',
@@ -702,7 +719,7 @@ class UserViewSet(viewsets.ModelViewSet):
             device_operations = device_operations.filter(device__in=devices)
             lifecycle_events = lifecycle_events.filter(device__in=devices)
 
-        for operation in device_operations[:100]:
+        for operation in device_operations:
             add(
                 f'device-operation:{operation.pk}',
                 f'دستگاه: {operation.get_operation_type_display()}',
@@ -710,7 +727,7 @@ class UserViewSet(viewsets.ModelViewSet):
                 operation.performed_at,
                 '/panel/devices',
             )
-        for event in lifecycle_events[:100]:
+        for event in lifecycle_events:
             add(
                 f'device-lifecycle:{event.pk}',
                 event.get_event_type_display(),
@@ -745,7 +762,7 @@ class UserViewSet(viewsets.ModelViewSet):
                 )
 
         items.sort(key=lambda item: item['created_at'], reverse=True)
-        return items[:200]
+        return items
 
     @action(detail=False, methods=['post'], throttle_classes=[ScopedRateThrottle], throttle_scope='password_change')
     def change_password(self, request):
