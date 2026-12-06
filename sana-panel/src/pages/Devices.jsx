@@ -1220,8 +1220,16 @@ function PersonalDevicesView({ devices }) {
       {filtered.length === 0 ? (
         <EmptyState
           icon={Cpu}
-          title={devices.length ? 'دستگاهی با این مشخصات پیدا نشد' : 'هنوز دستگاهی به حساب شما متصل نشده است'}
-          description={devices.length ? 'عبارت جستجو یا فیلتر وضعیت را تغییر دهید.' : 'پس از اتصال دستگاه به قرارداد یا حساب شما، اطلاعات آن در این بخش نمایش داده می‌شود.'}
+          {...getListEmptyState({
+            entity: 'دستگاهی',
+            hasRecords: devices.length > 0,
+            hasFilters: Boolean(search.trim() || statusFilter),
+          })}
+          action={(search || statusFilter) ? (
+            <Button variant="secondary" size="sm" onClick={() => { setSearch(''); setStatusFilter(''); }}>
+              پاک کردن جستجو و فیلترها
+            </Button>
+          ) : null}
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
