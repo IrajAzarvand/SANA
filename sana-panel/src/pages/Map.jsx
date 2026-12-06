@@ -365,7 +365,18 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
         {devices.length === 0 ? (
-          <div className="px-3 py-8 text-center text-xs leading-6 text-text-muted">دستگاهی با این مشخصات پیدا نشد.</div>
+          <div className="px-3 py-8 text-center text-xs leading-6 text-text-muted">
+            <p>{total === 0 ? 'هنوز دستگاه مجازی برای این حساب ثبت نشده است.' : 'دستگاهی با جستجو یا فیلتر وضعیت فعلی پیدا نشد.'}</p>
+            {total > 0 && (search.trim() || statusFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => { setSearch(''); setStatusFilter('all'); }}
+                className="mt-3 rounded-lg border border-border-base px-3 py-2 text-[11px] font-medium text-brand-400 transition-colors hover:bg-bg-hover"
+              >
+                پاک کردن جستجو و فیلتر
+              </button>
+            )}
+          </div>
         ) : devices.map((device) => {
           const meta = STATUS_META[device.status] || STATUS_META.unknown;
           const active = String(selectedId) === String(device.device_id);
