@@ -1,6 +1,6 @@
 from django.utils import timezone
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Q, Prefetch
 from datetime import timedelta
 import json
 from rest_framework import viewsets, filters, status, serializers
@@ -36,6 +36,7 @@ from .serializers import (
     SubscriptionOrganizationCustomerChangeSerializer,
     SubscriptionPersonalCustomerChangeSerializer,
 )
+from accounts.models import User
 from accounts.permissions import IsSiteAdmin, IsMainUserOrSiteAdmin
 from fleet.lifecycle import record_device_lifecycle_event
 from fleet.models import Device
@@ -261,9 +262,29 @@ class BranchViewSet(viewsets.ModelViewSet):
             return BranchListSerializer
         return BranchSerializer
 
+    def get_serializer(self, *args, **kwargs):
+        # A company manager's branch is always created inside their own tenant.
+        # Supply that organization before serializer validation so the API does
+        # not require the client to send a field the server already knows.
+        if self.action == 'create' and self.request.user.is_main_user:
+            data = kwargs.get('data')
+            if data is not None and 'organization' not in data:
+                payload = data.copy()
+                payload['organization'] = self.request.user.organization_id
+                kwargs['data'] = payload
+        return super().get_serializer(*args, **kwargs)
+
     def get_queryset(self):
         user = self.request.user
-        qs = Branch.objects.select_related('organization')
+        qs = Branch.objects.select_related('organization').prefetch_related(
+            Prefetch(
+                'users',
+                queryset=User.objects.filter(
+                    role='branch_manager', archived_at__isnull=True
+                ).only('id', 'username', 'first_name', 'last_name', 'branch_id'),
+                to_attr='active_branch_managers',
+            )
+        )
         if user.is_branch_manager and branch_manager_organization_id(user) is None:
             return qs.none()
 
