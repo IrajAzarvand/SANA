@@ -793,7 +793,7 @@ function DevicesTab() {
                   return (
                     <tr id={`device-row-${d.id}`} key={d.id} className="border-b border-border-base last:border-0 hover:bg-bg-hover transition-colors">
                       <td className="py-3 px-4">
-                        <div className="flex items-center gap-1.5 font-mono text-xs text-text-primary">
+                        <div data-latin-digits="true" className="flex items-center gap-1.5 font-mono text-xs text-text-primary">
                           <Hash size={12} className="text-text-muted" />
                           {d.imei}
                           {d.is_archived && <span className="mr-2"><Badge variant="warning">بایگانی‌شده</Badge></span>}
@@ -803,7 +803,7 @@ function DevicesTab() {
                         <DeviceModelCell device={d} />
                       </td>
                       <td className="py-3 px-4">
-                        <div className="flex items-center gap-1.5 font-mono text-xs text-text-secondary">
+                        <div data-latin-digits="true" className="flex items-center gap-1.5 font-mono text-xs text-text-secondary">
                           <Phone size={12} className="text-text-muted" />
                           {d.sim_number || '—'}
                         </div>
