@@ -1,3 +1,4 @@
+// Severity groups are based on Traccar's documented alarm vocabulary.
 const CRITICAL_ALARMS = new Set([
   'sos', 'accident', 'falldown', 'fuelleak', 'tampering', 'removing', 'fatiguedriving',
 ]);
