@@ -240,6 +240,8 @@ export default function Map() {
             setStatusFilter={setStatusFilter}
             onSelect={selectDevice}
             total={positions.length}
+              loading={loading}
+              error={Boolean(error)}
           />
         </div>
 
@@ -264,6 +266,8 @@ export default function Map() {
               setStatusFilter={setStatusFilter}
               onSelect={selectDevice}
               total={positions.length}
+              loading={loading}
+              error={Boolean(error)}
             />
           </div>
         )}
@@ -332,7 +336,7 @@ function Summary({ label, value, tone = 'text-text-primary', icon }) {
   );
 }
 
-function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setStatusFilter, onSelect, total }) {
+function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setStatusFilter, onSelect, total, loading, error }) {
   return (
     <>
       <div className="shrink-0 border-b border-border-base p-3">
@@ -364,7 +368,13 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
-        {devices.length === 0 ? (
+        {loading && total === 0 ? (
+          <div className="px-3 py-8 text-center text-xs text-text-muted">در حال دریافت فهرست دستگاه‌ها...</div>
+        ) : error && total === 0 ? (
+          <div role="alert" className="px-3 py-8 text-center text-xs leading-6 text-danger">
+            دریافت فهرست دستگاه‌ها ناموفق بود. از دکمهٔ به‌روزرسانی نقشه دوباره تلاش کنید.
+          </div>
+        ) : devices.length === 0 ? (
           <div className="px-3 py-8 text-center text-xs leading-6 text-text-muted">
             <p>{total === 0 ? 'هنوز دستگاه مجازی برای این حساب ثبت نشده است.' : 'دستگاهی با جستجو یا فیلتر وضعیت فعلی پیدا نشد.'}</p>
             {total > 0 && (search.trim() || statusFilter !== 'all') && (
