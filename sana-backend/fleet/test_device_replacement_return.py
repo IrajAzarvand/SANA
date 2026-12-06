@@ -160,6 +160,7 @@ class TemporaryReplacementReturnApiTests(TestCase):
         self.assertEqual(relation.return_operation_id, operation.pk)
         self.assertEqual(response.data['id'], operation.pk)
         self.assertEqual(operation.new_status, 'installed')
+        self.assertEqual(operation.replacement_type, 'temporary_repair')
 
         relation_response = self.client.get(
             '/api/device-replacement-relations/',
