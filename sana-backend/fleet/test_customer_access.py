@@ -677,7 +677,8 @@ class ContractBackedDeviceAccessTests(TestCase):
             end_date=today + timedelta(days=20),
         )
         SubscriptionDevice.objects.filter(pk=link.pk).update(
-            unassigned_at=now - timedelta(seconds=1)
+            assigned_at=now - timedelta(days=2),
+            unassigned_at=now - timedelta(seconds=1),
         )
 
         self.client.force_authenticate(user=user)
