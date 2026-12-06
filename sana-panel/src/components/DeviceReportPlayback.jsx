@@ -566,7 +566,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
                       className={`block w-full rounded-lg px-3 py-2 text-right text-sm transition hover:bg-brand-500/10 ${String(device.id) === String(deviceId) ? 'bg-brand-500/10 text-brand-600' : 'text-text-primary'}`}
                     >
                       <span data-latin-digits="true" className="block font-medium">{device.imei || `دستگاه ${device.id}`}</span>
-                      <span className="mt-0.5 block text-xs text-text-muted">
+                      <span data-latin-digits="true" className="mt-0.5 block text-xs text-text-muted">
                         {[device.sim_number ? `سیم‌کارت: ${device.sim_number}` : '', device.vehicle_plate ? `پلاک: ${device.vehicle_plate}` : '', ...(device.driverNames || [])].filter(Boolean).join(' · ') || 'اطلاعات تکمیلی ثبت نشده'}
                       </span>
                     </button>
