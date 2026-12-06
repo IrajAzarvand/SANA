@@ -70,7 +70,7 @@ class TemporaryReplacementReturnApiTests(TestCase):
             organization=self.organization,
             subscription=self.subscription,
             branch=self.branch,
-            started_at=timezone.now() - timedelta(minutes=5),
+            started_at=timezone.now(),
             reason='initial_assignment',
         )
         self.replacement = Device.objects.create(
