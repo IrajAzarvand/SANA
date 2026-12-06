@@ -1452,7 +1452,7 @@ def execute_device_operation(
             ])
             source_new_status = 'warehouse'
             fallback_note = 'به دلیل نامعتبر بودن قرارداد یا مقصد قبلی، هر دو دستگاه به انبار سانا بازگردانده شدند.'
-            source_description = f'{description.strip()} {fallback_note}' if description.strip() else (
+            source_description = f'{(description or '').strip()} {fallback_note}' if (description or '').strip() else (
                 f'تعمیر دستگاه اصلی تکمیل شد؛ {fallback_note}'
             )
 
