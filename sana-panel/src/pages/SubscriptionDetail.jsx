@@ -2165,15 +2165,20 @@ function getChangeDisplay(change) {
       }
     })();
     if (allocation) {
-      const target = allocation.allocation_type === 'contract_advance'
-        ? 'پیش‌پرداخت قرارداد'
-        : `قسط ${allocation.installment_number ?? '—'}`;
+      const isCreditOnly = allocation.allocation_type === 'credit';
+      const target = isCreditOnly
+        ? 'اعتبار مشتری (بدون تخصیص)'
+        : allocation.allocation_type === 'contract_advance'
+          ? 'پیش‌پرداخت قرارداد'
+          : `قسط ${allocation.installment_number ?? '—'}`;
       const amount = Number(allocation.amount || 0).toLocaleString('fa-IR');
       const remaining = Number(allocation.unallocated_after || 0).toLocaleString('fa-IR');
       return {
-        label: `تخصیص دریافتی #${allocation.payment_id}`,
+        label: `دریافتی #${allocation.payment_id}`,
         oldValue: 'بدون تخصیص جدید',
-        newValue: `${target} · ${amount} ریال · اعتبار باقی‌مانده ${remaining} ریال`,
+        newValue: isCreditOnly
+          ? `اعتبار آزاد ثبت‌شده ${remaining} ریال`
+          : `${target} · ${amount} ریال · اعتبار باقی‌مانده ${remaining} ریال`,
         entityLabel,
       };
     }
