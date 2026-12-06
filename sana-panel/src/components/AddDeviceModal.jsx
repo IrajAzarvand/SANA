@@ -123,10 +123,10 @@ export default function AddDeviceModal({ open, onClose, onSuccess }) {
   useEffect(() => {
     if (!open || modelsLoaded) return undefined;
     let cancelled = false;
-    deviceModelsAPI.list()
+    fetchAllPages(deviceModelsAPI.list)
       .then((data) => {
         if (cancelled) return;
-        setModels(Array.isArray(data) ? data : (data.results || []));
+        setModels(data);
         setModelsLoadError('');
         setModelsLoaded(true);
       })
