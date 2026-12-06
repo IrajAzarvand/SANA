@@ -2,15 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveGpsAlertSeverity } from './alertSeverity.js';
 
-test('classifies emergency and safety alarms as critical', () => {
-  for (const alarm of ['sos', 'accident', 'fallDown', 'fuelLeak', 'tampering', 'removing', 'powerOff']) {
+test('classifies emergency and direct safety alarms as critical', () => {
+  for (const alarm of ['sos', 'accident', 'fallDown', 'fuelLeak', 'tampering', 'removing', 'fatigueDriving']) {
     assert.equal(resolveGpsAlertSeverity({ type: 'alarm', attributes: { alarm } }), 'critical', alarm);
   }
 });
 
-test('classifies battery and electrical warnings below critical', () => {
-  for (const alarm of ['lowBattery', 'lowPower', 'low_voltage', 'fault', 'gpsAntennaCut']) {
+test('classifies power, battery, device and vehicle-condition alarms as warnings', () => {
+  for (const alarm of [
+    'general', 'vibration', 'movement', 'overspeed', 'lowSpeed', 'lowPower', 'lowBattery',
+    'fault', 'door', 'geofence', 'geofenceEnter', 'geofenceExit', 'gpsAntennaCut', 'tow',
+    'idle', 'highRpm', 'hardAcceleration', 'hardBraking', 'hardCornering', 'laneChange',
+    'powerOff', 'powerCut', 'temperature', 'parking', 'bonnet', 'footBrake', 'jamming',
+  ]) {
     assert.equal(resolveGpsAlertSeverity({ type: 'alarm', attributes: { alarm } }), 'warning', alarm);
+  }
+});
+
+test('classifies restored or informational states as info', () => {
+  for (const alarm of ['powerOn', 'powerRestored', 'lock', 'unlock']) {
+    assert.equal(resolveGpsAlertSeverity({ type: 'alarm', attributes: { alarm } }), 'info', alarm);
   }
 });
 
