@@ -75,7 +75,6 @@ export default function Vehicles() {
   const { data: vehicles, loading, error, refetch } = useApi(fetchVehicles, [fetchVehicles]);
   const {
     data: branches,
-    loading: branchesLoading,
     error: branchesError,
     refetch: refetchBranches,
   } = useApi(fetchBranches, []);
@@ -87,7 +86,6 @@ export default function Vehicles() {
   } = useApi(fetchVehicleTypes, []);
   const {
     data: organizations,
-    loading: organizationsLoading,
     error: organizationsError,
     refetch: refetchOrganizations,
   } = useApi(fetchOrganizations, []);
