@@ -305,11 +305,13 @@ export default function Alerts() {
 
   const unreadCount = feedCounts.business + feedCounts.gps;
   const totalCount = feedTotals.business + feedTotals.gps;
-  const pageCount = Math.max(
-    1,
-    Math.ceil(feedTotals.business / ALERTS_PAGE_SIZE),
-    Math.ceil(feedTotals.gps / ALERTS_PAGE_SIZE),
-  );
+  const pageCount = Math.max(1, Math.ceil(
+    (category === 'gps'
+      ? feedTotals.gps
+      : category === 'all'
+        ? Math.max(feedTotals.business, feedTotals.gps)
+        : feedTotals.business) / ALERTS_PAGE_SIZE,
+  ));
   const gpsCount = feedTotals.gps;
 
   useEffect(() => {
