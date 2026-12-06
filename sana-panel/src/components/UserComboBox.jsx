@@ -3,6 +3,7 @@ import { User as UserIcon, ChevronDown, Check, X } from 'lucide-react';
 import { usersAPI } from '../api/services/fleet';
 import { fetchAllPages } from '../utils/fetchAllPages';
 import { getApiErrorMessage } from '../utils/apiErrorMessage.js';
+import { getUserComboBoxEmptyMessage } from '../utils/apiLookupUiState.js';
 
 /**
  * ComboBox انتخاب کاربر
@@ -288,11 +289,10 @@ export default function UserComboBox({
             </div>
           ) : filteredUsers.length === 0 ? (
             <div className="p-3 text-center text-xs text-text-muted">
-              {displayUsernameAvailability === 'taken'
-                ? 'این نام کاربری قبلاً در سامانه استفاده شده است'
-                : displayUsernameAvailability === 'checking'
-                  ? 'در حال بررسی نام کاربری...'
-                  : `کاربری از این نوع یافت نشد — «${search}» به عنوان کاربر جدید ثبت می‌شود`}
+              {getUserComboBoxEmptyMessage({
+                availability: displayUsernameAvailability,
+                search,
+              })}
             </div>
           ) : (
             <div className="p-1">
