@@ -294,9 +294,11 @@ export default function Alerts() {
     setError('');
     try {
       await notificationsAPI.updateGpsStatus({ deviceId: item.device_id, eventId: item.id, status });
-      setItems((current) => current.map((entry) => entry.notification_key === item.notification_key
-        ? { ...entry, status, is_read: true }
-        : entry));
+      setItems((current) => current.map((entry) => {
+        if (entry.notification_key !== item.notification_key) return entry;
+        if (status === 'resolved') return { ...entry, is_resolved: true };
+        return { ...entry, status, is_read: true };
+      }));
       window.dispatchEvent(new Event('sana:notifications-updated'));
     } catch {
       setError('ثبت وضعیت هشدار انجام نشد. لطفاً دوباره تلاش کنید.');
