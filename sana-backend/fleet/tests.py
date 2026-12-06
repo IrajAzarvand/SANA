@@ -2391,7 +2391,7 @@ class OrganizationReportContractLinkConsistencyTests(TestCase):
         )
         SubscriptionDevice.objects.filter(pk=second_link.pk).update(
             assigned_at=now - timedelta(days=12),
-            unassigned_at=now - timedelta(minutes=1),
+            unassigned_at=now - timedelta(days=11),
         )
         access_started_at = now - timedelta(days=8)
         DeviceCustomerAccessPeriod.objects.create(
