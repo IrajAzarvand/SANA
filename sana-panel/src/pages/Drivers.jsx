@@ -584,7 +584,7 @@ export default function Drivers() {
                 {driverAssignments.map((assignment) => (
                   <div key={assignment.id} className="flex items-center justify-between gap-3 rounded-lg border border-border-base p-3">
                     <div>
-                      <div className="text-sm text-text-primary">{assignment.vehicle_plate}</div>
+                      <div data-latin-digits="true" className="text-sm text-text-primary">{assignment.vehicle_plate}</div>
                       <div className="text-[11px] text-text-muted">
                         شروع: {formatJalaliDateTime(assignment.started_at)}
                         {' · '}
