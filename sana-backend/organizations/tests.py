@@ -4093,3 +4093,157 @@ class ContractDeviceDateInheritanceTests(TestCase):
             (contract.start_date, contract.end_date, link.start_date, link.end_date),
             original_dates,
         )
+
+
+class BranchSettingsApiTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(
+            name='Branch Settings Organization',
+            code='BRANCH-SETTINGS-ORG',
+        )
+        self.other_organization = Organization.objects.create(
+            name='Other Branch Settings Organization',
+            code='BRANCH-SETTINGS-OTHER',
+        )
+        self.branch = Branch.objects.create(
+            organization=self.organization,
+            name='Settings Branch',
+            code='SETTINGS-BR-01',
+            phone='02111111111',
+            address='نشانی شعبه',
+        )
+        self.site_admin = User.objects.create_user(
+            username='branch_settings_admin',
+            password='test-password',
+            role='site_admin',
+            account_type='admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.company_manager = User.objects.create_user(
+            username='branch_settings_manager',
+            password='test-password',
+            role='main_user',
+            account_type='organization',
+            organization=self.organization,
+        )
+        self.other_manager = User.objects.create_user(
+            username='branch_settings_other_manager',
+            password='test-password',
+            role='main_user',
+            account_type='organization',
+            organization=self.other_organization,
+        )
+        self.branch_manager = User.objects.create_user(
+            username='branch_settings_branch_manager',
+            password='test-password',
+            role='branch_manager',
+            account_type='organization',
+            organization=self.organization,
+            branch=self.branch,
+            first_name='مدیر',
+            last_name='شعبه',
+        )
+        self.client = APIClient()
+
+    def test_company_manager_can_create_branch_without_submitting_organization(self):
+        self.client.force_authenticate(user=self.company_manager)
+        response = self.client.post(
+            '/api/branches/',
+            {
+                'name': 'New Company Branch',
+                'code': 'NEW-COMPANY-BR',
+                'phone': '02122222222',
+                'address': 'نشانی شعبه جدید',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        branch = Branch.objects.get(pk=response.data['id'])
+        self.assertEqual(branch.organization_id, self.organization.pk)
+        self.assertEqual(branch.name, 'New Company Branch')
+
+    def test_site_admin_must_select_organization_when_creating_branch(self):
+        self.client.force_authenticate(user=self.site_admin)
+        response = self.client.post(
+            '/api/branches/',
+            {'name': 'Missing Organization', 'code': 'MISSING-ORG'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('organization', response.data)
+
+    def test_site_admin_can_create_branch_for_selected_organization(self):
+        self.client.force_authenticate(user=self.site_admin)
+        response = self.client.post(
+            '/api/branches/',
+            {
+                'organization': self.other_organization.pk,
+                'name': 'Admin Created Branch',
+                'code': 'ADMIN-CREATED-BR',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(
+            Branch.objects.get(pk=response.data['id']).organization_id,
+            self.other_organization.pk,
+        )
+
+    def test_branch_list_and_detail_return_real_active_manager_name(self):
+        expected_name = self.branch_manager.get_full_name()
+        self.client.force_authenticate(user=self.company_manager)
+
+        list_response = self.client.get('/api/branches/')
+        self.assertEqual(list_response.status_code, 200, list_response.data)
+        listed_branch = next(
+            item for item in list_response.data['results']
+            if item['id'] == self.branch.pk
+        )
+        self.assertEqual(listed_branch['manager_name'], expected_name)
+
+        detail_response = self.client.get(f'/api/branches/{self.branch.pk}/')
+        self.assertEqual(detail_response.status_code, 200, detail_response.data)
+        self.assertEqual(detail_response.data['manager_name'], expected_name)
+
+    def test_company_manager_can_edit_own_branch_but_cannot_access_foreign_branch(self):
+        self.client.force_authenticate(user=self.company_manager)
+        response = self.client.patch(
+            f'/api/branches/{self.branch.pk}/',
+            {'phone': '02133333333', 'address': 'نشانی ویرایش‌شده'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.branch.refresh_from_db()
+        self.assertEqual(self.branch.phone, '02133333333')
+        self.assertEqual(self.branch.address, 'نشانی ویرایش‌شده')
+
+        foreign_branch = Branch.objects.create(
+            organization=self.other_organization,
+            name='Foreign Branch',
+            code='FOREIGN-BR',
+        )
+        denied = self.client.patch(
+            f'/api/branches/{foreign_branch.pk}/',
+            {'name': 'Unauthorized Change'},
+            format='json',
+        )
+        self.assertEqual(denied.status_code, 404)
+        foreign_branch.refresh_from_db()
+        self.assertEqual(foreign_branch.name, 'Foreign Branch')
+
+    def test_branch_manager_cannot_edit_branch_settings(self):
+        self.client.force_authenticate(user=self.branch_manager)
+        response = self.client.patch(
+            f'/api/branches/{self.branch.pk}/',
+            {'phone': '02199999999'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 403, response.data)
+        self.branch.refresh_from_db()
+        self.assertEqual(self.branch.phone, '02111111111')
