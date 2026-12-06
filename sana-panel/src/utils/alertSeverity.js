@@ -11,7 +11,7 @@ const WARNING_ALARMS = new Set([
 const INFO_ALARMS = new Set(['poweron']);
 
 function normalizeAlarmCode(value) {
-  return String(value || '').trim().replace(/[\\s_-]/g, '').toLowerCase();
+  return String(value || '').trim().replace(/[\s_-]/g, '').toLowerCase();
 }
 
 function alarmSeverity(value) {
