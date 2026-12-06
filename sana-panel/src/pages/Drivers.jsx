@@ -672,7 +672,7 @@ export default function Drivers() {
               }} disabled={saving}>
                 انصراف
               </Button>
-              <Button type="submit" form="add-driver-form" disabled={saving}>
+              <Button type="submit" form="add-driver-form" disabled={saving || Boolean(branchesError) || (isSiteAdmin && Boolean(organizationsError))}>
                 {saving ? 'در حال ذخیره...' : 'ذخیره'}
               </Button>
             </>
