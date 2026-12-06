@@ -722,7 +722,9 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                         setOperationForm((current) => ({
                           ...current,
                           operation_type: value,
-                          replacement_type: value === 'temporary_replacement' ? 'temporary_repair' : value === 'permanent_replacement' ? 'permanent_replacement' : '',
+                          replacement_type: value === 'return_replacement' || value === 'temporary_replacement'
+                            ? 'temporary_repair'
+                            : value === 'permanent_replacement' ? 'permanent_replacement' : '',
                           replacement_device: value === 'return_replacement' && pendingTemporaryReplacements.length === 1
                             ? pendingTemporaryReplacements[0].replacement_device
                             : '',
