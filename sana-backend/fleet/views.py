@@ -827,22 +827,27 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 'reviewed': {'unread', 'read', 'reviewed'},
                 'resolved': {'unread', 'read', 'reviewed'},
             }
-            if state.status in allowed_from.get(normalized_status, set()):
+            if normalized_status == 'resolved':
+                # Resolving an alert is an operational action, not a read or
+                # review action. Preserve the user's independent workflow state.
+                if state.resolved_at is None:
+                    state.resolved_at = now
+                    state.save(update_fields=['resolved_at'])
+            elif state.status in allowed_from.get(normalized_status, set()):
                 state.status = normalized_status
-                if normalized_status in {'read', 'reviewed', 'resolved'}:
+                if normalized_status in {'read', 'reviewed'}:
                     state.read_at = state.read_at or now
-                if normalized_status in {'reviewed', 'resolved'}:
+                if normalized_status == 'reviewed':
                     state.reviewed_at = state.reviewed_at or now
                     state.acknowledged_at = state.acknowledged_at or now
-                if normalized_status == 'resolved':
-                    state.resolved_at = state.resolved_at or now
-                state.save(update_fields=['status', 'read_at', 'reviewed_at', 'acknowledged_at', 'resolved_at'])
+                state.save(update_fields=['status', 'read_at', 'reviewed_at', 'acknowledged_at'])
             return Response({
                 'device_id': device.pk,
                 'event_id': state.traccar_event_id,
                 'status': state.status,
                 'acknowledged_at': state.acknowledged_at,
                 'resolved_at': state.resolved_at,
+                'is_resolved': state.resolved_at is not None,
             })
 
         now = timezone.now()
@@ -1163,7 +1168,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     DeviceAlertState.objects.filter(
                         user=request.user,
                         event_type='deviceOffline',
-                    ).exclude(status='resolved').filter(offline_scope)
+                        resolved_at__isnull=True,
+                    ).filter(offline_scope)
                 )
                 states_to_resolve = []
                 for offline_state in offline_states:
@@ -1172,9 +1178,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     if online_index >= len(online_times):
                         continue
                     resolving_time = online_times[online_index]
-                    offline_state.status = 'resolved'
-                    offline_state.read_at = resolving_time
-                    offline_state.reviewed_at = resolving_time
+                    # Operational resolution is independent from the user's
+                    # read/review workflow. An online event must never mark an
+                    # unread offline alert as read or reviewed.
                     offline_state.resolved_at = resolving_time
                     states_to_resolve.append(offline_state)
 
@@ -1182,15 +1188,12 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         (offline_state.device_id, offline_state.traccar_event_id)
                     )
                     if cached_state is not None:
-                        cached_state.status = 'resolved'
-                        cached_state.read_at = resolving_time
-                        cached_state.reviewed_at = resolving_time
                         cached_state.resolved_at = resolving_time
 
                 if states_to_resolve:
                     DeviceAlertState.objects.bulk_update(
                         states_to_resolve,
-                        fields=['status', 'read_at', 'reviewed_at', 'resolved_at'],
+                        fields=['resolved_at'],
                         batch_size=500,
                     )
 
@@ -1216,6 +1219,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     'status': state.status,
                     'acknowledged_at': state.acknowledged_at,
                     'resolved_at': state.resolved_at,
+                    'is_resolved': state.resolved_at is not None,
                     'attributes': item['event'].get('attributes') if isinstance(item['event'].get('attributes'), dict) else {},
                 })
         except TraccarAPIError:
@@ -1227,7 +1231,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
             'unread': sum(item['status'] == 'unread' for item in results),
             'read': sum(item['status'] == 'read' for item in results),
             'reviewed': sum(item['status'] == 'reviewed' for item in results),
-            'resolved': sum(item['status'] == 'resolved' for item in results),
+            'resolved': sum(item['is_resolved'] for item in results),
         }
         return Response({'results': results, 'counts': counts})
 
