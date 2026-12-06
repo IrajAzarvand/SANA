@@ -35,7 +35,10 @@ from fleet.customer_access import (
     active_personal_contract_links,
     branch_manager_organization_id,
 )
-from fleet.models import Device, DeviceOperation, DeviceLifecycleEvent, DeviceAlertState, DriverVehicleAssignment
+from fleet.models import (
+    Device, DeviceOperation, DeviceLifecycleEvent, DeviceAlertState,
+    DriverVehicleAssignment,
+)
 
 
 class CustomTokenObtainPairView(TokenObtainPairView):
@@ -745,7 +748,9 @@ class UserViewSet(viewsets.ModelViewSet):
             driver_name = str(assignment.driver)
             vehicle_label = assignment.vehicle.plate
             if assignment.created_at >= cutoff:
-                start_label = timezone.localtime(assignment.started_at).strftime('%Y-%m-%d %H:%M')
+                start_label = timezone.localtime(assignment.started_at).strftime(
+                    '%Y-%m-%d %H:%M'
+                )
                 add(
                     f'driver-assignment-started:{assignment.pk}',
                     'راننده به خودرو تخصیص یافت',
@@ -754,7 +759,9 @@ class UserViewSet(viewsets.ModelViewSet):
                     '/panel/alerts' if is_admin else '/panel/drivers',
                 )
             if assignment.ended_at and cutoff <= assignment.ended_at <= now:
-                end_label = timezone.localtime(assignment.ended_at).strftime('%Y-%m-%d %H:%M')
+                end_label = timezone.localtime(assignment.ended_at).strftime(
+                    '%Y-%m-%d %H:%M'
+                )
                 add(
                     f'driver-assignment-ended:{assignment.pk}',
                     'تخصیص راننده به پایان رسید',
