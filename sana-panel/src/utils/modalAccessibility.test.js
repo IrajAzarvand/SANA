@@ -116,6 +116,28 @@ test('Shift+Tab wraps focus from the first element to the last', () => {
   assert.equal(event.defaultPrevented, true);
 });
 
+test('Tab from the dialog itself moves focus to the first control', () => {
+  const first = focusable('first');
+  const last = focusable('last');
+  const dialog = dialogWith([first, last]);
+  dialog.ownerDocument.activeElement = dialog;
+  const event = keyboardEvent('Tab');
+
+  assert.equal(handleModalKeyDown(event, dialog, () => {}), true);
+  assert.equal(dialog.ownerDocument.activeElement, first);
+});
+
+test('Shift+Tab from the dialog itself moves focus to the last control', () => {
+  const first = focusable('first');
+  const last = focusable('last');
+  const dialog = dialogWith([first, last]);
+  dialog.ownerDocument.activeElement = dialog;
+  const event = keyboardEvent('Tab', { shiftKey: true });
+
+  assert.equal(handleModalKeyDown(event, dialog, () => {}), true);
+  assert.equal(dialog.ownerDocument.activeElement, last);
+});
+
 test('a modal without focusable controls keeps focus on the dialog', () => {
   const dialog = dialogWith([]);
   const event = keyboardEvent('Tab');

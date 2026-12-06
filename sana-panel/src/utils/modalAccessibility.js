@@ -76,6 +76,12 @@ export function handleModalKeyDown(event, dialog, onClose) {
   const last = focusables[focusables.length - 1];
   const activeElement = dialog.ownerDocument?.activeElement;
 
+  if (activeElement === dialog) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+    return true;
+  }
+
   if (event.shiftKey && (activeElement === first || !dialog.contains(activeElement))) {
     event.preventDefault();
     last.focus();
