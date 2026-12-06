@@ -483,7 +483,7 @@ export default function Companies() {
               </div>
               <div className="rounded-lg border border-border-base p-3 md:col-span-2">
                 <h4 className="font-medium mb-2">دستگاه‌ها ({detailOrganization.devices_count ?? detailDevices.length}) — نمایش {detailDevices.length} مورد</h4>
-                {detailSectionLoading.devices || detailErrors.devices ? renderSectionFallback('devices') : detailDevices.length ? <ul className="space-y-1 max-h-52 overflow-y-auto">{detailDevices.map((device) => <li key={device.id} className="flex flex-wrap justify-between gap-2 border-b last:border-0 border-border-base py-1"><span data-latin-digits="true" className="font-mono">{device.imei}</span><span className="text-text-muted">{device.device_model_name || device.device_model_manufacturer || <span data-latin-digits="true">{device.vehicle_plate}</span> || '—'}</span></li>)}</ul> : <p className="text-text-muted">دستگاهی ثبت نشده است.</p>}
+                {detailSectionLoading.devices || detailErrors.devices ? renderSectionFallback('devices') : detailDevices.length ? <ul className="space-y-1 max-h-52 overflow-y-auto">{detailDevices.map((device) => <li key={device.id} className="flex flex-wrap justify-between gap-2 border-b last:border-0 border-border-base py-1"><span data-latin-digits="true" className="font-mono">{device.imei}</span><span className="text-text-muted">{device.device_model_name || device.device_model_manufacturer || (device.vehicle_plate ? <span data-latin-digits="true">{device.vehicle_plate}</span> : '—')}</span></li>)}</ul> : <p className="text-text-muted">دستگاهی ثبت نشده است.</p>}
               </div>
             </div>
             <div className="rounded-lg border border-border-base p-3">
