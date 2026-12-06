@@ -219,6 +219,8 @@ export default function Branches() {
         }
       />
 
+      {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
+
       {/* فیلترها */}
       <Card>
         <div className={`grid grid-cols-1 gap-4 ${isSiteAdmin ? 'md:grid-cols-2' : ''}`}>
@@ -418,6 +420,7 @@ export default function Branches() {
           }
         >
           <form id="add-branch-form" onSubmit={handleSubmit} className="space-y-4">
+            {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
             {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
 
             {isSiteAdmin && (
