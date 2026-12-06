@@ -1451,9 +1451,9 @@ def execute_device_operation(
                 'vehicle', 'branch', 'current_holder_organization', 'current_holder_user', 'updated_at',
             ])
             source_new_status = 'warehouse'
-            source_description = (
-                description
-                or 'تعمیر دستگاه اصلی تکمیل شد؛ به دلیل نامعتبر بودن قرارداد یا مقصد قبلی، هر دو دستگاه به انبار سانا بازگردانده شدند.'
+            fallback_note = 'به دلیل نامعتبر بودن قرارداد یا مقصد قبلی، هر دو دستگاه به انبار سانا بازگردانده شدند.'
+            source_description = f'{description.strip()} {fallback_note}' if description.strip() else (
+                f'تعمیر دستگاه اصلی تکمیل شد؛ {fallback_note}'
             )
 
         record_device_lifecycle_event(
