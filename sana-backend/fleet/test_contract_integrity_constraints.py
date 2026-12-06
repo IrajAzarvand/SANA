@@ -748,8 +748,12 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
     def test_device_operation_choices_match_the_panel_actions(self):
         from fleet.models import DeviceOperation
 
+        operation_types = [
+            value for value, _label in DeviceOperation.OPERATION_TYPE_CHOICES
+        ]
+        internal_branch_operation_types = {'assign_branch', 'release_branch'}
         self.assertEqual(
-            [value for value, _label in DeviceOperation.OPERATION_TYPE_CHOICES],
+            [value for value in operation_types if value not in internal_branch_operation_types],
             [
                 'return_for_repair',
                 'return_to_warehouse',
@@ -761,6 +765,10 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
                 'transfer_vehicle',
                 'dispose',
             ],
+        )
+        self.assertEqual(
+            [value for value in operation_types if value in internal_branch_operation_types],
+            ['assign_branch', 'release_branch'],
         )
         self.assertEqual(
             [value for value, _label in DeviceOperation._meta.get_field('replacement_type').choices],

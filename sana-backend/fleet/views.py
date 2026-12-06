@@ -1829,6 +1829,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
         """Assign an unbranched organization-contract device to its customer's branch."""
         from datetime import datetime
         from django.utils.dateparse import parse_date
+        from .lifecycle import record_device_lifecycle_event
 
         user = request.user
         if not (user.is_site_admin or (user.is_main_user and user.organization_id)):
@@ -1961,6 +1962,20 @@ class DeviceViewSet(viewsets.ModelViewSet):
             device.branch = branch
             device.save(update_fields=['branch', 'updated_at'])
 
+            operation_description = (
+                f'اختصاص دستگاه به شعبه «{branch.name}».'
+            )
+            operation = DeviceOperation.objects.create(
+                operation_type='assign_branch',
+                device=device,
+                subscription=link.subscription,
+                target_branch=branch,
+                reason='other',
+                description=operation_description,
+                old_status=device.management_status,
+                performed_by=user,
+            )
+
             fallback_period = None
             if fallback_start is not None:
                 fallback_period = DeviceCustomerAccessPeriod.objects.create(
@@ -1973,10 +1988,27 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     reason='branch_assignment_end',
                 )
 
+            record_device_lifecycle_event(
+                device_operation=operation,
+                device=device,
+                event_type='assigned_to_branch',
+                performed_by=user,
+                subscription=link.subscription,
+                organization=current_period.organization,
+                user=current_period.user,
+                vehicle=vehicle,
+                branch=branch,
+                reason='other',
+                description=operation_description,
+            )
+            operation.new_status = device.management_status
+            operation.save(update_fields=['new_status'])
+
         return Response({
             'device_id': device.pk,
             'branch_id': branch.pk,
             'access_period_id': branch_period.pk,
+            'operation_id': operation.pk,
             'started_at': branch_period.started_at,
             'ended_at': branch_period.ended_at,
             'organization_access_resumes_at': (
@@ -2122,18 +2154,16 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     f'انتقال دستگاه از شعبه «{current_period.branch.name}» '
                     f'به «{target_branch_name}».'
                 )
-            operation = None
-            if branch is not None:
-                operation = DeviceOperation.objects.create(
-                    operation_type='transfer_branch',
-                    device=device,
-                    subscription=link.subscription,
-                    target_branch=branch,
-                    reason='other',
-                    description=operation_description,
-                    old_status=device.management_status,
-                    performed_by=user,
-                )
+            operation = DeviceOperation.objects.create(
+                operation_type='transfer_branch' if branch is not None else 'release_branch',
+                device=device,
+                subscription=link.subscription,
+                target_branch=branch,
+                reason='other',
+                description=operation_description,
+                old_status=device.management_status,
+                performed_by=user,
+            )
 
             DeviceCustomerAccessPeriod.objects.filter(
                 pk=current_period.pk,
@@ -2181,7 +2211,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 record_device_lifecycle_event(
                     device_operation=operation,
                     device=device,
-                    event_type='transferred',
+                    event_type='transferred' if branch is not None else 'released_from_branch',
                     performed_by=user,
                     subscription=link.subscription,
                     organization=current_period.organization,
@@ -2197,7 +2227,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
         return Response({
             'device_id': device.pk,
             'branch_id': branch.pk if branch else None,
-            'operation_id': operation.pk if operation is not None else None,
+            'operation_id': operation.pk,
             'access_period_id': new_period.pk,
             'started_at': new_period.started_at,
             'ended_at': new_period.ended_at,

@@ -421,6 +421,29 @@ class DeviceOperationCustomerTransferApiTests(TestCase):
                 )
                 self.assertEqual(response.status_code, 400, response.data)
 
+    def test_branch_assignment_operation_types_cannot_bypass_branch_assignment_workflow(self):
+        from fleet.models import DeviceOperation
+
+        for operation_type in ('assign_branch', 'release_branch'):
+            with self.subTest(operation_type=operation_type):
+                response = self.admin_client.post(
+                    '/api/device-operations/',
+                    {
+                        'device': self.device.pk,
+                        'operation_type': operation_type,
+                        'reason': 'other',
+                    },
+                    format='json',
+                )
+
+                self.assertEqual(response.status_code, 400, response.data)
+                self.assertFalse(
+                    DeviceOperation.objects.filter(
+                        device=self.device,
+                        operation_type=operation_type,
+                    ).exists()
+                )
+
     def test_lifecycle_history_endpoint_is_read_only(self):
         response = self.admin_client.post(
             '/api/device-lifecycle-events/',

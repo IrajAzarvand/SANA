@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from fleet.models import Device, DeviceCustomerAccessPeriod, DeviceLifecycleEvent, Vehicle
+from fleet.models import Device, DeviceCustomerAccessPeriod, DeviceLifecycleEvent, DeviceOperation, Vehicle
 from fleet.customer_access import active_customer_access_periods
 from fleet.device_operations import _close_active_link, _open_customer_access, execute_device_operation
 from fleet.serializers import BranchManagerDeviceSerializer, DeviceListSerializer, DeviceSerializer
@@ -2211,6 +2211,12 @@ class OrganizationDeviceBranchAssignmentApiTests(TestCase):
         self.original_period.refresh_from_db()
 
         self.assertEqual(branch_period.branch_id, self.branch.pk)
+        operation = DeviceOperation.objects.get(pk=response.data['operation_id'])
+        self.assertEqual(operation.operation_type, 'assign_branch')
+        self.assertEqual(operation.target_branch_id, self.branch.pk)
+        lifecycle_event = DeviceLifecycleEvent.objects.get(device_operation=operation)
+        self.assertEqual(lifecycle_event.event_type, 'assigned_to_branch')
+        self.assertEqual(lifecycle_event.branch_id, self.branch.pk)
         self.device.refresh_from_db()
         self.assertEqual(self.device.branch_id, self.branch.pk)
         self.assertEqual(branch_period.organization_id, self.organization.pk)
@@ -2243,6 +2249,29 @@ class OrganizationDeviceBranchAssignmentApiTests(TestCase):
                 branch_id=self.branch.pk,
                 now=after_assignment,
             ).filter(device=self.device).exists()
+        )
+
+    def test_assign_branch_rolls_back_assignment_and_operation_when_lifecycle_event_fails(self):
+        with patch(
+            'fleet.lifecycle.record_device_lifecycle_event',
+            side_effect=RuntimeError('simulated lifecycle event failure'),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.client.post(
+                    f'/api/devices/{self.device.pk}/assign-branch/',
+                    {'branch_id': self.branch.pk},
+                    format='json',
+                )
+
+        self.device.refresh_from_db()
+        self.original_period.refresh_from_db()
+        self.assertIsNone(self.device.branch_id)
+        self.assertIsNone(self.original_period.ended_at)
+        self.assertFalse(DeviceOperation.objects.filter(device=self.device).exists())
+        self.assertFalse(DeviceLifecycleEvent.objects.filter(device=self.device).exists())
+        self.assertEqual(
+            DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
+            1,
         )
 
     def test_assign_branch_moves_connected_vehicle_and_device_together(self):
@@ -3118,6 +3147,12 @@ class SiteAdminDeviceBranchAssignmentApiTests(TestCase):
         )
         self.assertEqual(new_period.organization_id, self.organization_a.pk)
         self.assertEqual(new_period.branch_id, self.branch_a2.pk)
+        operation = DeviceOperation.objects.get(pk=response.data['operation_id'])
+        self.assertEqual(operation.operation_type, 'transfer_branch')
+        self.assertEqual(operation.target_branch_id, self.branch_a2.pk)
+        lifecycle_event = DeviceLifecycleEvent.objects.get(device_operation=operation)
+        self.assertEqual(lifecycle_event.event_type, 'transferred')
+        self.assertEqual(lifecycle_event.branch_id, self.branch_a2.pk)
 
     def test_site_admin_cannot_move_device_to_another_company_branch(self):
         self.client.force_authenticate(user=self.manager)
@@ -3168,6 +3203,12 @@ class SiteAdminDeviceBranchAssignmentApiTests(TestCase):
         )
         self.assertEqual(new_period.organization_id, self.organization_a.pk)
         self.assertIsNone(new_period.branch_id)
+        operation = DeviceOperation.objects.get(pk=response.data['operation_id'])
+        self.assertEqual(operation.operation_type, 'release_branch')
+        self.assertIsNone(operation.target_branch_id)
+        lifecycle_event = DeviceLifecycleEvent.objects.get(device_operation=operation)
+        self.assertEqual(lifecycle_event.event_type, 'released_from_branch')
+        self.assertIsNone(lifecycle_event.branch_id)
 
     def test_site_admin_cannot_assign_device_without_active_organization_access(self):
         self.period.delete()

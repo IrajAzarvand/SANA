@@ -1475,6 +1475,10 @@ class DeviceOperationSerializer(serializers.ModelSerializer):
         return obj.performed_by.full_name or obj.performed_by.username
 
     def validate(self, data):
+        if data.get('operation_type') in {'assign_branch', 'release_branch'}:
+            raise serializers.ValidationError({
+                'operation_type': 'تخصیص و خروج از شعبه باید از مسیر اختصاصی مدیریت شعبه دستگاه انجام شود.'
+            })
         if any(device and device.is_archived for device in (data.get('device'), data.get('replacement_device'))):
             raise serializers.ValidationError('برای ثبت عملیات، دستگاه باید از بایگانی خارج باشد.')
         if data.get('replacement_device') and data['replacement_device'].pk == data['device'].pk:

@@ -480,8 +480,12 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
             DeviceCustomerAccessPeriod.objects.filter(device=self.device).count(),
             2,
         )
-        self.assertFalse(DeviceOperation.objects.filter(device=self.device).exists())
-        self.assertFalse(DeviceLifecycleEvent.objects.filter(device=self.device).exists())
+        operation = DeviceOperation.objects.get(pk=response.data['operation_id'])
+        self.assertEqual(operation.operation_type, 'release_branch')
+        self.assertIsNone(operation.target_branch_id)
+        event = DeviceLifecycleEvent.objects.get(device_operation=operation)
+        self.assertEqual(event.event_type, 'released_from_branch')
+        self.assertIsNone(event.branch_id)
 
     def test_assign_branch_also_assigns_an_attached_unbranched_vehicle(self):
         self.device.branch = None
