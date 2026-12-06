@@ -26,6 +26,12 @@ function focusable(name, attributes = {}) {
     getAttribute(key) {
       return attributes[key] ?? null;
     },
+    matches(selector) {
+      return selector === ':disabled' && Boolean(attributes.disabled);
+    },
+    closest(selector) {
+      return selector.includes('[hidden]') && attributes.hiddenAncestor ? {} : null;
+    },
     focus() {
       this.ownerDocument.activeElement = this;
     },
@@ -76,9 +82,13 @@ test('focusable element lookup excludes disabled, hidden and non-tabbable contro
   const ariaHidden = focusable('aria-hidden', { 'aria-hidden': 'true' });
   const negativeTabIndex = focusable('negative-tabindex', { tabindex: '-1' });
   const hiddenInput = focusable('hidden-input', { type: 'hidden' });
-  const dialog = dialogWith([visible, disabled, hidden, ariaHidden, negativeTabIndex, hiddenInput]);
+  const hiddenParentChild = focusable('hidden-parent-child', { hiddenAncestor: true });
+  const editable = focusable('editable', { contenteditable: 'true' });
+  const dialog = dialogWith([
+    visible, disabled, hidden, ariaHidden, negativeTabIndex, hiddenInput, hiddenParentChild, editable,
+  ]);
 
-  assert.deepEqual(getFocusableElements(dialog), [visible]);
+  assert.deepEqual(getFocusableElements(dialog), [visible, editable]);
 });
 
 test('Escape closes the modal and prevents the key from propagating', () => {
