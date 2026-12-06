@@ -229,7 +229,7 @@ export default function Users() {
               hasFilters: Boolean(search.trim()),
               archived: showArchived,
             })}
-            action={search ? (
+            action={search.trim() ? (
               <Button variant="secondary" size="sm" onClick={() => setSearch('')}>
                 پاک کردن جستجو
               </Button>
