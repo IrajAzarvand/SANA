@@ -114,7 +114,7 @@ function attributeRows(attributes = {}) {
   return keys.map((key) => {
     const value = Object.prototype.hasOwnProperty.call(values, key) ? values[key] : undefined;
     const display = value === undefined || value === null || value === '' ? 'فاقد اطلاعات' : typeof value === 'boolean' ? (value ? 'بله / فعال' : 'خیر / غیرفعال') : typeof value === 'object' ? JSON.stringify(value) : String(value);
-    return '<div style="display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #ddd;padding:2px 0"><span>' + escapeHtml(ATTRIBUTE_LABELS[key] || key) + ' <small style="color:#777">(' + escapeHtml(key) + ')</small></span><strong style="overflow-wrap:anywhere">' + escapeHtml(display) + '</strong></div>';
+    return '<div style="display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #ddd;padding:2px 0"><span>' + escapeHtml(ATTRIBUTE_LABELS[key] || key) + ' <small style="color:#777">(' + escapeHtml(key) + ')</small></span><strong data-latin-digits="true" style="overflow-wrap:anywhere">' + escapeHtml(display) + '</strong></div>';
   }).join('');
 }
 
@@ -124,8 +124,8 @@ function popupHtml(position) {
   const positionNote = position.position_is_current ? '' : '<div style="color:#F59E0B;margin-top:6px">آخرین مختصات معتبر (GPS فعلی فاقد Fix است)</div>';
   const matchingNote = position.position_is_matched ? '<div style="color:#0F766E;margin-top:6px">موقعیت منطبق‌شده با مسیر جاده</div>' : '';
   return `<div dir="rtl" style="font-family:Tahoma,sans-serif;min-width:190px;color:#111">
-    <div style="font-weight:700;margin-bottom:8px">${escapeHtml(title)}</div>
-    <div>شناسه دستگاه: ${escapeHtml(position.imei)}</div>
+    <div data-latin-digits="true" style="font-weight:700;margin-bottom:8px">${escapeHtml(title)}</div>
+    <div data-latin-digits="true">شناسه دستگاه: ${escapeHtml(position.imei)}</div>
     <div>وضعیت: ${status}</div>
     <div>سرعت: ${escapeHtml(formatSpeed(position.speed))} km/h</div>
     <div>زمان پیام دستگاه: ${escapeHtml(formatLastSeen(position.device_time))}</div>

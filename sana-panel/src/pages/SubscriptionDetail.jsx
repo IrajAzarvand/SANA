@@ -976,10 +976,10 @@ export default function SubscriptionDetail() {
               <tbody>
                 {subscription.devices.map((d) => (
                   <tr key={d.id} className="border-b border-border-base last:border-0 hover:bg-bg-hover transition-colors">
-                    <td className="py-3 px-4 font-mono text-text-primary text-xs">{d.device_imei}</td>
+                    <td data-latin-digits="true" className="py-3 px-4 font-mono text-text-primary text-xs">{d.device_imei}</td>
                     <td className="py-3 px-4 text-text-secondary text-xs">{d.device_model || '—'}</td>
-                    <td className="py-3 px-4 text-text-secondary font-mono text-xs">{d.device_sim || '—'}</td>
-                    <td className="py-3 px-4 text-text-secondary font-mono text-xs">{d.vehicle_plate || '—'}</td>
+                    <td data-latin-digits="true" className="py-3 px-4 text-text-secondary font-mono text-xs">{d.device_sim || '—'}</td>
+                    <td data-latin-digits="true" className="py-3 px-4 text-text-secondary font-mono text-xs">{d.vehicle_plate || '—'}</td>
                     <td className="py-3 px-4 text-text-secondary font-mono text-xs">{toJalali(d.start_date)}</td>
                     <td className="py-3 px-4 text-text-secondary font-mono text-xs">{toJalali(d.end_date)}</td>
                     <td className="py-3 px-4">
@@ -1314,9 +1314,9 @@ export default function SubscriptionDetail() {
                         <div className="space-y-2">
                           {associationSnapshot.map((item) => (
                             <div key={item.device_id} className="p-3 rounded-xl border border-border-base bg-bg-elevated">
-                              <div className="text-xs font-mono text-text-primary">{item.device_imei || 'دستگاه بدون دسترسی'}</div>
+                              <div data-latin-digits="true" className="text-xs font-mono text-text-primary">{item.device_imei || 'دستگاه بدون دسترسی'}</div>
                               <div className="text-[10px] text-text-muted mt-1">
-                                {item.device_model || 'بدون مدل'} · شعبه: {item.branch_name || '—'} · خودرو: {item.vehicle_plate || '—'}
+                                {item.device_model || 'بدون مدل'} · شعبه: {item.branch_name || '—'} · خودرو: <span data-latin-digits="true">{item.vehicle_plate || '—'}</span>
                               </div>
                               <div className="text-[10px] text-text-muted mt-1">
                                 بازه اتصال: {toJalali(item.device_start_date)} تا {toJalali(item.device_end_date)} · تاریخ تصویر: {toJalali(item.as_of)}
@@ -1335,7 +1335,7 @@ export default function SubscriptionDetail() {
                             <div key={device.id} className="flex items-center gap-3 p-3 rounded-xl border border-border-base bg-bg-elevated">
                               <Package size={16} className="text-brand-400 flex-shrink-0" />
                               <div className="flex-1 min-w-0">
-                                <div className="text-xs font-mono text-text-primary">{device.device_imei || '—'}</div>
+                                <div data-latin-digits="true" className="text-xs font-mono text-text-primary">{device.device_imei || '—'}</div>
                                 <div className="text-[10px] text-text-muted mt-1">
                                   {device.device_model || 'بدون مدل'} · شروع {toJalali(device.start_date)} · پایان {toJalali(device.end_date)}
                                 </div>
@@ -1355,7 +1355,7 @@ export default function SubscriptionDetail() {
                             <div key={device.id} className="flex items-center gap-3 p-3 rounded-xl border border-danger/20 bg-danger/5">
                               <Trash2 size={16} className="text-danger flex-shrink-0" />
                               <div className="flex-1 min-w-0">
-                                <div className="text-xs font-mono text-text-primary">{device.device_imei || '—'}</div>
+                                <div data-latin-digits="true" className="text-xs font-mono text-text-primary">{device.device_imei || '—'}</div>
                                 <div className="text-[10px] text-text-muted mt-1">
                                   {device.device_model || 'بدون مدل'} · شروع {toJalali(device.start_date)} · پایان {toJalali(device.end_date)}
                                 </div>
@@ -1504,7 +1504,7 @@ export default function SubscriptionDetail() {
               const marked = editForm.remove_device_ids.includes(d.id);
               return <label key={d.id} className={`flex items-center gap-3 p-3 rounded-field border ${marked ? 'border-danger/40 bg-danger/5' : 'border-border-base bg-bg-base'} cursor-pointer`}>
                 <input type="checkbox" checked={marked} onChange={() => toggleEditDeviceRemoval(d.id)} className="accent-danger" />
-                <div className="flex-1"><div className="text-xs font-mono">{d.device_imei}</div><div className="text-[10px] text-text-muted">شروع {toJalali(d.start_date)} · پایان {toJalali(d.end_date)}</div></div>
+                <div className="flex-1"><div data-latin-digits="true" className="text-xs font-mono">{d.device_imei}</div><div className="text-[10px] text-text-muted">شروع {toJalali(d.start_date)} · پایان {toJalali(d.end_date)}</div></div>
                 <span className={`text-[10px] ${marked ? 'text-danger' : 'text-text-muted'}`}>{marked ? 'حذف می‌شود' : 'باقی می‌ماند'}</span>
               </label>;
             })}
@@ -1524,7 +1524,7 @@ export default function SubscriptionDetail() {
                     className="accent-danger"
                   />
                   <div className="flex-1 text-xs font-mono">
-                    <div>{(warehouseDevices || []).find((d) => Number(d.id) === Number(item.device_id))?.imei || item.device_id}</div>
+                    <div data-latin-digits="true">{(warehouseDevices || []).find((d) => Number(d.id) === Number(item.device_id))?.imei || item.device_id}</div>
                     <div className="text-[10px] text-text-muted">شروع {toJalali(item.start_date)} · پایان {toJalali(item.end_date)}</div>
                   </div>
                   <span className={`text-[10px] ${marked ? 'text-danger' : 'text-text-muted'}`}>

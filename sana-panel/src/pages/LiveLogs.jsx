@@ -396,6 +396,7 @@ function LiveTerminal() {
         </div>
 
         <div
+          data-latin-digits="true"
           ref={bodyRef}
           aria-live="polite"
           dir="ltr"

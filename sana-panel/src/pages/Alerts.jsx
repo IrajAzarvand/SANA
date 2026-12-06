@@ -149,8 +149,8 @@ function NotificationCard({ item, personal, busy, onRead, onReview, onResolve, o
             </span>
             {!item.is_read && <span className="h-2 w-2 rounded-full bg-brand-500" title="خوانده‌نشده" />}
           </div>
-          <p className="mt-2 whitespace-pre-line text-sm leading-6 text-text-secondary">{item.message}</p>
-          {item.detail && <p className="mt-1 text-xs leading-5 text-text-muted">{item.detail}</p>}
+          <p data-latin-digits="true" className="mt-2 whitespace-pre-line text-sm leading-6 text-text-secondary">{item.message}</p>
+          {item.detail && <p data-latin-digits="true" className="mt-1 text-xs leading-5 text-text-muted">{item.detail}</p>}
           {isGps && item.event_details?.length > 0 && (
             <details className="mt-3 rounded-lg border border-border-base bg-bg-hover/40 px-3 py-2">
               <summary className="cursor-pointer text-xs font-medium text-text-secondary">
@@ -162,14 +162,14 @@ function NotificationCard({ item, personal, busy, onRead, onReview, onResolve, o
                     <dt className="text-[11px] text-text-muted">
                       {entry.label} <span dir="ltr" className="font-mono">({entry.key})</span>
                     </dt>
-                    <dd dir="auto" className="mt-1 whitespace-pre-wrap break-words text-xs text-text-primary">{entry.value}</dd>
+                    <dd data-latin-digits="true" dir="auto" className="mt-1 whitespace-pre-wrap break-words text-xs text-text-primary">{entry.value}</dd>
                   </div>
                 ))}
               </dl>
             </details>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-muted">
-            {item.vehicle && <span className="font-medium text-text-secondary">{item.vehicle}</span>}
+            {item.vehicle && <span data-latin-digits="true" className="font-medium text-text-secondary">{item.vehicle}</span>}
             {item.vehicle && <span className="text-border-base">•</span>}
             <span>{formatJalaliDateTime(item.created_at || item.event_time) || 'زمان نامشخص'}</span>
             <span className={item.is_read ? 'text-success' : 'text-warning'}>{item.is_read ? 'خوانده‌شده' : 'جدید'}</span>

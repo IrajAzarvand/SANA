@@ -18,7 +18,7 @@ const formatNumeric = (value, maximumFractionDigits = 2) => {
   if (value === null || value === undefined || value === '') return '—';
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return String(value);
-  return new Intl.NumberFormat('fa-IR', {
+  return new Intl.NumberFormat('en-US', {
     useGrouping: false,
     maximumFractionDigits,
   }).format(numeric);
@@ -565,8 +565,8 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
                       }}
                       className={`block w-full rounded-lg px-3 py-2 text-right text-sm transition hover:bg-brand-500/10 ${String(device.id) === String(deviceId) ? 'bg-brand-500/10 text-brand-600' : 'text-text-primary'}`}
                     >
-                      <span className="block font-medium">{device.imei || `دستگاه ${device.id}`}</span>
-                      <span className="mt-0.5 block text-xs text-text-muted">
+                      <span data-latin-digits="true" className="block font-medium">{device.imei || `دستگاه ${device.id}`}</span>
+                      <span data-latin-digits="true" className="mt-0.5 block text-xs text-text-muted">
                         {[device.sim_number ? `سیم‌کارت: ${device.sim_number}` : '', device.vehicle_plate ? `پلاک: ${device.vehicle_plate}` : '', ...(device.driverNames || [])].filter(Boolean).join(' · ') || 'اطلاعات تکمیلی ثبت نشده'}
                       </span>
                     </button>
@@ -661,7 +661,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
 
         <div className="pointer-events-none absolute inset-x-0 top-0 z-[1001] flex items-start justify-between gap-2 p-2 sm:p-3">
           <div className="pointer-events-auto min-w-0 max-w-[70%] rounded-xl border border-white/30 bg-bg-elevated/95 px-3 py-2 shadow-lg backdrop-blur-md">
-            <div className="truncate text-xs font-bold text-text-primary">{selectedDevice?.vehicle_plate || selectedDevice?.imei || metadata?.device?.imei || 'گزارش مسیر دستگاه'}</div>
+            <div data-latin-digits="true" className="truncate text-xs font-bold text-text-primary">{selectedDevice?.vehicle_plate || selectedDevice?.imei || metadata?.device?.imei || 'گزارش مسیر دستگاه'}</div>
             <div className="mt-0.5 truncate text-[10px] text-text-muted">{selectedDevice ? deviceLabel(selectedDevice) : 'دستگاهی انتخاب نشده'}{points.length ? ` · ${points.length.toLocaleString('fa-IR')} نقطه` : ''}</div>
           </div>
           <div className="pointer-events-auto flex shrink-0 gap-1.5">
@@ -813,7 +813,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
               ].map(([label, value, _key]) => (
                 <div key={label} className="min-w-0 border-b border-border-base/70 pb-1.5">
                   <div className="text-[10px] text-text-muted"><AttributeLabel label={label} description={attributeDescriptions[_key]} tooltipId={`field-${label}`} activeTooltipId={activeAttributeTooltip} onToggle={setActiveAttributeTooltip} /></div>
-                  <div className="mt-0.5 break-words text-xs font-medium text-text-primary">{value}</div>
+                  <div data-latin-digits="true" className="mt-0.5 break-words text-xs font-medium text-text-primary">{value}</div>
                 </div>
               ))}
               {Object.entries(attributes).map(([key, value]) => (

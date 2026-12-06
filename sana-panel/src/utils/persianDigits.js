@@ -6,6 +6,7 @@
  * و ارسال به API باقی بمانند.
  */
 const LATIN_DIGITS = /[0-9]/g;
+const HAS_LATIN_DIGITS = /[0-9]/;
 const PERSIAN_DIGITS = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
 
 export function toPersianDigits(value) {
@@ -13,7 +14,7 @@ export function toPersianDigits(value) {
   return String(value).replace(LATIN_DIGITS, (digit) => PERSIAN_DIGITS[digit]);
 }
 
-function shouldSkipTextNode(node) {
+export function shouldSkipTextNode(node) {
   const parent = node.parentElement;
   if (!parent) return true;
 
@@ -27,12 +28,7 @@ function shouldSkipTextNode(node) {
 
 function convertTextNode(node) {
   if (shouldSkipTextNode(node)) return;
-  if (!LATIN_DIGITS.test(node.nodeValue || '')) {
-    LATIN_DIGITS.lastIndex = 0;
-    return;
-  }
-
-  LATIN_DIGITS.lastIndex = 0;
+  if (!HAS_LATIN_DIGITS.test(node.nodeValue || '')) return;
   const converted = toPersianDigits(node.nodeValue);
   if (converted !== node.nodeValue) {
     node.nodeValue = converted;

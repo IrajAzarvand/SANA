@@ -304,7 +304,7 @@ export default function NotificationCenter() {
                   <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${!item.is_read ? 'bg-brand-500' : 'bg-transparent'}`} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-xs font-medium text-text-primary">{item.title}</span>
-                    <span className="mt-1 block text-[11px] text-text-muted">{item.message}</span>
+                    <span data-latin-digits="true" className="mt-1 block text-[11px] text-text-muted">{item.message}</span>
                     <span className="mt-1 block text-[10px] text-text-muted">{item.created_at ? formatJalaliDateTime(item.created_at) : 'زمان نامشخص'}</span>
                   </span>
                   {updating === item.notification_key ? <LoaderCircle size={14} className="animate-spin text-text-muted" /> : !item.is_read ? <Check size={14} className="text-text-muted" /> : null}
