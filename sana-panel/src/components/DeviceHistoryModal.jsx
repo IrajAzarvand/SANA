@@ -310,7 +310,10 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
           fetchAllPages(organizationsAPI.list),
           fetchAllPages(usersAPI.list),
           fetchAllPages((params) => subscriptionsAPI.list({ ...params, status: 'active' })),
-          vehiclesAPI.list(historyDevice.organization ? { organization: historyDevice.organization } : {}),
+          fetchAllPages((params) => vehiclesAPI.list({
+            ...params,
+            ...(historyDevice.organization ? { organization: historyDevice.organization } : {}),
+          })),
         ]);
         if (requestId !== transferTargetsRequestRef.current || deviceIdForRequest !== historyDevice.id) return;
         setOperationTargets((current) => ({

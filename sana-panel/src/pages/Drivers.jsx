@@ -89,8 +89,7 @@ export default function Drivers() {
   const { data: branches } = useApi(fetchBranches, []);
   const { data: organizations } = useApi(fetchOrganizations, [fetchOrganizations]);
   const fetchVehicles = useCallback(async () => {
-    const result = await vehiclesAPI.list();
-    return Array.isArray(result) ? result : result.results || [];
+    return fetchAllPages(vehiclesAPI.list);
   }, []);
 
   const { data: vehicles } = useApi(fetchVehicles, []);

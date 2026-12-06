@@ -4,6 +4,7 @@ import Modal from './Modal';
 import Button from './Button';
 import Input from './Input';
 import { devicesAPI, deviceModelsAPI } from '../api/services/fleet';
+import { fetchAllPages } from '../utils/fetchAllPages';
 
 export function SearchablePicker({
   label, value, options, onChange, placeholder, disabled = false, required = false,
@@ -123,10 +124,10 @@ export default function AddDeviceModal({ open, onClose, onSuccess }) {
   useEffect(() => {
     if (!open || modelsLoaded) return undefined;
     let cancelled = false;
-    deviceModelsAPI.list()
+    fetchAllPages(deviceModelsAPI.list)
       .then((data) => {
         if (cancelled) return;
-        setModels(Array.isArray(data) ? data : (data.results || []));
+        setModels(data);
         setModelsLoadError('');
         setModelsLoaded(true);
       })
