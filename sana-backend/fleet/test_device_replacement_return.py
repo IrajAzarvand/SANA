@@ -174,7 +174,7 @@ class TemporaryReplacementReturnApiTests(TestCase):
         serialized_relation = next(item for item in relation_rows if item['id'] == relation.pk)
         self.assertIsNotNone(serialized_relation['returned_at'])
         self.assertEqual(serialized_relation['returned_by'], self.admin.pk)
-        self.assertEqual(serialized_relation['returned_by_name'], self.admin.full_name)
+        self.assertEqual(serialized_relation['returned_by_name'], self.admin.full_name or self.admin.username)
         self.assertEqual(serialized_relation['return_operation'], operation.pk)
 
         repaired_event = DeviceLifecycleEvent.objects.get(
