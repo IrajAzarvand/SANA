@@ -925,6 +925,22 @@ class PanelNotificationTests(TestCase):
         self.assertNotIn(f'driver-assignment-started:{other_branch_assignment.pk}', event_ids)
         self.assertNotIn(f'driver-assignment-started:{foreign_assignment.pk}', event_ids)
 
+    def test_main_user_does_not_receive_foreign_organization_driver_assignments(self):
+        assignment = self.make_driver_assignment(
+            branch=self.other_branch,
+            organization=self.other_organization,
+            plate='32ج232',
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.get('/api/users/notifications/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(any(
+            item['id'] == f'driver-assignment-started:{assignment.pk}'
+            for item in response.data['results']
+        ))
+
     def test_site_admin_receives_driver_assignments_across_organizations(self):
         assignment = self.make_driver_assignment(
             branch=self.other_branch,
