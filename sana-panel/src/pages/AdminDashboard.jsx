@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { formatJalaliDateTime } from '../utils/dateUtils';
 import {
   Activity, AlertTriangle, Building2, CheckCircle2, Clock3, Cpu,
@@ -91,18 +91,8 @@ function ServiceTile({ unit, state }) {
 }
 
 export default function AdminDashboard() {
-  const [refreshError, setRefreshError] = useState(false);
-  const fetchOverview = useCallback(async () => {
-    try {
-      const result = await dashboardAPI.getAdminOverview();
-      setRefreshError(false);
-      return result;
-    } catch (requestError) {
-      setRefreshError(true);
-      throw requestError;
-    }
-  }, []);
-  const { data, loading, error, refetch } = useApi(fetchOverview, [], { keepDataOnRefetch: true });
+  const fetchOverview = useCallback(() => dashboardAPI.getAdminOverview(), []);
+  const { data, loading, error, refreshError, refetch } = useApi(fetchOverview, [], { keepDataOnRefetch: true });
   const pollingRef = useRef(false);
 
   useEffect(() => {
@@ -149,7 +139,7 @@ export default function AdminDashboard() {
         subtitle="نمای یکپارچه زیرساخت، ناوگان، مشتریان و قراردادها"
       />
 
-      {refreshError && data && <div className="rounded-field border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">بروزرسانی انجام نشد؛ اطلاعات نمایش‌داده‌شده مربوط به آخرین دریافت موفق است.</div>}
+      {refreshError && data && <ErrorState error={refreshError} onRetry={refetch} compact />}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <StatCard title="شرکت‌های مشتری" value={number(customers.organizations)} icon={Building2} color="brand" />
