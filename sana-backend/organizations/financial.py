@@ -332,3 +332,62 @@ def revise_installment_plan(subscription, data, created_by=None):
             revised_data,
             created_by=created_by,
         )
+
+
+def record_payment_allocation_changes(operation, payment, previously_recorded_ids=None):
+    """Persist immutable receipt-allocation details, including any remaining credit."""
+    import json
+    from .models import SubscriptionOperationChange
+
+    allocations = payment.allocations.select_related('installment').order_by('created_at', 'pk')
+    if previously_recorded_ids is not None:
+        prior_total = allocations.filter(pk__in=previously_recorded_ids).aggregate(
+            total=Sum('amount')
+        )['total'] or Decimal('0')
+        allocations = allocations.exclude(pk__in=previously_recorded_ids)
+    else:
+        prior_total = Decimal('0')
+
+    new_allocations = list(allocations)
+    unallocated_after = max(Decimal(payment.amount) - prior_total, Decimal('0'))
+    for allocation in new_allocations:
+        unallocated_after = max(unallocated_after - Decimal(allocation.amount), Decimal('0'))
+        payload = {
+            'payment_id': payment.pk,
+            'allocation_id': allocation.pk,
+            'allocation_type': allocation.allocation_type,
+            'installment_id': allocation.installment_id,
+            'installment_number': allocation.installment.number if allocation.installment else None,
+            'amount': str(allocation.amount),
+            'created_at': allocation.created_at.isoformat(),
+            'unallocated_after': str(unallocated_after),
+        }
+        SubscriptionOperationChange.objects.create(
+            operation=operation,
+            entity_type='SubscriptionPaymentAllocation',
+            field_name=f'allocation:{allocation.pk}',
+            old_value='',
+            new_value=json.dumps(payload, ensure_ascii=False),
+        )
+
+    # A newly recorded receipt may remain entirely as customer credit (for
+    # example, renewal receipts when no active installment plan exists).
+    # Preserve that financial outcome in the same operation history.
+    if not new_allocations and previously_recorded_ids is None and unallocated_after > 0:
+        payload = {
+            'payment_id': payment.pk,
+            'allocation_id': None,
+            'allocation_type': 'credit',
+            'installment_id': None,
+            'installment_number': None,
+            'amount': '0',
+            'created_at': payment.created_at.isoformat(),
+            'unallocated_after': str(unallocated_after),
+        }
+        SubscriptionOperationChange.objects.create(
+            operation=operation,
+            entity_type='SubscriptionPaymentAllocation',
+            field_name=f'allocation:credit:{payment.pk}',
+            old_value='',
+            new_value=json.dumps(payload, ensure_ascii=False),
+        )

@@ -152,7 +152,40 @@ class SubscriptionWizardExistingUserTests(TestCase):
         self.assertEqual(allocation.allocation_type, 'contract_advance')
         self.assertEqual(allocation.amount, 20000000)
         self.assertIsNone(allocation.installment_id)
+        operation = subscription.operations.get(operation_type='create')
+        change = operation.changes.get(
+            entity_type='SubscriptionPaymentAllocation',
+            field_name=f'allocation:{allocation.pk}',
+        )
+        import json
+        details = json.loads(change.new_value)
+        self.assertEqual(details['allocation_type'], 'contract_advance')
+        self.assertEqual(details['amount'], '20000000')
+        self.assertEqual(details['unallocated_after'], '0')
 
+    @patch('organizations.serializers.record_device_lifecycle_event')
+    def test_wizard_audits_receipt_left_entirely_as_customer_credit(self, _record_event):
+        payload = self._payload(
+            payments=[
+                {'amount': '100000000', 'payment_date': '2026-11-07', 'description': 'تسویه قرارداد'},
+                {'amount': '15000000', 'payment_date': '2026-11-08', 'description': 'مازاد دریافتی'},
+            ],
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        subscription = serializer.save()
+        operation = subscription.operations.get(operation_type='create')
+        import json
+        changes = operation.changes.filter(
+            entity_type='SubscriptionPaymentAllocation',
+        ).order_by('id')
+        self.assertEqual(changes.count(), 2)
+        details = [json.loads(item.new_value) for item in changes]
+        self.assertEqual(details[0]['allocation_type'], 'contract_advance')
+        self.assertEqual(details[0]['unallocated_after'], '0')
+        self.assertEqual(details[1]['allocation_type'], 'credit')
+        self.assertEqual(details[1]['amount'], '0')
+        self.assertEqual(details[1]['unallocated_after'], '15000000')
 
     def test_personal_contract_rejects_personal_account_linked_to_organization(self):
         self.user.organization = Organization.objects.create(
@@ -1957,6 +1990,64 @@ class SubscriptionPaymentMutationValidationTests(TestCase):
         self.assertEqual(details['installment_number'], 1)
         self.assertEqual(details['amount'], '100')
         self.assertEqual(details['unallocated_after'], '400')
+
+    def test_renewal_payment_records_installment_allocation_details(self):
+        plan = create_installment_plan(
+            self.subscription,
+            {
+                'scheduled_amount': 1000,
+                'installment_count': 2,
+                'interval_months': 1,
+                'calculation_mode': 'equal',
+                'surplus_policy': 'credit',
+                'first_due_date': timezone.localdate().isoformat(),
+            },
+        )
+        installment = plan.installments.get(number=1)
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/renew/',
+            {
+                'new_end_date': (self.subscription.end_date + timedelta(days=30)).isoformat(),
+                'payments': [{
+                    'amount': 300,
+                    'payment_date': timezone.localdate().isoformat(),
+                    'description': 'دریافتی تمدید',
+                }],
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        operation = self.subscription.operations.get(operation_type='renew')
+        allocation = operation.changes.get(
+            entity_type='SubscriptionPaymentAllocation',
+        )
+        import json
+        details = json.loads(allocation.new_value)
+        self.assertEqual(details['installment_id'], installment.pk)
+        self.assertEqual(details['installment_number'], installment.number)
+        self.assertEqual(details['amount'], '300')
+        self.assertEqual(details['unallocated_after'], '0')
+
+    def test_renewal_payment_without_active_plan_is_audited_as_credit(self):
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/renew/',
+            {
+                'new_end_date': (self.subscription.end_date + timedelta(days=30)).isoformat(),
+                'payments': [{
+                    'amount': 300,
+                    'payment_date': timezone.localdate().isoformat(),
+                    'description': 'اعتبار تمدید',
+                }],
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        operation = self.subscription.operations.get(operation_type='renew')
+        change = operation.changes.get(entity_type='SubscriptionPaymentAllocation')
+        import json
+        details = json.loads(change.new_value)
+        self.assertEqual(details['allocation_type'], 'credit')
+        self.assertEqual(details['unallocated_after'], '300')
 
     def test_cancelled_contract_rejects_new_payment_without_writes(self):
         self.subscription.status = 'cancelled'

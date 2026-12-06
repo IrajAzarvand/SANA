@@ -659,6 +659,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 payment_serializer.is_valid(raise_exception=True)
                 payment = payment_serializer.save()
                 allocate_payment(payment)
+                _record_payment_allocation_changes(operation, payment)
 
             _apply_customer_profile_changes(
                 subscription,
@@ -1281,40 +1282,7 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
 # SubscriptionPayment
 # ═══════════════════════════════════════════════
 
-def _record_payment_allocation_changes(operation, payment, previously_recorded_ids=None):
-    """Persist only newly-created immutable allocation details in operation history."""
-    from decimal import Decimal
-    from django.db.models import Sum
-    import json
-
-    allocations = payment.allocations.select_related('installment').order_by('created_at', 'pk')
-    if previously_recorded_ids:
-        prior_total = allocations.filter(pk__in=previously_recorded_ids).aggregate(
-            total=Sum('amount')
-        )['total'] or Decimal('0')
-        allocations = allocations.exclude(pk__in=previously_recorded_ids)
-    else:
-        prior_total = Decimal('0')
-    unallocated_after = max(Decimal(payment.amount) - prior_total, Decimal('0'))
-    for allocation in allocations:
-        unallocated_after = max(unallocated_after - Decimal(allocation.amount), Decimal('0'))
-        payload = {
-            'payment_id': payment.pk,
-            'allocation_id': allocation.pk,
-            'allocation_type': allocation.allocation_type,
-            'installment_id': allocation.installment_id,
-            'installment_number': allocation.installment.number if allocation.installment else None,
-            'amount': str(allocation.amount),
-            'created_at': allocation.created_at.isoformat(),
-            'unallocated_after': str(unallocated_after),
-        }
-        SubscriptionOperationChange.objects.create(
-            operation=operation,
-            entity_type='SubscriptionPaymentAllocation',
-            field_name=f'allocation:{allocation.pk}',
-            old_value='',
-            new_value=json.dumps(payload, ensure_ascii=False),
-        )
+from .financial import record_payment_allocation_changes as _record_payment_allocation_changes
 
 
 class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
