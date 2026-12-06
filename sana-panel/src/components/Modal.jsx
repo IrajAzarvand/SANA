@@ -13,6 +13,7 @@ export default function Modal({ open, onClose, title, children, footer, size = '
   const onCloseRef = useRef(onClose);
   const titleId = useId();
 
+  // Update the callback after commit, without restarting the open/close lifecycle.
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
