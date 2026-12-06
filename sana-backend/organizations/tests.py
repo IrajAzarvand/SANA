@@ -1692,9 +1692,11 @@ class SubscriptionFinancialDatabaseConstraintTests(TestCase):
             'surplus_policy': 'credit',
             'status': 'superseded',
         }
-        self._assert_constraint_rejects(lambda: SubscriptionInstallmentPlan.objects.create(
-            **{**common, 'scheduled_amount': 0},
-        ))
+        for invalid_amount in (0, -1):
+            with self.subTest(scheduled_amount=invalid_amount):
+                self._assert_constraint_rejects(lambda: SubscriptionInstallmentPlan.objects.create(
+                    **{**common, 'scheduled_amount': invalid_amount},
+                ))
         self._assert_constraint_rejects(lambda: SubscriptionInstallmentPlan.objects.create(
             **{**common, 'version': 0},
         ))
