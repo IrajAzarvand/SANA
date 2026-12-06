@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import { organizationsAPI, branchesAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
 import { fetchAllPages } from '../utils/fetchAllPages';
+import { canSubmitBranchForm } from '../utils/apiLookupUiState.js';
 
 export default function Branches() {
   const [search, setSearch] = useState('');
@@ -31,7 +32,17 @@ export default function Branches() {
     organization: '', name: '', code: '', phone: '', address: '', status: 'active',
   });
 
-  const { isSiteAdmin, isMainUser } = useAuth();
+  const { user: currentUser, isSiteAdmin, isMainUser } = useAuth();
+  const mainUserOrganization = currentUser?.organization?.id ?? currentUser?.organization ?? '';
+  const canSaveBranch = canSubmitBranchForm({
+    saving,
+    isSiteAdmin,
+    isMainUser,
+    organizationsLoading,
+    organizationsError,
+    selectedOrganization: form.organization,
+    mainUserOrganization,
+  });
 
   // دریافت شعبه‌ها
   const fetchBranches = useCallback(async () => {
@@ -75,12 +86,21 @@ export default function Branches() {
   // افزودن/ویرایش
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const organizationId = isMainUser
+      ? (mainUserOrganization || form.organization)
+      : form.organization;
+    if (isMainUser && !organizationId) {
+      alert('اطلاعات سازمان حساب شما در دسترس نیست؛ لطفاً دوباره وارد شوید یا با مدیر سامانه تماس بگیرید.');
+      return;
+    }
+    if (isSiteAdmin && (organizationsLoading || organizationsError || !organizationId)) return;
     setSaving(true);
     try {
+      const payload = { ...form, organization: organizationId };
       if (editingBranch) {
-        await branchesAPI.update(editingBranch.id, form);
+        await branchesAPI.update(editingBranch.id, payload);
       } else {
-        await branchesAPI.create(form);
+        await branchesAPI.create(payload);
       }
       setModalOpen(false);
       setEditingBranch(null);
@@ -208,7 +228,7 @@ export default function Branches() {
             <Button icon={Plus} onClick={() => {
               setEditingBranch(null);
               setForm({
-                organization: isMainUser && organizations?.[0]?.id || '',
+                organization: isMainUser ? (mainUserOrganization || organizations?.[0]?.id || '') : '',
                 name: '', code: '', phone: '', address: '', status: 'active',
               });
               setModalOpen(true);
@@ -413,7 +433,7 @@ export default function Branches() {
               }} disabled={saving}>
                 انصراف
               </Button>
-              <Button type="submit" form="add-branch-form" disabled={saving || organizationsLoading || Boolean(organizationsError)}>
+              <Button type="submit" form="add-branch-form" disabled={!canSaveBranch}>
                 {saving ? 'در حال ذخیره...' : 'ذخیره'}
               </Button>
             </>
