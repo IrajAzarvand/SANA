@@ -1433,7 +1433,6 @@ class PersonalTraccarAlertsTests(TestCase):
             user=self.user, device=self.device, traccar_event_id='702'
         )
         self.assertEqual(offline_alert['status'], 'unread')
-        self.assertEqual(offline_alert['status'], 'unread')
         self.assertTrue(offline_alert['is_resolved'])
         self.assertEqual(offline_alert['resolved_at'], online_time)
         self.assertEqual(state.status, 'unread')
