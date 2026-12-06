@@ -28,7 +28,6 @@ const gpsEventLabels = {
   alarm: 'هشدار دستگاه',
   ignitionOn: 'روشن شدن سوئیچ',
   ignitionOff: 'خاموش شدن سوئیچ',
-  maintenance: 'یادآوری سرویس',
   driverChanged: 'تغییر راننده',
   media: 'رسانه جدید',
 };
