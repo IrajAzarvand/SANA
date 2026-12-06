@@ -1429,8 +1429,17 @@ class PersonalTraccarAlertsTests(TestCase):
         offline_alert = next(
             item for item in response.data['results'] if item['id'] == '702'
         )
-        self.assertEqual(offline_alert['status'], 'resolved')
-        self.assertIsNotNone(offline_alert['resolved_at'])
+        state = DeviceAlertState.objects.get(
+            user=self.user, device=self.device, traccar_event_id='702'
+        )
+        self.assertEqual(offline_alert['status'], 'unread')
+        self.assertFalse(offline_alert['is_read'] if 'is_read' in offline_alert else offline_alert['status'] != 'unread')
+        self.assertTrue(offline_alert['is_resolved'])
+        self.assertEqual(offline_alert['resolved_at'], online_time)
+        self.assertEqual(state.status, 'unread')
+        self.assertIsNone(state.read_at)
+        self.assertIsNone(state.reviewed_at)
+        self.assertEqual(state.resolved_at, online_time)
 
     def test_post_cannot_change_alert_state_for_another_customers_device(self):
         today = timezone.localdate()
