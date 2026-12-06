@@ -54,8 +54,8 @@ export default function CommandPalette({ open, onClose }) {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-start justify-center bg-black/50 px-3 pt-[12vh]" onMouseDown={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="دستیار دسترسی سریع" className="w-full max-w-xl overflow-hidden rounded-xl border border-border-base bg-bg-overlay shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
+    <div className="fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-black/50 px-3 py-3 pt-[12vh]" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="دستیار دسترسی سریع" className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border-base bg-bg-overlay shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
         <div className="flex items-center gap-3 border-b border-border-base px-4">
           <Search size={18} className="shrink-0 text-text-muted" />
           <input
@@ -68,7 +68,7 @@ export default function CommandPalette({ open, onClose }) {
           />
           <button type="button" onClick={onClose} className="rounded p-1.5 text-text-muted hover:bg-bg-hover" aria-label="بستن"><X size={16} /></button>
         </div>
-        <div className="max-h-[55vh] overflow-y-auto p-2">
+        <div className="min-h-0 max-h-[55vh] flex-1 overflow-y-auto p-2">
           {results.length ? results.map((item, index) => (
             <button type="button" key={item.path} onClick={() => select(item)} onMouseEnter={() => setActiveIndex(index)} className={`flex w-full items-center justify-between rounded-lg px-3 py-3 text-right text-sm transition-colors ${safeActiveIndex === index ? 'bg-bg-hover text-text-primary' : 'text-text-secondary hover:bg-bg-hover'}`}>
               <span>{item.label}</span>
