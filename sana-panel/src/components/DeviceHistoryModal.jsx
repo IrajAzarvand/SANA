@@ -29,6 +29,7 @@ const getVehiclesWithoutBranch = (vehicles) => vehicles.filter((vehicle) => !veh
 const deviceOperationTypeMap = {
   return_for_repair: 'بازگشت برای تعمیر',
   return_to_warehouse: 'بازگشت به انبار سانا',
+  return_replacement: 'بازگشت دستگاه جایگزین پس از تعمیر',
   repaired: 'اتمام تعمیر',
   temporary_replacement: 'جایگزینی موقت',
   permanent_replacement: 'تعویض دائمی',
@@ -398,7 +399,15 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
     }));
   };
 
-  const canAddFollowUpReplacement = ['faulty', 'in_repair', 'lost', 'stolen'].includes(historyDevice?.management_status);
+  const pendingTemporaryReplacements = replacementRelations.filter((relation) => (
+    relation.source_device === historyDevice?.id
+    && relation.replacement_type === 'temporary_repair'
+    && !relation.returned_at
+  ));
+  const canReturnTemporaryReplacement = historyDevice?.management_status === 'in_repair'
+    && pendingTemporaryReplacements.length > 0;
+  const canAddFollowUpReplacement = ['faulty', 'in_repair', 'lost', 'stolen'].includes(historyDevice?.management_status)
+    && pendingTemporaryReplacements.length === 0;
   const canReturnToWarehouse = ['installed', 'active', 'ready', 'disconnected'].includes(historyDevice?.management_status);
   const operationNeedsReplacement = ['return_for_repair', 'lost', 'temporary_replacement', 'permanent_replacement'].includes(operationForm.operation_type);
   const operationNeedsReplacementType = operationNeedsReplacement && Boolean(operationForm.replacement_device);
@@ -669,6 +678,13 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                               {relation.replacement_date ? toJalali(relation.replacement_date) : '—'}
                             </span>
                           </div>
+                          <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-text-secondary">
+                            <Badge variant={relation.returned_at ? 'success' : relation.replacement_type === 'temporary_repair' ? 'warning' : 'brand'}>
+                              {relation.returned_at ? 'بازگشت انجام شد' : relation.replacement_type === 'temporary_repair' ? 'در انتظار بازگشت' : 'جایگزینی دائمی'}
+                            </Badge>
+                            {relation.returned_at && <span>زمان بازگشت: {toJalali(relation.returned_at)}</span>}
+                            {relation.returned_by_name && <span>ثبت‌کننده: {relation.returned_by_name}</span>}
+                          </div>
                           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-text-secondary">
                             <span>شروع اتصال جایگزین: {relation.replacement_start_date ? toJalali(relation.replacement_start_date) : '—'}</span>
                             <span>پایان اتصال: {relation.replacement_end_date ? toJalali(relation.replacement_end_date) : '—'}</span>
@@ -702,7 +718,9 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                           ...current,
                           operation_type: value,
                           replacement_type: value === 'temporary_replacement' ? 'temporary_repair' : value === 'permanent_replacement' ? 'permanent_replacement' : '',
-                          replacement_device: '',
+                          replacement_device: value === 'return_replacement' && pendingTemporaryReplacements.length === 1
+                            ? pendingTemporaryReplacements[0].replacement_device
+                            : '',
                           target_organization: '',
                           target_user: '',
                           target_branch: '',
@@ -715,6 +733,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                       }}
                       options={[
                         { value: 'return_for_repair', label: 'بازگشت برای تعمیر' },
+                        ...(canReturnTemporaryReplacement ? [{ value: 'return_replacement', label: 'اتمام تعمیر و بازگشت دستگاه جایگزین' }] : []),
                         ...(canReturnToWarehouse ? [{ value: 'return_to_warehouse', label: 'بازگشت به انبار سانا' }] : []),
                         ...(canAddFollowUpReplacement ? [
                           { value: 'temporary_replacement', label: 'جایگزینی موقت' },
@@ -759,6 +778,23 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                         <p className="text-xs text-text-muted">شعبه دستگاه پس از اتصال، مطابق شعبه خودروی مقصد تنظیم می‌شود. فقط خودروهای آزاد و متعلق به مشتری فعلی قابل انتخاب هستند؛ شعبه خودرو نیز باید فعال باشد.</p>
                       </div>
                     )}
+                    {operationForm.operation_type === 'return_replacement' && (
+                      <div className="space-y-3 rounded-card border border-border-base bg-bg-base p-3">
+                        <Select
+                          label="دستگاه جایگزین در حال بازگشت"
+                          required
+                          value={operationForm.replacement_device}
+                          onChange={(e) => setOperationForm((current) => ({ ...current, replacement_device: e.target.value }))}
+                          options={pendingTemporaryReplacements.map((relation) => ({
+                            value: relation.replacement_device,
+                            label: relation.replacement_device_imei,
+                          }))}
+                        />
+                        <p className="text-xs text-text-muted">
+                          دستگاه اصلی به خودرو و مشتری ثبت‌شده پیش از تعمیر بازمی‌گردد و دستگاه جایگزین از قرارداد خارج و به انبار سانا منتقل می‌شود. این عملیات فقط با قرارداد معتبر و محل بازگشت قابل استفاده انجام می‌شود.
+                        </p>
+                      </div>
+                    )}
                     {operationNeedsReplacement && (
                       <div className="space-y-3 rounded-card border border-border-base bg-bg-base p-3">
                         <div className="flex items-center justify-between gap-3">
@@ -771,7 +807,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                     )}
                     <Select label="دلیل" value={operationForm.reason} onChange={(e) => setOperationForm({ ...operationForm, reason: e.target.value })} options={[{ value: 'repair', label: 'تعمیر' }, { value: 'replacement', label: 'تعویض' }, { value: 'defective', label: 'خرابی' }, { value: 'other', label: 'سایر' }]} />
                     <Input label="شرح" value={operationForm.description} onChange={(e) => setOperationForm({ ...operationForm, description: e.target.value })} placeholder="شرح کامل عملیات..." />
-                    <div className="flex justify-end"><Button type="submit" disabled={operationSaving || (operationForm.operation_type === 'transfer_customer' && (Boolean(operationForm.target_organization) === Boolean(operationForm.target_user) || !operationForm.target_subscription)) || (operationForm.operation_type === 'transfer_branch' && !operationForm.target_branch) || (operationForm.operation_type === 'transfer_vehicle' && !operationForm.target_vehicle)}>{operationSaving ? 'در حال ثبت...' : 'ثبت عملیات'}</Button></div>
+                    <div className="flex justify-end"><Button type="submit" disabled={operationSaving || (operationForm.operation_type === 'transfer_customer' && (Boolean(operationForm.target_organization) === Boolean(operationForm.target_user) || !operationForm.target_subscription)) || (operationForm.operation_type === 'transfer_branch' && !operationForm.target_branch) || (operationForm.operation_type === 'transfer_vehicle' && !operationForm.target_vehicle) || (operationForm.operation_type === 'return_replacement' && !operationForm.replacement_device)}>{operationSaving ? 'در حال ثبت...' : 'ثبت عملیات'}</Button></div>
                   </form>
                 </div>
                 <AddDeviceModal open={replacementModalOpen} onClose={() => setReplacementModalOpen(false)} onSuccess={handleReplacementCreated} />
