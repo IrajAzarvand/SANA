@@ -2,6 +2,8 @@ from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -229,32 +231,19 @@ class ContractBackedDeviceAccessTests(TestCase):
             device=device,
             start_date=subscription.start_date,
             end_date=subscription.end_date,
-            unassigned_at=now - timedelta(minutes=1),
         )
         SubscriptionDevice.objects.filter(pk=newer_link.pk).update(
             assigned_at=now - timedelta(days=1),
+            unassigned_at=now - timedelta(minutes=1),
         )
 
-        # Recreate a legacy inconsistent state: the older row is open even
-        # though a later assignment for this same device and contract exists
-        # and is already closed. The latest row must remain authoritative.
-        SubscriptionDevice.objects.filter(pk=older_link.pk).update(
-            unassigned_at=None,
-        )
-        period = DeviceCustomerAccessPeriod.objects.create(
-            device=device,
-            organization=organization,
-            branch=branch,
-            subscription=subscription,
-            started_at=now - timedelta(days=4),
-        )
-
-        self.assertFalse(
-            active_customer_access_periods(
-                organization_id=organization.pk,
-                now=now,
-            ).filter(pk=period.pk).exists()
-        )
+        # Reopening an older assignment across a later closed assignment
+        # would create a historical overlap and must be rejected by PostgreSQL.
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                SubscriptionDevice.objects.filter(pk=older_link.pk).update(
+                    unassigned_at=None,
+                )
 
     def test_organization_device_detail_does_not_treat_future_assignment_as_active(self):
         organization = Organization.objects.create(
