@@ -450,7 +450,7 @@ export default function Vehicles() {
                 <article key={v.id} className="rounded-card border border-border-base bg-bg-base p-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="font-mono text-base font-semibold text-text-primary">{v.plate}</div>
+                      <div data-latin-digits="true" className="font-mono text-base font-semibold text-text-primary">{v.plate}</div>
                       <div className="mt-1 text-xs text-text-muted">{v.vehicle_type_name || 'نوع خودرو ثبت نشده'}</div>
                       {v.is_archived && <Badge variant="warning">بایگانی‌شده</Badge>}
                     </div>
@@ -488,7 +488,7 @@ export default function Vehicles() {
                       className="border-b border-border-base last:border-0 hover:bg-bg-hover transition-colors"
                     >
                       <td className="py-3 px-4">
-                        <span className="font-mono font-medium text-text-primary">{v.plate}</span>
+                        <span data-latin-digits="true" className="font-mono font-medium text-text-primary">{v.plate}</span>
                         {v.is_archived && <Badge variant="warning">بایگانی‌شده</Badge>}
                       </td>
                       <td className="py-3 px-4 text-text-secondary">{v.vehicle_type_name || '—'}</td>
@@ -519,7 +519,7 @@ export default function Vehicles() {
           setVehicleAssignments([]);
           setAssignmentHistoryError('');
         }}
-        title={assignmentHistoryVehicle ? `سوابق رانندگان خودرو — ${assignmentHistoryVehicle.plate}` : 'سوابق رانندگان خودرو'}
+        title={assignmentHistoryVehicle ? <span data-latin-digits="true">سوابق رانندگان خودرو — {assignmentHistoryVehicle.plate}</span> : 'سوابق رانندگان خودرو'}
       >
         <div className="space-y-4">
           {assignmentHistoryLoading && (
@@ -636,7 +636,7 @@ export default function Vehicles() {
             setVehicleDetailsLoading(false);
             setVehicleDetailsError('');
           }}
-          title={vehicleDetails ? `جزئیات خودرو — ${vehicleDetails.plate}` : 'جزئیات خودرو'}
+          title={vehicleDetails ? <span data-latin-digits="true">جزئیات خودرو — {vehicleDetails.plate}</span> : 'جزئیات خودرو'}
         >
           <div className="space-y-4">
             {vehicleDetailsLoading && (
