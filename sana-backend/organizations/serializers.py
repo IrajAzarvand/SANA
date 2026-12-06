@@ -1286,7 +1286,7 @@ class SubscriptionWizardSerializer(serializers.Serializer):
         from accounts.models import User, UserSession
         from fleet.models import Device
         from django.db import transaction
-        from .financial import allocate_payment, create_installment_plan
+        from .financial import allocate_payment, create_installment_plan, record_payment_allocation_changes
 
         devices_data = validated_data.pop('devices', [])
         payments_data = validated_data.pop('payments', [])
@@ -1528,6 +1528,7 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                     allocation_type='contract_advance',
                     allocation_amount=advance_amount,
                 )
+                record_payment_allocation_changes(operation, payment)
                 advance_remaining -= advance_amount
 
             # ─── ۶. ساخت نسخه اول برنامه اقساط ───
