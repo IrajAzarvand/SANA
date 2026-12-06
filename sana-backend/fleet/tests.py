@@ -1482,6 +1482,63 @@ class PersonalTraccarAlertsTests(TestCase):
         self.assertEqual(state.read_at, read_at)
         self.assertEqual(state.resolved_at, online_time)
 
+    def test_manual_resolution_preserves_unread_and_read_workflow_state(self):
+        unread_state = DeviceAlertState.objects.create(
+            user=self.user,
+            device=self.device,
+            event_key=f'gps:{self.device.pk}:manual-unread',
+            notification_type='gps',
+            traccar_event_id='manual-unread',
+            event_type='deviceOffline',
+            event_time=timezone.now() - timedelta(minutes=10),
+            status='unread',
+        )
+        request = APIRequestFactory().post(
+            '/api/devices/alerts/',
+            {'device_id': self.device.pk, 'event_id': 'manual-unread', 'status': 'resolved'},
+            format='json',
+        )
+        force_authenticate(request, user=self.user)
+
+        response = DeviceViewSet.as_view({'post': 'alerts'})(request)
+
+        self.assertEqual(response.status_code, 200)
+        unread_state.refresh_from_db()
+        self.assertEqual(unread_state.status, 'unread')
+        self.assertIsNone(unread_state.read_at)
+        self.assertIsNone(unread_state.reviewed_at)
+        self.assertIsNotNone(unread_state.resolved_at)
+        self.assertTrue(response.data['is_resolved'])
+
+        read_at = timezone.now() - timedelta(minutes=4)
+        read_state = DeviceAlertState.objects.create(
+            user=self.user,
+            device=self.device,
+            event_key=f'gps:{self.device.pk}:manual-read',
+            notification_type='gps',
+            traccar_event_id='manual-read',
+            event_type='deviceOffline',
+            event_time=timezone.now() - timedelta(minutes=10),
+            status='read',
+            read_at=read_at,
+        )
+        request = APIRequestFactory().post(
+            '/api/devices/alerts/',
+            {'device_id': self.device.pk, 'event_id': 'manual-read', 'status': 'resolved'},
+            format='json',
+        )
+        force_authenticate(request, user=self.user)
+
+        response = DeviceViewSet.as_view({'post': 'alerts'})(request)
+
+        self.assertEqual(response.status_code, 200)
+        read_state.refresh_from_db()
+        self.assertEqual(read_state.status, 'read')
+        self.assertEqual(read_state.read_at, read_at)
+        self.assertIsNone(read_state.reviewed_at)
+        self.assertIsNotNone(read_state.resolved_at)
+        self.assertTrue(response.data['is_resolved'])
+
     def test_post_cannot_change_alert_state_for_another_customers_device(self):
         today = timezone.localdate()
         other_device = Device.objects.create(
