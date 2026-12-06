@@ -105,7 +105,7 @@ export default function Branches() {
       setModalOpen(false);
       setEditingBranch(null);
       setForm({
-        organization: isMainUser && organizations?.[0]?.id || '',
+        organization: isMainUser ? (mainUserOrganization || organizations?.[0]?.id || '') : '',
         name: '', code: '', phone: '', address: '', status: 'active',
       });
       refetch();
