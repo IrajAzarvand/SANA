@@ -3515,8 +3515,12 @@ class HistoricalSubscriptionOperationDeviceDisclosureTests(TestCase):
             device=device,
             start_date=old_contract.start_date,
             end_date=old_contract.end_date,
-            unassigned_at=timezone.now() - timedelta(days=2),
             removed_by_operation=operation,
+        )
+        historical_end = timezone.now() - timedelta(days=2)
+        SubscriptionDevice.objects.filter(pk=old_link.pk).update(
+            assigned_at=historical_end - timedelta(days=4),
+            unassigned_at=historical_end,
         )
 
         new_contract = Subscription.objects.create(
