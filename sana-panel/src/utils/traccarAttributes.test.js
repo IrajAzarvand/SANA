@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   buildTraccarEventDetails,
   TRACCAR_ATTRIBUTE_LABELS,
-} from './traccarAttributes';
+} from './traccarAttributes.js';
 
 test('buildTraccarEventDetails exposes Traccar event metadata and every attribute', () => {
   const details = buildTraccarEventDetails({
