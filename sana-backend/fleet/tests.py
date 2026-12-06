@@ -2372,30 +2372,31 @@ class OrganizationReportContractLinkConsistencyTests(TestCase):
             end_date=today + timedelta(days=30),
             status='active',
         )
-        first_link = SubscriptionDevice.objects.create(
-            subscription=first_contract,
-            device=device,
-            start_date=first_contract.start_date,
-            end_date=first_contract.end_date,
-        )
+        # Create the older, already-ended assignment first so the later
+        # open assignment remains a non-overlapping interval.
         second_link = SubscriptionDevice.objects.create(
             subscription=second_contract,
             device=device,
             start_date=second_contract.start_date,
             end_date=second_contract.end_date,
         )
-
-        # The closed link belongs to an older assignment event. The first
-        # contract is therefore still the latest started assignment and must
-        # remain the exact contract backing this access period.
-
-        SubscriptionDevice.objects.filter(pk=first_link.pk).update(
-            assigned_at=now - timedelta(days=10)
-        )
         SubscriptionDevice.objects.filter(pk=second_link.pk).update(
             assigned_at=now - timedelta(days=12),
             unassigned_at=now - timedelta(days=11),
         )
+        first_link = SubscriptionDevice.objects.create(
+            subscription=first_contract,
+            device=device,
+            start_date=first_contract.start_date,
+            end_date=first_contract.end_date,
+        )
+        SubscriptionDevice.objects.filter(pk=first_link.pk).update(
+            assigned_at=now - timedelta(days=10)
+        )
+
+        # The closed link belongs to an older assignment event. The first
+        # contract is therefore still the latest started assignment and must
+        # remain the exact contract backing this access period.
         access_started_at = now - timedelta(days=8)
         DeviceCustomerAccessPeriod.objects.create(
             device=device,
