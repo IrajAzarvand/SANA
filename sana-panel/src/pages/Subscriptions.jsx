@@ -142,7 +142,7 @@ export default function Subscriptions() {
               hasRecords: Boolean(subscriptions?.length),
               hasFilters: Boolean(search.trim() || filterStatus || filterType),
             })}
-            action={(search || filterStatus || filterType) ? (
+            action={(search.trim() || filterStatus || filterType) ? (
               <Button variant="secondary" size="sm" onClick={() => {
                 setSearch('');
                 setFilterStatus('');
