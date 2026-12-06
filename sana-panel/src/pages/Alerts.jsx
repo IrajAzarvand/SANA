@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { notificationsAPI } from '../api/services/fleet';
 import { formatJalaliDateTime } from '../utils/dateUtils';
 import LoadingSpinner from '../components/LoadingSpinner';
+import { resolveGpsAlertSeverity } from '../utils/alertSeverity';
 
 const eventTypes = {
   commandResult: { label: 'نتیجه اجرای فرمان', severity: 'info', message: 'نتیجه اجرای فرمان دستگاه دریافت شد' },
@@ -82,7 +83,7 @@ function presentGpsEvent(alert) {
     is_read: alert.status !== 'unread',
     is_resolved: Boolean(alert.is_resolved || alert.resolved_at),
     status: alert.status,
-    severity: config.severity,
+    severity: resolveGpsAlertSeverity(alert, config.severity),
   };
 }
 
