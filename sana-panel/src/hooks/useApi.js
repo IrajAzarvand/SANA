@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { createRequestSequence } from '../utils/requestSequence.js';
 
 /**
  * هوک سفارشی برای فراخوانی API
@@ -17,13 +18,13 @@ export function useApi(apiFunction, deps = [], options = {}) {
   const [refreshError, setRefreshError] = useState(null);
   const isMountedRef = useRef(true);
   const hasLoadedRef = useRef(false);
-  const requestIdRef = useRef(0);
+  const requestSequenceRef = useRef(null);
+  if (!requestSequenceRef.current) requestSequenceRef.current = createRequestSequence();
 
   const fetchData = useCallback(async () => {
-    const requestId = requestIdRef.current + 1;
-    requestIdRef.current = requestId;
+    const requestId = requestSequenceRef.current.next();
     const isCurrentRequest = () => (
-      isMountedRef.current && requestId === requestIdRef.current
+      isMountedRef.current && requestSequenceRef.current.isCurrent(requestId)
     );
 
     if (!keepDataOnRefetch || !hasLoadedRef.current) {
@@ -64,7 +65,7 @@ export function useApi(apiFunction, deps = [], options = {}) {
     return () => {
       isMountedRef.current = false;
       // Invalidate any request still pending when dependencies change or the hook unmounts.
-      requestIdRef.current += 1;
+      requestSequenceRef.current.invalidate();
     };
   }, deps); // eslint-disable-line react-hooks/exhaustive-deps
 
