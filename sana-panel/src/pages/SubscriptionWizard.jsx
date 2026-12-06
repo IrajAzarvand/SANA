@@ -1034,7 +1034,7 @@ function Step4({ form, updateForm }) {
                         )}
                       </div>
                       {device.sim_number && (
-                        <div className="text-[10px] text-text-muted font-mono mt-1">
+                        <div data-latin-digits="true" className="text-[10px] text-text-muted font-mono mt-1">
                           SIM: {device.sim_number}
                         </div>
                       )}
