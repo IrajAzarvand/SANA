@@ -124,8 +124,25 @@ class OrganizationListSerializer(serializers.ModelSerializer):
 # Branch
 # ═══════════════════════════════════════════════
 
+def _branch_manager_name(instance):
+    managers = getattr(instance, 'active_branch_managers', None)
+    if managers is None:
+        managers = instance.users.filter(
+            role='branch_manager',
+            archived_at__isnull=True,
+        )
+    manager = next(iter(managers), None)
+    if manager is None:
+        return None
+    return manager.get_full_name() or manager.username
+
+
 class BranchSerializer(serializers.ModelSerializer):
     organization_name = serializers.CharField(source='organization.name', read_only=True)
+    manager_name = serializers.SerializerMethodField()
+
+    def get_manager_name(self, instance):
+        return _branch_manager_name(instance)
 
     def validate(self, attrs):
         organization = attrs.get('organization')
@@ -185,7 +202,7 @@ class BranchSerializer(serializers.ModelSerializer):
         model = Branch
         fields = [
             'id', 'organization', 'organization_name',
-            'name', 'code', 'phone', 'address', 'status',
+            'name', 'code', 'phone', 'address', 'status', 'manager_name',
             'vehicles_count', 'devices_count', 'drivers_count', 'users_count',
             'created_at', 'updated_at',
         ]
@@ -194,6 +211,10 @@ class BranchSerializer(serializers.ModelSerializer):
 
 class BranchListSerializer(serializers.ModelSerializer):
     organization_name = serializers.CharField(source='organization.name', read_only=True)
+    manager_name = serializers.SerializerMethodField()
+
+    def get_manager_name(self, instance):
+        return _branch_manager_name(instance)
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
