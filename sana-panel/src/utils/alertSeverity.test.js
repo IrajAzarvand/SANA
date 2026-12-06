@@ -1,3 +1,4 @@
+// Alarm codes mirror Traccar Position alarm constants; unknown vendor codes remain warnings.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveGpsAlertSeverity } from './alertSeverity.js';
