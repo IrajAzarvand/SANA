@@ -45,7 +45,7 @@ export default function ErrorState({ error, onRetry, compact = false }) {
         </p>
       </div>
       {onRetry && (
-        <Button variant="secondary" icon={RefreshCw} onClick={onRetry}>
+        <Button variant="secondary" icon={RefreshCw} onClick={handleRetry}>
           تلاش دوباره
         </Button>
       )}
