@@ -861,7 +861,9 @@ class PanelNotificationTests(TestCase):
 
 
 
-    def make_driver_assignment(self, *, branch=None, organization=None, plate='11الف111'):
+    def make_driver_assignment(
+        self, *, branch=None, organization=None, plate='11الف111'
+    ):
         organization = organization or self.organization
         branch = branch or self.branch
         driver = Driver.objects.create(
@@ -956,7 +958,10 @@ class PanelNotificationTests(TestCase):
             item['id'] == f'driver-assignment-started:{assignment.pk}'
             for item in response.data['results']
         ))
-        event = next(item for item in response.data['results'] if item['id'] == f'driver-assignment-started:{assignment.pk}')
+        event = next(
+            item for item in response.data['results']
+            if item['id'] == f'driver-assignment-started:{assignment.pk}'
+        )
         self.assertEqual(event['path'], '/panel/alerts')
 
     def test_ending_driver_assignment_creates_a_separate_notification(self):
@@ -1023,7 +1028,9 @@ class PanelNotificationTests(TestCase):
         self.assertTrue(marked.data['is_read'])
 
         refreshed = self.client.get('/api/users/notifications/')
-        event = next(item for item in refreshed.data['results'] if item['id'] == event_key)
+        event = next(
+            item for item in refreshed.data['results'] if item['id'] == event_key
+        )
         self.assertTrue(event['is_read'])
 
 
