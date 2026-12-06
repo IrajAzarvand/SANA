@@ -1,6 +1,6 @@
 from django.utils import timezone
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Q, Prefetch
 from datetime import timedelta
 import json
 from rest_framework import viewsets, filters, status, serializers
@@ -36,6 +36,7 @@ from .serializers import (
     SubscriptionOrganizationCustomerChangeSerializer,
     SubscriptionPersonalCustomerChangeSerializer,
 )
+from accounts.models import User
 from accounts.permissions import IsSiteAdmin, IsMainUserOrSiteAdmin
 from fleet.lifecycle import record_device_lifecycle_event
 from fleet.models import Device
@@ -263,7 +264,15 @@ class BranchViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        qs = Branch.objects.select_related('organization')
+        qs = Branch.objects.select_related('organization').prefetch_related(
+            Prefetch(
+                'users',
+                queryset=User.objects.filter(
+                    role='branch_manager', archived_at__isnull=True
+                ).only('id', 'username', 'first_name', 'last_name', 'branch_id'),
+                to_attr='active_branch_managers',
+            )
+        )
         if user.is_branch_manager and branch_manager_organization_id(user) is None:
             return qs.none()
 
