@@ -134,7 +134,7 @@ def _branch_manager_name(instance):
     manager = next(iter(managers), None)
     if manager is None:
         return None
-    return manager.get_full_name() or manager.username
+    return manager.full_name or manager.username
 
 
 class BranchSerializer(serializers.ModelSerializer):
