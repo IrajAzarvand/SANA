@@ -2204,10 +2204,10 @@ class SubscriptionDeviceCustomerAccessClosureTests(TestCase):
             device=second_device,
             start_date=self.subscription.start_date,
             end_date=self.subscription.end_date,
-            unassigned_at=historical_end,
         )
         SubscriptionDevice.objects.filter(pk=historical_link.pk).update(
             assigned_at=historical_end - timedelta(days=4),
+            unassigned_at=historical_end,
         )
         historical_access = DeviceCustomerAccessPeriod.objects.create(
             device=second_device,
@@ -2230,6 +2230,8 @@ class SubscriptionDeviceCustomerAccessClosureTests(TestCase):
             started_at=timezone.now() - timedelta(hours=1),
             reason='contract_assignment',
         )
+        historical_link.refresh_from_db()
+        historical_access.refresh_from_db()
         historical_unassigned_at = historical_link.unassigned_at
         historical_access_ended_at = historical_access.ended_at
 
@@ -3515,8 +3517,12 @@ class HistoricalSubscriptionOperationDeviceDisclosureTests(TestCase):
             device=device,
             start_date=old_contract.start_date,
             end_date=old_contract.end_date,
-            unassigned_at=timezone.now() - timedelta(days=2),
             removed_by_operation=operation,
+        )
+        historical_end = timezone.now() - timedelta(days=2)
+        SubscriptionDevice.objects.filter(pk=old_link.pk).update(
+            assigned_at=historical_end - timedelta(days=4),
+            unassigned_at=historical_end,
         )
 
         new_contract = Subscription.objects.create(

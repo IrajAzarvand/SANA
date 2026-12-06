@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'django.contrib.gis',  # برای PostGIS
+    'django.contrib.postgres',  # PostgreSQL exclusion constraints and range operators
 
     # Third party
     'rest_framework',

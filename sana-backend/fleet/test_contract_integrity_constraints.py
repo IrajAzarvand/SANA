@@ -97,10 +97,12 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             device=self.device,
             organization=self.organization,
         )
-        self.assert_database_rejects(lambda: DeviceOwnershipHistory.objects.create(
-            device=self.device,
-            organization=self.other_organization,
-        ))
+        self.assert_database_rejects(lambda: DeviceOwnershipHistory.objects.bulk_create([
+            DeviceOwnershipHistory(
+                device=self.device,
+                organization=self.other_organization,
+            ),
+        ]))
 
     def test_access_and_ownership_period_dates_cannot_be_reversed(self):
         now = timezone.now()
@@ -840,10 +842,12 @@ class SingleOpenDeviceRelationshipTests(TestCase):
             organization=self.organization,
         )
         with self.assertRaises(IntegrityError), transaction.atomic():
-            DeviceCustomerAccessPeriod.objects.create(
-                device=self.device,
-                organization=self.organization,
-            )
+            DeviceCustomerAccessPeriod.objects.bulk_create([
+                DeviceCustomerAccessPeriod(
+                    device=self.device,
+                    organization=self.organization,
+                ),
+            ])
 
 
 class DeviceAssignmentValidationTests(TestCase):

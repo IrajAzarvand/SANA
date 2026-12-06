@@ -117,7 +117,7 @@ class BranchManagerAccessWindowTests(TestCase):
 
     def test_unassigned_device_link_does_not_grant_access(self):
         SubscriptionDevice.objects.filter(pk=self.link.pk).update(
-            unassigned_at=self.now - timedelta(seconds=1)
+            unassigned_at=self.link.assigned_at + timedelta(seconds=1)
         )
 
         self.assertFalse(self.has_branch_access())

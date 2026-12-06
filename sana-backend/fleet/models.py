@@ -1,8 +1,44 @@
-from django.db import models
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import RangeOperators
+from django.contrib.postgres.fields.ranges import RangeBoundary
+from django.db import models, transaction
 from django.conf import settings
 from django.utils import timezone
 
 from .traccar_catalog import SUPPORTED_TRACCAR_VERSION
+
+
+
+def _assert_no_overlapping_device_period(
+    model,
+    *,
+    device_id,
+    started_at,
+    ended_at,
+    start_field,
+    end_field,
+    exclude_pk=None,
+    message,
+):
+    """Validate half-open device history intervals: [start, end)."""
+    if ended_at is not None and ended_at <= started_at:
+        return
+
+    queryset = model.objects.filter(device_id=device_id)
+    if exclude_pk is not None:
+        queryset = queryset.exclude(pk=exclude_pk)
+    queryset = queryset.filter(
+        models.Q(**{f'{end_field}__isnull': True})
+        | models.Q(**{f'{end_field}__gt': models.F(start_field)})
+    ).filter(
+        models.Q(**{f'{end_field}__isnull': True})
+        | models.Q(**{f'{end_field}__gt': started_at})
+    )
+    if ended_at is not None:
+        queryset = queryset.filter(**{f'{start_field}__lt': ended_at})
+    if queryset.exists():
+        from django.core.exceptions import ValidationError
+        raise ValidationError(message)
 
 
 class VehicleType(models.Model):
@@ -322,7 +358,37 @@ class DeviceOwnershipHistory(models.Model):
                 condition=models.Q(ended_at__isnull=True) | models.Q(ended_at__gte=models.F('started_at')),
                 name='device_ownership_valid_dates',
             ),
+            ExclusionConstraint(
+                name='device_ownership_period_no_overlap',
+                expressions=[
+                    ('device', RangeOperators.EQUAL),
+                    (
+                        models.Func(
+                            models.F('started_at'),
+                            models.F('ended_at'),
+                            RangeBoundary(),
+                            function='TSTZRANGE',
+                        ),
+                        RangeOperators.OVERLAPS,
+                    ),
+                ],
+            ),
         ]
+
+    def save(self, *args, **kwargs):
+        with transaction.atomic():
+            Device.objects.select_for_update().only('pk').get(pk=self.device_id)
+            _assert_no_overlapping_device_period(
+                type(self),
+                device_id=self.device_id,
+                started_at=self.started_at,
+                ended_at=self.ended_at,
+                start_field='started_at',
+                end_field='ended_at',
+                exclude_pk=self.pk,
+                message='بازه مالکیت دستگاه با سابقه مالکیت دیگری هم‌پوشانی دارد.',
+            )
+            super().save(*args, **kwargs)
 
     def clean(self):
         from django.core.exceptions import ValidationError
@@ -390,7 +456,37 @@ class DeviceCustomerAccessPeriod(models.Model):
                 condition=models.Q(ended_at__isnull=True),
                 name='access_one_open_period',
             ),
+            ExclusionConstraint(
+                name='device_access_period_no_overlap',
+                expressions=[
+                    ('device', RangeOperators.EQUAL),
+                    (
+                        models.Func(
+                            models.F('started_at'),
+                            models.F('ended_at'),
+                            RangeBoundary(),
+                            function='TSTZRANGE',
+                        ),
+                        RangeOperators.OVERLAPS,
+                    ),
+                ],
+            ),
         ]
+
+    def save(self, *args, **kwargs):
+        with transaction.atomic():
+            Device.objects.select_for_update().only('pk').get(pk=self.device_id)
+            _assert_no_overlapping_device_period(
+                type(self),
+                device_id=self.device_id,
+                started_at=self.started_at,
+                ended_at=self.ended_at,
+                start_field='started_at',
+                end_field='ended_at',
+                exclude_pk=self.pk,
+                message='بازه دسترسی مشتری به دستگاه با سابقه دسترسی دیگری هم‌پوشانی دارد.',
+            )
+            super().save(*args, **kwargs)
 
     def clean(self):
         from django.core.exceptions import ValidationError

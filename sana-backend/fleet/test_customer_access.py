@@ -2,6 +2,8 @@ from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -150,18 +152,19 @@ class ContractBackedDeviceAccessTests(TestCase):
             start_date=authorized.start_date,
             end_date=authorized.end_date,
         )
+        SubscriptionDevice.objects.filter(pk=authorized_link.pk).update(
+            assigned_at=now - timedelta(days=2),
+            unassigned_at=now - timedelta(days=1),
+        )
         newer_link = SubscriptionDevice.objects.create(
             subscription=newer,
             device=device,
             start_date=newer.start_date,
             end_date=newer.end_date,
-            unassigned_at=now - timedelta(minutes=1),
-        )
-        SubscriptionDevice.objects.filter(pk=authorized_link.pk).update(
-            assigned_at=now - timedelta(days=2)
         )
         SubscriptionDevice.objects.filter(pk=newer_link.pk).update(
-            assigned_at=now - timedelta(days=1)
+            assigned_at=now - timedelta(days=1),
+            unassigned_at=now - timedelta(minutes=1),
         )
         DeviceCustomerAccessPeriod.objects.create(
             device=device,
@@ -228,32 +231,19 @@ class ContractBackedDeviceAccessTests(TestCase):
             device=device,
             start_date=subscription.start_date,
             end_date=subscription.end_date,
-            unassigned_at=now - timedelta(minutes=1),
         )
         SubscriptionDevice.objects.filter(pk=newer_link.pk).update(
             assigned_at=now - timedelta(days=1),
+            unassigned_at=now - timedelta(minutes=1),
         )
 
-        # Recreate a legacy inconsistent state: the older row is open even
-        # though a later assignment for this same device and contract exists
-        # and is already closed. The latest row must remain authoritative.
-        SubscriptionDevice.objects.filter(pk=older_link.pk).update(
-            unassigned_at=None,
-        )
-        period = DeviceCustomerAccessPeriod.objects.create(
-            device=device,
-            organization=organization,
-            branch=branch,
-            subscription=subscription,
-            started_at=now - timedelta(days=4),
-        )
-
-        self.assertFalse(
-            active_customer_access_periods(
-                organization_id=organization.pk,
-                now=now,
-            ).filter(pk=period.pk).exists()
-        )
+        # Reopening an older assignment across a later closed assignment
+        # would create a historical overlap and must be rejected by PostgreSQL.
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                SubscriptionDevice.objects.filter(pk=older_link.pk).update(
+                    unassigned_at=None,
+                )
 
     def test_organization_device_detail_does_not_treat_future_assignment_as_active(self):
         organization = Organization.objects.create(
@@ -478,19 +468,17 @@ class ContractBackedDeviceAccessTests(TestCase):
             start_date=valid_subscription.start_date,
             end_date=valid_subscription.end_date,
         )
-        future_link = SubscriptionDevice.objects.create(
-            subscription=future_subscription,
-            device=device,
-            start_date=future_subscription.start_date,
-            end_date=future_subscription.end_date,
-            unassigned_at=now + timedelta(minutes=30),
-        )
         SubscriptionDevice.objects.filter(pk=valid_link.pk).update(
             assigned_at=now - timedelta(days=2)
         )
-        SubscriptionDevice.objects.filter(pk=future_link.pk).update(
-            assigned_at=now + timedelta(minutes=10)
-        )
+        with self.assertRaises(ValidationError):
+            SubscriptionDevice.objects.create(
+                subscription=future_subscription,
+                device=device,
+                start_date=future_subscription.start_date,
+                end_date=future_subscription.end_date,
+                unassigned_at=now + timedelta(minutes=30),
+            )
 
         self.client.force_authenticate(user=user)
         with patch('fleet.views.traccar_devices', return_value=[]), patch(
@@ -677,7 +665,8 @@ class ContractBackedDeviceAccessTests(TestCase):
             end_date=today + timedelta(days=20),
         )
         SubscriptionDevice.objects.filter(pk=link.pk).update(
-            unassigned_at=now - timedelta(seconds=1)
+            assigned_at=now - timedelta(days=2),
+            unassigned_at=now - timedelta(seconds=1),
         )
 
         self.client.force_authenticate(user=user)
@@ -725,18 +714,19 @@ class ContractBackedDeviceAccessTests(TestCase):
             start_date=older_subscription.start_date,
             end_date=older_subscription.end_date,
         )
+        SubscriptionDevice.objects.filter(pk=older_link.pk).update(
+            assigned_at=now - timedelta(days=3),
+            unassigned_at=now - timedelta(days=1),
+        )
         newer_link = SubscriptionDevice.objects.create(
             subscription=newer_subscription,
             device=device,
             start_date=newer_subscription.start_date,
             end_date=newer_subscription.end_date,
-            unassigned_at=now - timedelta(minutes=1),
-        )
-        SubscriptionDevice.objects.filter(pk=older_link.pk).update(
-            assigned_at=now - timedelta(days=3)
         )
         SubscriptionDevice.objects.filter(pk=newer_link.pk).update(
-            assigned_at=now - timedelta(days=1)
+            assigned_at=now - timedelta(days=1),
+            unassigned_at=now - timedelta(minutes=1),
         )
         DeviceCustomerAccessPeriod.objects.create(
             device=device,
@@ -828,25 +818,24 @@ class DeviceActiveAssignmentSelectionTests(TestCase):
             start_date=current_subscription.start_date,
             end_date=current_subscription.end_date,
         )
-        future_link = SubscriptionDevice.objects.create(
-            subscription=future_subscription,
-            device=device,
-            start_date=future_subscription.start_date,
-            end_date=future_subscription.end_date,
-            unassigned_at=now + timedelta(minutes=30),
-        )
         SubscriptionDevice.objects.filter(pk=current_link.pk).update(
             assigned_at=now - timedelta(days=2)
         )
-        SubscriptionDevice.objects.filter(pk=future_link.pk).update(
-            assigned_at=now + timedelta(minutes=10)
-        )
 
-        # A future-dated history row cannot displace the only open assignment.
+        # A scheduled assignment cannot overlap an open current assignment.
+        with self.assertRaises(ValidationError):
+            SubscriptionDevice.objects.create(
+                subscription=future_subscription,
+                device=device,
+                start_date=future_subscription.start_date,
+                end_date=future_subscription.end_date,
+                unassigned_at=now + timedelta(minutes=30),
+            )
+        device.refresh_from_db()
         self.assertEqual(device.active_subscription_link.pk, current_link.pk)
         self.assertTrue(device.is_data_active)
 
-    def test_newer_ended_assignment_blocks_older_legacy_open_link(self):
+    def test_newer_ended_assignment_cannot_overlap_older_closed_history(self):
         organization = Organization.objects.create(
             name='Ended Device Assignment Organization',
             code='ENDED-DEVICE-ASSIGNMENT',
@@ -875,23 +864,32 @@ class DeviceActiveAssignmentSelectionTests(TestCase):
             start_date=subscriptions[0].start_date,
             end_date=subscriptions[0].end_date,
         )
+        older_end = now - timedelta(days=1)
+        SubscriptionDevice.objects.filter(pk=older_link.pk).update(
+            assigned_at=now - timedelta(days=3),
+            unassigned_at=older_end,
+        )
         newer_link = SubscriptionDevice.objects.create(
             subscription=subscriptions[1],
             device=device,
             start_date=subscriptions[1].start_date,
             end_date=subscriptions[1].end_date,
-            unassigned_at=now - timedelta(seconds=1),
-        )
-        SubscriptionDevice.objects.filter(pk=older_link.pk).update(
-            assigned_at=now - timedelta(days=3),
         )
         SubscriptionDevice.objects.filter(pk=newer_link.pk).update(
-            assigned_at=now - timedelta(days=1),
+            assigned_at=older_end,
+            unassigned_at=now - timedelta(seconds=1),
         )
 
-        # A legacy older open row must not revive service after a newer
-        # assignment has already ended.
-        self.assertEqual(device.active_subscription_link.pk, older_link.pk)
+        # Reopening an older assignment would overlap the newer one. The
+        # database exclusion constraint must reject even a QuerySet update.
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                SubscriptionDevice.objects.filter(pk=older_link.pk).update(
+                    unassigned_at=None,
+                )
+
+        device.refresh_from_db()
+        self.assertIsNone(device.active_subscription_link)
         self.assertFalse(device.is_data_active)
 
 
@@ -1024,21 +1022,26 @@ class CustomerAccessTimelineAndContractTests(TestCase):
             )
             for index in (1, 2)
         ]
-        links = [
-            SubscriptionDevice.objects.create(
-                subscription=subscriptions[0],
-                device=device,
-                start_date=subscriptions[0].start_date,
-                end_date=subscriptions[0].end_date,
-            ),
-            SubscriptionDevice.objects.create(
-                subscription=subscriptions[1],
-                device=device,
-                start_date=subscriptions[1].start_date,
-                end_date=subscriptions[1].end_date,
-                unassigned_at=timezone.now() - timedelta(minutes=1),
-            ),
-        ]
+        first_link = SubscriptionDevice.objects.create(
+            subscription=subscriptions[0],
+            device=device,
+            start_date=subscriptions[0].start_date,
+            end_date=subscriptions[0].end_date,
+        )
+        historical_end = timezone.now() - timedelta(days=1)
+        SubscriptionDevice.objects.filter(pk=first_link.pk).update(
+            assigned_at=historical_end - timedelta(days=1),
+            unassigned_at=historical_end,
+        )
+        second_link = SubscriptionDevice.objects.create(
+            subscription=subscriptions[1],
+            device=device,
+            start_date=subscriptions[1].start_date,
+            end_date=subscriptions[1].end_date,
+        )
+        SubscriptionDevice.objects.filter(pk=second_link.pk).update(
+            assigned_at=historical_end,
+        )
 
         _close_active_link(device, operation=None)
 
@@ -1313,21 +1316,14 @@ class CustomerAccessTimelineAndContractTests(TestCase):
             ).filter(device=device).exists()
         )
 
-        # If the latest period later ends, the older stale period must not
-        # become active again for the previous branch.
+        # If the latest period later ends, the earlier closed branch
+        # period must not become active again.
         DeviceCustomerAccessPeriod.objects.filter(
             pk=second_period.pk
         ).update(ended_at=max(
             timezone.now() - timedelta(seconds=1),
             second_period.started_at,
         ))
-        DeviceCustomerAccessPeriod.objects.create(
-            device=device,
-            organization=organization,
-            branch=first_branch,
-            subscription=subscription,
-            started_at=second_period.started_at - timedelta(days=1),
-        )
         self.assertFalse(
             active_customer_access_periods(
                 organization_id=organization.pk,

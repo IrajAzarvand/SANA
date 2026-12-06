@@ -974,13 +974,16 @@ class PersonalDeviceAccessQueryTests(TestCase):
             end_date=today + timedelta(days=30),
             status='active',
         )
-        SubscriptionDevice.objects.create(
+        link = SubscriptionDevice.objects.create(
             subscription=subscription,
             device=device,
             start_date=link_start,
             end_date=link_end,
-            unassigned_at=ended_at if ended_at and ended_at < timezone.now() else None,
         )
+        link_update = {'assigned_at': started_at}
+        if ended_at and ended_at < timezone.now():
+            link_update['unassigned_at'] = ended_at
+        SubscriptionDevice.objects.filter(pk=link.pk).update(**link_update)
         DeviceCustomerAccessPeriod.objects.create(
             device=device,
             user=user,
@@ -1979,8 +1982,9 @@ class PersonalLifecycleEventAccessTests(TestCase):
             user=self.user,
             imei='860000000000204',
         )
+        link.assigned_at = event.event_date - timedelta(minutes=2)
         link.unassigned_at = event.event_date - timedelta(minutes=1)
-        link.save(update_fields=['unassigned_at'])
+        link.save(update_fields=['assigned_at', 'unassigned_at'])
 
         self.assertEqual(self.get_visible_event_ids(self.user), set())
 
@@ -2369,30 +2373,31 @@ class OrganizationReportContractLinkConsistencyTests(TestCase):
             end_date=today + timedelta(days=30),
             status='active',
         )
+        # Create the older, already-ended assignment first so the later
+        # open assignment remains a non-overlapping interval.
+        second_link = SubscriptionDevice.objects.create(
+            subscription=second_contract,
+            device=device,
+            start_date=second_contract.start_date,
+            end_date=second_contract.end_date,
+        )
+        SubscriptionDevice.objects.filter(pk=second_link.pk).update(
+            assigned_at=now - timedelta(days=12),
+            unassigned_at=now - timedelta(days=11),
+        )
         first_link = SubscriptionDevice.objects.create(
             subscription=first_contract,
             device=device,
             start_date=first_contract.start_date,
             end_date=first_contract.end_date,
         )
-        second_link = SubscriptionDevice.objects.create(
-            subscription=second_contract,
-            device=device,
-            start_date=second_contract.start_date,
-            end_date=second_contract.end_date,
-            unassigned_at=now - timedelta(minutes=1),
+        SubscriptionDevice.objects.filter(pk=first_link.pk).update(
+            assigned_at=now - timedelta(days=10)
         )
 
         # The closed link belongs to an older assignment event. The first
         # contract is therefore still the latest started assignment and must
         # remain the exact contract backing this access period.
-
-        SubscriptionDevice.objects.filter(pk=first_link.pk).update(
-            assigned_at=now - timedelta(days=10)
-        )
-        SubscriptionDevice.objects.filter(pk=second_link.pk).update(
-            assigned_at=now - timedelta(days=12)
-        )
         access_started_at = now - timedelta(days=8)
         DeviceCustomerAccessPeriod.objects.create(
             device=device,
