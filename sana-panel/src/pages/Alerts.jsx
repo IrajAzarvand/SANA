@@ -32,7 +32,6 @@ const eventTypes = {
   alarm: { label: 'هشدار دستگاه', severity: 'critical', message: 'هشدار توسط خود دستگاه ارسال شد' },
   ignitionOn: { label: 'روشن شدن سوئیچ', severity: 'info', message: 'سوئیچ خودرو روشن شد' },
   ignitionOff: { label: 'خاموش شدن سوئیچ', severity: 'info', message: 'سوئیچ خودرو خاموش شد' },
-  maintenance: { label: 'یادآوری سرویس', severity: 'warning', message: 'موعد سرویس دوره‌ای فرا رسیده است' },
   driverChanged: { label: 'تغییر راننده', severity: 'info', message: 'راننده دستگاه تغییر کرد' },
   media: { label: 'رسانه جدید', severity: 'info', message: 'رسانه‌ای از دستگاه دریافت شد' },
 };

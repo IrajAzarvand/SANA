@@ -638,7 +638,6 @@ const personalNotificationTypes = [
   { id: 'alarm', label: 'هشدار دستگاه', description: 'هشدار ارسال‌شده از خود دستگاه' },
   { id: 'ignitionOn', label: 'روشن شدن سوئیچ', description: 'روشن شدن سوئیچ خودرو' },
   { id: 'ignitionOff', label: 'خاموش شدن سوئیچ', description: 'خاموش شدن سوئیچ خودرو' },
-  { id: 'maintenance', label: 'یادآوری سرویس', description: 'رویداد سرویس دوره‌ای در صورت ثبت در Traccar' },
   { id: 'driverChanged', label: 'تغییر راننده', description: 'تغییر راننده دستگاه' },
   { id: 'media', label: 'رسانه جدید', description: 'دریافت رسانه از دستگاه' },
 ];

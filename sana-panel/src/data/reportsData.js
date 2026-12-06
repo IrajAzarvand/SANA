@@ -56,15 +56,6 @@ export const reportTypes = [
     category: 'فنی',
   },
   {
-    id: 'maintenance',
-    title: 'تعمیر و نگهداری',
-    description: 'تاریخچه سرویس‌ها، تعمیرات و هزینه‌های نگهداری',
-    icon: 'wrench',
-    color: 'warning',
-    format: ['PDF', 'Excel'],
-    category: 'فنی',
-  },
-  {
     id: 'geofence',
     title: 'ورود و خروج محدوده‌ها',
     description: 'لیست ورود و خروج خودروها به محدوده‌های تعریف‌شده',

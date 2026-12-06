@@ -10,7 +10,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import User
 from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
-from .models import Device, DeviceAlertState, DeviceCustomerAccessPeriod, DeviceLifecycleEvent, Vehicle
+from .models import Device, DeviceAlertState, DeviceCustomerAccessPeriod, DeviceLifecycleEvent, PersonalAlertPreference, Vehicle
 from types import SimpleNamespace
 
 from .traccar_api import TraccarAPIError, traccar_device_events, traccar_device_positions, traccar_devices
@@ -766,6 +766,44 @@ class PersonalAlertPreferencesSecurityTests(SimpleTestCase):
 
 
 class BranchManagerAlertPreferencesTests(TestCase):
+    def test_legacy_maintenance_preference_is_hidden_and_cannot_be_saved(self):
+        from rest_framework.test import APIClient
+
+        organization = Organization.objects.create(
+            name='Branch Maintenance Preference Org',
+            code='BR-MAINT-PREF',
+        )
+        branch = Branch.objects.create(
+            organization=organization,
+            name='Branch Maintenance Preference',
+            code='BR-MAINT-PREF',
+        )
+        manager = User.objects.create_user(
+            username='branch_maintenance_preference',
+            password='test-password',
+            role='branch_manager',
+            account_type='organization',
+            organization=organization,
+            branch=branch,
+        )
+        PersonalAlertPreference.objects.create(
+            user=manager,
+            disabled_event_types=['maintenance', 'deviceOffline'],
+        )
+        client = APIClient()
+        client.force_authenticate(user=manager)
+
+        response = client.get('/api/devices/alert-preferences/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, {'disabled_event_types': ['deviceOffline']})
+
+        rejected = client.put(
+            '/api/devices/alert-preferences/',
+            {'disabled_event_types': ['maintenance']},
+            format='json',
+        )
+        self.assertEqual(rejected.status_code, 400)
+
     def test_branch_manager_can_read_and_update_own_alert_preferences(self):
         from rest_framework.test import APIClient
 
@@ -1369,6 +1407,60 @@ class PersonalTraccarAlertsTests(TestCase):
         self.assertEqual(response.data['results'][0]['id'], '701')
         self.assertEqual(response.data['results'][0]['status'], 'unread')
         self.assertEqual(fetch_events.call_args.args[0], [42])
+
+    @patch('fleet.views.traccar_device_events')
+    @patch('fleet.views.traccar_devices')
+    def test_maintenance_events_and_legacy_states_are_excluded(
+        self, list_devices, fetch_events
+    ):
+        event_time = timezone.now().replace(microsecond=0)
+        legacy_state = DeviceAlertState.objects.create(
+            user=self.user,
+            device=self.device,
+            event_key=f'gps:{self.device.pk}:706',
+            notification_type='gps',
+            traccar_event_id='706',
+            event_type='maintenance',
+            event_time=event_time,
+            status='unread',
+        )
+        list_devices.return_value = [{'id': 42, 'uniqueId': self.device.imei}]
+        fetch_events.return_value = [{
+            'id': 706,
+            'deviceId': 42,
+            'type': 'maintenance',
+            'eventTime': event_time.isoformat(),
+            'attributes': {},
+        }]
+
+        request = APIRequestFactory().get('/api/devices/alerts/')
+        force_authenticate(request, user=self.user)
+        response = DeviceViewSet.as_view({'get': 'alerts'})(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['results'], [])
+        self.assertEqual(response.data['counts']['all_total'], 0)
+        self.assertEqual(response.data['counts']['unread_total'], 0)
+
+        mark_all_request = APIRequestFactory().post(
+            '/api/devices/alerts/', {'mark_all': True}, format='json'
+        )
+        force_authenticate(mark_all_request, user=self.user)
+        mark_all_response = DeviceViewSet.as_view({'post': 'alerts'})(mark_all_request)
+        self.assertEqual(mark_all_response.status_code, 200)
+        self.assertEqual(mark_all_response.data['updated'], 0)
+
+        legacy_state.refresh_from_db()
+        self.assertEqual(legacy_state.status, 'unread')
+
+        mark_one_request = APIRequestFactory().post(
+            '/api/devices/alerts/',
+            {'device_id': self.device.pk, 'event_id': '706', 'status': 'read'},
+            format='json',
+        )
+        force_authenticate(mark_one_request, user=self.user)
+        mark_one_response = DeviceViewSet.as_view({'post': 'alerts'})(mark_one_request)
+        self.assertEqual(mark_one_response.status_code, 404)
 
     @patch('fleet.views.traccar_device_events')
     @patch('fleet.views.traccar_devices')
