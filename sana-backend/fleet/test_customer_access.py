@@ -155,13 +155,13 @@ class ContractBackedDeviceAccessTests(TestCase):
             device=device,
             start_date=newer.start_date,
             end_date=newer.end_date,
-            unassigned_at=now - timedelta(minutes=1),
         )
         SubscriptionDevice.objects.filter(pk=authorized_link.pk).update(
             assigned_at=now - timedelta(days=2)
         )
         SubscriptionDevice.objects.filter(pk=newer_link.pk).update(
-            assigned_at=now - timedelta(days=1)
+            assigned_at=now - timedelta(days=1),
+            unassigned_at=now - timedelta(minutes=1),
         )
         DeviceCustomerAccessPeriod.objects.create(
             device=device,
