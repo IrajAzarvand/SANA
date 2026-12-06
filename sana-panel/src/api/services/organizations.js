@@ -62,6 +62,11 @@ export const branchesAPI = {
     return response.data;
   },
 
+  patch: async (id, data) => {
+    const response = await apiClient.patch(`/branches/${id}/`, data);
+    return response.data;
+  },
+
   delete: async (id) => {
     await apiClient.delete(`/branches/${id}/`);
   },
