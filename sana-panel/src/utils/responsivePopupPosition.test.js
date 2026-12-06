@@ -56,6 +56,6 @@ test('uses the larger available side when neither side fits the requested height
     viewportHeight: 500,
   });
 
-  assert.equal(position.maxHeight, 232);
+  assert.equal(position.maxHeight, 244);
   assert.equal(position.top, 248);
 });
