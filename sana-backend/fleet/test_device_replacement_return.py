@@ -391,6 +391,31 @@ class TemporaryReplacementReturnApiTests(TestCase):
             replacement_device=self.replacement,
         ).returned_at)
 
+    def test_return_operation_rejects_non_temporary_replacement_type(self):
+        self.start_temporary_replacement()
+        before_operations = DeviceOperation.objects.count()
+        before_events = DeviceLifecycleEvent.objects.count()
+
+        response = self.client.post(
+            '/api/device-operations/',
+            {
+                'device': self.source.pk,
+                'replacement_device': self.replacement.pk,
+                'operation_type': 'return_replacement',
+                'replacement_type': 'permanent_replacement',
+                'reason': 'repair',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(DeviceOperation.objects.count(), before_operations)
+        self.assertEqual(DeviceLifecycleEvent.objects.count(), before_events)
+        self.assertIsNone(DeviceReplacementRelation.objects.get(
+            source_device=self.source,
+            replacement_device=self.replacement,
+        ).returned_at)
+
     def test_multiple_pending_temporary_replacements_require_manual_review(self):
         self.start_temporary_replacement()
         second_replacement = Device.objects.create(
