@@ -41,6 +41,39 @@ from .customer_access import active_customer_access_periods, active_personal_con
 
 
 
+def paginate_alert_results(request, results, counts):
+    """Return bounded alert pages when requested, preserving legacy callers."""
+    if 'page' not in request.query_params and 'page_size' not in request.query_params:
+        return Response({'results': results, 'counts': counts})
+
+    try:
+        page = int(request.query_params.get('page', 1))
+        page_size = int(request.query_params.get('page_size', 20))
+    except (TypeError, ValueError):
+        return Response({'detail': 'شماره صفحه و اندازه صفحه باید عدد صحیح باشند.'}, status=400)
+
+    if page < 1 or page_size < 1:
+        return Response({'detail': 'شماره صفحه و اندازه صفحه باید بزرگ‌تر از صفر باشند.'}, status=400)
+
+    page_size = min(page_size, 100)
+    total = len(results)
+    total_pages = (total + page_size - 1) // page_size
+    start = (page - 1) * page_size
+    end = start + page_size
+    return Response({
+        'results': results[start:end],
+        'counts': counts,
+        'pagination': {
+            'count': total,
+            'page': page,
+            'page_size': page_size,
+            'total_pages': total_pages,
+            'next': page + 1 if end < total else None,
+            'previous': page - 1 if page > 1 and total else None,
+        },
+    })
+
+
 
 def traccar_position_timestamp(position):
     """Return only Traccar's server-side receipt time.
@@ -923,10 +956,11 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 customer_access_periods__in=access_scope,
             ).distinct().select_related('vehicle'))
         if not devices:
-            return Response({'results': [], 'counts': {
+            empty_counts = {
                 'all': 0, 'all_total': 0, 'unread': 0, 'unread_total': 0,
                 'read': 0, 'reviewed': 0, 'resolved': 0,
-            }})
+            }
+            return paginate_alert_results(request, [], empty_counts)
 
         authorized_device_ids = [device.pk for device in devices]
         if request.user.is_personal_user or request.user.is_branch_manager:
@@ -1062,10 +1096,11 @@ class DeviceViewSet(viewsets.ModelViewSet):
 
             if not device_context:
                 persisted_counts = get_persisted_alert_counts()
-                return Response({'results': [], 'counts': {
+                empty_counts = {
                     'all': 0, **persisted_counts, 'unread': 0,
                     'read': 0, 'reviewed': 0, 'resolved': 0,
-                }})
+                }
+                return paginate_alert_results(request, [], empty_counts)
 
             traccar_by_unique_id = {
                 str(item.get('uniqueId') or '').strip(): item
@@ -1297,7 +1332,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
             'reviewed': sum(item['status'] == 'reviewed' for item in results),
             'resolved': sum(item['is_resolved'] for item in results),
         }
-        return Response({'results': results, 'counts': counts})
+        return paginate_alert_results(request, results, counts)
 
     @action(detail=False, methods=['get'], url_path='report-history', throttle_classes=[ScopedRateThrottle], throttle_scope='personal_report_history')
     def report_history(self, request):

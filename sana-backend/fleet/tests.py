@@ -7,6 +7,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.request import Request
 
 from accounts.models import User
 from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
@@ -23,6 +24,7 @@ from .views import (
     traccar_position_protocol,
     traccar_position_timestamp,
     traccar_connection_status,
+    paginate_alert_results,
 )
 from .serializers import BranchManagerDeviceSerializer, DeviceListSerializer
 from .views import VehicleViewSet
@@ -2600,3 +2602,48 @@ class VehicleBranchCompanyBoundaryTests(TestCase):
         self.assertEqual(response.status_code, 400)
         vehicle.refresh_from_db()
         self.assertEqual(vehicle.organization_id, self.company_a.pk)
+
+
+
+class GpsAlertPaginationTests(SimpleTestCase):
+    def test_requested_page_returns_only_its_bounded_slice_and_metadata(self):
+        request = Request(APIRequestFactory().get(
+            '/api/devices/alerts/?page=3&page_size=2'
+        ))
+        items = [{'id': value} for value in range(5)]
+
+        response = paginate_alert_results(request, items, {'all_total': 5})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item['id'] for item in response.data['results']], [4])
+        self.assertEqual(response.data['pagination'], {
+            'count': 5,
+            'page': 3,
+            'page_size': 2,
+            'total_pages': 3,
+            'next': None,
+            'previous': 2,
+        })
+
+    def test_legacy_request_keeps_unpaginated_response_shape(self):
+        request = Request(APIRequestFactory().get('/api/devices/alerts/'))
+        items = [{'id': value} for value in range(3)]
+
+        response = paginate_alert_results(request, items, {'all_total': 3})
+
+        self.assertEqual(response.data['results'], items)
+        self.assertNotIn('pagination', response.data)
+
+    def test_page_size_is_capped_and_invalid_values_are_rejected(self):
+        request = Request(APIRequestFactory().get(
+            '/api/devices/alerts/?page=1&page_size=1000'
+        ))
+        response = paginate_alert_results(request, [{'id': 1}], {})
+
+        self.assertEqual(response.data['pagination']['page_size'], 100)
+
+        invalid_request = Request(APIRequestFactory().get(
+            '/api/devices/alerts/?page=-1&page_size=10'
+        ))
+        invalid_response = paginate_alert_results(invalid_request, [], {})
+        self.assertEqual(invalid_response.status_code, 400)
