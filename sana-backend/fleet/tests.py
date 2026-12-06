@@ -1410,6 +1410,47 @@ class PersonalTraccarAlertsTests(TestCase):
 
     @patch('fleet.views.traccar_device_events')
     @patch('fleet.views.traccar_devices')
+    def test_alert_response_exposes_traccar_event_metadata_and_all_attributes(
+        self, list_devices, fetch_events
+    ):
+        event_time = timezone.now().replace(microsecond=0)
+        attributes = {
+            'alarm': 'sos',
+            'ignition': True,
+            'sat': 12,
+            'io200': 0,
+            'customProtocolValue': {'nested': ['raw', 7]},
+        }
+        list_devices.return_value = [{'id': 42, 'uniqueId': self.device.imei}]
+        fetch_events.return_value = [{
+            'id': 707,
+            'deviceId': 42,
+            'type': 'alarm',
+            'eventTime': event_time.isoformat(),
+            'positionId': 9001,
+            'geofenceId': 17,
+            'maintenanceId': 23,
+            'attributes': attributes,
+        }]
+        request = APIRequestFactory().get('/api/devices/alerts/')
+        force_authenticate(request, user=self.user)
+
+        response = DeviceViewSet.as_view({'get': 'alerts'})(request)
+
+        self.assertEqual(response.status_code, 200)
+        event = response.data['results'][0]
+        self.assertEqual(event['traccar_device_id'], 42)
+        self.assertEqual(event['position_id'], 9001)
+        self.assertEqual(event['geofence_id'], 17)
+        self.assertEqual(event['maintenance_id'], 23)
+        self.assertEqual(event['attributes'], attributes)
+        state = DeviceAlertState.objects.get(
+            user=self.user, device=self.device, traccar_event_id='707'
+        )
+        self.assertFalse(hasattr(state, 'attributes'))
+
+    @patch('fleet.views.traccar_device_events')
+    @patch('fleet.views.traccar_devices')
     def test_maintenance_events_and_legacy_states_are_excluded(
         self, list_devices, fetch_events
     ):

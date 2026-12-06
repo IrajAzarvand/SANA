@@ -10,6 +10,7 @@ import { notificationsAPI } from '../api/services/fleet';
 import { formatJalaliDateTime } from '../utils/dateUtils';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { resolveGpsAlertSeverity } from '../utils/alertSeverity';
+import { buildTraccarEventDetails } from '../utils/traccarAttributes';
 
 const eventTypes = {
   commandResult: { label: 'نتیجه اجرای فرمان', severity: 'info', message: 'نتیجه اجرای فرمان دستگاه دریافت شد' },
@@ -78,6 +79,7 @@ function presentGpsEvent(alert) {
     title: config.label,
     message,
     detail: details.join(' • '),
+    event_details: buildTraccarEventDetails(alert),
     vehicle: alert.vehicle_plate || 'خودرو بدون پلاک',
     created_at: alert.event_time,
     is_read: alert.status !== 'unread',
@@ -149,6 +151,23 @@ function NotificationCard({ item, personal, busy, onRead, onReview, onResolve, o
           </div>
           <p className="mt-2 whitespace-pre-line text-sm leading-6 text-text-secondary">{item.message}</p>
           {item.detail && <p className="mt-1 text-xs leading-5 text-text-muted">{item.detail}</p>}
+          {isGps && item.event_details?.length > 0 && (
+            <details className="mt-3 rounded-lg border border-border-base bg-bg-hover/40 px-3 py-2">
+              <summary className="cursor-pointer text-xs font-medium text-text-secondary">
+                جزئیات کامل رویداد Traccar ({item.event_details.length})
+              </summary>
+              <dl className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {item.event_details.map((entry) => (
+                  <div key={entry.id} className="min-w-0 rounded-md bg-bg-elevated px-3 py-2">
+                    <dt className="text-[11px] text-text-muted">
+                      {entry.label} <span dir="ltr" className="font-mono">({entry.key})</span>
+                    </dt>
+                    <dd dir="auto" className="mt-1 whitespace-pre-wrap break-words text-xs text-text-primary">{entry.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-muted">
             {item.vehicle && <span className="font-medium text-text-secondary">{item.vehicle}</span>}
             {item.vehicle && <span className="text-border-base">•</span>}
@@ -280,8 +299,13 @@ export default function Alerts() {
       if (category !== 'all' && item.category !== category) return false;
       if (readFilter === 'unread' && item.is_read) return false;
       if (readFilter === 'read' && !item.is_read) return false;
-      if (query && ![item.title, item.message, item.detail, item.vehicle]
-        .filter(Boolean).some((value) => String(value).toLocaleLowerCase('fa').includes(query))) return false;
+      if (query && ![
+        item.title,
+        item.message,
+        item.detail,
+        item.vehicle,
+        ...(item.event_details || []).flatMap((entry) => [entry.label, entry.key, entry.value]),
+      ].filter(Boolean).some((value) => String(value).toLocaleLowerCase('fa').includes(query))) return false;
       return true;
     });
   }, [items, category, readFilter, search]);
