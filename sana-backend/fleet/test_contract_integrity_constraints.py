@@ -757,6 +757,7 @@ class ContractIntegrityDatabaseConstraintTests(TestCase):
             [
                 'return_for_repair',
                 'return_to_warehouse',
+                'return_replacement',
                 'temporary_replacement',
                 'permanent_replacement',
                 'lost',
