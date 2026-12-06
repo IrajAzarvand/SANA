@@ -405,7 +405,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
     && !relation.returned_at
   ));
   const canReturnTemporaryReplacement = historyDevice?.management_status === 'in_repair'
-    && pendingTemporaryReplacements.length > 0;
+    && pendingTemporaryReplacements.length === 1;
   const canAddFollowUpReplacement = ['faulty', 'in_repair', 'lost', 'stolen'].includes(historyDevice?.management_status)
     && pendingTemporaryReplacements.length === 0;
   const canReturnToWarehouse = ['installed', 'active', 'ready', 'disconnected'].includes(historyDevice?.management_status);
@@ -702,6 +702,11 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
             {isSiteAdmin && (
               <>
                 <div className="border-t border-border-base pt-4">
+                  {pendingTemporaryReplacements.length > 1 && (
+                    <p className="mb-3 text-xs text-warning">
+                      برای این دستگاه بیش از یک جایگزینی موقتِ باز ثبت شده است؛ پیش از بازگشت، سوابق باید توسط مدیر سامانه بررسی شود.
+                    </p>
+                  )}
                   <form onSubmit={handleDeviceOperation} className="space-y-4">
                     <div className="flex items-center gap-2 text-sm font-semibold text-text-primary">
                       <RotateCcw size={16} />عملیات دستگاه
