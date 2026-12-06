@@ -2380,7 +2380,6 @@ class OrganizationReportContractLinkConsistencyTests(TestCase):
             device=device,
             start_date=second_contract.start_date,
             end_date=second_contract.end_date,
-            unassigned_at=now - timedelta(minutes=1),
         )
 
         # The closed link belongs to an older assignment event. The first
@@ -2391,7 +2390,8 @@ class OrganizationReportContractLinkConsistencyTests(TestCase):
             assigned_at=now - timedelta(days=10)
         )
         SubscriptionDevice.objects.filter(pk=second_link.pk).update(
-            assigned_at=now - timedelta(days=12)
+            assigned_at=now - timedelta(days=12),
+            unassigned_at=now - timedelta(minutes=1),
         )
         access_started_at = now - timedelta(days=8)
         DeviceCustomerAccessPeriod.objects.create(
