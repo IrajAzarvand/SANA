@@ -12,6 +12,7 @@ import {
   todayJalali,
   JALALI_WEEKDAYS,
 } from '../utils/dateUtils';
+import { getResponsivePopupPosition } from '../utils/responsivePopupPosition';
 
 function getFirstWeekdayOfMonth(jy, jm) {
   const g = toGregorian(`${jy}/${String(jm).padStart(2, '0')}/01`);
@@ -100,25 +101,13 @@ export default function JalaliDatePicker({
 
     const updatePosition = () => {
       const rect = inputRef.current.getBoundingClientRect();
-      const popupWidth = 300;
-      const popupHeight = showTime ? 440 : 380;
-
-      // موقعیت افقی: راست‌چین
-      let left = rect.right - popupWidth;
-      if (left < 8) left = 8;
-      if (left + popupWidth > window.innerWidth - 8) {
-        left = window.innerWidth - popupWidth - 8;
-      }
-
-      // موقعیت عمودی: زیر input
-      let top = rect.bottom + 8;
-      // اگه فضای پایین نبود، بالا نشون بده
-      if (top + popupHeight > window.innerHeight - 8) {
-        const above = rect.top - popupHeight - 8;
-        if (above > 8) top = above;
-      }
-
-      setPopupPos({ top, left });
+      const position = getResponsivePopupPosition({
+        anchorRect: rect,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        popupHeight: showTime ? 440 : 380,
+      });
+      setPopupPos(position);
     };
 
     updatePosition();
@@ -236,8 +225,8 @@ export default function JalaliDatePicker({
   const popupContent = open ? createPortal(
     <div
       ref={popupRef}
-      className="fixed bg-bg-elevated border border-border-base rounded-card shadow-2xl p-3 w-[300px]"
-      style={{ top: popupPos.top, left: popupPos.left, zIndex: 99999 }}
+      className="fixed w-[min(300px,calc(100vw-16px))] overflow-y-auto overscroll-contain bg-bg-elevated border border-border-base rounded-card shadow-2xl p-3"
+      style={{ top: popupPos.top, left: popupPos.left, width: popupPos.width, maxHeight: popupPos.maxHeight, zIndex: 99999 }}
       dir="rtl"
     >
       {/* هدر */}
