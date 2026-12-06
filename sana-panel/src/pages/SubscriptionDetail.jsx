@@ -1316,7 +1316,7 @@ export default function SubscriptionDetail() {
                             <div key={item.device_id} className="p-3 rounded-xl border border-border-base bg-bg-elevated">
                               <div data-latin-digits="true" className="text-xs font-mono text-text-primary">{item.device_imei || 'دستگاه بدون دسترسی'}</div>
                               <div className="text-[10px] text-text-muted mt-1">
-                                {item.device_model || 'بدون مدل'} · شعبه: {item.branch_name || '—'} · خودرو: {item.vehicle_plate || '—'}
+                                {item.device_model || 'بدون مدل'} · شعبه: {item.branch_name || '—'} · خودرو: <span data-latin-digits="true">{item.vehicle_plate || '—'}</span>
                               </div>
                               <div className="text-[10px] text-text-muted mt-1">
                                 بازه اتصال: {toJalali(item.device_start_date)} تا {toJalali(item.device_end_date)} · تاریخ تصویر: {toJalali(item.as_of)}
