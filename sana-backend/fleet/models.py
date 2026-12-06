@@ -29,6 +29,9 @@ def _assert_no_overlapping_device_period(
         queryset = queryset.exclude(pk=exclude_pk)
     queryset = queryset.filter(
         models.Q(**{f'{end_field}__isnull': True})
+        | models.Q(**{f'{end_field}__gt': models.F(start_field)})
+    ).filter(
+        models.Q(**{f'{end_field}__isnull': True})
         | models.Q(**{f'{end_field}__gt': started_at})
     )
     if ended_at is not None:
