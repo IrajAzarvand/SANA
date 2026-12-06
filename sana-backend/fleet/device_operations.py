@@ -1287,6 +1287,10 @@ def execute_device_operation(
             raise ValidationError({'device': 'رویداد ارسال دستگاه اصلی برای تعمیر پیدا نشد.'})
 
         subscription = repair_event.subscription
+        if active_link is not None and active_link.subscription_id != getattr(subscription, 'pk', None):
+            raise ValidationError({
+                'subscription': 'دستگاه اصلی پس از شروع تعمیر به قرارداد دیگری متصل شده است؛ بازگشت خودکار مجاز نیست.'
+            })
         if subscription is not None:
             subscription = subscription.__class__.objects.select_for_update().get(pk=subscription.pk)
             operation.subscription = subscription
