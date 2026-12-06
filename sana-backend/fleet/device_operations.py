@@ -1422,6 +1422,8 @@ def execute_device_operation(
             ).values_list('started_at', flat=True)
         )
         returned_at = max([returned_at, *assignment_times, *access_times])
+        operation.performed_at = returned_at
+        operation.save(update_fields=['performed_at'])
 
         old_replacement_vehicle = replacement_device.vehicle
         old_replacement_branch = replacement_device.branch
