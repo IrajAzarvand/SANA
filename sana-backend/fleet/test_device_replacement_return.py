@@ -161,6 +161,22 @@ class TemporaryReplacementReturnApiTests(TestCase):
         self.assertEqual(response.data['id'], operation.pk)
         self.assertEqual(operation.new_status, 'installed')
 
+        relation_response = self.client.get(
+            '/api/device-replacement-relations/',
+            {'device': self.source.pk},
+        )
+        self.assertEqual(relation_response.status_code, 200, relation_response.data)
+        relation_rows = (
+            relation_response.data['results']
+            if isinstance(relation_response.data, dict) and 'results' in relation_response.data
+            else relation_response.data
+        )
+        serialized_relation = next(item for item in relation_rows if item['id'] == relation.pk)
+        self.assertIsNotNone(serialized_relation['returned_at'])
+        self.assertEqual(serialized_relation['returned_by'], self.admin.pk)
+        self.assertEqual(serialized_relation['returned_by_name'], self.admin.full_name)
+        self.assertEqual(serialized_relation['return_operation'], operation.pk)
+
         repaired_event = DeviceLifecycleEvent.objects.get(
             device=self.source,
             device_operation=operation,
