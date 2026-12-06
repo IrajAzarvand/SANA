@@ -756,6 +756,14 @@ def execute_device_operation(
             )
 
     elif operation_type in {'temporary_replacement', 'permanent_replacement'}:
+        if DeviceReplacementRelation.objects.filter(
+            source_device=device,
+            replacement_type='temporary_repair',
+            returned_at__isnull=True,
+        ).exists():
+            raise ValidationError({
+                'device': 'تا زمانی که دستگاه جایگزین موقت بازنگشته است، جایگزینی دیگری برای این دستگاه مجاز نیست.'
+            })
         if device.management_status not in {'faulty', 'in_repair', 'lost', 'stolen'}:
             raise ValidationError({
                 'device': 'فقط دستگاه خراب، گمشده یا سرقت‌شده می‌تواند بعداً جایگزین دریافت کند.'
@@ -1153,6 +1161,14 @@ def execute_device_operation(
         )
 
     elif operation_type == 'return_to_warehouse':
+        if DeviceReplacementRelation.objects.filter(
+            replacement_device=device,
+            replacement_type='temporary_repair',
+            returned_at__isnull=True,
+        ).exists():
+            raise ValidationError({
+                'device': 'این دستگاه جایگزین موقت است؛ بازگشت آن باید هم‌زمان با ثبت اتمام تعمیر دستگاه اصلی انجام شود.'
+            })
         allowed_source_statuses = {'installed', 'active', 'ready', 'disconnected'}
         if device.management_status not in allowed_source_statuses:
             raise ValidationError({
