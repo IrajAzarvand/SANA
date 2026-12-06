@@ -229,7 +229,12 @@ export default function CompanyDashboard({ stats, onRefresh }) {
             <Link to="/panel/branches" className="mt-4 inline-flex text-xs font-medium text-brand-400">ثبت یا مدیریت شعبه‌ها</Link>
           </div>
         ) : filteredBranches.length === 0 ? (
-          <div className="rounded-2xl border border-border-base bg-bg-elevated p-8 text-center text-sm text-text-muted">شعبه‌ای با این نام یا کد پیدا نشد.</div>
+          <div className="rounded-2xl border border-border-base bg-bg-elevated p-8 text-center">
+            <p className="text-sm text-text-muted">شعبه‌ای با این نام یا کد پیدا نشد.</p>
+            <button type="button" onClick={() => setSearch('')} className="mt-3 rounded-lg border border-border-base px-3 py-2 text-xs font-medium text-brand-400 transition-colors hover:bg-bg-hover">
+              پاک کردن جستجو
+            </button>
+          </div>
         ) : (
           <div className="space-y-3">
             {filteredBranches.map((branch) => {
