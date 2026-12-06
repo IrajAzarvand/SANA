@@ -250,7 +250,7 @@ export default function Branches() {
               hasRecords: Boolean(branches?.length),
               hasFilters: Boolean(search.trim() || filterOrg),
             })}
-            action={(search || filterOrg) ? (
+            action={(search.trim() || filterOrg) ? (
               <Button variant="secondary" size="sm" onClick={() => { setSearch(''); setFilterOrg(''); }}>
                 پاک کردن جستجو و فیلترها
               </Button>
