@@ -1,5 +1,8 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import RangeOperators
+from django.contrib.postgres.fields.ranges import RangeBoundary
 from django.db import models, transaction
 from django.utils import timezone
 
@@ -369,6 +372,21 @@ class SubscriptionDevice(models.Model):
                 condition=models.Q(unassigned_at__isnull=True),
                 name='sub_device_one_open_link',
             ),
+            ExclusionConstraint(
+                name='sub_device_assignment_no_overlap',
+                expressions=[
+                    ('device', RangeOperators.EQUAL),
+                    (
+                        models.Func(
+                            models.F('assigned_at'),
+                            models.F('unassigned_at'),
+                            RangeBoundary(),
+                            function='TSTZRANGE',
+                        ),
+                        RangeOperators.OVERLAPS,
+                    ),
+                ],
+            ),
         ]
 
     def __str__(self):
@@ -396,27 +414,35 @@ class SubscriptionDevice(models.Model):
         return (self.end_date - today).days
 
     def save(self, *args, **kwargs):
-        # Serialize assignments per device so concurrent requests cannot
-        # silently create two new open contract links.
-        with transaction.atomic():
-            is_new_open_assignment = self.unassigned_at is None and self.pk is None
-            if self.pk is not None and self.unassigned_at is None:
-                previous_unassigned_at = SubscriptionDevice.objects.filter(
-                    pk=self.pk
-                ).values_list('unassigned_at', flat=True).first()
-                is_new_open_assignment = previous_unassigned_at is not None
+        # The technical assignment interval (assigned_at/unassigned_at), not
+        # the contract's legal start_date/end_date, determines whether two
+        # customers held the same device at the same time.
+        interval_start = self.assigned_at or timezone.now()
+        if self.unassigned_at is not None and self.unassigned_at < interval_start:
+            raise ValidationError('زمان پایان تخصیص نمی‌تواند قبل از زمان شروع آن باشد.')
 
-            if is_new_open_assignment:
-                device_model = self._meta.get_field('device').remote_field.model
-                device_model.objects.select_for_update().get(pk=self.device_id)
-                active_links = SubscriptionDevice.objects.filter(
-                    device_id=self.device_id,
-                    unassigned_at__isnull=True,
-                ).exclude(pk=self.pk)
-                if active_links.exists():
-                    raise ValidationError(
-                        'این دستگاه هنوز به یک اتصال قرارداد باز متصل است؛ ابتدا انتقال یا پایان اتصال قبلی را از عملیات رسمی انجام دهید.'
-                    )
+        with transaction.atomic():
+            device_model = self._meta.get_field('device').remote_field.model
+            # Lock every write, including historical edits, so validation is
+            # serialized with concurrent assignments for this device.
+            device_model.objects.select_for_update().get(pk=self.device_id)
+
+            overlaps = SubscriptionDevice.objects.filter(
+                device_id=self.device_id,
+            ).exclude(pk=self.pk)
+            overlaps = overlaps.filter(
+                models.Q(unassigned_at__isnull=True)
+                | models.Q(unassigned_at__gt=interval_start)
+            )
+            if self.unassigned_at is not None and self.unassigned_at > interval_start:
+                overlaps = overlaps.filter(assigned_at__lt=self.unassigned_at)
+            elif self.unassigned_at is not None:
+                overlaps = overlaps.none()
+
+            if overlaps.exists():
+                raise ValidationError(
+                    'بازه زمانی تخصیص این دستگاه با یکی از تخصیص‌های قبلی یا بعدی هم‌پوشانی دارد.'
+                )
 
             super().save(*args, **kwargs)
             # Contract dates are legal dates; device assignment windows must
