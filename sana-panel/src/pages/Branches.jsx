@@ -34,15 +34,6 @@ export default function Branches() {
 
   const { user: currentUser, isSiteAdmin, isMainUser } = useAuth();
   const mainUserOrganization = currentUser?.organization?.id ?? currentUser?.organization ?? '';
-  const canSaveBranch = canSubmitBranchForm({
-    saving,
-    isSiteAdmin,
-    isMainUser,
-    organizationsLoading,
-    organizationsError,
-    selectedOrganization: form.organization,
-    mainUserOrganization,
-  });
 
   // دریافت شعبه‌ها
   const fetchBranches = useCallback(async () => {
@@ -59,6 +50,16 @@ export default function Branches() {
     error: organizationsError,
     refetch: refetchOrganizations,
   } = useApi(fetchOrgs, []);
+
+  const canSaveBranch = canSubmitBranchForm({
+    saving,
+    isSiteAdmin,
+    isMainUser,
+    organizationsLoading,
+    organizationsError,
+    selectedOrganization: form.organization,
+    mainUserOrganization,
+  });
 
   // اگه Main User بود، توی فرم، سازمانش رو پیش‌فرض انتخاب کن
   useEffect(() => {
