@@ -358,9 +358,11 @@ export const notificationsAPI = {
       alertsAPI.list(params),
     ]).then((results) => {
       if (getAuthToken() !== token || notificationCacheGeneration !== requestGeneration) {
-        // Remove this in-flight entry before retrying; otherwise the retry
-        // would await the very promise that is currently resolving.
-        notificationPageRequests.delete(key);
+        // Remove only this request's entry; a newer request may already
+        // have replaced it after a cache invalidation.
+        if (notificationPageRequests.get(key) === request) {
+          notificationPageRequests.delete(key);
+        }
         return notificationsAPI.listPage(params);
       }
       notificationPageCache.set(key, { value: results, at: Date.now() });
