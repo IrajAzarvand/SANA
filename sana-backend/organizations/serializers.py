@@ -138,6 +138,10 @@ def _branch_manager_name(instance):
 
 
 class BranchSerializer(serializers.ModelSerializer):
+    organization = serializers.PrimaryKeyRelatedField(
+        queryset=Organization.objects.all(),
+        required=False,
+    )
     organization_name = serializers.CharField(source='organization.name', read_only=True)
     manager_name = serializers.SerializerMethodField()
 
@@ -148,6 +152,14 @@ class BranchSerializer(serializers.ModelSerializer):
         organization = attrs.get('organization')
         request = self.context.get('request')
         user = getattr(request, 'user', None) if request else None
+        if (
+            self.instance is None
+            and getattr(user, 'is_site_admin', False)
+            and organization is None
+        ):
+            raise serializers.ValidationError({
+                'organization': 'برای ایجاد شعبه، انتخاب سازمان الزامی است.'
+            })
         # Company managers already have their submitted organization value
         # forcibly replaced with their own organization in BranchViewSet.
         # Preserve that established API behavior; reject cross-tenant moves
