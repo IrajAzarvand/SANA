@@ -1433,12 +1433,54 @@ class PersonalTraccarAlertsTests(TestCase):
             user=self.user, device=self.device, traccar_event_id='702'
         )
         self.assertEqual(offline_alert['status'], 'unread')
-        self.assertFalse(offline_alert['is_read'] if 'is_read' in offline_alert else offline_alert['status'] != 'unread')
+        self.assertEqual(offline_alert['status'], 'unread')
         self.assertTrue(offline_alert['is_resolved'])
         self.assertEqual(offline_alert['resolved_at'], online_time)
         self.assertEqual(state.status, 'unread')
         self.assertIsNone(state.read_at)
         self.assertIsNone(state.reviewed_at)
+        self.assertEqual(state.resolved_at, online_time)
+
+    @patch('fleet.views.traccar_device_events')
+    @patch('fleet.views.traccar_devices')
+    def test_online_event_preserves_existing_read_state_and_timestamp(
+        self, list_devices, fetch_events
+    ):
+        offline_time = timezone.now() - timedelta(hours=2)
+        online_time = timezone.now()
+        read_at = offline_time + timedelta(minutes=5)
+        DeviceAlertState.objects.create(
+            user=self.user,
+            device=self.device,
+            event_key=f'gps:{self.device.pk}:705',
+            notification_type='gps',
+            traccar_event_id='705',
+            event_type='deviceOffline',
+            event_time=offline_time,
+            status='read',
+            read_at=read_at,
+        )
+        list_devices.return_value = [{'id': 42, 'uniqueId': self.device.imei}]
+        fetch_events.return_value = [
+            {'id': 705, 'deviceId': 42, 'type': 'deviceOffline', 'eventTime': offline_time.isoformat()},
+            {'id': 706, 'deviceId': 42, 'type': 'deviceOnline', 'eventTime': online_time.isoformat()},
+        ]
+        request = APIRequestFactory().get('/api/devices/alerts/')
+        force_authenticate(request, user=self.user)
+
+        response = DeviceViewSet.as_view({'get': 'alerts'})(request)
+
+        self.assertEqual(response.status_code, 200)
+        offline_alert = next(
+            item for item in response.data['results'] if item['id'] == '705'
+        )
+        state = DeviceAlertState.objects.get(
+            user=self.user, device=self.device, traccar_event_id='705'
+        )
+        self.assertEqual(offline_alert['status'], 'read')
+        self.assertTrue(offline_alert['is_resolved'])
+        self.assertEqual(state.status, 'read')
+        self.assertEqual(state.read_at, read_at)
         self.assertEqual(state.resolved_at, online_time)
 
     def test_post_cannot_change_alert_state_for_another_customers_device(self):
