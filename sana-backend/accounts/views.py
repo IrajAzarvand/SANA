@@ -41,6 +41,42 @@ from fleet.models import (
 )
 
 
+def paginate_notification_results(request, results, counts, *, default_limit=None):
+    """Return bounded pages when requested, preserving the legacy response shape otherwise."""
+    if 'page' not in request.query_params and 'page_size' not in request.query_params:
+        payload = {'results': results, 'counts': counts}
+        if default_limit is not None:
+            payload['results'] = results[:default_limit]
+        return Response(payload)
+
+    try:
+        page = int(request.query_params.get('page', 1))
+        page_size = int(request.query_params.get('page_size', 20))
+    except (TypeError, ValueError):
+        return Response({'detail': 'شماره صفحه و اندازه صفحه باید عدد صحیح باشند.'}, status=400)
+
+    if page < 1 or page_size < 1:
+        return Response({'detail': 'شماره صفحه و اندازه صفحه باید بزرگ‌تر از صفر باشند.'}, status=400)
+
+    page_size = min(page_size, 100)
+    total = len(results)
+    total_pages = (total + page_size - 1) // page_size
+    start = (page - 1) * page_size
+    end = start + page_size
+    return Response({
+        'results': results[start:end],
+        'counts': counts,
+        'pagination': {
+            'count': total,
+            'page': page,
+            'page_size': page_size,
+            'total_pages': total_pages,
+            'next': page + 1 if end < total else None,
+            'previous': page - 1 if page > 1 and start < total else (page - 1 if page > 1 and total else None),
+        },
+    })
+
+
 class CustomTokenObtainPairView(TokenObtainPairView):
     """لاگین با JWT — پاسخ شامل اطلاعات کاربر"""
     serializer_class = CustomTokenObtainPairSerializer
@@ -452,10 +488,7 @@ class UserViewSet(viewsets.ModelViewSet):
             'reviewed': sum(item['status'] == 'reviewed' for item in events),
             'resolved': sum(item['status'] == 'resolved' for item in events),
         }
-        return Response({
-            'results': events[:200],
-            'counts': counts,
-        })
+        return paginate_notification_results(request, events, counts, default_limit=200)
 
     @staticmethod
     def _build_panel_notifications(user):
