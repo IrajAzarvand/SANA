@@ -842,10 +842,12 @@ class SingleOpenDeviceRelationshipTests(TestCase):
             organization=self.organization,
         )
         with self.assertRaises(IntegrityError), transaction.atomic():
-            DeviceCustomerAccessPeriod.objects.create(
-                device=self.device,
-                organization=self.organization,
-            )
+            DeviceCustomerAccessPeriod.objects.bulk_create([
+                DeviceCustomerAccessPeriod(
+                    device=self.device,
+                    organization=self.organization,
+                ),
+            ])
 
 
 class DeviceAssignmentValidationTests(TestCase):
