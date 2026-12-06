@@ -134,6 +134,18 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         setHistoryEvents(historyResult);
         setReplacementRelations(replacementResult);
         if (isSiteAdmin) {
+          setOperationForm({
+            operation_type: 'return_for_repair',
+            replacement_type: 'temporary_repair',
+            replacement_device: '',
+            reason: 'repair',
+            description: '',
+            target_organization: '',
+            target_user: '',
+            target_branch: '',
+            target_vehicle: '',
+            target_subscription: '',
+          });
           const pendingForSource = replacementResult.filter((relation) => (
             relation.source_device === device.id
             && relation.replacement_type === 'temporary_repair'
