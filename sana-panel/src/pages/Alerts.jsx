@@ -81,6 +81,7 @@ function presentGpsEvent(alert) {
     vehicle: alert.vehicle_plate || 'خودرو بدون پلاک',
     created_at: alert.event_time,
     is_read: alert.status !== 'unread',
+    is_resolved: Boolean(alert.is_resolved || alert.resolved_at),
     status: alert.status,
     severity: config.severity,
   };
@@ -153,6 +154,7 @@ function NotificationCard({ item, personal, busy, onRead, onReview, onResolve, o
             {item.vehicle && <span className="text-border-base">•</span>}
             <span>{formatJalaliDateTime(item.created_at || item.event_time) || 'زمان نامشخص'}</span>
             <span className={item.is_read ? 'text-success' : 'text-warning'}>{item.is_read ? 'خوانده‌شده' : 'جدید'}</span>
+            {isGps && item.is_resolved && <span className="text-success">رفع‌شده</span>}
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
@@ -164,7 +166,7 @@ function NotificationCard({ item, personal, busy, onRead, onReview, onResolve, o
           {personal && isGps && item.status === 'unread' && (
             <button type="button" onClick={() => onReview(item)} disabled={busy} title="بررسی شد" aria-label="بررسی شد" className="rounded-lg p-2 text-text-muted hover:bg-warning/10 hover:text-warning disabled:opacity-40"><Eye size={16} /></button>
           )}
-          {personal && isGps && ['unread', 'read', 'reviewed'].includes(item.status) && (
+          {personal && isGps && !item.is_resolved && ['unread', 'read', 'reviewed'].includes(item.status) && (
             <button type="button" onClick={() => onResolve(item)} disabled={busy} title="رفع شد" aria-label="رفع شد" className="rounded-lg p-2 text-text-muted hover:bg-success/10 hover:text-success disabled:opacity-40"><CheckCheck size={16} /></button>
           )}
           {item.path && (
