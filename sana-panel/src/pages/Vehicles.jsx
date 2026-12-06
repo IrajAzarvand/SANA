@@ -12,6 +12,7 @@ import EmptyState from '../components/EmptyState';
 import ActionMenu from '../components/ActionMenu';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorState from '../components/ErrorState';
+import { getListEmptyState } from '../utils/listEmptyState';
 import { useAuth } from '../context/AuthContext';
 import { vehiclesAPI, vehicleTypesAPI, driverVehicleAssignmentsAPI } from '../api/services/fleet';
 import { formatJalaliDateTime } from '../utils/dateUtils';
@@ -415,8 +416,22 @@ export default function Vehicles() {
         {filtered.length === 0 ? (
           <EmptyState
             icon={Truck}
-            title="خودرویی یافت نشد"
-            description="هنوز خودرویی ثبت نشده یا با فیلترهای فعلی مطابقت ندارد."
+            {...getListEmptyState({
+              entity: 'خودرویی',
+              hasRecords: Boolean(vehicles?.length),
+              hasFilters: Boolean(search.trim() || filterBranch || filterType || filterDeviceStatus),
+              archived: showArchived,
+            })}
+            action={(search || filterBranch || filterType || filterDeviceStatus) ? (
+              <Button variant="secondary" size="sm" onClick={() => {
+                setSearch('');
+                setFilterBranch('');
+                setFilterType('');
+                setFilterDeviceStatus('');
+              }}>
+                پاک کردن جستجو و فیلترها
+              </Button>
+            ) : null}
           />
         ) : (
           <>
