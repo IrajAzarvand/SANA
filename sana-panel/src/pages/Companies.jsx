@@ -365,7 +365,7 @@ export default function Companies() {
               hasRecords: Boolean(organizations?.length),
               hasFilters: Boolean(search.trim()),
             })}
-            action={search ? (
+            action={search.trim() ? (
               <Button variant="secondary" size="sm" onClick={() => setSearch('')}>
                 پاک کردن جستجو
               </Button>
