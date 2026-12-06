@@ -169,7 +169,7 @@ function DevicesTab() {
     filterBranch,
   ]);
 
-  const { data: devices, loading, error, refetch } = useApi(
+  const { data: devices, loading, error, refreshError, refetch } = useApi(
     fetchDevices,
     [fetchDevices],
     { keepDataOnRefetch: true },
@@ -568,10 +568,18 @@ function DevicesTab() {
 
   if (loading) return <Card><LoadingSpinner /></Card>;
   if (error) return <Card><ErrorState error={error} onRetry={refetch} /></Card>;
-  if (isPersonal) return <PersonalDevicesView devices={devices || []} onRefresh={refetch} />;
+  if (isPersonal) {
+    return (
+      <div className="space-y-4">
+        {refreshError && <ErrorState error={refreshError} onRetry={refetch} compact />}
+        <PersonalDevicesView devices={devices || []} onRefresh={refetch} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
+      {refreshError && <ErrorState error={refreshError} onRetry={refetch} compact />}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <DeviceMetric label="کل دستگاه‌ها" value={devices.length} icon={Cpu} />
         <DeviceMetric label="مجوز سرویس GPS فعال" value={devices.filter((d) => d.data_active).length} icon={Activity} />
