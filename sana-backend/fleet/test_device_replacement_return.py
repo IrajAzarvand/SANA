@@ -302,6 +302,30 @@ class TemporaryReplacementReturnApiTests(TestCase):
             replacement_device=self.replacement,
         ).returned_at)
 
+    def test_multiple_pending_temporary_replacements_require_manual_review(self):
+        self.start_temporary_replacement()
+        second_replacement = Device.objects.create(
+            imei='860000000009104',
+            management_status='warehouse',
+        )
+        DeviceReplacementRelation.objects.create(
+            source_device=self.source,
+            replacement_device=second_replacement,
+            replacement_type='temporary_repair',
+        )
+        before_operations = DeviceOperation.objects.count()
+        before_events = DeviceLifecycleEvent.objects.count()
+
+        response = self.return_replacement()
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(DeviceOperation.objects.count(), before_operations)
+        self.assertEqual(DeviceLifecycleEvent.objects.count(), before_events)
+        self.assertIsNone(DeviceReplacementRelation.objects.get(
+            source_device=self.source,
+            replacement_device=self.replacement,
+        ).returned_at)
+
     def test_already_returned_replacement_cannot_be_returned_twice(self):
         self.start_temporary_replacement()
         first_response = self.return_replacement()
