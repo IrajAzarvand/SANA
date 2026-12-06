@@ -706,7 +706,7 @@ function DevicesTab() {
               hasFilters: Boolean(search.trim() || filterStatus || filterWarehouse || filterActive || filterOrganization || filterBranch || connectionFilter),
               archived: showArchived,
             })}
-            action={(search || filterStatus || filterWarehouse || filterActive || filterOrganization || filterBranch || connectionFilter) ? (
+            action={(search.trim() || filterStatus || filterWarehouse || filterActive || filterOrganization || filterBranch || connectionFilter) ? (
               <Button variant="secondary" size="sm" onClick={() => {
                 setSearch('');
                 setFilterStatus('');
