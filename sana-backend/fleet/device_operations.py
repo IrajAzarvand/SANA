@@ -598,13 +598,20 @@ def execute_device_operation(
         raise ValidationError({'replacement_device': 'دستگاه جایگزین نمی‌تواند همان دستگاه قبلی باشد.'})
 
     old_status = device.management_status
-    if operation_type == 'return_for_repair' and DeviceReplacementRelation.objects.filter(
-        source_device=device,
-        replacement_type='temporary_repair',
-        returned_at__isnull=True,
-    ).exists():
+    if operation_type == 'return_for_repair' and (
+        DeviceReplacementRelation.objects.filter(
+            source_device=device,
+            replacement_type='temporary_repair',
+            returned_at__isnull=True,
+        ).exists()
+        or DeviceReplacementRelation.objects.filter(
+            replacement_device=device,
+            replacement_type='temporary_repair',
+            returned_at__isnull=True,
+        ).exists()
+    ):
         raise ValidationError({
-            'device': 'تا زمان بازگشت دستگاه جایگزین موقت، ثبت عملیات تعمیر جدید برای این دستگاه مجاز نیست.'
+            'device': 'تا زمان تکمیل چرخه جایگزینی موقت، ثبت عملیات تعمیر جدید روی دستگاه‌های این رابطه مجاز نیست.'
         })
     if operation_type == 'transfer_customer' and old_status in _TRANSFER_BLOCKED_DEVICE_STATUSES:
         raise ValidationError({
