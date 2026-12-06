@@ -404,13 +404,15 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
     && relation.replacement_type === 'temporary_repair'
     && !relation.returned_at
   ));
-  const canReturnTemporaryReplacement = historyDevice?.management_status === 'in_repair'
-    && pendingTemporaryReplacements.length === 1;
   const isPendingTemporaryReplacementUnit = replacementRelations.some((relation) => (
     relation.replacement_device === historyDevice?.id
     && relation.replacement_type === 'temporary_repair'
     && !relation.returned_at
   ));
+  const hasPendingTemporaryReplacement = pendingTemporaryReplacements.length > 0
+    || isPendingTemporaryReplacementUnit;
+  const canReturnTemporaryReplacement = historyDevice?.management_status === 'in_repair'
+    && pendingTemporaryReplacements.length === 1;
   const canAddFollowUpReplacement = ['faulty', 'in_repair', 'lost', 'stolen'].includes(historyDevice?.management_status)
     && pendingTemporaryReplacements.length === 0;
   const canReturnToWarehouse = ['installed', 'active', 'ready', 'disconnected'].includes(historyDevice?.management_status)
@@ -745,7 +747,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                         if (['transfer_customer', 'transfer_branch', 'transfer_vehicle'].includes(value)) await loadOperationTargets(value);
                       }}
                       options={[
-                        { value: 'return_for_repair', label: 'بازگشت برای تعمیر' },
+                        ...(!hasPendingTemporaryReplacement ? [{ value: 'return_for_repair', label: 'بازگشت برای تعمیر' }] : []),
                         ...(canReturnTemporaryReplacement ? [{ value: 'return_replacement', label: 'اتمام تعمیر و بازگشت دستگاه جایگزین' }] : []),
                         ...(canReturnToWarehouse ? [{ value: 'return_to_warehouse', label: 'بازگشت به انبار سانا' }] : []),
                         ...(canAddFollowUpReplacement ? [
