@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell, CheckCheck, CircleAlert, FileText, CarFront, ClipboardList,
-  Search, Check, Eye, ArrowUpRight, RefreshCw, Inbox,
+  Search, Check, Eye, ArrowUpRight, RefreshCw, Inbox, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import { useAuth } from '../context/AuthContext';
@@ -11,6 +11,8 @@ import { formatJalaliDateTime } from '../utils/dateUtils';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { resolveGpsAlertSeverity } from '../utils/alertSeverity';
 import { buildTraccarEventDetails } from '../utils/traccarAttributes';
+
+const ALERTS_PAGE_SIZE = 10;
 
 const eventTypes = {
   commandResult: { label: 'نتیجه اجرای فرمان', severity: 'info', message: 'نتیجه اجرای فرمان دستگاه دریافت شد' },
@@ -209,9 +211,13 @@ export default function Alerts() {
   const [updating, setUpdating] = useState('');
   const [feedCounts, setFeedCounts] = useState({ business: 0, gps: 0 });
   const [feedTotals, setFeedTotals] = useState({ business: 0, gps: 0 });
+  const [page, setPage] = useState(1);
 
   const loadNotifications = useCallback(async () => {
-    const { businessResult, gpsResult } = await notificationsAPI.list();
+    const [businessResult, gpsResult] = await notificationsAPI.listPage({
+      page,
+      page_size: ALERTS_PAGE_SIZE,
+    });
     if (businessResult.status === 'rejected' && gpsResult.status === 'rejected') {
       throw new Error('notification feeds unavailable');
     }
@@ -235,10 +241,10 @@ export default function Alerts() {
     }));
     setFeedTotals((current) => ({
       business: businessResult.status === 'fulfilled'
-        ? Number(businessResult.value?.counts?.all_total ?? businessResult.value?.counts?.all ?? (business || []).length)
+        ? Number(businessResult.value?.pagination?.count ?? businessResult.value?.counts?.all_total ?? businessResult.value?.counts?.all ?? (business || []).length)
         : current.business,
       gps: gpsResult.status === 'fulfilled'
-        ? Number(gpsResult.value?.counts?.all_total ?? (gps || []).length)
+        ? Number(gpsResult.value?.pagination?.count ?? gpsResult.value?.counts?.all ?? (gps || []).length)
         : current.gps,
     }));
     setItems((current) => {
@@ -246,7 +252,7 @@ export default function Alerts() {
       return merged.sort((a, b) => dateValue(b) - dateValue(a));
     });
     setError(businessResult.status === 'rejected' || gpsResult.status === 'rejected' ? 'بخشی از اعلان‌ها موقتاً در دسترس نیست.' : '');
-  }, [isPersonal]);
+  }, [isPersonal, page]);
 
   useEffect(() => {
     let active = true;
@@ -291,7 +297,16 @@ export default function Alerts() {
 
   const unreadCount = feedCounts.business + feedCounts.gps;
   const totalCount = feedTotals.business + feedTotals.gps;
+  const pageCount = Math.max(
+    1,
+    Math.ceil(feedTotals.business / ALERTS_PAGE_SIZE),
+    Math.ceil(feedTotals.gps / ALERTS_PAGE_SIZE),
+  );
   const gpsCount = feedTotals.gps;
+
+  useEffect(() => {
+    if (!loading && page > pageCount) setPage(pageCount);
+  }, [loading, page, pageCount]);
   const businessCount = feedTotals.business;
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('fa');
@@ -416,20 +431,20 @@ export default function Alerts() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-1 rounded-xl bg-bg-hover p-1">
               {categoryTabs.map((tab) => (
-                <button key={tab.value} type="button" onClick={() => setCategory(tab.value)} className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${category === tab.value ? 'bg-bg-elevated text-text-primary shadow-sm' : 'text-text-muted hover:text-text-primary'}`}>
+                <button key={tab.value} type="button" onClick={() => { setCategory(tab.value); setPage(1); }} className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${category === tab.value ? 'bg-bg-elevated text-text-primary shadow-sm' : 'text-text-muted hover:text-text-primary'}`}>
                   {tab.label}<span className="mr-1.5 text-[10px] opacity-70">{tab.count}</span>
                 </button>
               ))}
             </div>
             <div className="flex items-center gap-1 rounded-lg border border-border-base p-1">
               {[{ value: 'all', label: 'وضعیت: همه' }, { value: 'unread', label: 'جدید' }, { value: 'read', label: 'خوانده‌شده' }].map((tab) => (
-                <button key={tab.value} type="button" onClick={() => setReadFilter(tab.value)} className={`rounded-md px-2.5 py-1.5 text-[11px] transition-colors ${readFilter === tab.value ? 'bg-brand-500/10 text-brand-500' : 'text-text-muted hover:text-text-primary'}`}>{tab.label}</button>
+                <button key={tab.value} type="button" onClick={() => { setReadFilter(tab.value); setPage(1); }} className={`rounded-md px-2.5 py-1.5 text-[11px] transition-colors ${readFilter === tab.value ? 'bg-brand-500/10 text-brand-500' : 'text-text-muted hover:text-text-primary'}`}>{tab.label}</button>
               ))}
             </div>
           </div>
           <div className="relative">
             <Search size={17} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-muted" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="جستجو در عنوان، متن، پلاک یا جزئیات اعلان..." className="w-full rounded-xl border border-border-base bg-bg-base py-3 pr-10 pl-4 text-sm text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-brand-500" />
+            <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="جستجو در اعلان‌های صفحه جاری..." className="w-full rounded-xl border border-border-base bg-bg-base py-3 pr-10 pl-4 text-sm text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-brand-500" />
           </div>
         </div>
       </section>
@@ -437,7 +452,7 @@ export default function Alerts() {
       <div className="flex items-center justify-between gap-3 px-1">
         <div>
           <h2 className="text-sm font-bold text-text-primary">فهرست اعلان‌ها</h2>
-          <p className="mt-1 text-[11px] text-text-muted">نمایش {filtered.length} مورد از {items.length} مورد بارگذاری‌شده · مجموع {totalCount} اعلان</p>
+          <p className="mt-1 text-[11px] text-text-muted">نمایش {filtered.length} مورد از {items.length} اعلان این صفحه · مجموع {totalCount} اعلان</p>
         </div>
         <span className="text-[11px] text-text-muted">مرتب‌سازی: جدیدترین</span>
       </div>
@@ -447,10 +462,10 @@ export default function Alerts() {
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border-base bg-bg-elevated px-5 py-14 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-bg-hover text-text-muted"><Bell size={25} /></div>
-          <h3 className="mt-4 text-sm font-semibold text-text-primary">{items.length ? (readFilter === 'unread' && unreadCount > 0 ? 'بخشی از اعلان‌های خوانده‌نشده خارج از فهرست بارگذاری‌شده‌اند' : 'اعلانی مطابق فیلترها پیدا نشد') : totalCount ? 'اعلان‌هایی خارج از فهرست اخیر ثبت شده‌اند' : 'صندوق اعلان‌ها خالی است'}</h3>
-          <p className="mx-auto mt-2 max-w-md text-xs leading-6 text-text-muted">{items.length ? (readFilter === 'unread' && unreadCount > 0 ? `شمارنده ${unreadCount} اعلان خوانده‌نشده را در همهٔ سوابق مجاز نشان می‌دهد؛ فهرست فعلی فقط بخشی از اعلان‌ها را بارگذاری کرده است. برای پاک‌کردن همهٔ موارد از گزینهٔ «خواندن همه اعلان‌ها» استفاده کنید.` : 'فیلتر نوع، وضعیت یا عبارت جستجو را تغییر دهید.') : totalCount ? `در مجموع ${totalCount} اعلان در سوابق ثبت شده است؛ ${unreadCount} مورد هنوز خوانده نشده‌اند. شمارنده و گزینهٔ خواندن همه، همهٔ سوابق مجاز را در نظر می‌گیرند.` : 'به‌محض ثبت رویداد جدید در سامانه، قرارداد یا دستگاه‌های شما، اعلان آن در اینجا نمایش داده می‌شود.'}</p>
+          <h3 className="mt-4 text-sm font-semibold text-text-primary">{items.length ? 'در این صفحه اعلانی مطابق فیلترها پیدا نشد' : totalCount ? 'در این صفحه اعلانی وجود ندارد' : 'صندوق اعلان‌ها خالی است'}</h3>
+          <p className="mx-auto mt-2 max-w-md text-xs leading-6 text-text-muted">{items.length ? 'فیلترها را تغییر دهید یا صفحه دیگری را بررسی کنید.' : totalCount ? `در مجموع ${totalCount} اعلان در سوابق ثبت شده است؛ برای مرور سوابق از صفحه‌بندی استفاده کنید.` : 'به‌محض ثبت رویداد جدید در سامانه، قرارداد یا دستگاه‌های شما، اعلان آن در اینجا نمایش داده می‌شود.'}</p>
           {items.length > 0 && (
-            <button type="button" onClick={() => { setCategory('all'); setReadFilter('all'); setSearch(''); }} className="mt-4 rounded-lg border border-border-base px-3 py-2 text-xs font-medium text-brand-400 transition-colors hover:bg-bg-hover">
+            <button type="button" onClick={() => { setCategory('all'); setReadFilter('all'); setSearch(''); setPage(1); }} className="mt-4 rounded-lg border border-border-base px-3 py-2 text-xs font-medium text-brand-400 transition-colors hover:bg-bg-hover">
               پاک کردن فیلترها و جستجو
             </button>
           )}
@@ -473,6 +488,28 @@ export default function Alerts() {
             />
           ))}
         </div>
+      )}
+
+      {pageCount > 1 && (
+        <nav aria-label="صفحه‌بندی اعلان‌ها" className="flex items-center justify-center gap-3 rounded-xl border border-border-base bg-bg-elevated px-4 py-3">
+          <button
+            type="button"
+            onClick={() => { setLoading(true); setPage((current) => Math.max(1, current - 1)); }}
+            disabled={loading || page <= 1}
+            className="inline-flex items-center gap-1 rounded-lg border border-border-base px-3 py-2 text-xs font-medium text-text-secondary transition-colors hover:bg-bg-hover disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ChevronRight size={15} /> قبلی
+          </button>
+          <span className="text-xs tabular-nums text-text-muted">صفحه {page} از {pageCount}</span>
+          <button
+            type="button"
+            onClick={() => { setLoading(true); setPage((current) => Math.min(pageCount, current + 1)); }}
+            disabled={loading || page >= pageCount}
+            className="inline-flex items-center gap-1 rounded-lg border border-border-base px-3 py-2 text-xs font-medium text-text-secondary transition-colors hover:bg-bg-hover disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            بعدی <ChevronLeft size={15} />
+          </button>
+        </nav>
       )}
     </div>
   );
