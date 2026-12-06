@@ -29,6 +29,7 @@ export default function UserComboBox({
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
   const [usernameAvailability, setUsernameAvailability] = useState('idle');
   const [checkedUsername, setCheckedUsername] = useState('');
   const containerRef = useRef(null);
@@ -117,7 +118,7 @@ export default function UserComboBox({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [search, selectedUserId, onUsernameAvailabilityChange]);
+  }, [search, selectedUserId, onUsernameAvailabilityChange, availabilityAttempt]);
 
   const normalizedUsernameSearch = search.trim();
   const displayUsernameAvailability = selectedUserId
@@ -248,6 +249,15 @@ export default function UserComboBox({
           </button>
         </div>
       </div>
+
+      {displayUsernameAvailability === 'error' && !selectedUserId && (
+        <div role="alert" className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-warning">
+          <span>بررسی تکراری نبودن نام کاربری ناموفق بود؛ پیش از ادامه دوباره تلاش کنید.</span>
+          <button type="button" onClick={() => setAvailabilityAttempt((attempt) => attempt + 1)} className="font-medium underline underline-offset-2">
+            تلاش دوباره
+          </button>
+        </div>
+      )}
 
       {selectedUserId && matchedUser && (
         <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-brand-400">
