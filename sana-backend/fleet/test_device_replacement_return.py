@@ -252,6 +252,18 @@ class TemporaryReplacementReturnApiTests(TestCase):
         self.assertEqual(self.replacement.management_status, 'installed')
         self.assertEqual(DeviceOperation.objects.count(), before_operations)
 
+        repair_response = self.client.post(
+            '/api/device-operations/',
+            {
+                'device': self.replacement.pk,
+                'operation_type': 'return_for_repair',
+                'reason': 'repair',
+            },
+            format='json',
+        )
+        self.assertEqual(repair_response.status_code, 400, repair_response.data)
+        self.assertEqual(DeviceOperation.objects.count(), before_operations)
+
     def test_occupied_original_vehicle_returns_both_devices_to_warehouse(self):
         self.start_temporary_replacement()
         competing_device = Device.objects.create(
