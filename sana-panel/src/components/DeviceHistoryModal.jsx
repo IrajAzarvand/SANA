@@ -518,11 +518,11 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
               </div>
               <div>
                 <div className="text-[11px] text-text-muted">IMEI</div>
-                <div className="text-sm font-mono text-text-primary mt-1">{historyDevice.imei || '—'}</div>
+                <div data-latin-digits="true" className="text-sm font-mono text-text-primary mt-1">{historyDevice.imei || '—'}</div>
               </div>
               <div>
                 <div className="text-[11px] text-text-muted">شماره سیم‌کارت</div>
-                <div dir="ltr" className="text-sm font-mono text-text-primary mt-1 text-right">{historyDevice.sim_number || '—'}</div>
+                <div data-latin-digits="true" dir="ltr" className="text-sm font-mono text-text-primary mt-1 text-right">{historyDevice.sim_number || '—'}</div>
               </div>
               <div>
                 <div className="text-[11px] text-text-muted">وضعیت فعلی</div>
@@ -633,12 +633,12 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                             {operation.subscription_number && <span>قرارداد: {operation.subscription_number}</span>}
                             {linkedEvent?.organization_name && <span>مشتری: {linkedEvent.organization_name}</span>}
                             {linkedEvent?.branch_name && <span>شعبه مقصد: {linkedEvent.branch_name}</span>}
-                            {linkedEvent?.vehicle_plate && <span>خودرو: {linkedEvent.vehicle_plate}</span>}
+                            {linkedEvent?.vehicle_plate && <span data-latin-digits="true">خودرو: {linkedEvent.vehicle_plate}</span>}
                           </div>
 
                           {operation.replacement_device_imei && (
                             <div className="text-xs text-text-secondary mt-2">
-                              دستگاه جایگزین: <span className="font-mono">{operation.replacement_device_imei}</span>
+                              دستگاه جایگزین: <span data-latin-digits="true" className="font-mono">{operation.replacement_device_imei}</span>
                             </div>
                           )}
 
@@ -715,7 +715,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                       {event.organization_name && <span>سازمان: {event.organization_name}</span>}
                       {event.user_name && <span>مشتری شخصی: {event.user_name}</span>}
                       {event.branch_name && <span>شعبه: {event.branch_name}</span>}
-                      {event.vehicle_plate && <span>خودرو: {event.vehicle_plate}</span>}
+                      {event.vehicle_plate && <span data-latin-digits="true">خودرو: {event.vehicle_plate}</span>}
                     </div>
                   )}
                 </div>
@@ -739,7 +739,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                           </div>
                           <div className="mt-2 flex items-center justify-between gap-3">
                             <span className="font-mono text-xs text-text-primary">
-                              {isSource ? relation.replacement_device_imei : relation.source_device_imei}
+                              <span data-latin-digits="true">{isSource ? relation.replacement_device_imei : relation.source_device_imei}</span>
                             </span>
                             <span className="text-[11px] text-text-muted">
                               {relation.replacement_date ? toJalali(relation.replacement_date) : '—'}
