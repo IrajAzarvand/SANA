@@ -956,10 +956,11 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 customer_access_periods__in=access_scope,
             ).distinct().select_related('vehicle'))
         if not devices:
-            return Response({'results': [], 'counts': {
+            empty_counts = {
                 'all': 0, 'all_total': 0, 'unread': 0, 'unread_total': 0,
                 'read': 0, 'reviewed': 0, 'resolved': 0,
-            }})
+            }
+            return paginate_alert_results(request, [], empty_counts)
 
         authorized_device_ids = [device.pk for device in devices]
         if request.user.is_personal_user or request.user.is_branch_manager:
