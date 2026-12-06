@@ -19,7 +19,7 @@ export default function Header({ onMenuClick }) {
   const roleLabel = {
     site_admin: 'ادمین کل سایت',
     main_user: 'مدیر شرکت',
-    branch_manager: `مدیر شعبه ${user?.branch?.name || ''}`,
+    branch_manager: `مدیر شعبه ${user?.branch_name || user?.branch?.name || ''}`,
     personal_user: 'مشتری شخصی',
   }[user?.role] || '';
 
