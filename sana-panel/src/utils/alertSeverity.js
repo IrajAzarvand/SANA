@@ -1,17 +1,18 @@
 const CRITICAL_ALARMS = new Set([
-  'sos', 'accident', 'falldown', 'fuelleak', 'tampering', 'removing', 'poweroff',
+  'sos', 'accident', 'falldown', 'fuelleak', 'tampering', 'removing', 'fatiguedriving',
 ]);
 
 const WARNING_ALARMS = new Set([
-  'general', 'vibration', 'movement', 'overspeed', 'lowpower', 'lowbattery',
-  'fault', 'door', 'geofence', 'gpsantennacut', 'tow', 'idle', 'powercut',
-  'lowvoltage',
+  'general', 'vibration', 'movement', 'overspeed', 'lowspeed', 'lowpower', 'lowbattery',
+  'fault', 'door', 'geofence', 'geofenceenter', 'geofenceexit', 'gpsantennacut', 'tow',
+  'idle', 'highrpm', 'hardacceleration', 'hardbraking', 'hardcornering', 'lanechange',
+  'poweroff', 'powercut', 'temperature', 'parking', 'bonnet', 'footbrake', 'jamming',
 ]);
 
-const INFO_ALARMS = new Set(['poweron']);
+const INFO_ALARMS = new Set(['poweron', 'powerrestored', 'lock', 'unlock']);
 
 function normalizeAlarmCode(value) {
-  return String(value || '').trim().replace(/[\s_-]/g, '').toLowerCase();
+  return String(value || '').trim().replace(/[\\s_-]/g, '').toLowerCase();
 }
 
 function alarmSeverity(value) {
