@@ -215,6 +215,13 @@ export default function Users() {
         actions={canManageUsers ? <Button icon={Plus} onClick={() => { setEditingUser(null); setForm(emptyForm); setFormError(''); setModalOpen(true); }}>افزودن کاربر</Button> : null}
       />
 
+      {(organizationsError || branchesError) && (
+        <div className="space-y-2">
+          {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
+          {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
+        </div>
+      )}
+
       {canManageUsers && <div className="flex justify-end"><Button size="sm" variant="secondary" onClick={() => setShowArchived((value) => !value)}>{showArchived ? 'نمایش کاربران فعال' : 'نمایش کاربران بایگانی‌شده'}</Button></div>}
 
       <Card>
