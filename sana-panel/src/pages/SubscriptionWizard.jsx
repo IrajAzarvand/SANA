@@ -205,6 +205,10 @@ export default function SubscriptionWizard() {
         setError('لطفاً تا پایان بررسی سراسری نام کاربری صبر کنید');
         return false;
       }
+      if (!form.existing_user_id && usernameAvailability === 'error') {
+        setError('بررسی یکتایی نام کاربری به دلیل خطای ارتباط با سرور انجام نشد؛ دوباره تلاش کنید');
+        return false;
+      }
       if (!form.existing_user_id && (!form.password || form.password.length < 8)) {
         setError('رمز عبور باید حداقل ۸ کاراکتر باشد');
         return false;

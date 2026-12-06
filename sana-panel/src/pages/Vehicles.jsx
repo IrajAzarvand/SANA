@@ -66,34 +66,29 @@ export default function Vehicles() {
     return fetchAllPages(vehiclesAPI.list, params);
   }, [showArchived]);
 
-  const fetchBranches = useCallback(async () => {
-    try {
-      return await fetchAllPages(branchesAPI.list);
-    } catch {
-      return [];
-    }
-  }, []);
+  const fetchBranches = useCallback(() => fetchAllPages(branchesAPI.list), []);
 
-  const fetchOrganizations = useCallback(async () => {
-    try {
-      return await fetchAllPages(organizationsAPI.list);
-    } catch {
-      return [];
-    }
-  }, []);
+  const fetchOrganizations = useCallback(() => fetchAllPages(organizationsAPI.list), []);
 
-  const fetchVehicleTypes = useCallback(async () => {
-    try {
-      return await fetchAllPages(vehicleTypesAPI.list);
-    } catch {
-      return [];
-    }
-  }, []);
+  const fetchVehicleTypes = useCallback(() => fetchAllPages(vehicleTypesAPI.list), []);
 
   const { data: vehicles, loading, error, refetch } = useApi(fetchVehicles, [fetchVehicles]);
-  const { data: branches } = useApi(fetchBranches, []);
-  const { data: vehicleTypes } = useApi(fetchVehicleTypes, []);
-  const { data: organizations } = useApi(fetchOrganizations, []);
+  const {
+    data: branches,
+    error: branchesError,
+    refetch: refetchBranches,
+  } = useApi(fetchBranches, []);
+  const {
+    data: vehicleTypes,
+    loading: vehicleTypesLoading,
+    error: vehicleTypesError,
+    refetch: refetchVehicleTypes,
+  } = useApi(fetchVehicleTypes, []);
+  const {
+    data: organizations,
+    error: organizationsError,
+    refetch: refetchOrganizations,
+  } = useApi(fetchOrganizations, []);
 
   // فیلتر
   const filtered = useMemo(() => {
@@ -340,6 +335,14 @@ export default function Vehicles() {
         }
       />
 
+      {(branchesError || vehicleTypesError || organizationsError) && (
+        <div className="space-y-2">
+          {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
+          {vehicleTypesError && <ErrorState error={vehicleTypesError} onRetry={refetchVehicleTypes} compact />}
+          {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
+        </div>
+      )}
+
       {isPersonal && (
         <Card>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -579,13 +582,16 @@ export default function Vehicles() {
               }} disabled={saving}>
                 انصراف
               </Button>
-              <Button type="submit" form="add-vehicle-form" disabled={saving}>
+              <Button type="submit" form="add-vehicle-form" disabled={saving || vehicleTypesLoading || Boolean(vehicleTypesError)}>
                 {saving ? 'در حال ذخیره...' : 'ذخیره'}
               </Button>
             </>
           }
         >
           <form id="add-vehicle-form" onSubmit={handleSubmit} className="space-y-4">
+            {vehicleTypesError && <ErrorState error={vehicleTypesError} onRetry={refetchVehicleTypes} compact />}
+            {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
+            {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
             <Input
               label="پلاک خودرو"
               placeholder="مثلاً ۱۲ب۳۴۵۶۷"

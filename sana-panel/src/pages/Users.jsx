@@ -52,12 +52,20 @@ export default function Users() {
   const { data: users, loading: usersLoading, error: usersError, refetch: refetchUsers } =
     useApi(fetchUsers, [showArchived]);
 
-  const { data: organizations } = useApi(fetchOrgs, []);
+  const {
+    data: organizations,
+    error: organizationsError,
+    refetch: refetchOrganizations,
+  } = useApi(fetchOrgs, []);
   const fetchBranches = useCallback(
     () => fetchAllPages(branchesAPI.list),
     [],
   );
-  const { data: branches } = useApi(fetchBranches, []);
+  const {
+    data: branches,
+    error: branchesError,
+    refetch: refetchBranches,
+  } = useApi(fetchBranches, []);
 
   // گروه‌بندی کاربران سازمانی بر اساس organization
   const groupedCompanies = useMemo(() => {
@@ -206,6 +214,13 @@ export default function Users() {
         subtitle={isSiteAdmin ? 'مدیریت کاربران به تفکیک شرکت' : 'مدیریت کاربران سازمان شما'}
         actions={canManageUsers ? <Button icon={Plus} onClick={() => { setEditingUser(null); setForm(emptyForm); setFormError(''); setModalOpen(true); }}>افزودن کاربر</Button> : null}
       />
+
+      {(organizationsError || branchesError) && (
+        <div className="space-y-2">
+          {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
+          {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
+        </div>
+      )}
 
       {canManageUsers && <div className="flex justify-end"><Button size="sm" variant="secondary" onClick={() => setShowArchived((value) => !value)}>{showArchived ? 'نمایش کاربران فعال' : 'نمایش کاربران بایگانی‌شده'}</Button></div>}
 
@@ -471,7 +486,10 @@ export default function Users() {
         footer={
           <>
             <Button variant="secondary" onClick={() => { setModalOpen(false); setEditingUser(null); }}>انصراف</Button>
-            <Button onClick={async () => {
+            <Button disabled={Boolean(
+              (isSiteAdmin && form.role !== 'site_admin' && form.role !== 'personal_user' && organizationsError)
+              || ((form.role === 'branch_manager' || (!isSiteAdmin && !editingUser)) && branchesError)
+            )} onClick={async () => {
               setFormError('');
               try {
                 const payload = {
@@ -506,6 +524,8 @@ export default function Users() {
       >
         <div className="space-y-5">
           {formError && <div className="rounded-field border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{formError}</div>}
+          {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
+          {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
           {!editingUser && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Input label="نام کاربری" value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} required />

@@ -69,31 +69,33 @@ export default function Drivers() {
     return fetchAllPages(driversAPI.list, showArchived && isSiteAdmin ? { include_archived: 'true' } : {});
   }, [showArchived, isSiteAdmin]);
 
-  const fetchBranches = useCallback(async () => {
-    try {
-      return await fetchAllPages(branchesAPI.list);
-    } catch {
-      return [];
-    }
-  }, []);
+  const fetchBranches = useCallback(() => fetchAllPages(branchesAPI.list), []);
 
-  const fetchOrganizations = useCallback(async () => {
-    if (!isSiteAdmin) return [];
-    try {
-      return await fetchAllPages(organizationsAPI.list);
-    } catch {
-      return [];
-    }
-  }, [isSiteAdmin]);
+  const fetchOrganizations = useCallback(() => (
+    isSiteAdmin ? fetchAllPages(organizationsAPI.list) : Promise.resolve([])
+  ), [isSiteAdmin]);
 
   const { data: drivers, loading, error, refetch } = useApi(fetchDrivers, [fetchDrivers]);
-  const { data: branches } = useApi(fetchBranches, []);
-  const { data: organizations } = useApi(fetchOrganizations, [fetchOrganizations]);
+  const {
+    data: branches,
+    error: branchesError,
+    refetch: refetchBranches,
+  } = useApi(fetchBranches, []);
+  const {
+    data: organizations,
+    error: organizationsError,
+    refetch: refetchOrganizations,
+  } = useApi(fetchOrganizations, [fetchOrganizations]);
   const fetchVehicles = useCallback(async () => {
     return fetchAllPages(vehiclesAPI.list);
   }, []);
 
-  const { data: vehicles } = useApi(fetchVehicles, []);
+  const {
+    data: vehicles,
+    loading: vehiclesLoading,
+    error: vehiclesError,
+    refetch: refetchVehicles,
+  } = useApi(fetchVehicles, []);
 
 
   const filtered = useMemo(() => {
@@ -380,6 +382,13 @@ export default function Drivers() {
         }
       />
 
+      {(branchesError || organizationsError) && (
+        <div className="space-y-2">
+          {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
+          {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
+        </div>
+      )}
+
       <Card>
         <div className={`grid grid-cols-1 gap-4 ${
           showBranchColumn ? 'md:grid-cols-3' : 'md:grid-cols-2'
@@ -601,6 +610,8 @@ export default function Drivers() {
             <div className="border-t border-border-base" />
 
             <form onSubmit={handleCreateAssignment} className="space-y-4">
+              {vehiclesError && <ErrorState error={vehiclesError} onRetry={refetchVehicles} compact />}
+              {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
               <h4 className="text-xs font-medium text-text-muted">تخصیص جدید</h4>
               <Select
                 label="خودرو"
@@ -634,7 +645,7 @@ export default function Drivers() {
                 >
                   بستن
                 </Button>
-                <Button type="submit" disabled={assignmentSaving || !assignmentVehicle || !assignmentStartDate || !assignmentStartTime}>
+                <Button type="submit" disabled={assignmentSaving || vehiclesLoading || Boolean(vehiclesError) || !assignmentVehicle || !assignmentStartDate || !assignmentStartTime}>
                   {assignmentSaving ? 'در حال ذخیره...' : 'ثبت تخصیص'}
                 </Button>
               </div>
@@ -661,13 +672,15 @@ export default function Drivers() {
               }} disabled={saving}>
                 انصراف
               </Button>
-              <Button type="submit" form="add-driver-form" disabled={saving}>
+              <Button type="submit" form="add-driver-form" disabled={saving || Boolean(branchesError) || (isSiteAdmin && Boolean(organizationsError))}>
                 {saving ? 'در حال ذخیره...' : 'ذخیره'}
               </Button>
             </>
           }
         >
           <form id="add-driver-form" onSubmit={handleSubmit} className="space-y-5">
+            {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
+            {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
 
             <div>
               <h4 className="text-xs font-medium text-text-muted mb-3">اطلاعات هویتی</h4>

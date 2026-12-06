@@ -5,6 +5,8 @@ import Button from './Button';
 import Input from './Input';
 import Select from './Select';
 import LoadingSpinner from './LoadingSpinner';
+import ErrorState from './ErrorState';
+import { getApiErrorMessage } from '../utils/apiErrorMessage.js';
 import AddDeviceModal from './AddDeviceModal';
 import Modal from './Modal';
 import {
@@ -71,6 +73,8 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
   const [historyError, setHistoryError] = useState('');
   const { isSiteAdmin } = useAuth();
   const [replacementCandidates, setReplacementCandidates] = useState([]);
+  const [replacementCandidatesError, setReplacementCandidatesError] = useState(null);
+  const [operationTargetsError, setOperationTargetsError] = useState(null);
   const [operationTargets, setOperationTargets] = useState({ organizations: [], users: [], branches: [], vehicles: [], subscriptions: [] });
   const [replacementModalOpen, setReplacementModalOpen] = useState(false);
   const [operationSaving, setOperationSaving] = useState(false);
@@ -104,6 +108,8 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
       setOwnershipHistory([]);
       setCustomerAccessHistory([]);
       setHistoryError('');
+      setReplacementCandidatesError(null);
+      setOperationTargetsError(null);
       return undefined;
     }
 
@@ -182,9 +188,11 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
             { in_warehouse: 'true', page_size: 200 },
           );
           setReplacementCandidates(warehouseList.filter((item) => item.id !== device.id));
+          setReplacementCandidatesError(null);
         } catch (warehouseErr) {
           console.error('Error loading replacement candidates:', warehouseErr);
           setReplacementCandidates([]);
+          setReplacementCandidatesError(warehouseErr);
         }
       } catch (err) {
         if (cancelled) return;
@@ -211,6 +219,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
 
   const loadReplacementCandidates = async () => {
     if (!historyDevice) return;
+    setReplacementCandidatesError(null);
     try {
       const list = await fetchAllPages(
         devicesAPI.list,
@@ -220,11 +229,13 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
     } catch (err) {
       console.error('Error loading replacement candidates:', err);
       setReplacementCandidates([]);
+      setReplacementCandidatesError(err);
     }
   };
 
   const loadOrganizationTransferTargets = async (organizationId) => {
     const requestId = ++transferTargetsRequestRef.current;
+    setOperationTargetsError(null);
     setOperationTargets((current) => ({
       ...current,
       vehicles: [],
@@ -245,12 +256,14 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
       console.error('Error loading target organization branches and vehicles:', err);
       if (requestId === transferTargetsRequestRef.current) {
         setOperationTargets((current) => ({ ...current, branches: [], vehicles: [], subscriptions: [] }));
+        setOperationTargetsError(err);
       }
     }
   };
 
   const loadPersonalTransferSubscriptions = async (userId) => {
     const requestId = ++transferTargetsRequestRef.current;
+    setOperationTargetsError(null);
     setOperationTargets((current) => ({
       ...current,
       branches: [],
@@ -274,6 +287,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
       console.error('Error loading target personal subscriptions:', err);
       if (requestId === transferTargetsRequestRef.current) {
         setOperationTargets((current) => ({ ...current, subscriptions: [] }));
+        setOperationTargetsError(err);
       }
     }
   };
@@ -281,6 +295,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
   const loadOperationTargets = async (operationType) => {
     if (!historyDevice) return;
     const requestId = ++transferTargetsRequestRef.current;
+    setOperationTargetsError(null);
     const deviceIdForRequest = historyDevice.id;
     if (operationType === 'transfer_customer') {
       setOperationTargets((current) => ({
@@ -358,6 +373,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
     } catch (err) {
       if (requestId === transferTargetsRequestRef.current) {
         console.error('Error loading operation targets:', err);
+        setOperationTargetsError(err);
       }
     }
   };
@@ -766,6 +782,11 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                     </p>
                   ) : (
                   <form onSubmit={handleDeviceOperation} className="space-y-4">
+                    {operationTargetsError && (
+                      <div role="alert" className="rounded-field border border-warning/30 bg-warning/10 p-3 text-xs text-text-secondary">
+                        {getApiErrorMessage(operationTargetsError)}؛ لطفاً مشتری یا نوع عملیات مقصد را دوباره انتخاب کنید.
+                      </div>
+                    )}
                     <div className="flex items-center gap-2 text-sm font-semibold text-text-primary">
                       <RotateCcw size={16} />عملیات دستگاه
                     </div>
@@ -869,6 +890,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                           <span className="text-xs font-medium text-text-secondary">جایگزین</span>
                           <Button type="button" size="sm" variant="secondary" icon={Plus} onClick={() => { loadReplacementCandidates(); setReplacementModalOpen(true); }}>افزودن دستگاه جدید</Button>
                         </div>
+                        {replacementCandidatesError && <ErrorState error={replacementCandidatesError} onRetry={loadReplacementCandidates} compact />}
                         <Select label="دستگاه جایگزین" placeholder="بدون جایگزین" value={operationForm.replacement_device} onChange={(e) => setOperationForm((current) => ({ ...current, replacement_device: e.target.value, replacement_type: current.replacement_type || 'temporary_repair' }))} options={replacementCandidates.map((item) => ({ value: item.id, label: item.imei + ' — ' + (item.device_model_manufacturer || '') + ' ' + (item.device_model_name || '') }))} />
                         {operationNeedsReplacementType && <Select label="نوع جایگزینی" required value={operationForm.replacement_type} onChange={(e) => setOperationForm((current) => ({ ...current, replacement_type: e.target.value }))} options={[{ value: 'temporary_repair', label: 'جایگزینی موقت برای تعمیر' }, { value: 'permanent_replacement', label: 'تعویض دائمی' }]} />}
                       </div>
