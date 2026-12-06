@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { createRequestSequence } from '../utils/requestSequence.js';
 
 /**
  * هوک سفارشی برای فراخوانی API
@@ -6,7 +7,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
  * @param {Function} apiFunction - تابع API که باید فراخوانی شود
  * @param {Array} deps - وابستگی‌ها (مثل useEffect)
  * @param {Object} options - تنظیمات اضافی
- * @returns {Object} { data, loading, error, refetch }
+ * @returns {Object} { data, loading, error, refreshError, refetch }
  */
 export function useApi(apiFunction, deps = [], options = {}) {
   const { immediate = true, initialData = null, keepDataOnRefetch = false } = options;
@@ -14,33 +15,45 @@ export function useApi(apiFunction, deps = [], options = {}) {
   const [data, setData] = useState(initialData);
   const [loading, setLoading] = useState(immediate);
   const [error, setError] = useState(null);
+  const [refreshError, setRefreshError] = useState(null);
   const isMountedRef = useRef(true);
   const hasLoadedRef = useRef(false);
+  const [requestSequence] = useState(createRequestSequence);
 
   const fetchData = useCallback(async () => {
+    const requestId = requestSequence.next();
+    const isCurrentRequest = () => (
+      isMountedRef.current && requestSequence.isCurrent(requestId)
+    );
+
     if (!keepDataOnRefetch || !hasLoadedRef.current) {
       setLoading(true);
     }
     setError(null);
+    setRefreshError(null);
 
     try {
       const result = await apiFunction();
-      if (isMountedRef.current) {
+      if (isCurrentRequest()) {
         setData(result);
         hasLoadedRef.current = true;
       }
       return result;
-    } catch (err) {
-      if (isMountedRef.current && (!keepDataOnRefetch || !hasLoadedRef.current)) {
-        setError(err);
+    } catch (requestError) {
+      if (isCurrentRequest()) {
+        if (keepDataOnRefetch && hasLoadedRef.current) {
+          setRefreshError(requestError);
+        } else {
+          setError(requestError);
+        }
       }
-      throw err;
+      throw requestError;
     } finally {
-      if (isMountedRef.current) {
+      if (isCurrentRequest()) {
         setLoading(false);
       }
     }
-  }, [apiFunction, keepDataOnRefetch]);
+  }, [apiFunction, keepDataOnRefetch, requestSequence]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -50,8 +63,10 @@ export function useApi(apiFunction, deps = [], options = {}) {
     }
     return () => {
       isMountedRef.current = false;
+      // Invalidate any request still pending when dependencies change or the hook unmounts.
+      requestSequence.invalidate();
     };
   }, deps); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { data, loading, error, refetch: fetchData };
+  return { data, loading, error, refreshError, refetch: fetchData };
 }
