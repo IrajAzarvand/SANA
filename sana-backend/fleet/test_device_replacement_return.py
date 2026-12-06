@@ -200,6 +200,95 @@ class TemporaryReplacementReturnApiTests(TestCase):
             'Repair return should create one new access period, not a transient pre-validation period.',
         )
 
+    def test_personal_customer_replacement_returns_to_the_original_personal_vehicle(self):
+        today = timezone.localdate()
+        personal_user = User.objects.create_user(
+            username='temporary-replacement-personal-customer',
+            password='test-password',
+            role='personal_user',
+            account_type='personal',
+        )
+        personal_vehicle = Vehicle.objects.create(
+            owner_user=personal_user,
+            plate='88ج888',
+        )
+        personal_subscription = Subscription.objects.create(
+            contract_number='TEMP-REPLACEMENT-PERSONAL-CONTRACT',
+            customer_type='personal',
+            user=personal_user,
+            start_date=today - timedelta(days=10),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        personal_source = Device.objects.create(
+            imei='860000000009105',
+            owner_user=personal_user,
+            current_holder_user=personal_user,
+            vehicle=personal_vehicle,
+            management_status='installed',
+        )
+        personal_source_link = SubscriptionDevice.objects.create(
+            subscription=personal_subscription,
+            device=personal_source,
+            start_date=personal_subscription.start_date,
+            end_date=personal_subscription.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=personal_source,
+            user=personal_user,
+            subscription=personal_subscription,
+            started_at=timezone.now(),
+            reason='initial_assignment',
+        )
+        personal_replacement = Device.objects.create(
+            imei='860000000009106',
+            management_status='warehouse',
+        )
+
+        execute_device_operation(
+            device=personal_source,
+            operation_type='return_for_repair',
+            performed_by=self.admin,
+            replacement_device=personal_replacement,
+            subscription=personal_subscription,
+            replacement_type='temporary_repair',
+            reason='repair',
+        )
+
+        response = self.client.post(
+            '/api/device-operations/',
+            {
+                'device': personal_source.pk,
+                'replacement_device': personal_replacement.pk,
+                'operation_type': 'return_replacement',
+                'replacement_type': 'temporary_repair',
+                'reason': 'repair',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        personal_source.refresh_from_db()
+        personal_replacement.refresh_from_db()
+        personal_source_link.refresh_from_db()
+        self.assertEqual(personal_source.management_status, 'installed')
+        self.assertEqual(personal_source.vehicle_id, personal_vehicle.pk)
+        self.assertEqual(personal_source.current_holder_user_id, personal_user.pk)
+        self.assertIsNone(personal_source.current_holder_organization_id)
+        self.assertEqual(personal_replacement.management_status, 'warehouse')
+        self.assertIsNone(personal_replacement.vehicle_id)
+        self.assertIsNone(personal_source_link.unassigned_at)
+        self.assertTrue(DeviceCustomerAccessPeriod.objects.filter(
+            device=personal_source,
+            user=personal_user,
+            subscription=personal_subscription,
+            ended_at__isnull=True,
+        ).exists())
+        self.assertIsNotNone(DeviceReplacementRelation.objects.get(
+            source_device=personal_source,
+            replacement_device=personal_replacement,
+        ).returned_at)
+
     def test_expired_contract_returns_both_devices_to_warehouse_without_reopening_access(self):
         self.start_temporary_replacement()
         Subscription.objects.filter(pk=self.subscription.pk).update(
