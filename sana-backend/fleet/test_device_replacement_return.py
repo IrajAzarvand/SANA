@@ -1,0 +1,265 @@
+from datetime import timedelta
+
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from accounts.models import User
+from fleet.device_operations import execute_device_operation
+from fleet.models import (
+    Device,
+    DeviceCustomerAccessPeriod,
+    DeviceLifecycleEvent,
+    DeviceOperation,
+    DeviceReplacementRelation,
+    Vehicle,
+)
+from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
+
+
+class TemporaryReplacementReturnApiTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(
+            name='Temporary Replacement Return Organization',
+            code='TEMP-REPLACEMENT-RETURN-ORG',
+        )
+        self.branch = Branch.objects.create(
+            organization=self.organization,
+            name='Temporary Replacement Return Branch',
+            code='TEMP-REPLACEMENT-RETURN-BRANCH',
+            status='active',
+        )
+        self.vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=self.branch,
+            plate='77ب777',
+        )
+        self.admin = User.objects.create_user(
+            username='temporary-replacement-return-admin',
+            password='test-password',
+            role='site_admin',
+            account_type='admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        today = timezone.localdate()
+        self.subscription = Subscription.objects.create(
+            contract_number='TEMP-REPLACEMENT-RETURN-CONTRACT',
+            customer_type='organization',
+            organization=self.organization,
+            start_date=today - timedelta(days=10),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        self.source = Device.objects.create(
+            imei='860000000009101',
+            organization=self.organization,
+            current_holder_organization=self.organization,
+            branch=self.branch,
+            vehicle=self.vehicle,
+            management_status='installed',
+        )
+        self.source_link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=self.source,
+            start_date=self.subscription.start_date,
+            end_date=self.subscription.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=self.source,
+            organization=self.organization,
+            subscription=self.subscription,
+            branch=self.branch,
+            started_at=timezone.now() - timedelta(minutes=5),
+            reason='initial_assignment',
+        )
+        self.replacement = Device.objects.create(
+            imei='860000000009102',
+            management_status='warehouse',
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.admin)
+
+    def start_temporary_replacement(self):
+        return execute_device_operation(
+            device=self.source,
+            operation_type='return_for_repair',
+            performed_by=self.admin,
+            replacement_device=self.replacement,
+            subscription=self.subscription,
+            replacement_type='temporary_repair',
+            reason='repair',
+        )
+
+    def return_replacement(self):
+        return self.client.post(
+            '/api/device-operations/',
+            {
+                'device': self.source.pk,
+                'replacement_device': self.replacement.pk,
+                'operation_type': 'return_replacement',
+                'replacement_type': 'temporary_repair',
+                'reason': 'repair',
+                'description': 'تعمیر دستگاه اصلی تکمیل شد.',
+            },
+            format='json',
+        )
+
+    def test_returning_temporary_replacement_restores_source_and_closes_replacement(self):
+        self.start_temporary_replacement()
+        self.source.refresh_from_db()
+        self.replacement.refresh_from_db()
+        self.assertEqual(self.source.management_status, 'in_repair')
+        self.assertEqual(self.replacement.management_status, 'installed')
+
+        response = self.return_replacement()
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.source.refresh_from_db()
+        self.replacement.refresh_from_db()
+        self.source_link.refresh_from_db()
+
+        self.assertEqual(self.source.management_status, 'installed')
+        self.assertEqual(self.source.vehicle_id, self.vehicle.pk)
+        self.assertEqual(self.source.branch_id, self.branch.pk)
+        self.assertEqual(self.source.current_holder_organization_id, self.organization.pk)
+        self.assertIsNone(self.source.current_holder_user_id)
+        self.assertEqual(self.replacement.management_status, 'warehouse')
+        self.assertIsNone(self.replacement.vehicle_id)
+        self.assertIsNone(self.replacement.branch_id)
+        self.assertIsNone(self.replacement.current_holder_organization_id)
+        self.assertIsNone(self.replacement.current_holder_user_id)
+
+        replacement_link = SubscriptionDevice.objects.get(
+            subscription=self.subscription,
+            device=self.replacement,
+        )
+        self.assertIsNotNone(replacement_link.unassigned_at)
+        self.assertIsNone(self.source_link.unassigned_at)
+        self.assertTrue(DeviceCustomerAccessPeriod.objects.filter(
+            device=self.source,
+            subscription=self.subscription,
+            branch=self.branch,
+            ended_at__isnull=True,
+        ).exists())
+        self.assertFalse(DeviceCustomerAccessPeriod.objects.filter(
+            device=self.replacement,
+            ended_at__isnull=True,
+        ).exists())
+
+        relation = DeviceReplacementRelation.objects.get(
+            source_device=self.source,
+            replacement_device=self.replacement,
+        )
+        self.assertIsNotNone(relation.returned_at)
+        self.assertEqual(relation.returned_by_id, self.admin.pk)
+        operation = DeviceOperation.objects.get(
+            device=self.source,
+            operation_type='return_replacement',
+        )
+        self.assertEqual(relation.return_operation_id, operation.pk)
+        self.assertEqual(response.data['id'], operation.pk)
+        self.assertEqual(operation.new_status, 'installed')
+
+        repaired_event = DeviceLifecycleEvent.objects.get(
+            device=self.source,
+            device_operation=operation,
+            event_type='repaired',
+        )
+        returned_event = DeviceLifecycleEvent.objects.get(
+            device=self.replacement,
+            device_operation=operation,
+            event_type='returned',
+        )
+        self.assertEqual(repaired_event.previous_status, 'in_repair')
+        self.assertEqual(repaired_event.new_status, 'installed')
+        self.assertEqual(returned_event.new_status, 'warehouse')
+        self.assertEqual(repaired_event.event_date, returned_event.event_date)
+
+        self.assertEqual(
+            DeviceCustomerAccessPeriod.objects.filter(device=self.source).count(),
+            2,
+            'Repair return should create one new access period, not a transient pre-validation period.',
+        )
+
+    def test_expired_contract_rejects_replacement_return_without_mutation(self):
+        self.start_temporary_replacement()
+        Subscription.objects.filter(pk=self.subscription.pk).update(
+            end_date=timezone.localdate() - timedelta(days=1),
+        )
+        before_operations = DeviceOperation.objects.count()
+        before_events = DeviceLifecycleEvent.objects.count()
+
+        response = self.return_replacement()
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.source.refresh_from_db()
+        self.replacement.refresh_from_db()
+        relation = DeviceReplacementRelation.objects.get(
+            source_device=self.source,
+            replacement_device=self.replacement,
+        )
+        self.assertEqual(self.source.management_status, 'in_repair')
+        self.assertEqual(self.replacement.management_status, 'installed')
+        self.assertIsNone(relation.returned_at)
+        self.assertEqual(DeviceOperation.objects.count(), before_operations)
+        self.assertEqual(DeviceLifecycleEvent.objects.count(), before_events)
+
+    def test_replacement_cannot_be_returned_directly_to_warehouse_while_relation_is_open(self):
+        self.start_temporary_replacement()
+        before_operations = DeviceOperation.objects.count()
+
+        response = self.client.post(
+            '/api/device-operations/',
+            {
+                'device': self.replacement.pk,
+                'operation_type': 'return_to_warehouse',
+                'reason': 'other',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.replacement.refresh_from_db()
+        self.assertEqual(self.replacement.management_status, 'installed')
+        self.assertEqual(DeviceOperation.objects.count(), before_operations)
+
+    def test_return_is_rejected_if_original_vehicle_has_become_occupied(self):
+        self.start_temporary_replacement()
+        competing_device = Device.objects.create(
+            imei='860000000009103',
+            organization=self.organization,
+            current_holder_organization=self.organization,
+            vehicle=self.vehicle,
+            management_status='installed',
+        )
+        before_operations = DeviceOperation.objects.count()
+        before_events = DeviceLifecycleEvent.objects.count()
+
+        response = self.return_replacement()
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.source.refresh_from_db()
+        self.replacement.refresh_from_db()
+        self.assertEqual(self.source.management_status, 'in_repair')
+        self.assertEqual(self.replacement.management_status, 'installed')
+        self.assertEqual(competing_device.vehicle_id, self.vehicle.pk)
+        self.assertEqual(DeviceOperation.objects.count(), before_operations)
+        self.assertEqual(DeviceLifecycleEvent.objects.count(), before_events)
+        self.assertIsNone(DeviceReplacementRelation.objects.get(
+            source_device=self.source,
+            replacement_device=self.replacement,
+        ).returned_at)
+
+    def test_already_returned_replacement_cannot_be_returned_twice(self):
+        self.start_temporary_replacement()
+        first_response = self.return_replacement()
+        self.assertEqual(first_response.status_code, 201, first_response.data)
+        before_operations = DeviceOperation.objects.count()
+        before_events = DeviceLifecycleEvent.objects.count()
+
+        second_response = self.return_replacement()
+
+        self.assertEqual(second_response.status_code, 400, second_response.data)
+        self.assertEqual(DeviceOperation.objects.count(), before_operations)
+        self.assertEqual(DeviceLifecycleEvent.objects.count(), before_events)
