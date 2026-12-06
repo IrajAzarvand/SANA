@@ -282,7 +282,7 @@ export default function NotificationCenter() {
       </button>
       {open && <>
         <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-        <section className="absolute left-0 top-full z-50 mt-2 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-border-base bg-bg-overlay shadow-xl" aria-label="مرکز اعلان‌ها">
+        <section className="absolute right-0 top-full z-50 mt-2 flex max-h-[calc(100dvh-5rem)] w-[min(22rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-xl border border-border-base bg-bg-overlay shadow-xl" aria-label="مرکز اعلان‌ها">
           <header className="flex items-center justify-between border-b border-border-base px-4 py-3">
             <div>
               <h3 className="text-sm font-semibold text-text-primary">اعلان‌ها</h3>
@@ -290,10 +290,11 @@ export default function NotificationCenter() {
             </div>
             {unreadCount > 0 && <button type="button" onClick={markAllRead} disabled={!!updating} className="text-xs text-brand-500 hover:underline disabled:opacity-50">خواندن همه</button>}
           </header>
-          {loading ? <div className="flex justify-center py-8"><LoaderCircle size={20} className="animate-spin text-text-muted" /></div>
-            : error ? <p className="px-4 py-5 text-xs text-danger">{error}</p>
-            : items.length === 0 ? <p className="px-4 py-8 text-center text-sm text-text-muted">{unreadCount > 0 ? `${unreadCount} اعلان خوانده‌نشده در سوابق ثبت شده است؛ برای مشاهده و مدیریت آن‌ها صفحهٔ هشدارها را باز کنید.` : 'اعلانی برای نمایش وجود ندارد.'}</p>
-            : <div className="max-h-[60vh] overflow-y-auto divide-y divide-border-base">
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {loading ? <div className="flex justify-center py-8"><LoaderCircle size={20} className="animate-spin text-text-muted" /></div>
+              : error ? <p className="px-4 py-5 text-xs text-danger">{error}</p>
+              : items.length === 0 ? <p className="px-4 py-8 text-center text-sm text-text-muted">{unreadCount > 0 ? `${unreadCount} اعلان خوانده‌نشده در سوابق ثبت شده است؛ برای مشاهده و مدیریت آن‌ها صفحهٔ هشدارها را باز کنید.` : 'اعلانی برای نمایش وجود ندارد.'}</p>
+              : <div className="divide-y divide-border-base">
               {items.slice(0, 10).map((item) => (
                 <button
                   type="button"
@@ -310,7 +311,8 @@ export default function NotificationCenter() {
                   {updating === item.notification_key ? <LoaderCircle size={14} className="animate-spin text-text-muted" /> : !item.is_read ? <Check size={14} className="text-text-muted" /> : null}
                 </button>
               ))}
-            </div>}
+              </div>}
+          </div>
           <footer className="border-t border-border-base">
             <button type="button" onClick={openAll} className="flex w-full items-center justify-center gap-2 px-4 py-3 text-xs text-brand-500 hover:bg-bg-hover">
               مشاهده همه هشدارها <ExternalLink size={13} />
