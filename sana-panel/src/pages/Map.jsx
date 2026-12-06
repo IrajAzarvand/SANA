@@ -240,8 +240,8 @@ export default function Map() {
             setStatusFilter={setStatusFilter}
             onSelect={selectDevice}
             total={positions.length}
-              loading={loading}
-              error={Boolean(error)}
+            loading={loading}
+            error={Boolean(error)}
           />
         </div>
 
@@ -266,8 +266,8 @@ export default function Map() {
               setStatusFilter={setStatusFilter}
               onSelect={selectDevice}
               total={positions.length}
-              loading={loading}
-              error={Boolean(error)}
+            loading={loading}
+            error={Boolean(error)}
             />
           </div>
         )}
