@@ -13,9 +13,9 @@ export default function Modal({ open, onClose, title, children, footer, size = '
   const onCloseRef = useRef(onClose);
   const titleId = useId();
 
-  // Keep the latest callback without restarting the modal lifecycle effect
-  // whenever a parent renders a new inline onClose function.
-  onCloseRef.current = onClose;
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return undefined;
