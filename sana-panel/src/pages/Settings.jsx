@@ -702,15 +702,15 @@ function NotificationsSection() {
 
   return (
     <Card title="تنظیمات اعلان‌ها" subtitle="انتخاب رویدادهایی که در مرکز هشدارهای پنل نمایش داده می‌شوند">
+      <p role="note" className="mb-4 text-xs leading-6 text-text-muted">
+        در حال حاضر فقط نمایش هشدارها در مرکز هشدارها قابل تنظیم است. ارسال اعلان از طریق ایمیل، پیامک و پوش هنوز در سامانه فعال نیست.
+      </p>
       <div className="overflow-x-auto -m-5">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border-base">
               <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">نوع هشدار</th>
-              <th className="text-center py-3 px-4 text-xs font-medium text-text-muted">ایمیل</th>
-              <th className="text-center py-3 px-4 text-xs font-medium text-text-muted">پیامک</th>
-              <th className="text-center py-3 px-4 text-xs font-medium text-text-muted">پوش</th>
-              <th className="text-center py-3 px-4 text-xs font-medium text-text-muted">مرکز هشدارها</th>
+              <th className="text-center py-3 px-4 text-xs font-medium text-text-muted">نمایش در مرکز هشدارها</th>
             </tr>
           </thead>
           <tbody>
@@ -720,17 +720,6 @@ function NotificationsSection() {
                   <div className="font-medium text-text-primary text-xs">{item.label}</div>
                   <div className="text-[10px] text-text-muted mt-0.5">{item.description}</div>
                 </td>
-                {['email', 'sms', 'push'].map((channel) => (
-                  <td key={channel} className="py-3 px-4 text-center bg-bg-base/50">
-                    <input
-                      type="checkbox"
-                      checked={false}
-                      disabled
-                      aria-label={`${item.label} — ${channel}`}
-                      className="w-4 h-4 rounded border-border-base bg-bg-base opacity-40 cursor-not-allowed accent-brand-500"
-                    />
-                  </td>
-                ))}
                 <td className="py-3 px-4 text-center">
                   <input
                     type="checkbox"
