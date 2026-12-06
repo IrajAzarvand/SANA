@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell, CheckCheck, CircleAlert, FileText, CarFront, ClipboardList,
@@ -212,8 +212,10 @@ export default function Alerts() {
   const [feedCounts, setFeedCounts] = useState({ business: 0, gps: 0 });
   const [feedTotals, setFeedTotals] = useState({ business: 0, gps: 0 });
   const [page, setPage] = useState(1);
+  const loadedPageRef = useRef(1);
 
   const loadNotifications = useCallback(async () => {
+    if (loadedPageRef.current !== page) setItems([]);
     const [businessResult, gpsResult] = await notificationsAPI.listPage({
       page,
       page_size: ALERTS_PAGE_SIZE,
@@ -248,9 +250,13 @@ export default function Alerts() {
         : current.gps,
     }));
     setItems((current) => {
-      const merged = [...(business ?? current.filter((item) => item.category !== 'gps')), ...(gps ?? current.filter((item) => item.category === 'gps'))];
+      const merged = [
+        ...(business ?? current.filter((item) => item.category !== 'gps')),
+        ...(gps ?? current.filter((item) => item.category === 'gps')),
+      ];
       return merged.sort((a, b) => dateValue(b) - dateValue(a));
     });
+    loadedPageRef.current = page;
     setError(businessResult.status === 'rejected' || gpsResult.status === 'rejected' ? 'بخشی از اعلان‌ها موقتاً در دسترس نیست.' : '');
   }, [isPersonal, page]);
 
