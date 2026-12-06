@@ -729,7 +729,7 @@ function DevicesTab() {
                 <article id={`device-card-${d.id}`} key={d.id} className="rounded-card border border-border-base bg-bg-base p-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 font-mono text-sm font-semibold text-text-primary"><Hash size={13} className="text-text-muted" />{d.imei}</div>
+                      <div data-latin-digits="true" className="flex items-center gap-1.5 font-mono text-sm font-semibold text-text-primary"><Hash size={13} className="text-text-muted" />{d.imei}</div>
                       {d.is_archived && <Badge variant="warning">بایگانی‌شده</Badge>}
                       <div className="mt-2">
                         <DeviceModelCell device={d} />
@@ -738,7 +738,7 @@ function DevicesTab() {
                     <ActionMenu items={getMenuItems(d)} />
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-border-base pt-3 text-xs">
-                    <div><div className="text-text-muted">SIM</div><div className="mt-1 font-mono text-text-primary">{d.sim_number || '—'}</div></div>
+                    <div><div className="text-text-muted">SIM</div><div data-latin-digits="true" className="mt-1 font-mono text-text-primary">{d.sim_number || '—'}</div></div>
                     {isSiteAdmin && <div><div className="text-text-muted">مشتری</div><div className="mt-1 text-text-primary">{d.customer_name || (d.is_in_warehouse ? 'در انبار' : 'نامشخص')}</div></div>}
                     <div>
                       <div className="text-text-muted">قرارداد مرتبط</div>
@@ -746,7 +746,7 @@ function DevicesTab() {
                       {d.subscription_number && <div className="mt-1 text-[11px] text-text-muted">اعتبار اتصال: {formatJalaliDate(d.subscription_start_date) || '—'} تا {formatJalaliDate(d.subscription_end_date) || '—'}</div>}
                     </div>
                     <div><div className="text-text-muted">نوع ارتباط</div><div className="mt-1 text-text-primary">{d.subscription_device_type_display || '—'}</div></div>
-                    <div><div className="text-text-muted">خودرو</div><div className="mt-1 font-mono text-text-primary">{d.vehicle_plate || '—'}</div></div>
+                    <div><div className="text-text-muted">خودرو</div><div data-latin-digits="true" className="mt-1 font-mono text-text-primary">{d.vehicle_plate || '—'}</div></div>
                     {!isPersonal && <>
                       <div><div className="text-text-muted">شرکت</div><div className="mt-1 text-text-primary">{d.organization_name || '—'}</div></div>
                       <div><div className="text-text-muted">شعبه</div><div className="mt-1 text-text-primary">{d.branch_name || 'بدون شعبه'}</div></div>
@@ -757,7 +757,7 @@ function DevicesTab() {
                     <div><div className="text-text-muted">مجوز سرویس GPS</div><div className="mt-1"><span title={!d.data_active ? (d.data_inactive_reason || 'علت غیرفعال بودن مشخص نیست') : undefined}>
                         <Badge variant={d.data_active ? 'success' : 'neutral'}>{d.data_active ? 'سرویس فعال' : 'سرویس غیرفعال'}</Badge>
                       </span></div></div>
-                    {d.replacement_device_imei && <div className="col-span-2"><div className="text-text-muted">دستگاه مرتبط</div><button type="button" onClick={() => focusRelatedDevice(d.replacement_device_imei)} className="mt-1 text-brand-400">{d.replacement_device_imei}</button></div>}
+                    {d.replacement_device_imei && <div className="col-span-2"><div className="text-text-muted">دستگاه مرتبط</div><button data-latin-digits="true" type="button" onClick={() => focusRelatedDevice(d.replacement_device_imei)} className="mt-1 text-brand-400">{d.replacement_device_imei}</button></div>}
                   </div>
                 </article>
               );
@@ -844,7 +844,7 @@ function DevicesTab() {
                        </td>
                        <td className="py-3 px-4">
                          {d.vehicle_plate ? (
-                           <span className="font-mono text-text-primary text-xs">{d.vehicle_plate}</span>
+                           <span data-latin-digits="true" className="font-mono text-text-primary text-xs">{d.vehicle_plate}</span>
                          ) : (
                            <span className="text-text-muted text-xs">—</span>
                          )}
@@ -909,7 +909,7 @@ function DevicesTab() {
           {branchModalDevice && (
             <form id="device-branch-form" onSubmit={handleBranchSubmit} className="space-y-4">
               <div className="rounded-field border border-border-base bg-bg-subtle p-3 text-xs text-text-secondary">
-                <div className="font-mono text-text-primary">{branchModalDevice.imei}</div>
+                <div data-latin-digits="true" className="font-mono text-text-primary">{branchModalDevice.imei}</div>
                 <div className="mt-1">قرارداد: {branchModalDevice.subscription_number || '—'}</div>
               </div>
               {branchError && <div className="rounded-field border border-danger/30 bg-danger/10 p-3 text-xs text-danger">{branchError}</div>}
@@ -998,7 +998,7 @@ function DevicesTab() {
               <label className="block text-xs font-medium text-text-secondary">شناسه دستگاه (IMEI)</label>
               <div className="flex items-center gap-2 rounded-field border border-border-base bg-bg-subtle px-3 py-2.5">
                 <Hash size={16} className="shrink-0 text-text-muted" />
-                <span className="font-mono text-sm text-text-primary" dir="ltr">{editingDevice?.imei || editForm.imei || '—'}</span>
+                <span data-latin-digits="true" className="font-mono text-sm text-text-primary" dir="ltr">{editingDevice?.imei || editForm.imei || '—'}</span>
                 <span className="mr-auto text-[11px] text-text-muted">ثابت</span>
               </div>
               <p className="text-[11px] text-text-muted">IMEI پس از ثبت دستگاه قابل تغییر نیست؛ این شناسه برای اتصال دستگاه به Traccar استفاده می‌شود.</p>
@@ -1243,7 +1243,7 @@ function PersonalDevicesView({ devices }) {
                 <div className="flex items-start justify-between gap-3 border-b border-border-base px-4 py-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm font-semibold text-text-primary">{device.imei}</span>
+                      <span data-latin-digits="true" className="font-mono text-sm font-semibold text-text-primary">{device.imei}</span>
                       <Badge variant={status.variant}>
                         <span className="inline-flex items-center gap-1.5">
                           <StatusIcon size={12} />
@@ -1258,7 +1258,7 @@ function PersonalDevicesView({ devices }) {
                     {device.vehicle_plate && (
                       <div className="mt-1 flex items-center gap-1.5 text-xs text-text-muted">
                         <CarFront size={13} />
-                        پلاک {device.vehicle_plate}
+                        پلاک <span data-latin-digits="true">{device.vehicle_plate}</span>
                       </div>
                     )}
                   </div>
@@ -1268,7 +1268,7 @@ function PersonalDevicesView({ devices }) {
                 <div className="grid grid-cols-2 gap-x-4 gap-y-4 px-4 py-4 sm:grid-cols-3">
                   <div className="min-w-0">
                     <div className="text-[11px] text-text-muted">شماره سیم‌کارت</div>
-                    <div className="mt-1 truncate font-mono text-xs text-text-primary" dir="ltr">{device.sim_number || '—'}</div>
+                    <div data-latin-digits="true" className="mt-1 truncate font-mono text-xs text-text-primary" dir="ltr">{device.sim_number || '—'}</div>
                   </div>
                   <div className="min-w-0">
                     <div className="text-[11px] text-text-muted">آخرین دریافت GPS</div>
