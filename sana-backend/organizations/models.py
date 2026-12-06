@@ -486,6 +486,12 @@ class SubscriptionPayment(models.Model):
         verbose_name = 'پرداخت'
         verbose_name_plural = 'پرداخت‌ها'
         ordering = ['-received_at']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0),
+                name='org_payment_amount_positive',
+            ),
+        ]
 
     def __str__(self):
         return f'{self.subscription.contract_number} — {self.amount}'
@@ -544,6 +550,22 @@ class SubscriptionInstallmentPlan(models.Model):
             models.UniqueConstraint(
                 fields=['subscription'], condition=models.Q(status='active'),
                 name='org_one_active_installment_plan',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(scheduled_amount__gt=0),
+                name='org_installment_plan_amount_positive',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(version__gt=0),
+                name='org_installment_plan_version_positive',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(installment_count__gte=1, installment_count__lte=120),
+                name='org_installment_count_range',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(interval_months__gte=1, interval_months__lte=120),
+                name='org_installment_interval_range',
             ),
         ]
 
