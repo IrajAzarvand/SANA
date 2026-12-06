@@ -18,13 +18,12 @@ export function useApi(apiFunction, deps = [], options = {}) {
   const [refreshError, setRefreshError] = useState(null);
   const isMountedRef = useRef(true);
   const hasLoadedRef = useRef(false);
-  const requestSequenceRef = useRef(null);
-  if (!requestSequenceRef.current) requestSequenceRef.current = createRequestSequence();
+  const [requestSequence] = useState(createRequestSequence);
 
   const fetchData = useCallback(async () => {
-    const requestId = requestSequenceRef.current.next();
+    const requestId = requestSequence.next();
     const isCurrentRequest = () => (
-      isMountedRef.current && requestSequenceRef.current.isCurrent(requestId)
+      isMountedRef.current && requestSequence.isCurrent(requestId)
     );
 
     if (!keepDataOnRefetch || !hasLoadedRef.current) {
@@ -65,7 +64,7 @@ export function useApi(apiFunction, deps = [], options = {}) {
     return () => {
       isMountedRef.current = false;
       // Invalidate any request still pending when dependencies change or the hook unmounts.
-      requestSequenceRef.current.invalidate();
+      requestSequence.invalidate();
     };
   }, deps); // eslint-disable-line react-hooks/exhaustive-deps
 
