@@ -423,8 +423,8 @@ export default function Alerts() {
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border-base bg-bg-elevated px-5 py-14 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-bg-hover text-text-muted"><Bell size={25} /></div>
-          <h3 className="mt-4 text-sm font-semibold text-text-primary">{items.length ? 'اعلانی مطابق فیلترها پیدا نشد' : totalCount ? 'اعلان‌هایی خارج از فهرست اخیر ثبت شده‌اند' : 'صندوق اعلان‌ها خالی است'}</h3>
-          <p className="mx-auto mt-2 max-w-md text-xs leading-6 text-text-muted">{items.length ? 'فیلتر نوع، وضعیت یا عبارت جستجو را تغییر دهید.' : totalCount ? `در مجموع ${totalCount} اعلان در سوابق ثبت شده است؛ ${unreadCount} مورد هنوز خوانده نشده‌اند. شمارنده و گزینهٔ خواندن همه، همهٔ سوابق مجاز را در نظر می‌گیرند.` : 'به‌محض ثبت رویداد جدید در سامانه، قرارداد یا دستگاه‌های شما، اعلان آن در اینجا نمایش داده می‌شود.'}</p>
+          <h3 className="mt-4 text-sm font-semibold text-text-primary">{items.length ? (readFilter === 'unread' && unreadCount > 0 ? 'بخشی از اعلان‌های خوانده‌نشده خارج از فهرست بارگذاری‌شده‌اند' : 'اعلانی مطابق فیلترها پیدا نشد') : totalCount ? 'اعلان‌هایی خارج از فهرست اخیر ثبت شده‌اند' : 'صندوق اعلان‌ها خالی است'}</h3>
+          <p className="mx-auto mt-2 max-w-md text-xs leading-6 text-text-muted">{items.length ? (readFilter === 'unread' && unreadCount > 0 ? `شمارنده ${unreadCount} اعلان خوانده‌نشده را در همهٔ سوابق مجاز نشان می‌دهد؛ فهرست فعلی فقط بخشی از اعلان‌ها را بارگذاری کرده است. برای پاک‌کردن همهٔ موارد از گزینهٔ «خواندن همه اعلان‌ها» استفاده کنید.` : 'فیلتر نوع، وضعیت یا عبارت جستجو را تغییر دهید.') : totalCount ? `در مجموع ${totalCount} اعلان در سوابق ثبت شده است؛ ${unreadCount} مورد هنوز خوانده نشده‌اند. شمارنده و گزینهٔ خواندن همه، همهٔ سوابق مجاز را در نظر می‌گیرند.` : 'به‌محض ثبت رویداد جدید در سامانه، قرارداد یا دستگاه‌های شما، اعلان آن در اینجا نمایش داده می‌شود.'}</p>
         </div>
       ) : (
         <div className="space-y-3">
