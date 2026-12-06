@@ -367,6 +367,13 @@ class SubscriptionDevice(models.Model):
                 condition=models.Q(end_date__gte=models.F('start_date')),
                 name='sub_device_valid_dates',
             ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(unassigned_at__isnull=True)
+                    | models.Q(unassigned_at__gte=models.F('assigned_at'))
+                ),
+                name='sub_device_valid_assignment_times',
+            ),
             models.UniqueConstraint(
                 fields=['device'],
                 condition=models.Q(unassigned_at__isnull=True),
