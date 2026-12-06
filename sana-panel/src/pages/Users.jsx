@@ -52,12 +52,20 @@ export default function Users() {
   const { data: users, loading: usersLoading, error: usersError, refetch: refetchUsers } =
     useApi(fetchUsers, [showArchived]);
 
-  const { data: organizations } = useApi(fetchOrgs, []);
+  const {
+    data: organizations,
+    error: organizationsError,
+    refetch: refetchOrganizations,
+  } = useApi(fetchOrgs, []);
   const fetchBranches = useCallback(
     () => fetchAllPages(branchesAPI.list),
     [],
   );
-  const { data: branches } = useApi(fetchBranches, []);
+  const {
+    data: branches,
+    error: branchesError,
+    refetch: refetchBranches,
+  } = useApi(fetchBranches, []);
 
   // گروه‌بندی کاربران سازمانی بر اساس organization
   const groupedCompanies = useMemo(() => {
