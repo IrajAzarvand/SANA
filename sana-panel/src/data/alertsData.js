@@ -8,7 +8,6 @@ export const alertTypes = {
   sos:      { label: 'هشدار اضطراری',   icon: '🆘', color: 'danger' },
   power:    { label: 'قطع برق',         icon: '🔌', color: 'danger' },
   fuel:     { label: 'افت سوخت',        icon: '⛽', color: 'warning' },
-  maintenance: { label: 'یادآوری سرویس', icon: '🔧', color: 'info' },
 };
 
 export const severityMap = {
@@ -127,19 +126,6 @@ export const alerts = [
     message: 'افت شدید سوخت',
     detail: 'کاهش ۲۵٪ در ۱۰ دقیقه',
     time: '۱۴۰۴/۰۶/۲۰ — ۲۲:۴۰',
-    relativeTime: 'دیروز',
-  },
-  {
-    id: 1009,
-    type: 'maintenance',
-    severity: 'info',
-    status: 'resolved',
-    vehicle: '۸۹ل۰۱۲۳۴',
-    driver: '—',
-    branch: 'tehran',
-    message: 'یادآوری سرویس دوره‌ای',
-    detail: '۱۰,۰۰۰ کیلومتر از سرویس گذشته',
-    time: '۱۴۰۴/۰۶/۲۰ — ۱۰:۰۰',
     relativeTime: 'دیروز',
   },
   {
