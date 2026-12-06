@@ -956,6 +956,8 @@ class PanelNotificationTests(TestCase):
             item['id'] == f'driver-assignment-started:{assignment.pk}'
             for item in response.data['results']
         ))
+        event = next(item for item in response.data['results'] if item['id'] == f'driver-assignment-started:{assignment.pk}')
+        self.assertEqual(event['path'], '/panel/alerts')
 
     def test_ending_driver_assignment_creates_a_separate_notification(self):
         assignment = self.make_driver_assignment()
