@@ -733,14 +733,18 @@ class UserViewSet(viewsets.ModelViewSet):
             driver_assignments = driver_assignments.filter(
                 driver__organization_id=user.organization_id,
                 vehicle__organization_id=user.organization_id,
-            ).exclude(driver__organization__status='archived')
+                driver__organization__status='active',
+                vehicle__organization__status='active',
+            )
         elif is_branch:
             driver_assignments = driver_assignments.filter(
                 driver__organization_id=organization_id,
                 driver__branch_id=branch_id,
                 vehicle__organization_id=organization_id,
                 vehicle__branch_id=branch_id,
-            ).exclude(driver__organization__status='archived')
+                driver__organization__status='active',
+                vehicle__organization__status='active',
+            )
         else:
             driver_assignments = driver_assignments.none()
 
