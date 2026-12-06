@@ -2,52 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, ArrowUp, ArrowDown, CornerDownLeft, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-
-const normalize = (value = '') => String(value)
-  .toLocaleLowerCase('fa')
-  .replace(/[ي]/g, 'ی')
-  .replace(/[ك]/g, 'ک')
-  .replace(/[\u064B-\u065F\u0670]/g, '')
-  .trim();
-
-function getCommands(user) {
-  const role = user?.role;
-  const common = [
-    { path: '/panel/dashboard', label: 'داشبورد', keywords: 'خانه نمای کلی' },
-    { path: '/panel/map', label: 'نقشه زنده', keywords: 'نقشه موقعیت خودرو مکان' },
-    { path: '/panel/devices', label: role === 'personal_user' ? 'دستگاه‌های من' : role === 'branch_manager' ? 'دستگاه‌های شعبه' : role === 'main_user' ? 'دستگاه‌های سازمان' : 'همه دستگاه‌ها', keywords: 'gps tracker دستگاه ردیاب سیم کارت imei' },
-    { path: '/panel/reports/trips', label: 'گزارش مسیرها', keywords: 'گزارش سفر مسیر تاریخ' },
-    { path: '/panel/alerts', label: 'مرکز اعلان‌ها و هشدارها', keywords: 'اعلان نوتیفیکیشن notification رویداد زنگ gps آفلاین آنلاین' },
-    { path: '/panel/settings', label: role === 'site_admin' ? 'تنظیمات سایت' : role === 'personal_user' ? 'تنظیمات حساب' : 'تنظیمات سازمان', keywords: 'پروفایل حساب تنظیمات سایت سازمان' },
-  ];
-
-  if (role === 'personal_user') {
-    return [...common, { path: '/panel/reports', label: 'گزارش‌ها', keywords: 'آمار' }];
-  }
-  if (role === 'site_admin') {
-    return [
-      ...common,
-      { path: '/panel/vehicles', label: 'خودروها', keywords: 'ناوگان' },
-      { path: '/panel/drivers', label: 'رانندگان', keywords: 'راننده' },
-      { path: '/panel/branches', label: 'شعبه‌ها', keywords: 'شعب' },
-      { path: '/panel/users', label: 'کاربران', keywords: 'حساب کاربری' },
-      { path: '/panel/companies', label: 'شرکت‌ها', keywords: 'سازمان' },
-      { path: '/panel/subscriptions', label: 'قراردادها', keywords: 'اشتراک' },
-      { path: '/panel/reports/live-logs', label: 'لاگ زنده سامانه', keywords: 'لاگ ثبت رخداد tcp ترافیک شبکه systemd traccar' },
-      { path: '/panel/reports', label: 'گزارش‌ها', keywords: 'آمار' },
-    ];
-  }
-  return [
-    ...common,
-    { path: '/panel/vehicles', label: 'خودروها', keywords: 'ناوگان' },
-    { path: '/panel/drivers', label: 'رانندگان', keywords: 'راننده' },
-    { path: '/panel/reports', label: 'گزارش‌ها', keywords: 'آمار' },
-    ...(role === 'main_user' ? [
-      { path: '/panel/branches', label: 'شعبه‌ها', keywords: 'شعب' },
-      { path: '/panel/users', label: 'کاربران سازمان', keywords: 'حساب کاربری اعضا مدیریت کاربران' },
-    ] : []),
-  ];
-}
+import { getCommands, normalizeCommandText } from '../utils/commandPalette';
 
 export default function CommandPalette({ open, onClose }) {
   const { user } = useAuth();
@@ -58,8 +13,8 @@ export default function CommandPalette({ open, onClose }) {
 
   const commands = useMemo(() => getCommands(user), [user]);
   const results = useMemo(() => {
-    const q = normalize(query);
-    return q ? commands.filter((item) => normalize(`${item.label} ${item.keywords}`).includes(q)) : commands;
+    const q = normalizeCommandText(query);
+    return q ? commands.filter((item) => normalizeCommandText(`${item.label} ${item.keywords}`).includes(q)) : commands;
   }, [commands, query]);
 
   useEffect(() => {
