@@ -39,16 +39,15 @@ export default function Branches() {
   }, []);
 
   // دریافت سازمان‌ها (برای فیلتر و فرم)
-  const fetchOrgs = useCallback(async () => {
-    try {
-      return await fetchAllPages(organizationsAPI.list);
-    } catch {
-      return [];
-    }
-  }, []);
+  const fetchOrgs = useCallback(() => fetchAllPages(organizationsAPI.list), []);
 
   const { data: branches, loading, error, refetch } = useApi(fetchBranches, []);
-  const { data: organizations } = useApi(fetchOrgs, []);
+  const {
+    data: organizations,
+    loading: organizationsLoading,
+    error: organizationsError,
+    refetch: refetchOrganizations,
+  } = useApi(fetchOrgs, []);
 
   // اگه Main User بود، توی فرم، سازمانش رو پیش‌فرض انتخاب کن
   useEffect(() => {
@@ -412,13 +411,14 @@ export default function Branches() {
               }} disabled={saving}>
                 انصراف
               </Button>
-              <Button type="submit" form="add-branch-form" disabled={saving}>
+              <Button type="submit" form="add-branch-form" disabled={saving || organizationsLoading || Boolean(organizationsError)}>
                 {saving ? 'در حال ذخیره...' : 'ذخیره'}
               </Button>
             </>
           }
         >
           <form id="add-branch-form" onSubmit={handleSubmit} className="space-y-4">
+            {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
 
             {isSiteAdmin && (
               <Select
