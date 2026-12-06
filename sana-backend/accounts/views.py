@@ -375,11 +375,12 @@ class UserViewSet(viewsets.ModelViewSet):
                             batch_size=500,
                             ignore_conflicts=True,
                         )
-                    updated = DeviceAlertState.objects.filter(
+                    DeviceAlertState.objects.filter(
                         user=user,
                         event_key__in=keys,
                         status='unread',
                     ).update(status='read', read_at=now)
+                    updated = len(keys)
                 else:
                     updated = 0
                 return Response({'updated': updated, 'total': len(keys), 'unread_total': 0})
