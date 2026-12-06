@@ -753,7 +753,7 @@ class UserViewSet(viewsets.ModelViewSet):
                     assignment.created_at,
                     '/panel/drivers',
                 )
-            if assignment.ended_at and assignment.ended_at >= cutoff:
+            if assignment.ended_at and cutoff <= assignment.ended_at <= now:
                 end_label = timezone.localtime(assignment.ended_at).strftime('%Y-%m-%d %H:%M')
                 add(
                     f'driver-assignment-ended:{assignment.pk}',
