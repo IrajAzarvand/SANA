@@ -13,6 +13,7 @@ import ErrorState from '../components/ErrorState';
 import { useAuth } from '../context/AuthContext';
 import { organizationsAPI, branchesAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
+import { fetchAllPages } from '../utils/fetchAllPages';
 
 export default function Branches() {
   const [search, setSearch] = useState('');
@@ -32,15 +33,13 @@ export default function Branches() {
 
   // دریافت شعبه‌ها
   const fetchBranches = useCallback(async () => {
-    const result = await branchesAPI.list();
-    return Array.isArray(result) ? result : result.results || [];
+    return fetchAllPages(branchesAPI.list);
   }, []);
 
   // دریافت سازمان‌ها (برای فیلتر و فرم)
   const fetchOrgs = useCallback(async () => {
     try {
-      const result = await organizationsAPI.list();
-      return Array.isArray(result) ? result : result.results || [];
+      return await fetchAllPages(organizationsAPI.list);
     } catch {
       return [];
     }
