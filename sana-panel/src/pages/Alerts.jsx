@@ -249,10 +249,12 @@ export default function Alerts() {
         ? Number(gpsResult.value?.pagination?.count ?? gpsResult.value?.counts?.all ?? (gps || []).length)
         : current.gps,
     }));
+    const samePage = loadedPageRef.current === page;
     setItems((current) => {
+      const previous = samePage ? current : [];
       const merged = [
-        ...(business ?? current.filter((item) => item.category !== 'gps')),
-        ...(gps ?? current.filter((item) => item.category === 'gps')),
+        ...(business ?? previous.filter((item) => item.category !== 'gps')),
+        ...(gps ?? previous.filter((item) => item.category === 'gps')),
       ];
       return merged.sort((a, b) => dateValue(b) - dateValue(a));
     });
