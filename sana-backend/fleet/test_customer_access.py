@@ -1316,6 +1316,7 @@ class CustomerAccessTimelineAndContractTests(TestCase):
             branch=first_branch,
             subscription=subscription,
             started_at=second_period.started_at - timedelta(days=1),
+            ended_at=second_period.started_at,
         )
         self.assertFalse(
             active_customer_access_periods(
