@@ -594,6 +594,14 @@ def execute_device_operation(
         raise ValidationError({'replacement_device': 'دستگاه جایگزین نمی‌تواند همان دستگاه قبلی باشد.'})
 
     old_status = device.management_status
+    if operation_type == 'return_for_repair' and DeviceReplacementRelation.objects.filter(
+        source_device=device,
+        replacement_type='temporary_repair',
+        returned_at__isnull=True,
+    ).exists():
+        raise ValidationError({
+            'device': 'تا زمان بازگشت دستگاه جایگزین موقت، ثبت عملیات تعمیر جدید برای این دستگاه مجاز نیست.'
+        })
     if operation_type == 'transfer_customer' and old_status in _TRANSFER_BLOCKED_DEVICE_STATUSES:
         raise ValidationError({
             'device': 'دستگاه با وضعیت عملیاتی فعلی قابل انتقال به مشتری دیگر نیست؛ ابتدا وضعیت آن را تعیین تکلیف کنید.'
@@ -1294,6 +1302,10 @@ def execute_device_operation(
             raise ValidationError({
                 'replacement_device': 'اتصال فعال دستگاه جایگزین به قرارداد پیدا نشد.'
             })
+        if replacement_device.management_status not in {'installed', 'active', 'disconnected'}:
+            raise ValidationError({
+                'replacement_device': 'دستگاه جایگزین دیگر در وضعیت نصب‌شده و قابل بازگشت نیست.'
+            })
 
         subscription = source_link.subscription.__class__.objects.select_for_update().get(
             pk=source_link.subscription_id
@@ -1337,6 +1349,21 @@ def execute_device_operation(
                 })
         else:
             raise ValidationError({'subscription': 'نوع مشتری قرارداد معتبر نیست.'})
+
+        replacement_access = DeviceCustomerAccessPeriod.objects.filter(
+            device=replacement_device,
+            subscription=subscription,
+            ended_at__isnull=True,
+        ).order_by('-started_at', '-id').first()
+        if (
+            replacement_access is None
+            or replacement_access.organization_id != getattr(repair_event.organization, 'pk', None)
+            or replacement_access.user_id != getattr(repair_event.user, 'pk', None)
+            or replacement_access.branch_id != getattr(repair_event.branch, 'pk', None)
+        ):
+            raise ValidationError({
+                'replacement_device': 'دسترسی فعال دستگاه جایگزین با مشتری و شعبه ثبت‌شده در عملیات اولیه مطابقت ندارد.'
+            })
 
         previous_vehicle = repair_event.vehicle
         previous_branch = repair_event.branch
