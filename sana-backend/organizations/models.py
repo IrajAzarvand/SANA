@@ -432,6 +432,9 @@ class SubscriptionDevice(models.Model):
             ).exclude(pk=self.pk)
             overlaps = overlaps.filter(
                 models.Q(unassigned_at__isnull=True)
+                | models.Q(unassigned_at__gt=models.F('assigned_at'))
+            ).filter(
+                models.Q(unassigned_at__isnull=True)
                 | models.Q(unassigned_at__gt=interval_start)
             )
             if self.unassigned_at is not None and self.unassigned_at > interval_start:
