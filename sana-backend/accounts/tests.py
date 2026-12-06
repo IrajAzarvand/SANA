@@ -1,11 +1,12 @@
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
-from rest_framework.test import APIClient
+from rest_framework.test import APIClient, APIRequestFactory
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import User, UserSession
+from accounts.views import paginate_notification_results
 from organizations.models import (
     Branch, Organization, Subscription, SubscriptionPayment,
     SubscriptionInstallmentPlan, SubscriptionInstallment,
@@ -1604,3 +1605,46 @@ class OrganizationRelatedUsersQueryTests(TestCase):
         returned_ids = {item['id'] for item in results}
         self.assertNotIn(mismatched_user.pk, returned_ids)
         self.assertNotIn(reverse_mismatch_user.pk, returned_ids)
+
+
+
+class BusinessNotificationPaginationTests(SimpleTestCase):
+    def test_requested_page_returns_only_its_bounded_slice_and_metadata(self):
+        request = APIRequestFactory().get(
+            '/api/users/notifications/?page=2&page_size=2'
+        )
+        items = [{'id': value} for value in range(5)]
+
+        response = paginate_notification_results(
+            request, items, {'all_total': 5}, default_limit=200
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item['id'] for item in response.data['results']], [2, 3])
+        self.assertEqual(response.data['pagination'], {
+            'count': 5,
+            'page': 2,
+            'page_size': 2,
+            'total_pages': 3,
+            'next': 3,
+            'previous': 1,
+        })
+
+    def test_legacy_request_keeps_existing_two_hundred_item_limit(self):
+        request = APIRequestFactory().get('/api/users/notifications/')
+        items = [{'id': value} for value in range(205)]
+
+        response = paginate_notification_results(
+            request, items, {'all_total': 205}, default_limit=200
+        )
+
+        self.assertEqual(len(response.data['results']), 200)
+        self.assertEqual(response.data['counts']['all_total'], 205)
+
+    def test_invalid_page_parameters_return_bad_request(self):
+        request = APIRequestFactory().get(
+            '/api/users/notifications/?page=zero&page_size=10'
+        )
+        response = paginate_notification_results(request, [], {})
+
+        self.assertEqual(response.status_code, 400)
