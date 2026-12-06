@@ -44,7 +44,7 @@ from .customer_access import active_customer_access_periods, active_personal_con
 def paginate_alert_results(request, results, counts):
     """Return bounded alert pages when requested, preserving legacy callers."""
     if 'page' not in request.query_params and 'page_size' not in request.query_params:
-        return paginate_alert_results(request, results, counts)
+        return Response({'results': results, 'counts': counts})
 
     try:
         page = int(request.query_params.get('page', 1))
@@ -1331,7 +1331,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
             'reviewed': sum(item['status'] == 'reviewed' for item in results),
             'resolved': sum(item['is_resolved'] for item in results),
         }
-        return Response({'results': results, 'counts': counts})
+        return paginate_alert_results(request, results, counts)
 
     @action(detail=False, methods=['get'], url_path='report-history', throttle_classes=[ScopedRateThrottle], throttle_scope='personal_report_history')
     def report_history(self, request):
