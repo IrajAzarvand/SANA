@@ -423,7 +423,7 @@ export default function Drivers() {
               hasFilters: Boolean(search.trim() || filterBranch || filterPosition),
               archived: showArchived,
             })}
-            action={(search || filterBranch || filterPosition) ? (
+            action={(search.trim() || filterBranch || filterPosition) ? (
               <Button variant="secondary" size="sm" onClick={() => {
                 setSearch('');
                 setFilterBranch('');
