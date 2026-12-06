@@ -1378,7 +1378,7 @@ def execute_device_operation(
         vehicle_valid = True
         if previous_vehicle is not None:
             locked_vehicle = locked_vehicles.get(previous_vehicle.pk)
-            vehicle_valid = locked_vehicle is not None
+            vehicle_valid = locked_vehicle is not None and not locked_vehicle.is_archived
             if locked_vehicle is not None and customer_org is not None:
                 vehicle_valid = (
                     locked_vehicle.organization_id == customer_org.pk
