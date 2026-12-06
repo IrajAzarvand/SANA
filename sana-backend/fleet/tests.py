@@ -1982,8 +1982,9 @@ class PersonalLifecycleEventAccessTests(TestCase):
             user=self.user,
             imei='860000000000204',
         )
+        link.assigned_at = event.event_date - timedelta(minutes=2)
         link.unassigned_at = event.event_date - timedelta(minutes=1)
-        link.save(update_fields=['unassigned_at'])
+        link.save(update_fields=['assigned_at', 'unassigned_at'])
 
         self.assertEqual(self.get_visible_event_ids(self.user), set())
 
