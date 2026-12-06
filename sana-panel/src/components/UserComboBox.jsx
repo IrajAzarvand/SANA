@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { User as UserIcon, ChevronDown, Check, X } from 'lucide-react';
 import { usersAPI } from '../api/services/fleet';
 import { fetchAllPages } from '../utils/fetchAllPages';
+import { getApiErrorMessage } from '../utils/apiErrorMessage.js';
 
 /**
  * ComboBox انتخاب کاربر
@@ -26,6 +27,8 @@ export default function UserComboBox({
   const [search, setSearch] = useState(value);
   const [allUsers, setAllUsers] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [usernameAvailability, setUsernameAvailability] = useState('idle');
   const [checkedUsername, setCheckedUsername] = useState('');
   const containerRef = useRef(null);
@@ -43,6 +46,7 @@ export default function UserComboBox({
     // Suggestions belong to one account type; clear them when the type changes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setAllUsers([]);
+    setLoadError(null);
     setLoading(false);
     setOpen(false);
   }, [accountType]);
@@ -54,6 +58,8 @@ export default function UserComboBox({
 
     let cancelled = false;
     const fetchUsers = async () => {
+      setLoading(true);
+      setLoadError(null);
       try {
         const list = await fetchAllPages(usersAPI.list, {
           account_type: accountType,
@@ -61,7 +67,10 @@ export default function UserComboBox({
         if (!cancelled) setAllUsers(list);
       } catch (e) {
         console.error('Error fetching users:', e);
-        if (!cancelled) setAllUsers([]);
+        if (!cancelled) {
+          setAllUsers([]);
+          setLoadError(e);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -69,7 +78,7 @@ export default function UserComboBox({
 
     fetchUsers();
     return () => { cancelled = true; };
-  }, [open, accountType, allUsers.length]);
+  }, [open, accountType, allUsers.length, loadAttempt]);
 
   // Check uniqueness globally, independently from the account-type-filtered suggestions.
   useEffect(() => {
@@ -255,6 +264,17 @@ export default function UserComboBox({
           {loading ? (
             <div className="p-3 text-center text-xs text-text-muted">
               در حال بارگذاری...
+            </div>
+          ) : loadError ? (
+            <div role="alert" className="p-3 text-center text-xs text-warning">
+              <p>{getApiErrorMessage(loadError)}</p>
+              <button
+                type="button"
+                onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+                className="mt-2 rounded-lg border border-border-base px-3 py-1.5 font-medium text-text-primary hover:bg-bg-hover"
+              >
+                تلاش دوباره
+              </button>
             </div>
           ) : filteredUsers.length === 0 ? (
             <div className="p-3 text-center text-xs text-text-muted">
