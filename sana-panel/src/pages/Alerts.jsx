@@ -241,14 +241,26 @@ export default function Alerts() {
         ? Number(gpsResult.value?.counts?.unread_total ?? gpsResult.value?.counts?.unread ?? (gps || []).filter((item) => item.status === 'unread').length)
         : current.gps,
     }));
-    setFeedTotals((current) => ({
+    const nextFeedTotals = {
       business: businessResult.status === 'fulfilled'
         ? Number(businessResult.value?.pagination?.count ?? businessResult.value?.counts?.all_total ?? businessResult.value?.counts?.all ?? (business || []).length)
-        : current.business,
+        : feedTotals.business,
       gps: gpsResult.status === 'fulfilled'
         ? Number(gpsResult.value?.pagination?.count ?? gpsResult.value?.counts?.all ?? (gps || []).length)
-        : current.gps,
-    }));
+        : feedTotals.gps,
+    };
+    setFeedTotals((current) => (
+      current.business === nextFeedTotals.business && current.gps === nextFeedTotals.gps
+        ? current
+        : nextFeedTotals
+    ));
+    const visibleTotal = category === 'gps'
+      ? nextFeedTotals.gps
+      : category === 'all'
+        ? Math.max(nextFeedTotals.business, nextFeedTotals.gps)
+        : nextFeedTotals.business;
+    const nextPageCount = Math.max(1, Math.ceil(visibleTotal / ALERTS_PAGE_SIZE));
+    if (page > nextPageCount) setPage(nextPageCount);
     const samePage = loadedPageRef.current === page;
     setItems((current) => {
       const previous = samePage ? current : [];
@@ -260,7 +272,7 @@ export default function Alerts() {
     });
     loadedPageRef.current = page;
     setError(businessResult.status === 'rejected' || gpsResult.status === 'rejected' ? 'بخشی از اعلان‌ها موقتاً در دسترس نیست.' : '');
-  }, [isPersonal, page]);
+  }, [category, feedTotals.business, feedTotals.gps, isPersonal, page]);
 
   useEffect(() => {
     let active = true;
@@ -314,9 +326,6 @@ export default function Alerts() {
   ));
   const gpsCount = feedTotals.gps;
 
-  useEffect(() => {
-    if (!loading && page > pageCount) setPage(pageCount);
-  }, [loading, page, pageCount]);
   const businessCount = feedTotals.business;
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('fa');
