@@ -133,6 +133,34 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
         setHistoryDevice(device);
         setHistoryEvents(historyResult);
         setReplacementRelations(replacementResult);
+        if (isSiteAdmin) {
+          const pendingForSource = replacementResult.filter((relation) => (
+            relation.source_device === device.id
+            && relation.replacement_type === 'temporary_repair'
+            && !relation.returned_at
+          ));
+          const isPendingReplacementUnit = replacementResult.some((relation) => (
+            relation.replacement_device === device.id
+            && relation.replacement_type === 'temporary_repair'
+            && !relation.returned_at
+          ));
+          if (device.management_status === 'in_repair' && pendingForSource.length === 1) {
+            setOperationForm((current) => ({
+              ...current,
+              operation_type: 'return_replacement',
+              replacement_type: 'temporary_repair',
+              replacement_device: pendingForSource[0].replacement_device,
+              reason: 'repair',
+            }));
+          } else if (pendingForSource.length > 0 || isPendingReplacementUnit) {
+            setOperationForm((current) => ({
+              ...current,
+              operation_type: '',
+              replacement_device: '',
+              replacement_type: '',
+            }));
+          }
+        }
         setOperationHistory(operationResult);
         setOwnershipHistory(ownershipResult);
         setCustomerAccessHistory(accessResult);
