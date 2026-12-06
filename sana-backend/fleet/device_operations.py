@@ -541,15 +541,19 @@ def execute_device_operation(
     if operation_type == 'return_replacement':
         if replacement_device is None:
             raise ValidationError({'replacement_device': 'دستگاه جایگزین موقت را مشخص کنید.'})
-        pending_replacement_relation = DeviceReplacementRelation.objects.select_for_update().filter(
+        pending_relations = list(DeviceReplacementRelation.objects.select_for_update().filter(
             source_device_id=device.pk,
-            replacement_device_id=replacement_device.pk,
             replacement_type='temporary_repair',
             returned_at__isnull=True,
-        ).order_by('-replacement_date', '-id').first()
-        if pending_replacement_relation is None:
+        ).order_by('-replacement_date', '-id'))
+        if len(pending_relations) != 1:
             raise ValidationError({
-                'replacement_device': 'برای این دو دستگاه، جایگزینی موقتِ باز و قابل بازگشت وجود ندارد.'
+                'replacement_device': 'برای دستگاه اصلی باید دقیقاً یک جایگزینی موقتِ باز وجود داشته باشد؛ سوابق نیازمند بررسی دستی است.'
+            })
+        pending_replacement_relation = pending_relations[0]
+        if pending_replacement_relation.replacement_device_id != replacement_device.pk:
+            raise ValidationError({
+                'replacement_device': 'دستگاه انتخاب‌شده با جایگزینی موقتِ باز دستگاه اصلی مطابقت ندارد.'
             })
         previous_event_vehicle_id = DeviceLifecycleEvent.objects.filter(
             device_id=device.pk,
