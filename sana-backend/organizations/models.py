@@ -55,6 +55,7 @@ class Branch(models.Model):
     STATUS_CHOICES = [
         ('active', 'فعال'),
         ('inactive', 'غیرفعال'),
+        ('archived', 'بایگانی‌شده'),
     ]
 
     organization = models.ForeignKey(
@@ -70,6 +71,13 @@ class Branch(models.Model):
     address = models.TextField(blank=True, verbose_name='آدرس')
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active', verbose_name='وضعیت')
+    archived_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان بایگانی')
+    archived_from_status = models.CharField(max_length=20, blank=True, verbose_name='وضعیت پیش از بایگانی')
+    archived_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='archived_branches',
+        verbose_name='بایگانی‌کننده',
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
