@@ -32,7 +32,7 @@ def traccar_request(path: str, *, params: dict | None = None):
             return json.loads(payload.decode("utf-8")) if payload else None
     except HTTPError as exc:
         raise TraccarAPIError(f"Traccar API returned HTTP {exc.code}") from exc
-    except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+    except (URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise TraccarAPIError(f"Traccar API request failed: {exc.__class__.__name__}") from exc
 
 
