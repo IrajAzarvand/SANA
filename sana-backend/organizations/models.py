@@ -14,7 +14,19 @@ class ArchiveOnlyQuerySet(models.QuerySet):
         )
 
 
-class Organization(models.Model):
+class ArchiveOnlyModel(models.Model):
+    objects = ArchiveOnlyQuerySet.as_manager()
+
+    class Meta:
+        abstract = True
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError(
+            'حذف فیزیکی سوابق مجاز نیست؛ سوابق باید حفظ شوند.'
+        )
+
+
+class Organization(ArchiveOnlyModel):
     """شرکت / سازمان مشتری"""
 
     objects = ArchiveOnlyQuerySet.as_manager()
@@ -63,7 +75,7 @@ class Organization(models.Model):
         return self.name
 
 
-class Branch(models.Model):
+class Branch(ArchiveOnlyModel):
     """شعبه سازمان"""
 
     objects = ArchiveOnlyQuerySet.as_manager()
@@ -113,7 +125,7 @@ class Branch(models.Model):
         return f'{self.organization.name} — {self.name}'
 
 
-class Subscription(models.Model):
+class Subscription(ArchiveOnlyModel):
     """قرارداد / اشتراک سرویس"""
 
     CUSTOMER_TYPE_CHOICES = [
@@ -139,14 +151,14 @@ class Subscription(models.Model):
     # مشتری — یکی از این دو پر می‌شود
     organization = models.ForeignKey(
         Organization,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='subscriptions',
         verbose_name='سازمان'
     )
     user = models.ForeignKey(
         'accounts.User',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='personal_subscriptions',
         verbose_name='کاربر شخصی'
@@ -304,7 +316,7 @@ class Subscription(models.Model):
         # فرمت 4 رقمی
         return f'{prefix}-{jalali_year}-{next_num:04d}'
 
-class SubscriptionOperation(models.Model):
+class SubscriptionOperation(ArchiveOnlyModel):
     """یک رویداد تجاری/عملیاتی روی قرارداد؛ تمدید یکی از انواع آن است."""
 
     OPERATION_TYPE_CHOICES = [
@@ -314,7 +326,7 @@ class SubscriptionOperation(models.Model):
         ('activate', 'فعال‌سازی'), ('cancel', 'لغو'),
     ]
 
-    subscription = models.ForeignKey(Subscription, on_delete=models.CASCADE,
+    subscription = models.ForeignKey(Subscription, on_delete=models.PROTECT,
         related_name='operations', verbose_name='قرارداد')
     operation_type = models.CharField(max_length=30, choices=OPERATION_TYPE_CHOICES,
         verbose_name='نوع عملیات')
@@ -339,10 +351,10 @@ class SubscriptionOperation(models.Model):
         return f'{self.subscription.contract_number} — {self.get_operation_type_display()}'
 
 
-class SubscriptionOperationChange(models.Model):
+class SubscriptionOperationChange(ArchiveOnlyModel):
     """ثبت تغییرات فیلدی مشتری/قرارداد در یک عملیات."""
 
-    operation = models.ForeignKey(SubscriptionOperation, on_delete=models.CASCADE,
+    operation = models.ForeignKey(SubscriptionOperation, on_delete=models.PROTECT,
         related_name='changes', verbose_name='عملیات')
     entity_type = models.CharField(max_length=50, verbose_name='نوع موجودیت')
     field_name = models.CharField(max_length=100, verbose_name='فیلد')
@@ -358,18 +370,18 @@ class SubscriptionOperationChange(models.Model):
         return f'{self.entity_type}.{self.field_name}'
 
 
-class SubscriptionDevice(models.Model):
+class SubscriptionDevice(ArchiveOnlyModel):
     """اتصال تاریخی دستگاه به قرارداد"""
 
     subscription = models.ForeignKey(
         Subscription,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='subscription_devices',
         verbose_name='قرارداد'
     )
     device = models.ForeignKey(
         'fleet.Device',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='subscription_links',
         verbose_name='دستگاه'
     )
@@ -488,12 +500,12 @@ class SubscriptionDevice(models.Model):
             # never recalculate or shorten the parent subscription period.
 
 
-class SubscriptionPayment(models.Model):
+class SubscriptionPayment(ArchiveOnlyModel):
     """تاریخچه پرداخت‌های قرارداد"""
 
     subscription = models.ForeignKey(
         Subscription,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='payments',
         verbose_name='قرارداد'
     )
@@ -526,7 +538,7 @@ class SubscriptionPayment(models.Model):
         return f'{self.subscription.contract_number} — {self.amount}'
 
 
-class SubscriptionInstallmentPlan(models.Model):
+class SubscriptionInstallmentPlan(ArchiveOnlyModel):
     """A versioned payment schedule for one contract."""
 
     CALCULATION_CHOICES = [
@@ -543,7 +555,7 @@ class SubscriptionInstallmentPlan(models.Model):
     ]
 
     subscription = models.ForeignKey(
-        Subscription, on_delete=models.CASCADE,
+        Subscription, on_delete=models.PROTECT,
         related_name='installment_plans', verbose_name='قرارداد',
     )
     version = models.PositiveIntegerField(verbose_name='نسخه برنامه')
@@ -602,7 +614,7 @@ class SubscriptionInstallmentPlan(models.Model):
         return f'{self.subscription.contract_number} — v{self.version}'
 
 
-class SubscriptionInstallment(models.Model):
+class SubscriptionInstallment(ArchiveOnlyModel):
     """An installment in a specific immutable schedule version."""
 
     STATUS_CHOICES = [
@@ -633,7 +645,7 @@ class SubscriptionInstallment(models.Model):
         return f'{self.plan.subscription.contract_number} — قسط {self.number}'
 
 
-class SubscriptionPaymentAllocation(models.Model):
+class SubscriptionPaymentAllocation(ArchiveOnlyModel):
     """Immutable application of a real receipt to a contract advance or installment."""
 
     ALLOCATION_CHOICES = [
