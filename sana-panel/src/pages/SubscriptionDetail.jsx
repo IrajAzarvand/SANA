@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   ArrowRight, Building2, User as UserIcon, Package, CreditCard,
-  Pencil, Trash2, Plus, Hash, Phone, MapPin,
+  Pencil, Trash2, Unlink, Plus, Hash, Phone, MapPin,
   RotateCw, Ban, CheckCircle2, AlertTriangle, XCircle,
   History,
 } from 'lucide-react';
@@ -1017,8 +1017,8 @@ export default function SubscriptionDetail() {
                           },
                           ...(isSiteAdmin && !isCancelled ? [
                             {
-                              label: 'حذف از قرارداد',
-                              icon: Trash2,
+                              label: 'خروج از قرارداد',
+                              icon: Unlink,
                               variant: 'danger',
                               onClick: () => openEditModal(d.id),
                             },
