@@ -29,8 +29,6 @@ class ArchiveOnlyModel(models.Model):
 class Organization(ArchiveOnlyModel):
     """شرکت / سازمان مشتری"""
 
-    objects = ArchiveOnlyQuerySet.as_manager()
-
     STATUS_CHOICES = [
         ('active', 'فعال'),
         ('inactive', 'غیرفعال'),
@@ -53,7 +51,7 @@ class Organization(ArchiveOnlyModel):
     archived_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان بایگانی')
     archived_from_status = models.CharField(max_length=20, blank=True, verbose_name='وضعیت پیش از بایگانی')
     archived_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         null=True, blank=True, related_name='archived_organizations',
         verbose_name='بایگانی‌کننده',
     )
@@ -102,7 +100,7 @@ class Branch(ArchiveOnlyModel):
     archived_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان بایگانی')
     archived_from_status = models.CharField(max_length=20, blank=True, verbose_name='وضعیت پیش از بایگانی')
     archived_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         null=True, blank=True, related_name='archived_branches',
         verbose_name='بایگانی‌کننده',
     )
@@ -331,7 +329,7 @@ class SubscriptionOperation(ArchiveOnlyModel):
     operation_type = models.CharField(max_length=30, choices=OPERATION_TYPE_CHOICES,
         verbose_name='نوع عملیات')
     performed_at = models.DateTimeField(auto_now_add=True, verbose_name='زمان عملیات')
-    performed_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL,
+    performed_by = models.ForeignKey('accounts.User', on_delete=models.PROTECT,
         null=True, blank=True, related_name='subscription_operations',
         verbose_name='انجام‌دهنده')
     old_start_date = models.DateField(null=True, blank=True, verbose_name='شروع قبلی')
@@ -394,9 +392,9 @@ class SubscriptionDevice(ArchiveOnlyModel):
     assigned_at = models.DateTimeField(auto_now_add=True, verbose_name='تاریخ اتصال')
     unassigned_at = models.DateTimeField(null=True, blank=True, verbose_name='تاریخ جدا شدن')
 
-    added_by_operation = models.ForeignKey(SubscriptionOperation, on_delete=models.SET_NULL,
+    added_by_operation = models.ForeignKey(SubscriptionOperation, on_delete=models.PROTECT,
         null=True, blank=True, related_name='added_devices', verbose_name='عملیات افزودن')
-    removed_by_operation = models.ForeignKey(SubscriptionOperation, on_delete=models.SET_NULL,
+    removed_by_operation = models.ForeignKey(SubscriptionOperation, on_delete=models.PROTECT,
         null=True, blank=True, related_name='removed_devices', verbose_name='عملیات حذف')
 
     class Meta:
@@ -518,7 +516,7 @@ class SubscriptionPayment(ArchiveOnlyModel):
 
     description = models.TextField(blank=True, verbose_name='توضیحات')
 
-    operation = models.ForeignKey(SubscriptionOperation, on_delete=models.SET_NULL,
+    operation = models.ForeignKey(SubscriptionOperation, on_delete=models.PROTECT,
         null=True, blank=True, related_name='payments', verbose_name='عملیات')
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -576,7 +574,7 @@ class SubscriptionInstallmentPlan(ArchiveOnlyModel):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(
-        'accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+        'accounts.User', on_delete=models.PROTECT, null=True, blank=True,
         related_name='created_installment_plans', verbose_name='ایجادکننده',
     )
 
