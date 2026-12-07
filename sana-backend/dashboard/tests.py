@@ -167,6 +167,106 @@ class AdminDashboardOverviewTests(TestCase):
         self.assertEqual(response.data['contracts']['active_devices'], 1)
 
 
+    def test_active_device_count_ignores_future_technical_assignment(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+
+        from django.utils import timezone
+        from fleet.models import Device
+        from organizations.models import Subscription, SubscriptionDevice
+
+        today = timezone.localdate()
+        now = timezone.now()
+        subscription = Subscription.objects.create(
+            contract_number='TEST-OVERVIEW-FUTURE-LINK',
+            customer_type='personal',
+            user=self.member,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        started_device = Device.objects.create(imei='860000000000011')
+        future_device = Device.objects.create(imei='860000000000012')
+        SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=started_device,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=10),
+        )
+        future_link = SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=future_device,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=10),
+        )
+        SubscriptionDevice.objects.filter(pk=future_link.pk).update(
+            assigned_at=now + timedelta(days=1)
+        )
+
+        self.client.force_authenticate(user=self.admin)
+        with patch('dashboard.admin_overview._server_stats', return_value={
+            'database': {'status': 'connected', 'size_bytes': 1024},
+            'services': {},
+        }), patch('dashboard.admin_overview.traccar_devices', return_value=[]):
+            response = self.client.get('/api/dashboard/admin-overview/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['contracts']['active_devices'], 1)
+
+    def test_contract_metrics_respect_explicit_and_date_derived_status(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+
+        from django.utils import timezone
+        from organizations.models import Subscription
+
+        today = timezone.localdate()
+        Subscription.objects.create(
+            contract_number='TEST-OVERVIEW-STATUS-ACTIVE',
+            customer_type='personal',
+            user=self.member,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        Subscription.objects.create(
+            contract_number='TEST-OVERVIEW-STATUS-PENDING',
+            customer_type='personal',
+            user=self.member,
+            start_date=today + timedelta(days=2),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        Subscription.objects.create(
+            contract_number='TEST-OVERVIEW-STATUS-EXPLICIT-EXPIRED',
+            customer_type='personal',
+            user=self.member,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=20),
+            status='expired',
+        )
+        Subscription.objects.create(
+            contract_number='TEST-OVERVIEW-STATUS-DATE-EXPIRED',
+            customer_type='personal',
+            user=self.member,
+            start_date=today - timedelta(days=20),
+            end_date=today - timedelta(days=1),
+            status='active',
+        )
+
+        self.client.force_authenticate(user=self.admin)
+        with patch('dashboard.admin_overview._server_stats', return_value={
+            'database': {'status': 'connected', 'size_bytes': 1024},
+            'services': {},
+        }), patch('dashboard.admin_overview.traccar_devices', return_value=[]):
+            response = self.client.get('/api/dashboard/admin-overview/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['contracts']['active'], 1)
+        self.assertEqual(response.data['contracts']['pending'], 1)
+        self.assertEqual(response.data['contracts']['expired'], 2)
+
+
 class PersonalDashboardGPSStatusTests(TestCase):
     def setUp(self):
         from datetime import timedelta
