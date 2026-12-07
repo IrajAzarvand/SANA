@@ -71,10 +71,59 @@ class SiteSettingsAPITests(TestCase):
             format='json',
         )
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(
-            SiteSettings.objects.get(pk=1).map_refresh_interval_seconds,
-            10,
+        self.assertFalse(SiteSettings.objects.filter(pk=1).exists())
+
+
+    def test_patch_rejects_non_object_request_bodies(self):
+        self.client.force_authenticate(user=self.admin)
+        for payload in ([], ['map_provider'], None, 'invalid', 5):
+            with self.subTest(payload=payload):
+                response = self.client.patch(
+                    '/api/site-settings/', payload, format='json',
+                )
+                self.assertEqual(response.status_code, 400)
+        self.assertFalse(SiteSettings.objects.filter(pk=1).exists())
+
+    def test_patch_rejects_invalid_provider_types_without_writing(self):
+        self.client.force_authenticate(user=self.admin)
+        for provider in (None, 1, [], {}, True):
+            with self.subTest(provider=provider):
+                response = self.client.patch(
+                    '/api/site-settings/', {'map_provider': provider}, format='json',
+                )
+                self.assertEqual(response.status_code, 400)
+        self.assertFalse(SiteSettings.objects.filter(pk=1).exists())
+
+    def test_patch_requires_an_integer_refresh_interval(self):
+        self.client.force_authenticate(user=self.admin)
+        for interval in (5.5, True, '5', None, [], {}):
+            with self.subTest(interval=interval):
+                response = self.client.patch(
+                    '/api/site-settings/',
+                    {'map_refresh_interval_seconds': interval},
+                    format='json',
+                )
+                self.assertEqual(response.status_code, 400)
+        self.assertFalse(SiteSettings.objects.filter(pk=1).exists())
+
+    def test_patch_validates_all_fields_before_persisting_any_change(self):
+        self.client.force_authenticate(user=self.admin)
+        response = self.client.patch(
+            '/api/site-settings/',
+            {
+                'map_provider': 'neshan-leaflet',
+                'map_refresh_interval_seconds': 5.5,
+            },
+            format='json',
         )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(SiteSettings.objects.filter(pk=1).exists())
+
+    def test_patch_rejects_empty_payload(self):
+        self.client.force_authenticate(user=self.admin)
+        response = self.client.patch('/api/site-settings/', {}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(SiteSettings.objects.filter(pk=1).exists())
 
 
 class AdminDashboardOverviewTests(TestCase):
