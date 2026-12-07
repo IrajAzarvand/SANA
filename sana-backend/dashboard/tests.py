@@ -71,10 +71,7 @@ class SiteSettingsAPITests(TestCase):
             format='json',
         )
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(
-            SiteSettings.objects.get(pk=1).map_refresh_interval_seconds,
-            10,
-        )
+        self.assertFalse(SiteSettings.objects.filter(pk=1).exists())
 
 
     def test_patch_rejects_non_object_request_bodies(self):
