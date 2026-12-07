@@ -2,7 +2,6 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models.deletion import PROTECT
 from django.test import TestCase
 
-from accounts.models import User
 from fleet.models import (
     ArchiveOnlyModel,
     Device,
@@ -19,7 +18,7 @@ from fleet.models import (
     Vehicle,
     VehicleType,
 )
-from organizations.models import Branch, Organization
+from organizations.models import Organization
 
 
 FLEET_MODELS = (
@@ -56,13 +55,6 @@ class ArchiveOnlyFleetModelTests(TestCase):
         organization = Organization.objects.create(
             name='Fleet Archive Only Organization',
             code='FLEET-ARCHIVE-ONLY',
-        )
-        user = User.objects.create_user(
-            username='fleet-archive-only-user',
-            password='test-password-123',
-            role='main_user',
-            account_type='organization',
-            organization=organization,
         )
         vehicle_type = VehicleType.objects.create(
             name='Archive Only Type',
