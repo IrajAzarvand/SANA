@@ -292,11 +292,12 @@ class GPSMonitoringPermissionsTests(TestCase):
     def test_log_redaction_masks_credentials_ips_and_packet_payloads(self):
         from ops_monitoring.views import _redact_log_line
 
-        line = "password=secret token: abc123 authorization=Bearer xyz987 remote=192.0.2.10 hex=010203"
+        line = 'password=secret token: abc123 authorization=Bearer xyz987 remote=192.0.2.10 hex=010203 json={"password": "json-secret"}'
         redacted = _redact_log_line(line)
         self.assertNotIn("secret", redacted)
         self.assertNotIn("abc123", redacted)
         self.assertNotIn("xyz987", redacted)
+        self.assertNotIn("json-secret", redacted)
         self.assertNotIn("192.0.2.10", redacted)
         self.assertNotIn("010203", redacted)
         self.assertIn("[REDACTED]", redacted)
