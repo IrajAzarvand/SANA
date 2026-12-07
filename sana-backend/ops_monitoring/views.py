@@ -106,8 +106,12 @@ def _live_event(payload: dict) -> str:
 
 def _stop_process_group(process: subprocess.Popen, timeout: float = 2) -> None:
     """Stop a command and any descendants in its dedicated process group."""
+    pid = getattr(process, "pid", None)
     try:
-        os.killpg(process.pid, signal.SIGTERM)
+        if isinstance(pid, int) and pid > 0:
+            os.killpg(pid, signal.SIGTERM)
+        elif process.poll() is None:
+            process.terminate()
     except (ProcessLookupError, TypeError, ValueError):
         pass
     except OSError:
@@ -120,8 +124,11 @@ def _stop_process_group(process: subprocess.Popen, timeout: float = 2) -> None:
         process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except (ProcessLookupError, OSError):
+            if isinstance(pid, int) and pid > 0:
+                os.killpg(pid, signal.SIGKILL)
+            else:
+                process.kill()
+        except (ProcessLookupError, OSError, TypeError, ValueError):
             try:
                 process.kill()
             except OSError:
@@ -129,7 +136,7 @@ def _stop_process_group(process: subprocess.Popen, timeout: float = 2) -> None:
         try:
             process.wait(timeout=timeout)
         except (OSError, subprocess.SubprocessError):
-            logger.warning("Could not fully stop process group %s", process.pid)
+            logger.warning("Could not fully stop process group %s", pid)
 
 def _validated_capture(port_value: str, protocol_value: str) -> tuple[int, str]:
     if not port_value.isascii() or len(port_value) > 5 or not port_value.isdigit():
