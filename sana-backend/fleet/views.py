@@ -331,7 +331,7 @@ class VehicleViewSet(viewsets.ModelViewSet):
                 raise ValidationError({
                     parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
                 }) from None
-            if value <= 0 or str(value) != str(raw_value).strip():
+            if value <= 0 or str(value) != str(raw_value):
                 raise ValidationError({
                     parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
                 })
@@ -2416,7 +2416,7 @@ class DriverViewSet(viewsets.ModelViewSet):
                 raise ValidationError({
                     'branch': 'شناسه شعبه باید یک عدد صحیح مثبت باشد.'
                 }) from None
-            if branch_id <= 0 or str(branch_id) != str(raw_branch).strip():
+            if branch_id <= 0 or str(branch_id) != str(raw_branch):
                 raise ValidationError({
                     'branch': 'شناسه شعبه باید یک عدد صحیح مثبت باشد.'
                 })
@@ -2522,7 +2522,7 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
                 raise ValidationError({
                     parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
                 }) from None
-            if value <= 0 or str(value) != str(raw_value).strip():
+            if value <= 0 or str(value) != str(raw_value):
                 raise ValidationError({
                     parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
                 })
