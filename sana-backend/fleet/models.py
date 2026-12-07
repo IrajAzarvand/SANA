@@ -50,9 +50,9 @@ class VehicleTypeQuerySet(models.QuerySet):
 
 
 class VehicleType(models.Model):
-    objects = VehicleTypeQuerySet.as_manager()
-
     """نوع خودرو — توسط خود مشتری تعریف می‌شود"""
+
+    objects = VehicleTypeQuerySet.as_manager()
     organization = models.ForeignKey(
         'organizations.Organization',
         on_delete=models.PROTECT,
