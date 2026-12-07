@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 from rest_framework import status
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -496,8 +498,13 @@ class SiteSettingsView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        settings, _ = SiteSettings.objects.get_or_create(pk=1)
         data = request.data
+        if not isinstance(data, Mapping):
+            return Response(
+                {'detail': 'بدنه درخواست باید یک شیء JSON باشد.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         allowed_fields = {'map_provider', 'map_refresh_interval_seconds'}
         unknown_fields = set(data.keys()) - allowed_fields
         if unknown_fields:
@@ -505,21 +512,26 @@ class SiteSettingsView(APIView):
                 {'detail': 'فیلدهای ارسال‌شده پشتیبانی نمی‌شوند.', 'fields': sorted(unknown_fields)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if not data:
+            return Response(
+                {'detail': 'حداقل یک تنظیم باید ارسال شود.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
+        updates = {}
         if 'map_provider' in data:
             provider = data['map_provider']
             valid_providers = {value for value, _ in SiteSettings.MAP_PROVIDER_CHOICES}
-            if provider not in valid_providers:
+            if not isinstance(provider, str) or provider not in valid_providers:
                 return Response(
                     {'map_provider': ['ارائه‌دهنده نقشه معتبر نیست.']},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            settings.map_provider = provider
+            updates['map_provider'] = provider
 
         if 'map_refresh_interval_seconds' in data:
-            try:
-                interval = int(data['map_refresh_interval_seconds'])
-            except (TypeError, ValueError):
+            interval = data['map_refresh_interval_seconds']
+            if type(interval) is not int:
                 return Response(
                     {'map_refresh_interval_seconds': ['مقدار باید عدد صحیح برحسب ثانیه باشد.']},
                     status=status.HTTP_400_BAD_REQUEST,
@@ -529,8 +541,11 @@ class SiteSettingsView(APIView):
                     {'map_refresh_interval_seconds': ['بازه مجاز بین ۵ تا ۳۰۰ ثانیه است.']},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            settings.map_refresh_interval_seconds = interval
+            updates['map_refresh_interval_seconds'] = interval
 
+        settings, _ = SiteSettings.objects.get_or_create(pk=1)
+        for field, value in updates.items():
+            setattr(settings, field, value)
         settings.save()
         return Response(self.serialize(settings))
 
