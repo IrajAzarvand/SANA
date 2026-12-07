@@ -140,6 +140,17 @@ def traccar_connection_status(traccar_device, position, now, has_position):
     return 'moving' if attributes.get('motion') is True or speed_kmh >= 3 else 'stopped'
 
 
+def _validated_traccar_device_id(raw_value):
+    """Validate an upstream Traccar device ID before using it in API requests."""
+    try:
+        device_id = int(raw_value)
+    except (TypeError, ValueError, OverflowError):
+        raise TraccarAPIError("Traccar returned an invalid device ID") from None
+    if isinstance(raw_value, bool) or device_id <= 0 or str(device_id) != str(raw_value):
+        raise TraccarAPIError("Traccar returned an invalid device ID")
+    return device_id
+
+
 def traccar_history_device_id(imei):
     """Resolve and briefly cache Traccar's internal device ID by exact IMEI.
 
@@ -147,15 +158,18 @@ def traccar_history_device_id(imei):
     Only the Traccar lookup result is cached; no client-supplied ID is trusted.
     """
     cache_key = f"sana:traccar:history-device-id:{str(imei).strip()}"
-    device_id = cache.get(cache_key)
-    if device_id is not None:
-        return int(device_id)
+    cached_device_id = cache.get(cache_key)
+    if cached_device_id is not None:
+        try:
+            return _validated_traccar_device_id(cached_device_id)
+        except TraccarAPIError:
+            cache.delete(cache_key)
 
     traccar_device = traccar_device_by_unique_id(imei)
     if traccar_device is None or traccar_device.get('id') is None:
         return None
 
-    device_id = int(traccar_device['id'])
+    device_id = _validated_traccar_device_id(traccar_device['id'])
     cache.set(cache_key, device_id, timeout=120)
     return device_id
 
