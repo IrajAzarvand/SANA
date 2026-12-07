@@ -214,3 +214,25 @@ class VehicleTypeCatalogScopeTests(TestCase):
         with self.assertRaises(ValidationError):
             VehicleType.objects.filter(pk=self.own_type.pk).delete()
         self.assertTrue(VehicleType.objects.filter(pk=self.own_type.pk).exists())
+
+
+    def test_company_manager_cannot_archive_shared_vehicle_type(self):
+        client = APIClient()
+        client.force_authenticate(user=self.main_user)
+
+        response = client.post(f'/api/vehicle-types/{self.shared_type.pk}/archive/')
+
+        self.assertEqual(response.status_code, 403, response.data)
+        self.shared_type.refresh_from_db()
+        self.assertFalse(self.shared_type.is_archived)
+
+    def test_company_manager_can_archive_own_vehicle_type(self):
+        client = APIClient()
+        client.force_authenticate(user=self.main_user)
+
+        response = client.post(f'/api/vehicle-types/{self.own_type.pk}/archive/')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.own_type.refresh_from_db()
+        self.assertTrue(self.own_type.is_archived)
+        self.assertEqual(self.own_type.archived_by_id, self.main_user.pk)
