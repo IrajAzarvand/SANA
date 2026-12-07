@@ -1206,10 +1206,16 @@ class PersonalSubscriptionReadOnlyAccessTests(TestCase):
         self.assertEqual(link.end_date, self.own_subscription.end_date)
         self.assertEqual(SubscriptionOperation.objects.count(), before_operations)
 
-        with patch('organizations.views.record_device_lifecycle_event'):
-            delete_response = self.client.delete(f'/api/subscription-devices/{link.id}/')
+        delete_response = self.client.delete(f'/api/subscription-devices/{link.id}/')
+        self.assertEqual(delete_response.status_code, 405)
+        link.refresh_from_db()
+        self.assertIsNone(link.unassigned_at)
+        self.assertEqual(SubscriptionOperation.objects.count(), before_operations)
 
-        self.assertEqual(delete_response.status_code, 204)
+        with patch('organizations.views.record_device_lifecycle_event'):
+            release_response = self.client.post(f'/api/subscription-devices/{link.id}/release/')
+
+        self.assertEqual(release_response.status_code, 204)
         link.refresh_from_db()
         self.assertIsNotNone(link.unassigned_at)
         self.assertIsNotNone(link.removed_by_operation_id)
@@ -2545,10 +2551,10 @@ class SubscriptionDeviceCustomerAccessClosureTests(TestCase):
         self.assertTrue(SubscriptionDevice.objects.filter(pk=historical_link.pk).exists())
         self.assertTrue(DeviceCustomerAccessPeriod.objects.filter(pk=historical_access.pk).exists())
 
-    def test_direct_device_link_delete_closes_access_and_preserves_records(self):
+    def test_direct_device_link_release_closes_access_and_preserves_records(self):
         with patch('organizations.views.record_device_lifecycle_event'):
-            response = self.client.delete(
-                f'/api/subscription-devices/{self.link.pk}/',
+            response = self.client.post(
+                f'/api/subscription-devices/{self.link.pk}/release/',
             )
 
         self.assertEqual(response.status_code, 204)
