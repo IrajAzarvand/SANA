@@ -1333,7 +1333,7 @@ class PersonalDeviceAccessQueryTests(TestCase):
             self.now - timedelta(days=3),
         )
         # An open access row without a current contract-device link grants nothing.
-        device.subscription_links.all().delete()
+        device.subscription_links.update(unassigned_at=self.now)
 
         request = APIRequestFactory().get(
             '/api/devices/report-history/',
