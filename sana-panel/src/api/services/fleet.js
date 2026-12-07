@@ -198,9 +198,6 @@ export const usersAPI = {
     const response = await apiClient.patch(`/users/${id}/`, data);
     return response.data;
   },
-  delete: async (id) => {
-    await apiClient.delete(`/users/${id}/`);
-  },
   archive: async (id) => {
     const response = await apiClient.post(`/users/${id}/archive/`);
     return response.data;
