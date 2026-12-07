@@ -568,15 +568,12 @@ class DeviceSerializer(serializers.ModelSerializer):
 
         # Operational status changes must be recorded through DeviceOperation
         # so the operation and lifecycle histories cannot be bypassed.
-        if 'management_status' in self.initial_data and 'management_status' in attrs:
-            requested_status = attrs['management_status']
-            if self.instance is None and requested_status != 'warehouse':
+        if 'management_status' in self.initial_data:
+            requested_status = self.initial_data.get('management_status')
+            current_status = self.instance.management_status if self.instance else 'warehouse'
+            if requested_status != current_status:
                 raise serializers.ValidationError({
-                    'management_status': 'وضعیت اولیه دستگاه باید انبار باشد؛ تغییر وضعیت فقط از عملیات رسمی دستگاه مجاز است.'
-                })
-            if self.instance is not None and requested_status != self.instance.management_status:
-                raise serializers.ValidationError({
-                    'management_status': 'تغییر وضعیت دستگاه فقط از عملیات رسمی چرخه عمر مجاز است.'
+                    'management_status': 'تغییر وضعیت مدیریتی فقط از عملیات رسمی چرخه عمر دستگاه مجاز است.'
                 })
 
         # A device may be SANA warehouse stock, company-owned, or personally
