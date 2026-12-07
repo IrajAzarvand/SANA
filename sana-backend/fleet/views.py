@@ -43,6 +43,23 @@ from .customer_access import active_customer_access_periods, active_personal_con
 MAX_DATABASE_ID = (2 ** 63) - 1
 
 
+def _validated_positive_database_id(raw_value, field_name):
+    """Validate API-supplied database identifiers before ORM conversion."""
+    if raw_value in (None, ''):
+        return None
+    try:
+        value = int(raw_value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValidationError({
+            field_name: 'شناسه باید یک عدد صحیح مثبت و معتبر باشد.'
+        }) from None
+    if value <= 0 or value > MAX_DATABASE_ID or str(value) != str(raw_value):
+        raise ValidationError({
+            field_name: 'شناسه باید یک عدد صحیح مثبت و معتبر باشد.'
+        })
+    return value
+
+
 
 def paginate_alert_results(request, results, counts):
     """Return bounded alert pages when requested, preserving legacy callers."""
@@ -526,6 +543,13 @@ class DeviceViewSet(viewsets.ModelViewSet):
             return DeviceListSerializer
         return DeviceSerializer
 
+    def get_object(self):
+        lookup_url_kwarg = self.lookup_url_kwarg or self.lookup_field
+        self.kwargs[lookup_url_kwarg] = _validated_positive_database_id(
+            self.kwargs.get(lookup_url_kwarg), 'id'
+        )
+        return super().get_object()
+
     def get_queryset(self):
         user = self.request.user
         qs = Device.objects.select_related(
@@ -712,14 +736,18 @@ class DeviceViewSet(viewsets.ModelViewSet):
         # ─── فیلترها ───
 
         # فیلتر شعبه
-        branch = self.request.query_params.get('branch')
-        if branch:
-            qs = qs.filter(branch_id=branch)
+        branch_id = _validated_positive_database_id(
+            self.request.query_params.get('branch'), 'branch'
+        )
+        if branch_id is not None:
+            qs = qs.filter(branch_id=branch_id)
 
         # فیلتر سازمان
-        organization = self.request.query_params.get('organization')
-        if organization:
-            qs = qs.filter(organization_id=organization)
+        organization_id = _validated_positive_database_id(
+            self.request.query_params.get('organization'), 'organization'
+        )
+        if organization_id is not None:
+            qs = qs.filter(organization_id=organization_id)
 
         # فیلتر وضعیت مدیریتی
         status = self.request.query_params.get('management_status')
@@ -1397,10 +1425,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
         if not raw_device_id:
             return Response({'detail': 'انتخاب دستگاه الزامی است.'}, status=400)
         try:
-            device_id = int(raw_device_id)
-            if device_id <= 0:
-                raise ValueError
-        except (TypeError, ValueError):
+            device_id = _validated_positive_database_id(raw_device_id, 'device_id')
+        except ValidationError:
             return Response({'detail': 'شناسه دستگاه نامعتبر است.'}, status=400)
 
         device = self.get_queryset().filter(pk=device_id).select_related('vehicle').first()
@@ -1930,10 +1956,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
             )
 
         raw_branch_id = request.data.get('branch_id')
-        try:
-            branch_id = int(raw_branch_id)
-        except (TypeError, ValueError):
-            return Response({'branch_id': 'شناسه شعبه معتبر نیست.'}, status=400)
+        if raw_branch_id in (None, ''):
+            raise ValidationError({'branch_id': 'شناسه شعبه الزامی و باید معتبر باشد.'})
+        branch_id = _validated_positive_database_id(raw_branch_id, 'branch_id')
 
         raw_end_date = request.data.get('end_date')
         end_date = None
@@ -2127,11 +2152,10 @@ class DeviceViewSet(viewsets.ModelViewSet):
             )
         raw_branch_id = request.data.get('branch_id')
         branch = None
+        if raw_branch_id == '':
+            raise ValidationError({'branch_id': 'برای خروج از شعبه فقط مقدار null معتبر است.'})
         if raw_branch_id is not None:
-            try:
-                branch_id = int(raw_branch_id)
-            except (TypeError, ValueError):
-                return Response({'branch_id': 'شناسه شعبه معتبر نیست.'}, status=400)
+            branch_id = _validated_positive_database_id(raw_branch_id, 'branch_id')
 
         raw_end_date = request.data.get('end_date')
         end_date = None
@@ -2622,9 +2646,11 @@ class DeviceLifecycleEventViewSet(mixins.ListModelMixin, viewsets.GenericViewSet
         if not self.request.user.is_site_admin:
             return self.queryset.none()
         qs = self.queryset
-        device = self.request.query_params.get('device')
-        if device:
-            qs = qs.filter(device_id=device)
+        device_id = _validated_positive_database_id(
+            self.request.query_params.get('device'), 'device'
+        )
+        if device_id is not None:
+            qs = qs.filter(device_id=device_id)
         event_type = self.request.query_params.get('event_type')
         if event_type:
             qs = qs.filter(event_type=event_type)
@@ -2681,9 +2707,11 @@ class DeviceReplacementRelationViewSet(mixins.ListModelMixin, viewsets.GenericVi
             )
         else:
             qs = qs.none()
-        device = self.request.query_params.get('device')
-        if device:
-            qs = qs.filter(source_device_id=device) | qs.filter(replacement_device_id=device)
+        device_id = _validated_positive_database_id(
+            self.request.query_params.get('device'), 'device'
+        )
+        if device_id is not None:
+            qs = qs.filter(source_device_id=device_id) | qs.filter(replacement_device_id=device_id)
         return qs.distinct()
 
 
@@ -2698,13 +2726,22 @@ class DeviceOperationViewSet(viewsets.ModelViewSet):
     permission_classes = [IsSiteAdmin]
     http_method_names = ['get', 'post', 'head', 'options']
 
+    def get_object(self):
+        lookup_url_kwarg = self.lookup_url_kwarg or self.lookup_field
+        self.kwargs[lookup_url_kwarg] = _validated_positive_database_id(
+            self.kwargs.get(lookup_url_kwarg), 'id'
+        )
+        return super().get_object()
+
     def get_queryset(self):
         if not self.request.user.is_site_admin:
             return self.queryset.none()
         qs = self.queryset
-        device = self.request.query_params.get('device')
-        if device:
-            qs = qs.filter(device_id=device) | qs.filter(replacement_device_id=device)
+        device_id = _validated_positive_database_id(
+            self.request.query_params.get('device'), 'device'
+        )
+        if device_id is not None:
+            qs = qs.filter(device_id=device_id) | qs.filter(replacement_device_id=device_id)
         return qs.distinct()
 
 
@@ -2721,8 +2758,10 @@ class DeviceOwnershipHistoryViewSet(mixins.ListModelMixin, viewsets.GenericViewS
         queryset = DeviceOwnershipHistory.objects.select_related(
             'device', 'organization', 'owner_user'
         ).all()
-        device_id = self.request.query_params.get('device')
-        if device_id:
+        device_id = _validated_positive_database_id(
+            self.request.query_params.get('device'), 'device'
+        )
+        if device_id is not None:
             queryset = queryset.filter(device_id=device_id)
         return queryset
 
@@ -2740,7 +2779,9 @@ class DeviceCustomerAccessPeriodViewSet(mixins.ListModelMixin, viewsets.GenericV
         queryset = DeviceCustomerAccessPeriod.objects.select_related(
             'device', 'organization', 'user', 'subscription', 'branch'
         ).all()
-        device_id = self.request.query_params.get('device')
-        if device_id:
+        device_id = _validated_positive_database_id(
+            self.request.query_params.get('device'), 'device'
+        )
+        if device_id is not None:
             queryset = queryset.filter(device_id=device_id)
         return queryset

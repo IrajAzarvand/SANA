@@ -566,6 +566,27 @@ class DeviceSerializer(serializers.ModelSerializer):
                 'imei': 'شناسه IMEI پس از ثبت دستگاه قابل تغییر نیست؛ این شناسه برای اتصال پایدار به Traccar استفاده می‌شود.'
             })
 
+        # Operational status changes must be recorded through DeviceOperation
+        # so the operation and lifecycle histories cannot be bypassed.
+        if 'management_status' in self.initial_data:
+            requested_status = self.initial_data.get('management_status')
+            current_status = self.instance.management_status if self.instance else 'warehouse'
+            if requested_status != current_status:
+                raise serializers.ValidationError({
+                    'management_status': 'تغییر وضعیت مدیریتی فقط از عملیات رسمی چرخه عمر دستگاه مجاز است.'
+                })
+
+        # A device may be SANA warehouse stock, company-owned, or personally
+        # owned; it cannot have both legal-owner types at the same time.
+        if (
+            self.instance is None
+            and attrs.get('organization') is not None
+            and attrs.get('owner_user') is not None
+        ):
+            raise serializers.ValidationError({
+                'owner_user': 'دستگاه نمی‌تواند هم‌زمان مالک سازمانی و مالک شخصی داشته باشد.'
+            })
+
         protected_relationships = (
             'organization',
             'owner_user',
