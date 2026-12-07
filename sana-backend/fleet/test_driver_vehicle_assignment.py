@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from django.db.models.deletion import ProtectedError
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import TestCase
 from django.utils.dateparse import parse_datetime
 from django.utils import timezone
@@ -490,7 +490,7 @@ class DriverVehicleAssignmentApiTests(TestCase):
             ended_at=timezone.now() - timedelta(hours=1),
         )
 
-        with self.assertRaises(ProtectedError):
+        with self.assertRaises(DjangoValidationError):
             self.vehicle.delete()
 
         self.assertTrue(Vehicle.objects.filter(pk=self.vehicle.pk).exists())
