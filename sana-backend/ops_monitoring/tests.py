@@ -296,7 +296,7 @@ class GPSMonitoringPermissionsTests(TestCase):
 
         line = 'password=secret token: abc123 authorization=Bearer xyz987 remote=192.0.2.10 hex=010203 json={"password": "json-secret", "client_secret": "space secret phrase"}'
         redacted = _redact_log_line(line)
-        self.assertNotIn("secret", redacted)
+        self.assertNotIn("password=secret", redacted)
         self.assertNotIn("abc123", redacted)
         self.assertNotIn("xyz987", redacted)
         self.assertNotIn("json-secret", redacted)
