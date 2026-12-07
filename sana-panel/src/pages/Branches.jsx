@@ -392,7 +392,7 @@ export default function Branches() {
                 ['کد شعبه', viewBranch.code],
                 ['تلفن', viewBranch.phone],
                 ['آدرس', viewBranch.address],
-                ['وضعیت', viewBranch.status === 'active' ? 'فعال' : 'غیرفعال'],
+                ['وضعیت', viewBranch.status === 'active' ? 'فعال' : viewBranch.status === 'archived' ? 'بایگانی‌شده' : 'غیرفعال'],
               ].map(([label, value]) => (
                 <div key={label} className="rounded-lg border border-border-base p-3">
                   <div className="text-xs text-text-muted">{label}</div>
