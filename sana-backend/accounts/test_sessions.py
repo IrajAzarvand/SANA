@@ -45,6 +45,69 @@ class SessionLifecycleTests(TestCase):
             timedelta(hours=12),
         )
 
+    def verify_token(self, token):
+        return self.client.post(
+            '/api/auth/verify/',
+            {'token': token},
+            format='json',
+        )
+
+    def test_verify_accepts_active_access_token(self):
+        response = self.verify_token(self.access)
+        self.assertEqual(response.status_code, 200, response.data)
+
+    def test_verify_rejects_token_after_logout(self):
+        logout = self.client.post('/api/auth/logout/')
+        self.assertEqual(logout.status_code, 200, logout.data)
+
+        response = self.verify_token(self.access)
+        self.assertEqual(response.status_code, 401)
+
+    def test_verify_rejects_token_after_password_change(self):
+        changed = self.client.post(
+            '/api/users/change_password/',
+            {
+                'old_password': 'Session-Password-123!',
+                'new_password': 'Changed-Password-456!',
+            },
+            format='json',
+        )
+        self.assertEqual(changed.status_code, 200, changed.data)
+
+        response = self.verify_token(self.access)
+        self.assertEqual(response.status_code, 401)
+
+    def test_verify_rejects_inactive_account(self):
+        self.user.is_active = False
+        self.user.save(update_fields=['is_active'])
+
+        response = self.verify_token(self.access)
+        self.assertEqual(response.status_code, 401)
+
+    def test_verify_rejects_idle_session_and_revokes_it(self):
+        self.session.last_activity_at = timezone.now() - timedelta(minutes=31)
+        self.session.save(update_fields=['last_activity_at'])
+
+        response = self.verify_token(self.access)
+
+        self.assertEqual(response.status_code, 401)
+        self.session.refresh_from_db()
+        self.assertIsNotNone(self.session.revoked_at)
+
+    def test_verify_rejects_stale_refresh_token_after_rotation(self):
+        rotated = self.client.post(
+            '/api/auth/refresh/',
+            {'refresh': self.refresh},
+            format='json',
+        )
+        self.assertEqual(rotated.status_code, 200, rotated.data)
+
+        response = self.verify_token(self.refresh)
+        self.assertEqual(response.status_code, 401)
+
+        current_refresh = self.verify_token(rotated.data['refresh'])
+        self.assertEqual(current_refresh.status_code, 200, current_refresh.data)
+
     def test_idle_session_is_rejected_and_revoked(self):
         self.session.last_activity_at = timezone.now() - timedelta(minutes=31)
         self.session.save(update_fields=['last_activity_at'])
