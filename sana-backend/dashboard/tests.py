@@ -187,22 +187,21 @@ class AdminDashboardOverviewTests(TestCase):
         )
         started_device = Device.objects.create(imei='860000000000011')
         future_device = Device.objects.create(imei='860000000000012')
-        SubscriptionDevice.objects.bulk_create([
-            SubscriptionDevice(
-                subscription=subscription,
-                device=started_device,
-                start_date=today - timedelta(days=1),
-                end_date=today + timedelta(days=10),
-                assigned_at=now - timedelta(hours=1),
-            ),
-            SubscriptionDevice(
-                subscription=subscription,
-                device=future_device,
-                start_date=today - timedelta(days=1),
-                end_date=today + timedelta(days=10),
-                assigned_at=now + timedelta(days=1),
-            ),
-        ])
+        SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=started_device,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=10),
+        )
+        future_link = SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=future_device,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=10),
+        )
+        SubscriptionDevice.objects.filter(pk=future_link.pk).update(
+            assigned_at=now + timedelta(days=1)
+        )
 
         self.client.force_authenticate(user=self.admin)
         with patch('dashboard.admin_overview._server_stats', return_value={
