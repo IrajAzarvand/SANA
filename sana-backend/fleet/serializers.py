@@ -413,6 +413,10 @@ class VehicleSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 'owner_user': 'خودرو باید دقیقاً یک مالک داشته باشد: شخص یا شرکت.'
             })
+        if effective_owner is not None and not effective_owner.is_personal_user:
+            raise serializers.ValidationError({
+                'owner_user': 'مالک شخصی خودرو باید حساب مشتری حقیقی باشد.'
+            })
         if effective_owner is not None and branch is not None:
             raise serializers.ValidationError({
                 'branch': 'خودروی شخصی نمی‌تواند به شعبه شرکت متصل باشد.'
