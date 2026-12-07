@@ -314,22 +314,28 @@ class VehicleViewSet(viewsets.ModelViewSet):
         if not user.is_site_admin:
             qs = qs.exclude(organization__status='archived')
 
-        # فیلترها
-        branch = self.request.query_params.get('branch')
-        if branch:
-            qs = qs.filter(branch_id=branch)
-
-        organization = self.request.query_params.get('organization')
-        if organization:
-            qs = qs.filter(organization_id=organization)
-
-        owner_user = self.request.query_params.get('owner_user')
-        if owner_user:
-            qs = qs.filter(owner_user_id=owner_user)
-
-        vehicle_type = self.request.query_params.get('vehicle_type')
-        if vehicle_type:
-            qs = qs.filter(vehicle_type_id=vehicle_type)
+        # Validate identifier filters before they reach the ORM. Malformed
+        # values must produce a client error, never an uncaught conversion error.
+        for parameter, field in (
+            ('branch', 'branch_id'),
+            ('organization', 'organization_id'),
+            ('owner_user', 'owner_user_id'),
+            ('vehicle_type', 'vehicle_type_id'),
+        ):
+            raw_value = self.request.query_params.get(parameter)
+            if raw_value in (None, ''):
+                continue
+            try:
+                value = int(raw_value)
+            except (TypeError, ValueError, OverflowError):
+                raise ValidationError({
+                    parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
+                }) from None
+            if value <= 0 or str(value) != str(raw_value).strip():
+                raise ValidationError({
+                    parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
+                })
+            qs = qs.filter(**{field: value})
 
         # Keep the picker flag identical to _ensure_vehicle_available:
         # any non-exempt device reserves the vehicle, including legacy archived links.
@@ -414,9 +420,10 @@ class VehicleViewSet(viewsets.ModelViewSet):
             )
             vehicle = Vehicle.objects.select_for_update().get(pk=vehicle_id)
             target_branch = serializer.validated_data.get('branch', vehicle.branch)
-            if target_branch is not None and Device.objects.filter(
-                vehicle_id=vehicle_id
-            ).exclude(branch_id=target_branch.pk).exists():
+            attached_devices = Device.objects.filter(vehicle_id=vehicle_id)
+            if target_branch is not None and attached_devices.exclude(
+                branch_id=target_branch.pk
+            ).exists():
                 raise ValidationError({
                     'branch': 'شعبه خودرو باید با شعبه تمام دستگاه‌های متصل یکسان باشد.'
                 })

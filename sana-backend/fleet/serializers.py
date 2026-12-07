@@ -397,7 +397,6 @@ class VehicleSerializer(serializers.ModelSerializer):
                 attrs['organization'] = organization
 
         # A branched vehicle must remain aligned with every attached device.
-        # Clearing the vehicle branch removes this constraint.
         if self.instance is not None and branch is not None:
             if self.instance.devices.exclude(branch_id=branch.pk).exists():
                 raise serializers.ValidationError({
