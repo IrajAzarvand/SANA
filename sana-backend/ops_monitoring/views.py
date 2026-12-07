@@ -284,33 +284,7 @@ class LiveLogStreamView(APIView):
                     # Normal browser disconnect cleanup is handled by the stream
                     # generator; this path covers a reader failing while SSE lives.
                     if process is not None and not stop_event.is_set():
-                        try:
-                            if process.poll() is None:
-                                try:
-                                    os.killpg(process.pid, signal.SIGTERM)
-                                except ProcessLookupError:
-                                    pass
-                                except OSError:
-                                    try:
-                                        process.terminate()
-                                    except OSError:
-                                        pass
-                                try:
-                                    process.wait(timeout=2)
-                                except subprocess.TimeoutExpired:
-                                    try:
-                                        os.killpg(process.pid, signal.SIGKILL)
-                                    except (ProcessLookupError, OSError):
-                                        try:
-                                            process.kill()
-                                        except OSError:
-                                            pass
-                                    try:
-                                        process.wait(timeout=2)
-                                    except (OSError, subprocess.SubprocessError):
-                                        pass
-                        except (OSError, subprocess.SubprocessError):
-                            logger.warning("Could not fully stop failed live log source %s", source)
+                        _stop_process_group(process, timeout=2)
                     publish({
                         "kind": "status", "source": source, "status": "error",
                         "message": "اجرای منبع لاگ ممکن نشد؛ مجوزها و نصب ابزار را بررسی کنید.",
