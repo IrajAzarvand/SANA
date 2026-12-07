@@ -84,6 +84,23 @@ class SessionLifecycleTests(TestCase):
         response = self.verify_token(self.access)
         self.assertEqual(response.status_code, 401)
 
+    def test_verify_rejects_token_without_server_side_session(self):
+        token_without_session = str(AccessToken.for_user(self.user))
+
+        response = self.verify_token(token_without_session)
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_verify_rejects_absolute_session_expiry_and_revokes_it(self):
+        self.session.expires_at = timezone.now() - timedelta(seconds=1)
+        self.session.save(update_fields=['expires_at'])
+
+        response = self.verify_token(self.access)
+
+        self.assertEqual(response.status_code, 401)
+        self.session.refresh_from_db()
+        self.assertIsNotNone(self.session.revoked_at)
+
     def test_verify_rejects_idle_session_and_revokes_it(self):
         self.session.last_activity_at = timezone.now() - timedelta(minutes=31)
         self.session.save(update_fields=['last_activity_at'])
