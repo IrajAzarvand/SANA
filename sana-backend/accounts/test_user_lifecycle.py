@@ -181,8 +181,13 @@ class UserLifecycleHardeningTests(TestCase):
             plate='12الف345',
         )
 
-        response = self.client.delete(f'/api/users/{target.pk}/')
-        self.assertEqual(response.status_code, 204)
+        delete_response = self.client.delete(f'/api/users/{target.pk}/')
+        self.assertEqual(delete_response.status_code, 405, delete_response.data)
+        target.refresh_from_db()
+        self.assertIsNone(target.archived_at)
+
+        archive_response = self.client.post(f'/api/users/{target.pk}/archive/', {}, format='json')
+        self.assertEqual(archive_response.status_code, 200, archive_response.data)
         target.refresh_from_db()
 
         self.assertIsNotNone(target.archived_at)
