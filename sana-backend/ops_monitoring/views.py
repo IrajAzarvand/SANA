@@ -108,7 +108,7 @@ def _stop_process_group(process: subprocess.Popen, timeout: float = 2) -> None:
     """Stop a command and any descendants in its dedicated process group."""
     try:
         os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
+    except (ProcessLookupError, TypeError, ValueError):
         pass
     except OSError:
         if process.poll() is None:
