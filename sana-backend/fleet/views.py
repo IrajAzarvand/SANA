@@ -375,14 +375,6 @@ class VehicleViewSet(viewsets.ModelViewSet):
             vehicle = Vehicle.objects.select_for_update().get(pk=vehicle_id)
             target_branch = serializer.validated_data.get('branch', vehicle.branch)
             attached_devices = Device.objects.filter(vehicle_id=vehicle_id)
-            if (
-                'branch' in serializer.validated_data
-                and target_branch is None
-                and attached_devices.exists()
-            ):
-                raise ValidationError({
-                    'branch': 'تا زمانی که دستگاهی به خودرو متصل است، پاک‌کردن شعبه مجاز نیست؛ ابتدا دستگاه را از مسیر عملیاتی مربوط جدا یا منتقل کنید.'
-                })
             if target_branch is not None and attached_devices.exclude(
                 branch_id=target_branch.pk
             ).exists():
