@@ -140,6 +140,15 @@ class Vehicle(ArchiveOnlyModel):
         verbose_name = 'خودرو'
         verbose_name_plural = 'خودروها'
         ordering = ['plate']
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    (models.Q(organization__isnull=False) & models.Q(owner_user__isnull=True))
+                    | (models.Q(organization__isnull=True) & models.Q(owner_user__isnull=False))
+                ),
+                name='vehicle_exactly_one_legal_owner',
+            ),
+        ]
 
     def __str__(self):
         return self.plate

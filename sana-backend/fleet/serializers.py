@@ -402,6 +402,25 @@ class VehicleSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     'branch': 'شعبه خودرو باید با شعبه تمام دستگاه‌های متصل یکسان باشد.'
                 })
+        effective_organization = attrs.get(
+            'organization', getattr(self.instance, 'organization', None)
+        )
+        effective_owner = attrs.get(
+            'owner_user', getattr(self.instance, 'owner_user', None)
+        )
+        if bool(effective_organization) == bool(effective_owner):
+            raise serializers.ValidationError({
+                'owner_user': 'خودرو باید دقیقاً یک مالک داشته باشد: شخص یا شرکت.'
+            })
+        if effective_owner is not None and not effective_owner.is_personal_user:
+            raise serializers.ValidationError({
+                'owner_user': 'مالک شخصی خودرو باید حساب مشتری حقیقی باشد.'
+            })
+        if effective_owner is not None and branch is not None:
+            raise serializers.ValidationError({
+                'branch': 'خودروی شخصی نمی‌تواند به شعبه شرکت متصل باشد.'
+            })
+
         return attrs
 
     def create(self, validated_data):
