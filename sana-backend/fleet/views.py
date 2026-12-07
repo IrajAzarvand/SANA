@@ -250,6 +250,11 @@ class VehicleTypeViewSet(viewsets.ModelViewSet):
     def archive(self, request, pk=None):
         vehicle_type = self.get_object()
         vehicle_type = VehicleType.objects.select_for_update().get(pk=vehicle_type.pk)
+        if request.user.is_main_user and vehicle_type.organization_id != request.user.organization_id:
+            return Response(
+                {'detail': 'مدیر شرکت فقط می‌تواند انواع خودروی متعلق به شرکت خودش را بایگانی کند.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         if vehicle_type.is_archived:
             return Response({'detail': 'این نوع خودرو قبلاً بایگانی شده است.'}, status=status.HTTP_409_CONFLICT)
         vehicle_type.is_archived = True
