@@ -375,19 +375,6 @@ class VehicleSerializer(serializers.ModelSerializer):
             elif organization is not None:
                 attrs['organization'] = organization
 
-        # A vehicle with attached devices cannot have its branch cleared
-        # independently: that would leave vehicle/device branch ownership
-        # inconsistent. The locked update path repeats this check for races.
-        if (
-            self.instance is not None
-            and 'branch' in attrs
-            and branch is None
-            and self.instance.devices.exists()
-        ):
-            raise serializers.ValidationError({
-                'branch': 'تا زمانی که دستگاهی به خودرو متصل است، پاک‌کردن شعبه مجاز نیست؛ ابتدا دستگاه را از مسیر عملیاتی مربوط جدا یا منتقل کنید.'
-            })
-
         # A branched vehicle must remain aligned with every attached device.
         if self.instance is not None and branch is not None:
             if self.instance.devices.exclude(branch_id=branch.pk).exists():
