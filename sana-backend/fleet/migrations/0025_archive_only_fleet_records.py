@@ -12,6 +12,30 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.AlterField(
+            model_name='vehicletype',
+            name='archived_by',
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name='archived_vehicle_types',
+                to=settings.AUTH_USER_MODEL,
+                verbose_name='بایگانی‌کننده',
+            ),
+        ),
+        migrations.AlterField(
+            model_name='vehicletype',
+            name='restored_by',
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name='restored_vehicle_types',
+                to=settings.AUTH_USER_MODEL,
+                verbose_name='بازیابی‌کننده',
+            ),
+        ),
+        migrations.AlterField(
             model_name='vehicle',
             name='organization',
             field=models.ForeignKey(
