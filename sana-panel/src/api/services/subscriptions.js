@@ -71,8 +71,9 @@ export const subscriptionDevicesAPI = {
     const response = await apiClient.post('/subscription-devices/', data);
     return response.data;
   },
-  delete: async (id) => {
-    await apiClient.delete(`/subscription-devices/${id}/`);
+  release: async (id) => {
+    const response = await apiClient.post(`/subscription-devices/${id}/release/`);
+    return response.data;
   },
 };
 
