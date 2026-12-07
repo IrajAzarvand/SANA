@@ -125,7 +125,7 @@ class Migration(migrations.Migration):
             model_name='device',
             name='vehicle',
             field=models.ForeignKey(
-        'fleet.'fleet.vehicle'',
+        'fleet.vehicle',
         on_delete=django.db.models.deletion.PROTECT,
         null=True, blank=True,
         related_name='devices',
@@ -256,7 +256,7 @@ class Migration(migrations.Migration):
             model_name='deviceoperation',
             name='target_vehicle',
             field=models.ForeignKey(
-        'fleet.'fleet.vehicle'', on_delete=django.db.models.deletion.PROTECT,
+        'fleet.vehicle', on_delete=django.db.models.deletion.PROTECT,
         null=True, blank=True, related_name='target_device_operations', verbose_name='خودرو مقصد'
     ),
         ),
@@ -300,7 +300,7 @@ class Migration(migrations.Migration):
             model_name='devicereplacementrelation',
             name='return_operation',
             field=models.ForeignKey(
-        'fleet.'fleet.deviceoperation'', on_delete=django.db.models.deletion.PROTECT,
+        'fleet.deviceoperation', on_delete=django.db.models.deletion.PROTECT,
         null=True, blank=True, related_name='returned_replacement_relations', verbose_name='عملیات بازگشت جایگزین'
     ),
         ),
@@ -352,7 +352,7 @@ class Migration(migrations.Migration):
             model_name='devicelifecycleevent',
             name='device_operation',
             field=models.ForeignKey(
-        'fleet.'fleet.deviceoperation'', on_delete=django.db.models.deletion.PROTECT,
+        'fleet.deviceoperation', on_delete=django.db.models.deletion.PROTECT,
         null=True, blank=True, related_name='lifecycle_events', verbose_name='عملیات دستگاه'
     ),
         ),
@@ -384,7 +384,7 @@ class Migration(migrations.Migration):
             model_name='devicelifecycleevent',
             name='vehicle',
             field=models.ForeignKey(
-        'fleet.'fleet.vehicle'', on_delete=django.db.models.deletion.PROTECT,
+        'fleet.vehicle', on_delete=django.db.models.deletion.PROTECT,
         null=True, blank=True, related_name='device_lifecycle_events', verbose_name='خودرو'
     ),
         ),
