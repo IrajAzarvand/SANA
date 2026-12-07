@@ -99,14 +99,14 @@ class User(AbstractBaseUser, PermissionsMixin):
     # ارتباط با سازمان و شعبه (اختیاری - برای کاربران سازمانی)
     organization = models.ForeignKey(
         'organizations.Organization',
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='users',
         verbose_name='سازمان'
     )
     branch = models.ForeignKey(
         'organizations.Branch',
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='users',
         verbose_name='شعبه'
@@ -116,7 +116,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     is_active = models.BooleanField(default=True, verbose_name='فعال')
     archived_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان بایگانی')
     archived_by = models.ForeignKey(
-        'self', on_delete=models.SET_NULL, null=True, blank=True,
+        'self', on_delete=models.PROTECT, null=True, blank=True,
         related_name='archived_users', verbose_name='بایگانی‌کننده',
     )
     archived_was_active = models.BooleanField(default=True, verbose_name='وضعیت فعال پیش از بایگانی')
