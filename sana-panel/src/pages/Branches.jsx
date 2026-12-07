@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
-import { Search, Plus, Building2, Pencil, Trash2, Eye, Phone, MapPin } from 'lucide-react';
+import { Search, Plus, Building2, Pencil, Archive, RotateCcw, Eye, Phone, MapPin } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import Card from '../components/Card';
 import Badge from '../components/Badge';
@@ -23,8 +23,9 @@ export default function Branches() {
   const [filterOrg, setFilterOrg] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingBranch, setEditingBranch] = useState(null);
-  const [deleteBranch, setDeleteBranch] = useState(null);
-  const [deleteBranchName, setDeleteBranchName] = useState('');
+  const [archiveBranch, setArchiveBranch] = useState(null);
+  const [archiveBranchName, setArchiveBranchName] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
   const [viewBranch, setViewBranch] = useState(null);
   const [viewLoading, setViewLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -37,13 +38,13 @@ export default function Branches() {
 
   // دریافت شعبه‌ها
   const fetchBranches = useCallback(async () => {
-    return fetchAllPages(branchesAPI.list);
-  }, []);
+    return fetchAllPages(branchesAPI.list, showArchived ? { archived: 'true' } : {});
+  }, [showArchived]);
 
   // دریافت سازمان‌ها (برای فیلتر و فرم)
   const fetchOrgs = useCallback(() => fetchAllPages(organizationsAPI.list), []);
 
-  const { data: branches, loading, error, refetch } = useApi(fetchBranches, []);
+  const { data: branches, loading, error, refetch } = useApi(fetchBranches, [showArchived]);
   const {
     data: organizations,
     loading: organizationsLoading,
@@ -150,31 +151,39 @@ export default function Branches() {
     }
   };
 
-  const handleDelete = (branch) => {
-    setDeleteBranch(branch);
-    setDeleteBranchName('');
+  const handleArchive = (branch) => {
+    setArchiveBranch(branch);
+    setArchiveBranchName('');
   };
 
-  const confirmDeleteBranch = async () => {
-    if (!deleteBranch || deleteBranchName.trim() !== deleteBranch.name) return;
+  const confirmArchiveBranch = async () => {
+    if (!archiveBranch || archiveBranchName.trim() !== archiveBranch.name) return;
     try {
-      await branchesAPI.delete(deleteBranch.id);
-      setDeleteBranch(null);
-      setDeleteBranchName('');
+      await branchesAPI.archive(archiveBranch.id);
+      setArchiveBranch(null);
+      setArchiveBranchName('');
       refetch();
     } catch (err) {
-      console.error('Error deleting branch:', err);
-      const detail = err.response?.data?.detail || 'حذف شعبه انجام نشد.';
-      const references = err.response?.data?.references || [];
-      const summary = references.map((item) => `${item.model}: ${item.count}`).join('، ');
-      alert(summary ? `${detail}\n\nوابستگی‌های شناسایی‌شده: ${summary}` : detail);
+      console.error('Error archiving branch:', err);
+      alert(err.response?.data?.detail || 'بایگانی شعبه انجام نشد.');
+    }
+  };
+
+  const handleRestore = async (branch) => {
+    if (!window.confirm(`شعبه «${branch.name}» از بایگانی خارج شود؟`)) return;
+    try {
+      await branchesAPI.restore(branch.id);
+      refetch();
+    } catch (err) {
+      console.error('Error restoring branch:', err);
+      alert(err.response?.data?.detail || 'بازیابی شعبه انجام نشد.');
     }
   };
 
   const getMenuItems = (branch) => {
     const items = [];
 
-    if (isSiteAdmin || isMainUser) {
+    if (!showArchived && (isSiteAdmin || isMainUser)) {
       items.push({
         label: 'ویرایش',
         icon: Pencil,
@@ -182,12 +191,18 @@ export default function Branches() {
       });
     }
 
-    if (isSiteAdmin) {
+    if (isSiteAdmin && showArchived) {
       items.push({
-        label: 'حذف',
-        icon: Trash2,
+        label: 'بازیابی از بایگانی',
+        icon: RotateCcw,
+        onClick: () => handleRestore(branch),
+      });
+    } else if (isSiteAdmin) {
+      items.push({
+        label: 'بایگانی',
+        icon: Archive,
         variant: 'danger',
-        onClick: () => handleDelete(branch),
+        onClick: () => handleArchive(branch),
       });
     }
 
@@ -244,6 +259,16 @@ export default function Branches() {
 
       {/* فیلترها */}
       <Card>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-sm text-text-secondary">
+            {showArchived ? 'نمایش شعب بایگانی‌شده' : 'نمایش شعب فعال و غیربایگانی'}
+          </div>
+          {isSiteAdmin && (
+            <Button variant="secondary" size="sm" onClick={() => setShowArchived((value) => !value)}>
+              {showArchived ? 'بازگشت به شعب فعال' : 'مشاهده بایگانی'}
+            </Button>
+          )}
+        </div>
         <div className={`grid grid-cols-1 gap-4 ${isSiteAdmin ? 'md:grid-cols-2' : ''}`}>
           <Input
             icon={Search}
@@ -293,7 +318,7 @@ export default function Branches() {
                 <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border-base pt-3 text-xs">
                   {isSiteAdmin && <div className="col-span-2"><div className="text-text-muted">شرکت</div><div className="mt-1 text-text-primary">{b.organization_name || '—'}</div></div>}
                   <div><div className="text-text-muted">تلفن</div><div className="mt-1 font-mono text-text-primary">{b.phone || '—'}</div></div>
-                  <div><div className="text-text-muted">وضعیت</div><div className="mt-1"><Badge variant={b.status === 'active' ? 'success' : 'muted'}>{b.status === 'active' ? 'فعال' : 'غیرفعال'}</Badge></div></div>
+                  <div><div className="text-text-muted">وضعیت</div><div className="mt-1"><Badge variant={b.status === 'active' ? 'success' : 'muted'}>{b.status === 'active' ? 'فعال' : b.status === 'archived' ? 'بایگانی‌شده' : 'غیرفعال'}</Badge></div></div>
                   <div className="col-span-2"><div className="text-text-muted">منابع</div><div className="mt-1 flex flex-wrap gap-3 text-text-secondary"><span>🚗 {b.vehicles_count || 0} خودرو</span><span>📡 {b.devices_count || 0} دستگاه</span><span>👤 {b.drivers_count || 0} راننده</span></div></div>
                 </div>
               </article>
@@ -339,7 +364,7 @@ export default function Branches() {
                     </td>
                     <td className="py-3 px-4">
                       <Badge variant={b.status === 'active' ? 'success' : 'muted'}>
-                        {b.status === 'active' ? 'فعال' : 'غیرفعال'}
+                        {b.status === 'active' ? 'فعال' : b.status === 'archived' ? 'بایگانی‌شده' : 'غیرفعال'}
                       </Badge>
                     </td>
                     <td className="py-3 px-2">
@@ -395,24 +420,24 @@ export default function Branches() {
         </div>
       </Modal>
 
-      {/* تأیید حذف شعبه */}
-      <Modal open={Boolean(deleteBranch)} onClose={() => { setDeleteBranch(null); setDeleteBranchName(''); }} title="تأیید حذف شعبه" size="md">
-        {deleteBranch && (
+      {/* تأیید بایگانی شعبه */}
+      <Modal open={Boolean(archiveBranch)} onClose={() => { setArchiveBranch(null); setArchiveBranchName(''); }} title="تأیید بایگانی شعبه" size="md">
+        {archiveBranch && (
           <div className="space-y-4">
-            <div className="rounded-lg border border-red-500/40 bg-red-500/5 p-3 text-sm">
-              <p className="font-semibold text-red-500">حذف فقط برای شعبه کاملاً خالی مجاز است.</p>
-              <p className="mt-2">اگر شعبه به کاربر، خودرو، دستگاه، راننده یا هر سابقه عملیاتی و تاریخی متصل باشد، سرور حذف را رد می‌کند تا ارتباط اطلاعات از بین نرود. برای توقف فعالیت شعبه، وضعیت آن را غیرفعال کنید.</p>
+            <div className="rounded-lg border border-border-base bg-bg-base p-3 text-sm">
+              <p className="font-semibold text-text-primary">اطلاعات شعبه حذف نمی‌شود.</p>
+              <p className="mt-2 text-text-secondary">شعبه از چرخهٔ عملیاتی خارج می‌شود، اما ارتباط آن با کاربران، خودروها، دستگاه‌ها و سوابق تاریخی حفظ خواهد شد. دسترسی مدیر شعبه نیز پس از بایگانی قطع می‌شود.</p>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-sm">
-              {[['کاربر', deleteBranch.users_count], ['خودرو', deleteBranch.vehicles_count], ['دستگاه', deleteBranch.devices_count], ['راننده', deleteBranch.drivers_count]].map(([label, count]) => <div key={label} className="rounded-lg border border-border-base p-3"><div className="text-xs text-text-muted">{label}</div><div className="mt-1 font-semibold">{count ?? '—'}</div></div>)}
+              {[['کاربر', archiveBranch.users_count], ['خودرو', archiveBranch.vehicles_count], ['دستگاه', archiveBranch.devices_count], ['راننده', archiveBranch.drivers_count]].map(([label, count]) => <div key={label} className="rounded-lg border border-border-base p-3"><div className="text-xs text-text-muted">{label}</div><div className="mt-1 font-semibold">{count ?? '—'}</div></div>)}
             </div>
             <p className="text-sm">برای تأیید، نام شعبه را دقیقاً وارد کنید:</p>
-            <Input value={deleteBranchName} onChange={(e) => setDeleteBranchName(e.target.value)} placeholder={deleteBranch.name} />
+            <Input value={archiveBranchName} onChange={(e) => setArchiveBranchName(e.target.value)} placeholder={archiveBranch.name} />
           </div>
         )}
         <div className="flex justify-end gap-2 pt-4">
-          <Button variant="secondary" onClick={() => { setDeleteBranch(null); setDeleteBranchName(''); }}>انصراف</Button>
-          <Button variant="danger" disabled={!deleteBranch || deleteBranchName.trim() !== deleteBranch.name} onClick={confirmDeleteBranch}>حذف شعبه خالی</Button>
+          <Button variant="secondary" onClick={() => { setArchiveBranch(null); setArchiveBranchName(''); }}>انصراف</Button>
+          <Button variant="danger" disabled={!archiveBranch || archiveBranchName.trim() !== archiveBranch.name} onClick={confirmArchiveBranch}>بایگانی شعبه</Button>
         </div>
       </Modal>
 
