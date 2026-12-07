@@ -239,3 +239,25 @@ class UserLifecycleHardeningTests(TestCase):
         target.refresh_from_db()
         self.assertIsNotNone(target.archived_at)
         self.assertFalse(target.is_active)
+
+
+class UserSessionHardDeleteProtectionTests(TestCase):
+    def test_session_instance_and_queryset_delete_are_blocked(self):
+        user = User.objects.create_user(
+            username='session-history-protected-user',
+            password='test-password-123',
+            role='personal_user',
+            account_type='personal',
+        )
+        session = UserSession.objects.create(
+            user=user,
+            expires_at=timezone.now() + timedelta(hours=2),
+        )
+
+        with self.assertRaises(DjangoValidationError):
+            session.delete()
+        with self.assertRaises(DjangoValidationError):
+            UserSession.objects.filter(pk=session.pk).delete()
+
+        self.assertTrue(UserSession.objects.filter(pk=session.pk, user=user).exists())
+        self.assertTrue(User.objects.filter(pk=user.pk).exists())
