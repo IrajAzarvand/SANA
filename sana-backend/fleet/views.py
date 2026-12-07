@@ -237,7 +237,8 @@ class VehicleTypeViewSet(viewsets.ModelViewSet):
                 Q(organization__isnull=True) | Q(organization_id=organization_id),
                 is_archived=False,
             ).exclude(organization__status='archived')
-        return VehicleType.objects.none()    
+        return VehicleType.objects.none()
+
     def destroy(self, request, *args, **kwargs):
         return Response(
             {'detail': 'حذف فیزیکی نوع خودرو مجاز نیست؛ از عملیات بایگانی استفاده کنید.'},
