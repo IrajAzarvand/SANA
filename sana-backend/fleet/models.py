@@ -2,6 +2,7 @@ from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import RangeOperators
 from django.contrib.postgres.fields.ranges import RangeBoundary
 from django.db import models, transaction
+from django.core.exceptions import ValidationError
 from django.conf import settings
 from django.utils import timezone
 
@@ -41,11 +42,20 @@ def _assert_no_overlapping_device_period(
         raise ValidationError(message)
 
 
+class VehicleTypeQuerySet(models.QuerySet):
+    def delete(self):
+        raise ValidationError(
+            'حذف فیزیکی نوع خودرو مجاز نیست؛ ابتدا آن را بایگانی کنید.'
+        )
+
+
 class VehicleType(models.Model):
+    objects = VehicleTypeQuerySet.as_manager()
+
     """نوع خودرو — توسط خود مشتری تعریف می‌شود"""
     organization = models.ForeignKey(
         'organizations.Organization',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='vehicle_types',
         verbose_name='سازمان'
@@ -68,6 +78,11 @@ class VehicleType(models.Model):
         verbose_name = 'نوع خودرو'
         verbose_name_plural = 'انواع خودرو'
         ordering = ['name']
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError(
+            'حذف فیزیکی نوع خودرو مجاز نیست؛ ابتدا آن را بایگانی کنید.'
+        )
 
     def __str__(self):
         return self.name
@@ -103,7 +118,7 @@ class Vehicle(models.Model):
     plate = models.CharField(max_length=20, verbose_name='پلاک')
     vehicle_type = models.ForeignKey(
         VehicleType,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         verbose_name='نوع خودرو'
     )
