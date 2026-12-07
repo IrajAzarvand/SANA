@@ -2094,6 +2094,96 @@ class SubscriptionPaymentMutationValidationTests(TestCase):
         self.assertEqual(self.subscription.installment_plans.count(), 0)
         self.assertEqual(self.subscription.operations.count(), 0)
 
+
+    def _create_allocation_plan(self):
+        plan = create_installment_plan(
+            self.subscription,
+            {
+                'scheduled_amount': 1000,
+                'installment_count': 2,
+                'interval_months': 1,
+                'calculation_mode': 'equal',
+                'surplus_policy': 'credit',
+            },
+        )
+        return plan
+
+    def test_payment_creation_rejects_malformed_manual_allocations_without_writes(self):
+        plan = self._create_allocation_plan()
+        installment = plan.installments.get(number=1)
+        invalid_allocations = [
+            {'installment_id': installment.pk, 'amount': 100},
+            'not-a-list',
+            [None],
+            [{'installment_id': [installment.pk], 'amount': 100}],
+            [{'installment_id': 0, 'amount': 100}],
+            [{'installment_id': installment.pk, 'amount': 'not-a-number'}],
+            [{'installment_id': installment.pk, 'amount': 'NaN'}],
+            [{'installment_id': installment.pk, 'amount': 'Infinity'}],
+            [{'installment_id': installment.pk, 'amount': '10.5'}],
+            [
+                {'installment_id': installment.pk, 'amount': 10},
+                {'installment_id': installment.pk, 'amount': 20},
+            ],
+        ]
+        for index, allocations in enumerate(invalid_allocations):
+            with self.subTest(allocations=allocations):
+                response = self.client.post(
+                    '/api/subscription-payments/',
+                    {
+                        'subscription': self.subscription.pk,
+                        'amount': 200,
+                        'payment_date': timezone.localdate().isoformat(),
+                        'allocation_mode': 'manual',
+                        'allocations': allocations,
+                    },
+                    format='json',
+                )
+                self.assertEqual(response.status_code, 400, response.data)
+                self.assertEqual(self.subscription.payments.count(), 1)
+                self.assertEqual(self.subscription.operations.count(), 0)
+                self.assertEqual(
+                    plan.installments.aggregate(total=Sum('allocations__amount'))['total'] or 0,
+                    0,
+                )
+
+    def test_existing_payment_allocation_rejects_non_object_items_without_writes(self):
+        plan = self._create_allocation_plan()
+        payment = SubscriptionPayment.objects.create(
+            subscription=self.subscription,
+            amount=200,
+            received_at=timezone.localdate(),
+            description='Receipt for malformed allocation test',
+        )
+        response = self.client.post(
+            f'/api/subscription-payments/{payment.pk}/allocate/',
+            {
+                'allocation_mode': 'manual',
+                'allocations': [None],
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(payment.allocations.count(), 0)
+        self.assertEqual(self.subscription.operations.count(), 0)
+        self.assertEqual(
+            plan.installments.aggregate(total=Sum('allocations__amount'))['total'] or 0,
+            0,
+        )
+
+    def test_contract_advance_rejects_non_finite_fractional_and_negative_amounts(self):
+        from rest_framework.exceptions import ValidationError
+
+        for amount in ('not-a-number', 'NaN', 'Infinity', '10.5', '-1'):
+            with self.subTest(amount=amount):
+                with self.assertRaises(ValidationError):
+                    allocate_payment(
+                        self.payment,
+                        allocation_type='contract_advance',
+                        allocation_amount=amount,
+                    )
+                self.assertEqual(self.payment.allocations.count(), 0)
+
 class SubscriptionDeviceCustomerAccessClosureTests(TestCase):
     """Removing a device from a contract must close access without rewriting history or ownership."""
 

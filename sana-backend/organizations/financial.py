@@ -1,4 +1,5 @@
 from calendar import monthrange
+from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 
@@ -124,9 +125,63 @@ def installment_remaining_amount(installment):
     return max(Decimal(installment.amount) - installment_allocated_amount(installment), Decimal('0'))
 
 
+def _validated_positive_integer(value):
+    """Normalize an installment identifier without accepting booleans or fractions."""
+    if isinstance(value, bool):
+        raise ValidationError({'allocations': 'شناسه یکی از اقساط نامعتبر است'})
+    try:
+        normalized = int(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValidationError({'allocations': 'شناسه یکی از اقساط نامعتبر است'})
+    if normalized <= 0 or str(value).strip() not in (str(normalized), f'+{normalized}'):
+        raise ValidationError({'allocations': 'شناسه یکی از اقساط نامعتبر است'})
+    return normalized
+
+
+def _validated_allocation_amount(value, field='allocations'):
+    try:
+        amount = Decimal(str(value))
+    except (TypeError, ValueError, ArithmeticError):
+        raise ValidationError({field: 'مبلغ تخصیص نامعتبر است'})
+    if not amount.is_finite() or amount != amount.to_integral_value():
+        raise ValidationError({field: 'مبلغ تخصیص باید عدد صحیح و معتبر باشد'})
+    return amount
+
+
 def allocate_payment(payment, mode='automatic', allocations=None, allocation_type='installment', allocation_amount=None):
     """Allocate a receipt to installments or leave its remainder as customer credit."""
     from .models import SubscriptionPayment
+
+    normalized_allocations = None
+    if allocation_type == 'contract_advance':
+        if mode != 'automatic' or allocations:
+            raise ValidationError('پیش‌پرداخت قرارداد به‌صورت مستقیم ثبت می‌شود')
+        if allocation_amount is not None:
+            advance_amount = _validated_allocation_amount(allocation_amount, 'allocation_amount')
+            if advance_amount < 0:
+                raise ValidationError({'allocation_amount': 'مبلغ پیش‌پرداخت نمی‌تواند منفی باشد'})
+    elif mode == 'manual':
+        if not isinstance(allocations, list) or not allocations:
+            raise ValidationError({'allocations': 'برای تخصیص دستی باید فهرست معتبری از اقساط ارسال کنید'})
+        normalized_allocations = []
+        seen_installment_ids = set()
+        for item in allocations:
+            if not isinstance(item, Mapping):
+                raise ValidationError({'allocations': 'هر تخصیص باید شامل شناسه قسط و مبلغ باشد'})
+            installment_id = _validated_positive_integer(item.get('installment_id'))
+            if installment_id in seen_installment_ids:
+                raise ValidationError({'allocations': 'یک قسط را بیش از یک بار انتخاب کرده‌اید'})
+            seen_installment_ids.add(installment_id)
+            if 'amount' not in item:
+                raise ValidationError({'allocations': 'مبلغ هر تخصیص الزامی است'})
+            amount = _validated_allocation_amount(item['amount'])
+            if amount <= 0:
+                raise ValidationError({'allocations': 'مبلغ هر تخصیص باید بیشتر از صفر باشد'})
+            normalized_allocations.append({
+                'installment_id': installment_id,
+                'amount': amount,
+            })
+        normalized_allocations.sort(key=lambda item: item['installment_id'])
 
     with transaction.atomic():
         locked_payment = SubscriptionPayment.objects.select_for_update().get(pk=payment.pk)
@@ -136,10 +191,8 @@ def allocate_payment(payment, mode='automatic', allocations=None, allocation_typ
             raise ValidationError('مجموع تخصیص‌ها از مبلغ دریافتی بیشتر است')
 
         if allocation_type == 'contract_advance':
-            if mode != 'automatic' or allocations:
-                raise ValidationError('پیش‌پرداخت قرارداد به‌صورت مستقیم ثبت می‌شود')
-            advance_amount = available if allocation_amount is None else Decimal(str(allocation_amount))
-            if advance_amount < 0 or advance_amount > available:
+            advance_amount = available if allocation_amount is None else advance_amount
+            if advance_amount > available:
                 raise ValidationError('مبلغ پیش‌پرداخت از مبلغ آزاد دریافتی بیشتر است')
             if advance_amount:
                 SubscriptionPaymentAllocation.objects.create(
@@ -151,24 +204,12 @@ def allocate_payment(payment, mode='automatic', allocations=None, allocation_typ
             return
 
         if mode == 'manual':
-            if not allocations:
-                raise ValidationError({'allocations': 'برای تخصیص دستی حداقل یک قسط انتخاب کنید'})
-            installment_ids = [item.get('installment_id') for item in allocations]
-            if len(installment_ids) != len(set(installment_ids)):
-                raise ValidationError({'allocations': 'یک قسط را بیش از یک بار انتخاب کرده‌اید'})
-            try:
-                ordered_allocations = sorted(
-                    allocations,
-                    key=lambda value: int(value.get('installment_id') or 0),
-                )
-            except (TypeError, ValueError):
-                raise ValidationError({'allocations': 'شناسه یکی از اقساط نامعتبر است'})
             requested_total = Decimal('0')
-            for item in ordered_allocations:
+            for item in normalized_allocations:
                 installment = SubscriptionInstallment.objects.select_for_update().select_related(
                     'plan__subscription'
                 ).filter(
-                    pk=item.get('installment_id'),
+                    pk=item['installment_id'],
                     plan__subscription_id=locked_payment.subscription_id,
                     plan__status='active',
                     status='active',
@@ -179,9 +220,9 @@ def allocate_payment(payment, mode='automatic', allocations=None, allocation_typ
                     raise ValidationError({
                         'allocations': 'این دریافتی پیش از ایجاد برنامه اقساط ثبت شده و قبلاً از بدهی قرارداد کسر شده است؛ تخصیص دوباره آن به قسط مجاز نیست'
                     })
-                amount = Decimal(str(item.get('amount', 0)))
+                amount = item['amount']
                 remaining = installment_remaining_amount(installment)
-                if amount <= 0 or amount != amount.to_integral_value() or amount > remaining:
+                if amount > remaining:
                     raise ValidationError({'allocations': f'مبلغ تخصیص قسط {installment.number} نامعتبر است'})
                 requested_total += amount
                 if requested_total > available:
