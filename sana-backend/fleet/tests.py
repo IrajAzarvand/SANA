@@ -1888,6 +1888,55 @@ class PersonalTraccarAlertsTests(TestCase):
         self.assertEqual(response.data['unread_total'], 0)
 
 
+    def test_alert_update_rejects_malformed_and_out_of_range_device_ids(self):
+        invalid_ids = (
+            'abc',
+            ' 1 ',
+            '0',
+            '-1',
+            '1.5',
+            str((2 ** 63)),
+        )
+        for raw_device_id in invalid_ids:
+            with self.subTest(device_id=raw_device_id):
+                request = APIRequestFactory().post(
+                    '/api/devices/alerts/',
+                    {
+                        'device_id': raw_device_id,
+                        'event_id': '701',
+                        'status': 'read',
+                    },
+                    format='json',
+                )
+                force_authenticate(request, user=self.user)
+
+                response = DeviceViewSet.as_view({'post': 'alerts'})(request)
+
+                self.assertEqual(response.status_code, 400, response.data)
+
+    def test_alert_endpoints_reject_non_object_json_payloads(self):
+        requests = (
+            (
+                '/api/devices/alerts/',
+                DeviceViewSet.as_view({'post': 'alerts'}),
+                self.user,
+            ),
+            (
+                '/api/devices/alert-preferences/',
+                DeviceViewSet.as_view({'put': 'alert_preferences'}),
+                self.user,
+            ),
+        )
+        for path, view, user in requests:
+            with self.subTest(path=path):
+                request = APIRequestFactory().post(path, [1, 2, 3], format='json')
+                force_authenticate(request, user=user)
+
+                response = view(request)
+
+                self.assertEqual(response.status_code, 400, response.data)
+
+
 class PersonalLifecycleEventAccessTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
