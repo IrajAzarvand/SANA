@@ -51,6 +51,17 @@ class VehicleType(models.Model):
         verbose_name='سازمان'
     )
     name = models.CharField(max_length=100, verbose_name='نام نوع')
+    is_archived = models.BooleanField(default=False, db_index=True, verbose_name='بایگانی شده')
+    archived_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان بایگانی')
+    archived_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='archived_vehicle_types', verbose_name='بایگانی‌کننده',
+    )
+    restored_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان بازیابی')
+    restored_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='restored_vehicle_types', verbose_name='بازیابی‌کننده',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
