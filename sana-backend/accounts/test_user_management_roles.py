@@ -238,8 +238,16 @@ class UserManagementRoleBoundaryTests(TestCase):
         session = UserSession.objects.create(
             user=target, expires_at=timezone.now() + timedelta(hours=2),
         )
-        response = self.client.delete(f'/api/users/{target.id}/')
-        self.assertEqual(response.status_code, 204)
+        delete_response = self.client.delete(f'/api/users/{target.id}/')
+        self.assertEqual(delete_response.status_code, 405, delete_response.data)
+        target.refresh_from_db()
+        session.refresh_from_db()
+        self.assertIsNone(target.archived_at)
+        self.assertTrue(target.is_active)
+        self.assertIsNone(session.revoked_at)
+
+        archive_response = self.client.post(f'/api/users/{target.id}/archive/', {}, format='json')
+        self.assertEqual(archive_response.status_code, 200, archive_response.data)
         target.refresh_from_db()
         session.refresh_from_db()
         self.assertIsNotNone(target.archived_at)

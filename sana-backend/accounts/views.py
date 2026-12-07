@@ -216,6 +216,12 @@ class UserViewSet(viewsets.ModelViewSet):
                 revoked_at__isnull=True,
             ).update(revoked_at=timezone.now())
 
+    def destroy(self, request, *args, **kwargs):
+        return Response(
+            {'detail': 'حذف فیزیکی حساب کاربری مجاز نیست؛ از عملیات بایگانی استفاده کنید.'},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
     def perform_destroy(self, instance):
         self._archive_user(instance)
 
