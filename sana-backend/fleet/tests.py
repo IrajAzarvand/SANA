@@ -782,6 +782,32 @@ class ReportHistoryRequestSecurityTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 400)
 
+    @patch("fleet.views.traccar_history_device_id")
+    def test_invalid_traccar_device_id_returns_service_unavailable(self, lookup):
+        lookup.side_effect = TraccarAPIError("Traccar returned an invalid device ID")
+        device = SimpleNamespace(
+            pk=7, imei="860000000000107", vehicle_id=None, vehicle=None,
+        )
+        queryset = MagicMock()
+        queryset.filter.return_value.select_related.return_value.first.return_value = device
+        view = DeviceViewSet()
+        view.get_queryset = MagicMock(return_value=queryset)
+        request = view.initialize_request(APIRequestFactory().get(
+            "/api/devices/report-history/",
+            {
+                "device_id": "7",
+                "from": "2026-12-01T00:00:00Z",
+                "to": "2026-12-01T01:00:00Z",
+            },
+        ))
+        request.user = SimpleNamespace(pk=1, is_site_admin=True)
+
+        response = view.report_history(request)
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Traccar", response.data["detail"])
+        lookup.assert_called_once_with(device.imei)
+
 
 
 
