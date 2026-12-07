@@ -1,13 +1,15 @@
 from django.test import TestCase
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models.deletion import PROTECT
 from rest_framework.test import APIClient
 from unittest.mock import patch
 
 from accounts.models import User, UserSession
 from fleet.models import Device, Vehicle, Driver, VehicleType, DeviceCustomerAccessPeriod, DeviceOperation, DeviceLifecycleEvent
 from organizations.models import (
-    Branch, Organization, Subscription, SubscriptionDevice, SubscriptionPayment, SubscriptionOperation,
-    SubscriptionInstallmentPlan, SubscriptionInstallment, SubscriptionPaymentAllocation,
+    ArchiveOnlyModel, Branch, Organization, Subscription, SubscriptionDevice, SubscriptionPayment, SubscriptionOperation,
+    SubscriptionOperationChange, SubscriptionInstallmentPlan, SubscriptionInstallment,
+    SubscriptionPaymentAllocation,
 )
 from organizations.financial import create_installment_plan, allocate_payment, revise_installment_plan
 from rest_framework.exceptions import ValidationError
@@ -4621,3 +4623,112 @@ class ArchiveOnlyCompanyAndBranchDeletionTests(TestCase):
         response = self.client.delete(f'/api/branches/{self.branch.pk}/')
         self.assertEqual(response.status_code, 405, response.data)
         self.assertTrue(Branch.objects.filter(pk=self.branch.pk).exists())
+
+
+class ArchiveOnlyContractHistoryTests(TestCase):
+    def setUp(self):
+        today = timezone.localdate()
+        self.organization = Organization.objects.create(
+            name='Archive Only Contract Organization',
+            code='ARCHIVE-CONTRACT-ORG',
+        )
+        self.subscription = Subscription.objects.create(
+            contract_number='ARCHIVE-CONTRACT-001',
+            customer_type='organization',
+            organization=self.organization,
+            start_date=today,
+            end_date=today + timedelta(days=30),
+            price=1000,
+        )
+        self.operation = SubscriptionOperation.objects.create(
+            subscription=self.subscription,
+            operation_type='create',
+        )
+        self.change = SubscriptionOperationChange.objects.create(
+            operation=self.operation,
+            entity_type='Organization',
+            field_name='name',
+            old_value='Old name',
+            new_value='New name',
+        )
+        self.device = Device.objects.create(imei='987654321099901')
+        self.link = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=self.device,
+            start_date=today,
+            end_date=today + timedelta(days=30),
+        )
+        self.payment = SubscriptionPayment.objects.create(
+            subscription=self.subscription,
+            amount=1000,
+            received_at=today,
+        )
+        self.plan = SubscriptionInstallmentPlan.objects.create(
+            subscription=self.subscription,
+            version=1,
+            scheduled_amount=1000,
+            installment_count=1,
+            interval_months=1,
+            calculation_mode='equal',
+        )
+        self.installment = SubscriptionInstallment.objects.create(
+            plan=self.plan,
+            number=1,
+            amount=1000,
+            due_date=today + timedelta(days=30),
+        )
+        self.allocation = SubscriptionPaymentAllocation.objects.create(
+            payment=self.payment,
+            installment=self.installment,
+            allocation_type='installment',
+            amount=1000,
+        )
+
+    def test_every_contract_and_organization_model_is_archive_only_and_protects_relations(self):
+        models_to_check = (
+            Organization,
+            Branch,
+            Subscription,
+            SubscriptionOperation,
+            SubscriptionOperationChange,
+            SubscriptionDevice,
+            SubscriptionPayment,
+            SubscriptionInstallmentPlan,
+            SubscriptionInstallment,
+            SubscriptionPaymentAllocation,
+        )
+        for model in models_to_check:
+            with self.subTest(model=model.__name__):
+                self.assertTrue(issubclass(model, ArchiveOnlyModel))
+                for field in model._meta.fields:
+                    if field.is_relation and field.remote_field is not None:
+                        with self.subTest(field=field.name):
+                            self.assertIs(field.remote_field.on_delete, PROTECT)
+
+    def test_contract_and_financial_history_models_reject_instance_and_queryset_delete(self):
+        records = (
+            self.subscription,
+            self.operation,
+            self.change,
+            self.link,
+            self.payment,
+            self.plan,
+            self.installment,
+            self.allocation,
+        )
+        for record in records:
+            with self.subTest(model=record.__class__.__name__, method='instance'):
+                with self.assertRaises(DjangoValidationError):
+                    record.delete()
+            with self.subTest(model=record.__class__.__name__, method='queryset'):
+                with self.assertRaises(DjangoValidationError):
+                    record.__class__.objects.filter(pk=record.pk).delete()
+
+        self.assertTrue(Subscription.objects.filter(pk=self.subscription.pk).exists())
+        self.assertTrue(SubscriptionOperation.objects.filter(pk=self.operation.pk).exists())
+        self.assertTrue(SubscriptionOperationChange.objects.filter(pk=self.change.pk).exists())
+        self.assertTrue(SubscriptionDevice.objects.filter(pk=self.link.pk).exists())
+        self.assertTrue(SubscriptionPayment.objects.filter(pk=self.payment.pk).exists())
+        self.assertTrue(SubscriptionInstallmentPlan.objects.filter(pk=self.plan.pk).exists())
+        self.assertTrue(SubscriptionInstallment.objects.filter(pk=self.installment.pk).exists())
+        self.assertTrue(SubscriptionPaymentAllocation.objects.filter(pk=self.allocation.pk).exists())
