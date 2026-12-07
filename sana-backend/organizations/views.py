@@ -521,7 +521,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         )
         if remove_ids:
             raise serializers.ValidationError({
-                'remove_device_ids': 'در تمدید، مجموعه دستگاه‌های قرارداد تغییر نمی‌کند؛ حذف دستگاه را پس از تمدید از عملیات مستقل انجام دهید.'
+                'remove_device_ids': 'در تمدید، مجموعه دستگاه‌های قرارداد تغییر نمی‌کند؛ خروج دستگاه از قرارداد را پس از تمدید از عملیات مستقل انجام دهید.'
             })
         add_devices = []
         payments = request.data.get('payments', [])
