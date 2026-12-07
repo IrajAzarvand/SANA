@@ -4,7 +4,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.views import APIView
 from rest_framework.throttling import ScopedRateThrottle
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView, TokenVerifyView
 
 from django.utils import timezone
 from django.http import Http404
@@ -21,6 +21,7 @@ from .serializers import (
     UserProfileUpdateSerializer,
     ChangePasswordSerializer,
     CustomTokenObtainPairSerializer,
+    ContractAwareTokenVerifySerializer,
 )
 from .permissions import IsSiteAdminOrReadOnly, IsMainUserOrSiteAdmin
 from .user_assignment import validate_branch_manager_slot
@@ -88,6 +89,12 @@ class CustomTokenRefreshView(TokenRefreshView):
     """Rate-limit refresh-token rotation to reduce automated abuse."""
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'auth_refresh'
+
+
+class CustomTokenVerifyView(TokenVerifyView):
+    """Verify a JWT against SANA's account and server-side session rules."""
+
+    serializer_class = ContractAwareTokenVerifySerializer
 
 
 class UserViewSet(viewsets.ModelViewSet):
