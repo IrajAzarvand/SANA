@@ -99,14 +99,14 @@ class User(AbstractBaseUser, PermissionsMixin):
     # ارتباط با سازمان و شعبه (اختیاری - برای کاربران سازمانی)
     organization = models.ForeignKey(
         'organizations.Organization',
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='users',
         verbose_name='سازمان'
     )
     branch = models.ForeignKey(
         'organizations.Branch',
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='users',
         verbose_name='شعبه'
@@ -116,7 +116,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     is_active = models.BooleanField(default=True, verbose_name='فعال')
     archived_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان بایگانی')
     archived_by = models.ForeignKey(
-        'self', on_delete=models.SET_NULL, null=True, blank=True,
+        'self', on_delete=models.PROTECT, null=True, blank=True,
         related_name='archived_users', verbose_name='بایگانی‌کننده',
     )
     archived_was_active = models.BooleanField(default=True, verbose_name='وضعیت فعال پیش از بایگانی')
@@ -261,13 +261,22 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.can_login
 
 
+class UserSessionQuerySet(models.QuerySet):
+    def delete(self):
+        from django.core.exceptions import ValidationError
+
+        raise ValidationError('حذف فیزیکی سوابق نشست مجاز نیست؛ سوابق احراز هویت باید حفظ شوند.')
+
+
 class UserSession(models.Model):
     """Server-side lifecycle record for one authenticated browser/device session."""
+
+    objects = UserSessionQuerySet.as_manager()
 
     id = models.UUIDField(primary_key=True, editable=False, default=uuid.uuid4)
     user = models.ForeignKey(
         'accounts.User',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='auth_sessions',
         verbose_name='کاربر',
     )
@@ -279,6 +288,11 @@ class UserSession(models.Model):
     current_refresh_jti = models.CharField(max_length=255, blank=True, verbose_name='شناسه Refresh فعلی')
     ip_address = models.GenericIPAddressField(null=True, blank=True, verbose_name='IP ورود')
     user_agent = models.CharField(max_length=512, blank=True, verbose_name='مرورگر/دستگاه')
+
+    def delete(self, *args, **kwargs):
+        from django.core.exceptions import ValidationError
+
+        raise ValidationError('حذف فیزیکی سوابق نشست مجاز نیست؛ سوابق احراز هویت باید حفظ شوند.')
 
     class Meta:
         verbose_name = 'نشست ورود'
