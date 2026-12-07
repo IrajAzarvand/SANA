@@ -3207,7 +3207,8 @@ class SiteAdminDeviceBranchAssignmentApiTests(TestCase):
         self.assertIsNone(lifecycle_event.branch_id)
 
     def test_site_admin_cannot_assign_device_without_active_organization_access(self):
-        self.period.delete()
+        self.period.ended_at = timezone.now()
+        self.period.save(update_fields=['ended_at'])
         response = self.post_as(
             self.site_admin,
             f'/api/devices/{self.device.pk}/assign-branch/',

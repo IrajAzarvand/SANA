@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from django.db.models.deletion import ProtectedError
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -175,7 +175,7 @@ class DriverArchiveApiTests(TestCase):
         self.assertEqual(response.status_code, 405)
         self.assertTrue(Driver.objects.filter(pk=self.driver.pk).exists())
         self.assertTrue(DriverVehicleAssignment.objects.filter(pk=assignment.pk).exists())
-        with self.assertRaises(ProtectedError):
+        with self.assertRaises(DjangoValidationError):
             self.driver.delete()
 
     def test_archived_driver_cannot_receive_new_vehicle_assignment(self):
