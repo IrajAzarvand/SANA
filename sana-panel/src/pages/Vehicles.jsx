@@ -44,6 +44,8 @@ export default function Vehicles() {
   const [filterType, setFilterType] = useState('');
   const [filterDeviceStatus, setFilterDeviceStatus] = useState('');
   const [showArchived, setShowArchived] = useState(false);
+  const [typeManagementOpen, setTypeManagementOpen] = useState(false);
+  const [showArchivedTypes, setShowArchivedTypes] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -70,7 +72,10 @@ export default function Vehicles() {
 
   const fetchOrganizations = useCallback(() => fetchAllPages(organizationsAPI.list), []);
 
-  const fetchVehicleTypes = useCallback(() => fetchAllPages(vehicleTypesAPI.list), []);
+  const fetchVehicleTypes = useCallback(() => fetchAllPages(
+    vehicleTypesAPI.list,
+    isSiteAdmin && showArchivedTypes ? { include_archived: 'true' } : {},
+  ), [isSiteAdmin, showArchivedTypes]);
 
   const { data: vehicles, loading, error, refetch } = useApi(fetchVehicles, [fetchVehicles]);
   const {
@@ -83,7 +88,7 @@ export default function Vehicles() {
     loading: vehicleTypesLoading,
     error: vehicleTypesError,
     refetch: refetchVehicleTypes,
-  } = useApi(fetchVehicleTypes, []);
+  } = useApi(fetchVehicleTypes, [fetchVehicleTypes]);
   const {
     data: organizations,
     error: organizationsError,
@@ -245,6 +250,26 @@ export default function Vehicles() {
     }
   };
 
+  const handleArchiveVehicleType = async (vehicleType) => {
+    if (!confirm(`نوع خودرو «${vehicleType.name}» بایگانی شود؟ خودروهای قبلی و سوابق آن‌ها حفظ می‌شوند.`)) return;
+    try {
+      await vehicleTypesAPI.archive(vehicleType.id);
+      refetchVehicleTypes();
+    } catch (err) {
+      alert(err.response?.data?.detail || 'خطا در بایگانی نوع خودرو');
+    }
+  };
+
+  const handleRestoreVehicleType = async (vehicleType) => {
+    if (!confirm(`نوع خودرو «${vehicleType.name}» بازیابی شود؟`)) return;
+    try {
+      await vehicleTypesAPI.restore(vehicleType.id);
+      refetchVehicleTypes();
+    } catch (err) {
+      alert(err.response?.data?.detail || 'خطا در بازیابی نوع خودرو');
+    }
+  };
+
   const getMenuItems = (vehicle) => {
     const items = [];
 
@@ -318,20 +343,27 @@ export default function Vehicles() {
             : `مدیریت خودروهای ناوگان — ${filtered.length} خودرو`
         }
         actions={
-          canCreate ? (
-            <Button icon={Plus} onClick={() => {
-              setEditingVehicle(null);
-              setForm({
-                plate: '',
-                vehicle_type: '',
-                branch: isBranchManager && branches?.[0]?.id || '',
-                organization: '',
-              });
-              setModalOpen(true);
-            }}>
-              افزودن خودرو
-            </Button>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            {(isSiteAdmin || isMainUser) && (
+              <Button variant="secondary" onClick={() => setTypeManagementOpen(true)}>
+                مدیریت انواع خودرو
+              </Button>
+            )}
+            {canCreate && (
+              <Button icon={Plus} onClick={() => {
+                setEditingVehicle(null);
+                setForm({
+                  plate: '',
+                  vehicle_type: '',
+                  branch: isBranchManager && branches?.[0]?.id || '',
+                  organization: '',
+                });
+                setModalOpen(true);
+              }}>
+                افزودن خودرو
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -511,6 +543,58 @@ export default function Vehicles() {
           </>
         )}
       </Card>
+
+      <Modal
+        open={typeManagementOpen}
+        onClose={() => setTypeManagementOpen(false)}
+        title="مدیریت انواع خودرو"
+      >
+        <div className="space-y-4">
+          {isSiteAdmin && (
+            <label className="flex items-center gap-2 text-sm text-text-secondary">
+              <input
+                type="checkbox"
+                checked={showArchivedTypes}
+                onChange={(event) => setShowArchivedTypes(event.target.checked)}
+              />
+              نمایش انواع بایگانی‌شده
+            </label>
+          )}
+          {vehicleTypesLoading && <LoadingSpinner />}
+          {vehicleTypesError && <ErrorState error={vehicleTypesError} onRetry={refetchVehicleTypes} compact />}
+          {!vehicleTypesLoading && !vehicleTypesError && vehicleTypes?.length === 0 && (
+            <EmptyState title="نوع خودرویی ثبت نشده است" />
+          )}
+          <div className="space-y-2">
+            {(vehicleTypes || []).map((vehicleType) => {
+              const canArchiveType = !vehicleType.is_archived
+                && (isSiteAdmin || (isMainUser && Boolean(vehicleType.organization)));
+              const canRestoreType = isSiteAdmin && vehicleType.is_archived;
+              return (
+                <div key={vehicleType.id} className="flex items-center justify-between gap-3 rounded-lg border border-border-base p-3">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium text-text-primary">{vehicleType.name}</div>
+                    <div className="mt-1 text-xs text-text-muted">
+                      {vehicleType.organization_name || (vehicleType.organization ? 'نوع متعلق به شرکت' : 'نوع عمومی سامانه')}
+                    </div>
+                    {vehicleType.is_archived && <Badge variant="warning">بایگانی‌شده</Badge>}
+                  </div>
+                  {canArchiveType && (
+                    <Button size="sm" variant="danger" onClick={() => handleArchiveVehicleType(vehicleType)}>
+                      بایگانی
+                    </Button>
+                  )}
+                  {canRestoreType && (
+                    <Button size="sm" variant="secondary" onClick={() => handleRestoreVehicleType(vehicleType)}>
+                      بازیابی
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         open={Boolean(assignmentHistoryVehicle)}
