@@ -40,6 +40,9 @@ from .traccar_api import TraccarAPIError, traccar_current_positions, traccar_dev
 from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user, branch_manager_organization_id
 
 
+MAX_DATABASE_ID = (2 ** 63) - 1
+
+
 
 def paginate_alert_results(request, results, counts):
     """Return bounded alert pages when requested, preserving legacy callers."""
@@ -331,7 +334,7 @@ class VehicleViewSet(viewsets.ModelViewSet):
                 raise ValidationError({
                     parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
                 }) from None
-            if value <= 0 or str(value) != str(raw_value).strip():
+            if value <= 0 or value > MAX_DATABASE_ID or str(value) != str(raw_value):
                 raise ValidationError({
                     parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
                 })
@@ -2405,10 +2408,22 @@ class DriverViewSet(viewsets.ModelViewSet):
         if not user.is_site_admin:
             qs = qs.exclude(organization__status='archived')
 
-        # فیلترها
-        branch = self.request.query_params.get('branch')
-        if branch:
-            qs = qs.filter(branch_id=branch)
+        # Validate the optional branch identifier before passing it to the ORM.
+        # Invalid values must return a controlled 400 response, not an uncaught
+        # ValueError/TypeError from the database field conversion.
+        raw_branch = self.request.query_params.get('branch')
+        if raw_branch not in (None, ''):
+            try:
+                branch_id = int(raw_branch)
+            except (TypeError, ValueError, OverflowError):
+                raise ValidationError({
+                    'branch': 'شناسه شعبه باید یک عدد صحیح مثبت باشد.'
+                }) from None
+            if branch_id <= 0 or branch_id > MAX_DATABASE_ID or str(branch_id) != str(raw_branch):
+                raise ValidationError({
+                    'branch': 'شناسه شعبه باید یک عدد صحیح مثبت باشد.'
+                })
+            qs = qs.filter(branch_id=branch_id)
 
         return qs
 
@@ -2495,14 +2510,28 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
         else:
             qs = qs.none()
 
-        driver = self.request.query_params.get('driver')
-        vehicle = self.request.query_params.get('vehicle')
-        active = self.request.query_params.get('active')
+        # Validate identifier filters before they reach the ORM so malformed
+        # query parameters return HTTP 400 instead of an uncaught conversion error.
+        for parameter, field in (
+            ('driver', 'driver_id'),
+            ('vehicle', 'vehicle_id'),
+        ):
+            raw_value = self.request.query_params.get(parameter)
+            if raw_value in (None, ''):
+                continue
+            try:
+                value = int(raw_value)
+            except (TypeError, ValueError, OverflowError):
+                raise ValidationError({
+                    parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
+                }) from None
+            if value <= 0 or value > MAX_DATABASE_ID or str(value) != str(raw_value):
+                raise ValidationError({
+                    parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
+                })
+            qs = qs.filter(**{field: value})
 
-        if driver:
-            qs = qs.filter(driver_id=driver)
-        if vehicle:
-            qs = qs.filter(vehicle_id=vehicle)
+        active = self.request.query_params.get('active')
         if active == 'true':
             qs = qs.filter(ended_at__isnull=True)
 
