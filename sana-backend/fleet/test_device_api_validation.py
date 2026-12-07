@@ -105,7 +105,7 @@ class DeviceApiValidationTests(TestCase):
                 self.assertEqual(response.status_code, 400, response.data)
 
     def test_branch_assignment_actions_reject_invalid_database_ids(self):
-        invalid_values = ('abc', ' 1 ', '0', str(MAX_DATABASE_ID + 1))
+        invalid_values = ('abc', ' 1 ', '', '0', str(MAX_DATABASE_ID + 1))
         for action in ('assign-branch', 'change-branch'):
             for value in invalid_values:
                 with self.subTest(action=action, value=value):
