@@ -226,14 +226,9 @@ def seed_catalog(apps, schema_editor):
 
 
 def unseed_catalog(apps, schema_editor):
-    DeviceModel = apps.get_model("fleet", "DeviceModel")
-    pairs = [(manufacturer, name) for manufacturer, name, _, _ in CATALOG]
-    for manufacturer, name in pairs:
-        DeviceModel.objects.filter(
-            manufacturer=manufacturer,
-            name=name,
-            traccar_version=TRACCAR_VERSION,
-        ).delete()
+    # The catalog is historical system reference data. Reversing this schema
+    # baseline must never physically remove catalog rows.
+    return None
 
 
 
