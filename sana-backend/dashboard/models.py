@@ -9,9 +9,9 @@ class SiteSettingsQuerySet(models.QuerySet):
 
 
 class SiteSettings(models.Model):
-    objects = SiteSettingsQuerySet.as_manager()
-
     """تنظیمات سراسری سایت؛ در عمل فقط یک رکورد با شناسه ثابت ۱ دارد."""
+
+    objects = SiteSettingsQuerySet.as_manager()
 
     MAP_PROVIDER_CHOICES = [
         ('leaflet-osm', 'OpenStreetMap'),
