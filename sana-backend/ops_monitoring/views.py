@@ -69,21 +69,39 @@ SECRET_ASSIGNMENT_RE = re.compile(r"(?i)\b(password|passwd|pwd|token|access[_-]?
 URL_CREDENTIAL_RE = re.compile(r"(?i)(https?://)[^/@\s]+:[^/@\s]+@")
 IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 HEX_PAYLOAD_RE = re.compile(r"(?i)\b(?:hex|payload|data)=([0-9a-f]{2,})\b")
+HEX_DUMP_LINE_RE = re.compile(r"^\s*(?:0x)?[0-9a-f]{4,8}:\s+(?:[0-9a-f]{4}\s+){2,}(?:[0-9a-f]{2}\s*)?$", re.IGNORECASE)
+MAC_ADDRESS_RE = re.compile(r"(?i)\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b")
 
 
 def _redact_log_line(line: str) -> str:
-    value = URL_CREDENTIAL_RE.sub(r"\1[REDACTED]@", str(line))
+    value = str(line).rstrip("\r\n")
+    if HEX_DUMP_LINE_RE.match(value):
+        return "[PACKET-HEX-REDACTED]"
+    value = URL_CREDENTIAL_RE.sub(r"\1[REDACTED]@", value)
     value = SECRET_ASSIGNMENT_RE.sub(r"\1\2[REDACTED]", value)
     value = HEX_PAYLOAD_RE.sub(lambda match: match.group(0).split("=", 1)[0] + "=[REDACTED]", value)
+    value = MAC_ADDRESS_RE.sub("[MAC-REDACTED]", value)
     return IPV4_RE.sub("[IP-REDACTED]", value)
 
 
+def _redact_stream_value(value):
+    if isinstance(value, str):
+        return _redact_log_line(value)
+    if isinstance(value, dict):
+        return {key: _redact_stream_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_redact_stream_value(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_redact_stream_value(item) for item in value)
+    return value
+
+
 def _event(line: str) -> str:
-    return "data: " + json.dumps({"line": _redact_log_line(line.rstrip("\n"))}, ensure_ascii=False) + "\n\n"
+    return "data: " + json.dumps({"line": _redact_log_line(line)}, ensure_ascii=False) + "\n\n"
+
 
 def _live_event(payload: dict) -> str:
-    return "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
-
+    return "data: " + json.dumps(_redact_stream_value(payload), ensure_ascii=False) + "\n\n"
 
 def _validated_capture(port_value: str, protocol_value: str) -> tuple[int, str]:
     if not port_value.isascii() or len(port_value) > 5 or not port_value.isdigit():
