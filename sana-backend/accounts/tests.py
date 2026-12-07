@@ -241,6 +241,110 @@ class ContractExpirationAccessTests(TestCase):
         self.assertEqual(restored_api.status_code, 200, restored_api.data)
 
 
+    def test_inactive_organization_api_blocks_existing_manager_access_and_refresh_until_reactivated(self):
+        self.subscription.end_date = self.today + timedelta(days=10)
+        self.subscription.save(update_fields=['end_date'])
+        refresh = self.authenticate_as(self.organization_user)
+        access = str(RefreshToken(refresh).access_token)
+
+        admin = User.objects.create_user(
+            username='organization-lifecycle-api-admin',
+            password='test-password-123',
+            account_type='admin',
+            role='site_admin',
+        )
+        self.client.force_authenticate(user=admin)
+        deactivated = self.client.patch(
+            f'/api/organizations/{self.organization.pk}/',
+            {'status': 'inactive'},
+            format='json',
+        )
+        self.assertEqual(deactivated.status_code, 200, deactivated.data)
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.status, 'inactive')
+
+        self.client.force_authenticate(user=None)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {access}')
+        denied_api = self.client.get('/api/users/me/')
+        self.assertEqual(denied_api.status_code, 401)
+        denied_refresh = self.client.post(
+            '/api/auth/refresh/', {'refresh': refresh}, format='json'
+        )
+        self.assertEqual(denied_refresh.status_code, 400)
+        self.assertIn('detail', denied_refresh.data)
+
+        self.client.force_authenticate(user=admin)
+        reactivated = self.client.patch(
+            f'/api/organizations/{self.organization.pk}/',
+            {'status': 'active'},
+            format='json',
+        )
+        self.assertEqual(reactivated.status_code, 200, reactivated.data)
+        self.client.force_authenticate(user=None)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {access}')
+        restored_api = self.client.get('/api/users/me/')
+        self.assertEqual(restored_api.status_code, 200, restored_api.data)
+
+    def test_inactive_branch_api_blocks_manager_access_and_refresh_until_reactivated(self):
+        branch = Branch.objects.create(
+            organization=self.organization,
+            name='Branch Lifecycle API',
+            code='BRANCH-LIFECYCLE-API',
+        )
+        branch_manager = User.objects.create_user(
+            username='branch-lifecycle-api-manager',
+            password='test-password-123',
+            account_type='organization',
+            role='branch_manager',
+            organization=self.organization,
+            branch=branch,
+        )
+        self.subscription.end_date = self.today + timedelta(days=10)
+        self.subscription.save(update_fields=['end_date'])
+        refresh = self.authenticate_as(branch_manager)
+        access = str(RefreshToken(refresh).access_token)
+
+        admin = User.objects.create_user(
+            username='branch-lifecycle-api-admin',
+            password='test-password-123',
+            account_type='admin',
+            role='site_admin',
+        )
+        self.client.force_authenticate(user=admin)
+        deactivated = self.client.patch(
+            f'/api/branches/{branch.pk}/',
+            {'status': 'inactive'},
+            format='json',
+        )
+        self.assertEqual(deactivated.status_code, 200, deactivated.data)
+        branch.refresh_from_db()
+        self.assertEqual(branch.status, 'inactive')
+
+        self.client.force_authenticate(user=None)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {access}')
+        denied_api = self.client.get('/api/users/me/')
+        self.assertEqual(denied_api.status_code, 401)
+        denied_branch = self.client.get(f'/api/branches/{branch.pk}/')
+        self.assertEqual(denied_branch.status_code, 401)
+        denied_refresh = self.client.post(
+            '/api/auth/refresh/', {'refresh': refresh}, format='json'
+        )
+        self.assertEqual(denied_refresh.status_code, 400)
+        self.assertIn('detail', denied_refresh.data)
+
+        self.client.force_authenticate(user=admin)
+        reactivated = self.client.patch(
+            f'/api/branches/{branch.pk}/',
+            {'status': 'active'},
+            format='json',
+        )
+        self.assertEqual(reactivated.status_code, 200, reactivated.data)
+        self.client.force_authenticate(user=None)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {access}')
+        restored_api = self.client.get('/api/users/me/')
+        self.assertEqual(restored_api.status_code, 200, restored_api.data)
+
+
 class UsernameAvailabilityTests(TestCase):
     def setUp(self):
         self.client = APIClient()
