@@ -214,6 +214,12 @@ class OrganizationViewSet(viewsets.ModelViewSet):
             return [CanManageOrganizationSettings()]
         return super().get_permissions()
 
+    def destroy(self, request, *args, **kwargs):
+        return Response(
+            {'detail': 'حذف فیزیکی شرکت مجاز نیست؛ از عملیات بایگانی استفاده کنید.'},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
     def perform_destroy(self, instance):
         # Organization deletion is archival: financial and operational history must survive.
         if instance.status == 'archived':
