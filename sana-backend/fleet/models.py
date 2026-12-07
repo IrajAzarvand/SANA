@@ -42,17 +42,27 @@ def _assert_no_overlapping_device_period(
         raise ValidationError(message)
 
 
-class VehicleTypeQuerySet(models.QuerySet):
+class ArchiveOnlyQuerySet(models.QuerySet):
     def delete(self):
         raise ValidationError(
-            'حذف فیزیکی نوع خودرو مجاز نیست؛ ابتدا آن را بایگانی کنید.'
+            'حذف فیزیکی سوابق ناوگان مجاز نیست؛ سوابق باید حفظ شوند.'
         )
 
 
-class VehicleType(models.Model):
-    """نوع خودرو — توسط خود مشتری تعریف می‌شود"""
+class ArchiveOnlyModel(models.Model):
+    objects = ArchiveOnlyQuerySet.as_manager()
 
-    objects = VehicleTypeQuerySet.as_manager()
+    class Meta:
+        abstract = True
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError(
+            'حذف فیزیکی سوابق ناوگان مجاز نیست؛ سوابق باید حفظ شوند.'
+        )
+
+
+class VehicleType(ArchiveOnlyModel):
+    """نوع خودرو — توسط خود مشتری تعریف می‌شود"""
     organization = models.ForeignKey(
         'organizations.Organization',
         on_delete=models.PROTECT,
@@ -64,7 +74,7 @@ class VehicleType(models.Model):
     is_archived = models.BooleanField(default=False, db_index=True, verbose_name='بایگانی شده')
     archived_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان بایگانی')
     archived_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
         related_name='archived_vehicle_types', verbose_name='بایگانی‌کننده',
     )
     restored_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان بازیابی')
@@ -79,22 +89,17 @@ class VehicleType(models.Model):
         verbose_name_plural = 'انواع خودرو'
         ordering = ['name']
 
-    def delete(self, *args, **kwargs):
-        raise ValidationError(
-            'حذف فیزیکی نوع خودرو مجاز نیست؛ ابتدا آن را بایگانی کنید.'
-        )
-
     def __str__(self):
         return self.name
 
 
-class Vehicle(models.Model):
+class Vehicle(ArchiveOnlyModel):
     """خودرو"""
 
     # مالکیت — یکی از این دو پر می‌شود
     organization = models.ForeignKey(
         'organizations.Organization',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='vehicles',
         verbose_name='سازمان'
@@ -140,7 +145,7 @@ class Vehicle(models.Model):
         return self.plate
 
 
-class DeviceModel(models.Model):
+class DeviceModel(ArchiveOnlyModel):
     """کاتالوگ ثابت مدل‌های GPS سازگار با نسخه مشخص Traccar."""
 
     manufacturer = models.CharField(max_length=100, verbose_name='سازنده')
@@ -169,7 +174,7 @@ class DeviceModel(models.Model):
     def __str__(self):
         return f'{self.manufacturer} — {self.name}'
 
-class Device(models.Model):
+class Device(ArchiveOnlyModel):
     """دستگاه GPS"""
 
     MANAGEMENT_STATUS_CHOICES = [
@@ -341,7 +346,7 @@ class Device(models.Model):
 
 
 
-class DeviceOwnershipHistory(models.Model):
+class DeviceOwnershipHistory(ArchiveOnlyModel):
     """تاریخچه مالکیت قانونی دستگاه؛ مستقل از قرارداد و دسترسی عملیاتی مشتری."""
 
     device = models.ForeignKey(
@@ -424,7 +429,7 @@ class DeviceOwnershipHistory(models.Model):
             raise ValidationError({'ended_at': 'پایان مالکیت نمی‌تواند قبل از شروع آن باشد.'})
 
 
-class DeviceCustomerAccessPeriod(models.Model):
+class DeviceCustomerAccessPeriod(ArchiveOnlyModel):
     """بازه مجاز مشاهده/رصد دستگاه برای یک مشتری؛ مستقل از مالکیت و قرارداد."""
 
     device = models.ForeignKey(
@@ -522,7 +527,7 @@ class DeviceCustomerAccessPeriod(models.Model):
             raise ValidationError({'ended_at': 'پایان دسترسی نمی‌تواند قبل از شروع آن باشد.'})
 
 
-class DeviceOperation(models.Model):
+class DeviceOperation(ArchiveOnlyModel):
     """عملیات اتمیک روی دستگاه؛ رویدادهای چرخه عمر و تغییر قرارداد از اینجا منشعب می‌شوند."""
 
     OPERATION_TYPE_CHOICES = [
@@ -601,7 +606,7 @@ class DeviceOperation(models.Model):
         return f'{self.device.imei} — {self.get_operation_type_display()}'
     
 
-class DeviceReplacementRelation(models.Model):
+class DeviceReplacementRelation(ArchiveOnlyModel):
     """رابطه جایگزینی بین دو دستگاه؛ تاریخچه رابطه مستقل از وضعیت فعلی دستگاه است."""
 
     REPLACEMENT_TYPE_CHOICES = [
@@ -652,7 +657,7 @@ class DeviceReplacementRelation(models.Model):
     def __str__(self):
         return f'{self.source_device.imei} → {self.replacement_device.imei}'
 
-class Driver(models.Model):
+class Driver(ArchiveOnlyModel):
     """راننده — فقط برای سازمان‌ها"""
 
     POSITION_CHOICES = [
@@ -721,7 +726,7 @@ class Driver(models.Model):
     def __str__(self):
         return f'{self.first_name} {self.last_name}'
 
-class DriverVehicleAssignment(models.Model):
+class DriverVehicleAssignment(ArchiveOnlyModel):
     """تاریخچه تخصیص راننده به خودرو."""
 
     driver = models.ForeignKey(
@@ -776,7 +781,7 @@ class DriverVehicleAssignment(models.Model):
         return f'{self.driver} → {self.vehicle}'
 
 
-class DeviceLifecycleEvent(models.Model):
+class DeviceLifecycleEvent(ArchiveOnlyModel):
     """رویدادهای غیرقابل‌حذف چرخه عمر دستگاه."""
 
     EVENT_TYPE_CHOICES = [
@@ -858,7 +863,7 @@ class DeviceLifecycleEvent(models.Model):
 
 
 
-class DeviceAlertState(models.Model):
+class DeviceAlertState(ArchiveOnlyModel):
     """Unified per-user notification state; GPS telemetry remains authoritative in Traccar."""
     STATUS_CHOICES = [
         ('unread', 'خوانده‌نشده'),
@@ -912,7 +917,7 @@ class DeviceAlertState(models.Model):
             models.Index(fields=['device', 'event_type', 'event_time'], name='fleet_alert_device_type_idx'),
         ]
 
-class PersonalAlertPreference(models.Model):
+class PersonalAlertPreference(ArchiveOnlyModel):
     """Per-user filters for Traccar events shown in the personal alert center."""
 
     user = models.OneToOneField(
