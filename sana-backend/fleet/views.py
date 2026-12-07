@@ -2525,7 +2525,7 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
                 raise ValidationError({
                     parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
                 }) from None
-            if value <= 0 or str(value) != str(raw_value):
+            if value <= 0 or value > MAX_DATABASE_ID or str(value) != str(raw_value):
                 raise ValidationError({
                     parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
                 })
