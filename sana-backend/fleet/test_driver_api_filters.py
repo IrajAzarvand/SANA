@@ -91,7 +91,7 @@ class DriverApiFilterValidationTests(TestCase):
 
     def test_invalid_branch_filters_return_400_instead_of_server_error(self):
         self.client.force_authenticate(user=self.main_user)
-        for value in ('abc', '1.5', '-1', '0', '1abc', ' 1 '):
+        for value in ('abc', '1.5', '-1', '0', '1abc', ' 1 ', '9223372036854775808'):
             with self.subTest(value=value):
                 response = self.client.get('/api/drivers/', {'branch': value})
                 self.assertEqual(response.status_code, 400, response.data)
@@ -123,7 +123,7 @@ class DriverApiFilterValidationTests(TestCase):
     def test_invalid_assignment_driver_and_vehicle_filters_return_400(self):
         self.client.force_authenticate(user=self.main_user)
         for parameter in ('driver', 'vehicle'):
-            for value in ('abc', '1.5', '-1', '0', '1abc', ' 1 '):
+            for value in ('abc', '1.5', '-1', '0', '1abc', ' 1 ', '9223372036854775808'):
                 with self.subTest(parameter=parameter, value=value):
                     response = self.client.get(
                         '/api/driver-vehicle-assignments/',
