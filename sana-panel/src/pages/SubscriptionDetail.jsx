@@ -554,17 +554,7 @@ export default function SubscriptionDetail() {
     navigate(`/panel/devices?device=${deviceId}&action=edit`);
   };
 
-  const handleDeleteDevice = async (deviceId) => {
-    if (!confirm('آیا از حذف کامل این دستگاه از سامانه اطمینان دارید؟')) return;
-    try {
-      await devicesAPI.delete(deviceId);
-      refetch();
-    } catch (err) {
-      console.error('Error deleting device:', err);
-      const msg = err.response?.data?.detail || 'خطا در حذف دستگاه';
-      alert(msg);
-    }
-  };
+
 
   // ═══ افزودن پرداخت ═══
   const handleAddPayment = async (e) => {
@@ -1038,12 +1028,6 @@ export default function SubscriptionDetail() {
                               label: 'ویرایش',
                               icon: Pencil,
                               onClick: () => openDeviceEdit(d.device),
-                            },
-                            {
-                              label: 'حذف کامل دستگاه',
-                              icon: Trash2,
-                              variant: 'danger',
-                              onClick: () => handleDeleteDevice(d.device),
                             },
                           ] : []),
                         ]}
