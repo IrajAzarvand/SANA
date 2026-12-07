@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import json
 import logging
-import re
-from collections.abc import Mapping
 import os
 import queue
+import re
 import shutil
 import signal
 import subprocess
 import threading
+from collections.abc import Mapping
 from typing import Iterator
 
 from django.http import StreamingHttpResponse, JsonResponse
