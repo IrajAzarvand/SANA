@@ -26,10 +26,6 @@ export const organizationsAPI = {
     return response.data;
   },
 
-  delete: async (id) => {
-    await apiClient.delete(`/organizations/${id}/`);
-  },
-
   archive: async (id) => {
     const response = await apiClient.post(`/organizations/${id}/archive/`);
     return response.data;
