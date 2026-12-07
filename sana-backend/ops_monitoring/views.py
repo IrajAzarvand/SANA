@@ -65,22 +65,21 @@ def _require_admin(request) -> None:
         raise PermissionDenied("این بخش فقط برای ادمین کل سایت مجاز است.")
 
 
-SECRET_ASSIGNMENT_RE = re.compile(r"(?i)\\b(password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|authorization)\\b(\\s*[:=]\\s*)([^\\s,;]+)")
-URL_CREDENTIAL_RE = re.compile(r"(?i)(https?://)[^/@\\s]+:[^/@\\s]+@")
-IPV4_RE = re.compile(r"\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b")
-HEX_PAYLOAD_RE = re.compile(r"(?i)\\b(?:hex|payload|data)=([0-9a-f]{12,})\\b")
+SECRET_ASSIGNMENT_RE = re.compile(r"(?i)\b(password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|authorization)\b(\s*[:=]\s*)([^\s,;]+)")
+URL_CREDENTIAL_RE = re.compile(r"(?i)(https?://)[^/@\s]+:[^/@\s]+@")
+IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+HEX_PAYLOAD_RE = re.compile(r"(?i)\b(?:hex|payload|data)=([0-9a-f]{12,})\b")
 
 
 def _redact_log_line(line: str) -> str:
-    value = URL_CREDENTIAL_RE.sub(r"\\1[REDACTED]@", str(line))
-    value = SECRET_ASSIGNMENT_RE.sub(r"\\1\\2[REDACTED]", value)
+    value = URL_CREDENTIAL_RE.sub(r"\1[REDACTED]@", str(line))
+    value = SECRET_ASSIGNMENT_RE.sub(r"\1\2[REDACTED]", value)
     value = HEX_PAYLOAD_RE.sub(lambda match: match.group(0).split("=", 1)[0] + "=[REDACTED]", value)
     return IPV4_RE.sub("[IP-REDACTED]", value)
 
 
 def _event(line: str) -> str:
-    return "data: " + json.dumps({"line": _redact_log_line(line.rstrip("\\n"))}, ensure_ascii=False) + "\\n\\n"
-
+    return "data: " + json.dumps({"line": _redact_log_line(line.rstrip("\n"))}, ensure_ascii=False) + "\n\n"
 
 def _live_event(payload: dict) -> str:
     return "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
