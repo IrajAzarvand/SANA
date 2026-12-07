@@ -2545,8 +2545,11 @@ class VehicleBranchCompanyBoundaryTests(TestCase):
         vehicle.refresh_from_db()
         self.assertEqual(vehicle.organization_id, self.company_a.pk)
 
-    def test_site_admin_can_assign_company_to_unowned_vehicle_via_branch(self):
-        vehicle = Vehicle.objects.create(plate='77ز777')
+    def test_site_admin_can_assign_branch_without_changing_vehicle_owner(self):
+        vehicle = Vehicle.objects.create(
+            plate='77ز777',
+            organization=self.company_b,
+        )
 
         response = self.patch_vehicle(
             self.site_admin, vehicle, {'branch': self.branch_b.pk}
@@ -2555,6 +2558,7 @@ class VehicleBranchCompanyBoundaryTests(TestCase):
         self.assertEqual(response.status_code, 200)
         vehicle.refresh_from_db()
         self.assertEqual(vehicle.organization_id, self.company_b.pk)
+        self.assertIsNone(vehicle.owner_user_id)
         self.assertEqual(vehicle.branch_id, self.branch_b.pk)
 
     def test_company_manager_can_move_vehicle_between_own_company_branches(self):
