@@ -45,7 +45,7 @@ class VehicleApiValidationTests(TestCase):
                     response = self.client.get('/api/vehicles/', {parameter: value})
                     self.assertEqual(response.status_code, 400, response.data)
 
-    def test_vehicle_branch_cannot_be_cleared_while_device_is_attached(self):
+    def test_vehicle_branch_can_be_cleared_without_changing_attached_device_branch(self):
         device = Device.objects.create(
             imei='359710000000099',
             organization=self.organization,
@@ -60,30 +60,9 @@ class VehicleApiValidationTests(TestCase):
             format='json',
         )
 
-        self.assertEqual(response.status_code, 400, response.data)
-        self.vehicle.refresh_from_db()
-        device.refresh_from_db()
-        self.assertEqual(self.vehicle.branch_id, self.branch.pk)
-        self.assertEqual(device.branch_id, self.branch.pk)
-        self.assertEqual(device.vehicle_id, self.vehicle.pk)
-
-    def test_vehicle_branch_can_be_cleared_after_attached_device_is_released(self):
-        device = Device.objects.create(
-            imei='359710000000098',
-            organization=self.organization,
-            branch=self.branch,
-            vehicle=self.vehicle,
-            management_status='active',
-        )
-        device.vehicle = None
-        device.save(update_fields=['vehicle', 'updated_at'])
-
-        response = self.client.patch(
-            f'/api/vehicles/{self.vehicle.pk}/',
-            {'branch': None},
-            format='json',
-        )
-
         self.assertEqual(response.status_code, 200, response.data)
         self.vehicle.refresh_from_db()
+        device.refresh_from_db()
         self.assertIsNone(self.vehicle.branch_id)
+        self.assertEqual(device.branch_id, self.branch.pk)
+        self.assertEqual(device.vehicle_id, self.vehicle.pk)
