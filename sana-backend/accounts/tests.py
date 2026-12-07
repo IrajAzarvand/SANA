@@ -1168,6 +1168,19 @@ class PanelNotificationTests(TestCase):
         self.assertTrue(event['is_read'])
 
 
+    def test_notifications_reject_non_object_json_payloads(self):
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            '/api/users/notifications/',
+            [1, 2, 3],
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('detail', response.data)
+
+
 class PersonalAndTenantFinancialNotificationTests(TestCase):
     def setUp(self):
         self.client = APIClient()
