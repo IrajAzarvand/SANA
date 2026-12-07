@@ -1,4 +1,5 @@
 from django.test import TestCase
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -51,6 +52,16 @@ class SiteSettingsAPITests(TestCase):
         self.assertEqual(allowed.status_code, 200)
         self.assertEqual(allowed.data['map_provider'], 'neshan-leaflet')
         self.assertEqual(allowed.data['map_refresh_interval_seconds'], 5)
+
+    def test_site_settings_instance_and_queryset_delete_are_blocked(self):
+        settings, _ = SiteSettings.objects.get_or_create(pk=1)
+
+        with self.assertRaises(DjangoValidationError):
+            settings.delete()
+        with self.assertRaises(DjangoValidationError):
+            SiteSettings.objects.filter(pk=1).delete()
+
+        self.assertTrue(SiteSettings.objects.filter(pk=1).exists())
 
     def test_rejects_out_of_range_refresh_interval(self):
         self.client.force_authenticate(user=self.admin)
