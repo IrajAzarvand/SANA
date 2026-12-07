@@ -7,7 +7,8 @@ from accounts.models import User, UserSession
 from fleet.models import Device, Vehicle, Driver, VehicleType, DeviceCustomerAccessPeriod, DeviceOperation, DeviceLifecycleEvent
 from organizations.models import (
     Branch, Organization, Subscription, SubscriptionDevice, SubscriptionPayment, SubscriptionOperation,
-    SubscriptionInstallmentPlan, SubscriptionInstallment, SubscriptionPaymentAllocation,
+    SubscriptionOperationChange, SubscriptionInstallmentPlan, SubscriptionInstallment,
+    SubscriptionPaymentAllocation,
 )
 from organizations.financial import create_installment_plan, allocate_payment, revise_installment_plan
 from rest_framework.exceptions import ValidationError
