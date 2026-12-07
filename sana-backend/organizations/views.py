@@ -1192,7 +1192,7 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
         return qs
 
     def get_permissions(self):
-        if self.action in ['create', 'destroy', 'update', 'partial_update', 'allocate']:
+        if self.action in ['create', 'destroy', 'update', 'partial_update', 'allocate', 'release']:
             return [IsSiteAdmin()]
         return super().get_permissions()
 
@@ -1243,6 +1243,13 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
         return Response(self.get_serializer(instance).data, status=status.HTTP_201_CREATED)
 
     def destroy(self, request, *args, **kwargs):
+        return Response(
+            {'detail': 'حذف فیزیکی ارتباط دستگاه با قرارداد مجاز نیست؛ از عملیات خروج از قرارداد استفاده کنید.'},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+    @action(detail=True, methods=['post'])
+    def release(self, request, pk=None):
         """خروج دستگاه از قرارداد؛ مالکیت دستگاه حفظ می‌شود."""
         instance = self.get_object()
         subscription = instance.subscription
