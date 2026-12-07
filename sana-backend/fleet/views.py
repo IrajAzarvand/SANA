@@ -2143,6 +2143,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
             )
         raw_branch_id = request.data.get('branch_id')
         branch = None
+        if raw_branch_id == '':
+            raise ValidationError({'branch_id': 'برای خروج از شعبه فقط مقدار null معتبر است.'})
         if raw_branch_id is not None:
             branch_id = _validated_positive_database_id(raw_branch_id, 'branch_id')
 
