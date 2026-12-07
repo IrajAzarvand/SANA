@@ -1,8 +1,16 @@
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.core.exceptions import ValidationError
+
+
+class SiteSettingsQuerySet(models.QuerySet):
+    def delete(self):
+        raise ValidationError('حذف فیزیکی تنظیمات سامانه مجاز نیست.')
 
 
 class SiteSettings(models.Model):
+    objects = SiteSettingsQuerySet.as_manager()
+
     """تنظیمات سراسری سایت؛ در عمل فقط یک رکورد با شناسه ثابت ۱ دارد."""
 
     MAP_PROVIDER_CHOICES = [
@@ -31,6 +39,9 @@ class SiteSettings(models.Model):
         # رکورد singleton: تنظیمات سراسری همیشه شناسه ۱ دارد.
         self.pk = 1
         super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError('حذف فیزیکی تنظیمات سامانه مجاز نیست.')
 
     def __str__(self):
         return 'تنظیمات سراسری سانا'
