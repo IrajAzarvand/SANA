@@ -396,6 +396,8 @@ class UserViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get', 'post'], url_path='notifications', throttle_classes=[ScopedRateThrottle], throttle_scope='panel_notifications')
     def notifications(self, request):
         """Unified business notification API backed by fleet.DeviceAlertState."""
+        if request.method == 'POST' and not isinstance(request.data, dict):
+            return Response({'detail': 'ساختار درخواست باید یک شیء JSON باشد.'}, status=400)
         user = request.user
         events = self._build_panel_notifications(user)
         keys = [item['id'] for item in events]

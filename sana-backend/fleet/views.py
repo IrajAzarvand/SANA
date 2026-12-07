@@ -865,6 +865,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
         """Read or update the signed-in personal user's Traccar alert filters."""
         if not (request.user.is_personal_user or request.user.is_branch_manager):
             return Response({'detail': 'این تنظیمات فقط برای مشتری شخصی و مدیر شعبه فعال است.'}, status=403)
+        if not isinstance(request.data, dict):
+            return Response({'detail': 'ساختار درخواست باید یک شیء JSON باشد.'}, status=400)
 
         if request.method == 'GET':
             preference = PersonalAlertPreference.objects.filter(user=request.user).first()
@@ -913,6 +915,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 )
 
         if request.method == 'POST':
+            if not isinstance(request.data, dict):
+                return Response({'detail': 'ساختار درخواست باید یک شیء JSON باشد.'}, status=400)
             if request.data.get('mark_all') is True:
                 now = timezone.now()
                 if request.user.is_personal_user:
@@ -956,8 +960,10 @@ class DeviceViewSet(viewsets.ModelViewSet):
             if requested_status not in {'read', 'reviewed', 'resolved', 'acknowledged'} or not event_id:
                 return Response({'detail': 'شناسه رویداد و وضعیت معتبر الزامی است.'}, status=400)
             try:
-                device_id = int(raw_device_id)
-            except (TypeError, ValueError):
+                device_id = _validated_positive_database_id(raw_device_id, 'device_id')
+            except ValidationError:
+                return Response({'detail': 'شناسه دستگاه نامعتبر است.'}, status=400)
+            if device_id is None:
                 return Response({'detail': 'شناسه دستگاه نامعتبر است.'}, status=400)
 
             device = self.get_queryset().filter(pk=device_id).first()
