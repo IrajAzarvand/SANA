@@ -7,7 +7,16 @@ from django.db import models, transaction
 from django.utils import timezone
 
 
+class ArchiveOnlyQuerySet(models.QuerySet):
+    def delete(self):
+        raise ValidationError(
+            'حذف فیزیکی مجاز نیست؛ از عملیات بایگانی استفاده کنید.'
+        )
+
+
 class Organization(models.Model):
+    objects = ArchiveOnlyQuerySet.as_manager()
+
     """شرکت / سازمان مشتری"""
 
     STATUS_CHOICES = [
@@ -45,11 +54,19 @@ class Organization(models.Model):
         verbose_name_plural = 'سازمان‌ها'
         ordering = ['name']
 
+    def delete(self, *args, **kwargs):
+        raise ValidationError(
+            'حذف فیزیکی شرکت مجاز نیست؛ ابتدا آن را بایگانی کنید.'
+        )
+
     def __str__(self):
         return self.name
 
 
 class Branch(models.Model):
+    objects = ArchiveOnlyQuerySet.as_manager()
+    objects = ArchiveOnlyQuerySet.as_manager()
+
     """شعبه سازمان"""
 
     STATUS_CHOICES = [
@@ -60,7 +77,7 @@ class Branch(models.Model):
 
     organization = models.ForeignKey(
         Organization,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='branches',
         verbose_name='سازمان'
     )
@@ -87,6 +104,11 @@ class Branch(models.Model):
         verbose_name_plural = 'شعبه‌ها'
         ordering = ['organization', 'name']
         unique_together = [['organization', 'code']]
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError(
+            'حذف فیزیکی شعبه مجاز نیست؛ ابتدا آن را بایگانی کنید.'
+        )
 
     def __str__(self):
         return f'{self.organization.name} — {self.name}'
