@@ -152,6 +152,8 @@ class GPSMonitoringPermissionsTests(TestCase):
             return process
 
         def stop_process_group(pid, signum):
+            if signum == 0:
+                raise ProcessLookupError
             process = next(item for item in processes if item.pid == pid)
             process.return_code = -15
 
@@ -171,7 +173,7 @@ class GPSMonitoringPermissionsTests(TestCase):
             response._iterator.close()
 
         self.assertEqual(len(processes), 5)
-        self.assertEqual(killpg.call_count, 10)
+        self.assertEqual(killpg.call_count, 20)
         self.assertTrue(all(process.return_code is not None for process in processes))
         payloads = [
             chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
@@ -335,9 +337,18 @@ class GPSMonitoringPermissionsTests(TestCase):
         process.pid = 4321
         process.poll.return_value = 0
         process.wait.return_value = 0
-        with patch("ops_monitoring.views.os.killpg") as killpg:
+        signal = __import__("signal")
+
+        def stop_group(pid, signum):
+            if signum == 0:
+                raise ProcessLookupError
+
+        with patch("ops_monitoring.views.os.killpg", side_effect=stop_group) as killpg:
             _stop_process_group(process)
-        killpg.assert_called_once_with(4321, __import__("signal").SIGTERM)
+        self.assertEqual(
+            [call.args for call in killpg.call_args_list],
+            [(4321, signal.SIGTERM), (4321, 0)],
+        )
 
     def test_port_operation_rejects_non_object_json_body(self):
         self.client.force_authenticate(user=self.site_admin)
