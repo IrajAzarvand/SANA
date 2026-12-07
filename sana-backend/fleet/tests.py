@@ -112,6 +112,33 @@ class TraccarHistoryDeviceIdCacheTests(SimpleTestCase):
         self.assertIsNone(traccar_history_device_id("860000000000107"))
         cache_mock.set.assert_not_called()
 
+    @patch("fleet.views.traccar_device_by_unique_id")
+    @patch("fleet.views.cache")
+    def test_invalid_upstream_device_ids_fail_closed_and_are_not_cached(self, cache_mock, lookup):
+        cache_mock.get.return_value = None
+        for raw_id in ("invalid", 0, -1, True, 1.5, "01"):
+            with self.subTest(raw_id=raw_id):
+                lookup.return_value = {"id": raw_id, "uniqueId": "860000000000107"}
+                with self.assertRaises(TraccarAPIError):
+                    traccar_history_device_id("860000000000107")
+        cache_mock.set.assert_not_called()
+
+    @patch("fleet.views.traccar_device_by_unique_id")
+    @patch("fleet.views.cache")
+    def test_invalid_cached_device_id_is_discarded_and_refetched(self, cache_mock, lookup):
+        cache_mock.get.return_value = "invalid"
+        lookup.return_value = {"id": 42, "uniqueId": "860000000000107"}
+
+        self.assertEqual(traccar_history_device_id("860000000000107"), 42)
+
+        cache_mock.delete.assert_called_once_with(
+            "sana:traccar:history-device-id:860000000000107"
+        )
+        lookup.assert_called_once_with("860000000000107")
+        cache_mock.set.assert_called_once_with(
+            "sana:traccar:history-device-id:860000000000107", 42, timeout=120
+        )
+
 
 @override_settings(
     TRACCAR_API_URL="http://127.0.0.1:8082/api",
@@ -642,6 +669,16 @@ class TraccarAPIClientFailureTests(SimpleTestCase):
             traccar_devices()
 
     @patch("fleet.traccar_api.urlopen")
+    def test_invalid_utf8_is_converted_to_api_error(self, urlopen):
+        response = MagicMock()
+        response.read.return_value = b"\xff"
+        response.__enter__.return_value = response
+        urlopen.return_value = response
+
+        with self.assertRaisesRegex(TraccarAPIError, "UnicodeDecodeError"):
+            traccar_devices()
+
+    @patch("fleet.traccar_api.urlopen")
     def test_network_error_is_converted_to_api_error(self, urlopen):
         urlopen.side_effect = URLError("connection refused")
 
@@ -744,6 +781,33 @@ class ReportHistoryRequestSecurityTests(SimpleTestCase):
         response = DeviceViewSet.as_view({"get": "report_history"})(request)
 
         self.assertEqual(response.status_code, 400)
+
+    @patch("fleet.views.traccar_history_device_id")
+    def test_invalid_traccar_device_id_returns_service_unavailable(self, lookup):
+        lookup.side_effect = TraccarAPIError("Traccar returned an invalid device ID")
+        device = SimpleNamespace(
+            pk=7, imei="860000000000107", vehicle_id=None, vehicle=None,
+        )
+        queryset = MagicMock()
+        queryset.filter.return_value.select_related.return_value.first.return_value = device
+        view = DeviceViewSet()
+        view.action_map = {"get": "report_history"}
+        view.get_queryset = MagicMock(return_value=queryset)
+        request = view.initialize_request(APIRequestFactory().get(
+            "/api/devices/report-history/",
+            {
+                "device_id": "7",
+                "from": "2026-12-01T00:00:00Z",
+                "to": "2026-12-01T01:00:00Z",
+            },
+        ))
+        request.user = SimpleNamespace(pk=1, is_site_admin=True)
+
+        response = view.report_history(request)
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Traccar", response.data["detail"])
+        lookup.assert_called_once_with(device.imei)
 
 
 
