@@ -116,6 +116,16 @@ class DeviceApiValidationTests(TestCase):
                     )
                     self.assertEqual(response.status_code, 400, response.data)
 
+    def test_device_and_operation_detail_routes_reject_oversized_ids(self):
+        oversized_id = str(MAX_DATABASE_ID + 1)
+        for url in (
+            f'/api/devices/{oversized_id}/',
+            f'/api/device-operations/{oversized_id}/',
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 400, response.data)
+
     def test_device_creation_rejects_two_legal_owner_types(self):
         response = self.client.post(
             '/api/devices/',
