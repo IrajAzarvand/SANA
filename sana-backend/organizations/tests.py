@@ -1,4 +1,5 @@
 from django.test import TestCase
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.test import APIClient
 from unittest.mock import patch
 
@@ -2563,9 +2564,9 @@ class BranchDeletionDataIntegrityTests(TestCase):
         self.site_admin = User.objects.create_user(username='branch-integrity-admin', password='test-password-123', role='site_admin', account_type='admin', is_staff=True, is_superuser=True)
         self.client.force_authenticate(user=self.site_admin)
 
-    def test_branch_with_user_vehicle_and_access_history_cannot_be_deleted(self):
-        User.objects.create_user(username='branch-integrity-user', password='test-password-123', role='branch_manager', account_type='organization', branch=self.branch)
-        Vehicle.objects.create(organization=self.organization, branch=self.branch, plate='BRINTEGRITY01')
+    def test_branch_with_history_can_be_archived_without_deleting_related_records(self):
+        manager = User.objects.create_user(username='branch-integrity-user', password='test-password-123', role='branch_manager', account_type='organization', branch=self.branch)
+        vehicle = Vehicle.objects.create(organization=self.organization, branch=self.branch, plate='BRINTEGRITY01')
         driver = Driver.objects.create(
             organization=self.organization,
             branch=self.branch,
@@ -2585,31 +2586,67 @@ class BranchDeletionDataIntegrityTests(TestCase):
             event_type='received',
             branch=self.branch,
         )
-        response = self.client.delete(f'/api/branches/{self.branch.pk}/')
-        self.assertEqual(response.status_code, 409, response.data)
+
+        response = self.client.post(f'/api/branches/{self.branch.pk}/archive/')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.branch.refresh_from_db()
+        self.assertEqual(self.branch.status, 'archived')
+        self.assertIsNotNone(self.branch.archived_at)
+        self.assertEqual(self.branch.archived_by_id, self.site_admin.pk)
         self.assertTrue(Branch.objects.filter(pk=self.branch.pk).exists())
+        self.assertTrue(User.objects.filter(pk=manager.pk).exists())
+        self.assertTrue(Vehicle.objects.filter(pk=vehicle.pk).exists())
+        self.assertTrue(Device.objects.filter(pk=device.pk).exists())
         access_period.refresh_from_db()
         self.assertEqual(access_period.branch_id, self.branch.pk)
-        self.assertEqual(Device.objects.get(pk=device.pk).branch_id, self.branch.pk)
         driver.refresh_from_db()
         self.assertEqual(driver.branch_id, self.branch.pk)
         operation.refresh_from_db()
         lifecycle_event.refresh_from_db()
         self.assertEqual(operation.target_branch_id, self.branch.pk)
         self.assertEqual(lifecycle_event.branch_id, self.branch.pk)
-        self.assertTrue(response.data['references'])
 
-    def test_empty_branch_can_still_be_deleted(self):
+        from fleet.customer_access import branch_manager_organization_id
+        manager.refresh_from_db()
+        self.assertIsNone(branch_manager_organization_id(manager))
+
+    def test_empty_branch_is_archived_instead_of_deleted(self):
+        response = self.client.post(f'/api/branches/{self.branch.pk}/archive/')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.branch.refresh_from_db()
+        self.assertEqual(self.branch.status, 'archived')
+        self.assertTrue(Branch.objects.filter(pk=self.branch.pk).exists())
+
+    def test_branch_delete_endpoint_is_disabled_even_when_empty(self):
         response = self.client.delete(f'/api/branches/{self.branch.pk}/')
-        self.assertEqual(response.status_code, 204)
-        self.assertFalse(Branch.objects.filter(pk=self.branch.pk).exists())
+        self.assertEqual(response.status_code, 405)
+        self.assertTrue(Branch.objects.filter(pk=self.branch.pk).exists())
 
-    def test_company_manager_cannot_delete_branch_even_when_empty(self):
+    def test_company_manager_cannot_archive_branch(self):
         manager = User.objects.create_user(username='branch-integrity-manager', password='test-password-123', role='main_user', account_type='organization', organization=self.organization)
         self.client.force_authenticate(user=manager)
-        response = self.client.delete(f'/api/branches/{self.branch.pk}/')
+        response = self.client.post(f'/api/branches/{self.branch.pk}/archive/')
         self.assertEqual(response.status_code, 403)
-        self.assertTrue(Branch.objects.filter(pk=self.branch.pk).exists())
+        self.assertEqual(self.branch.__class__.objects.get(pk=self.branch.pk).status, 'active')
+
+    def test_archived_branch_is_filtered_and_can_be_restored(self):
+        archive_response = self.client.post(f'/api/branches/{self.branch.pk}/archive/')
+        self.assertEqual(archive_response.status_code, 200, archive_response.data)
+
+        default_list = self.client.get('/api/branches/')
+        archived_list = self.client.get('/api/branches/?archived=true')
+        default_items = default_list.data['results'] if isinstance(default_list.data, dict) else default_list.data
+        archived_items = archived_list.data['results'] if isinstance(archived_list.data, dict) else archived_list.data
+        self.assertFalse(any(item['id'] == self.branch.pk for item in default_items))
+        self.assertTrue(any(item['id'] == self.branch.pk for item in archived_items))
+
+        restore_response = self.client.post(f'/api/branches/{self.branch.pk}/restore/')
+        self.assertEqual(restore_response.status_code, 200, restore_response.data)
+        self.branch.refresh_from_db()
+        self.assertEqual(self.branch.status, 'active')
+        self.assertIsNone(self.branch.archived_at)
+        self.assertIsNone(self.branch.archived_by_id)
 
 
 class BranchDetailAccessTests(TestCase):
@@ -4535,3 +4572,52 @@ class BranchSettingsApiTests(TestCase):
         self.assertEqual(response.status_code, 403, response.data)
         self.branch.refresh_from_db()
         self.assertEqual(self.branch.phone, '02111111111')
+
+
+class ArchiveOnlyCompanyAndBranchDeletionTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(
+            name='Archive Only Organization',
+            code='ARCHIVE-ONLY-ORG',
+        )
+        self.branch = Branch.objects.create(
+            organization=self.organization,
+            name='Archive Only Branch',
+            code='ARCHIVE-ONLY-BRANCH',
+        )
+        self.site_admin = User.objects.create_user(
+            username='archive-only-site-admin',
+            password='test-password-123',
+            role='site_admin',
+            account_type='admin',
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.site_admin)
+
+    def test_company_delete_endpoint_is_disabled_and_explicit_archive_remains_available(self):
+        response = self.client.delete(f'/api/organizations/{self.organization.pk}/')
+        self.assertEqual(response.status_code, 405, response.data)
+        self.assertTrue(Organization.objects.filter(pk=self.organization.pk).exists())
+
+        archive_response = self.client.post(f'/api/organizations/{self.organization.pk}/archive/')
+        self.assertEqual(archive_response.status_code, 200, archive_response.data)
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.status, 'archived')
+
+    def test_company_and_branch_model_and_queryset_hard_delete_are_blocked(self):
+        with self.assertRaises(DjangoValidationError):
+            self.organization.delete()
+        with self.assertRaises(DjangoValidationError):
+            Organization.objects.filter(pk=self.organization.pk).delete()
+        with self.assertRaises(DjangoValidationError):
+            self.branch.delete()
+        with self.assertRaises(DjangoValidationError):
+            Branch.objects.filter(pk=self.branch.pk).delete()
+
+        self.assertTrue(Organization.objects.filter(pk=self.organization.pk).exists())
+        self.assertTrue(Branch.objects.filter(pk=self.branch.pk).exists())
+
+    def test_branch_delete_endpoint_is_disabled_even_for_empty_branch(self):
+        response = self.client.delete(f'/api/branches/{self.branch.pk}/')
+        self.assertEqual(response.status_code, 405, response.data)
+        self.assertTrue(Branch.objects.filter(pk=self.branch.pk).exists())

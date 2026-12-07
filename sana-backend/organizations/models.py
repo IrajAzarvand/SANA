@@ -7,8 +7,17 @@ from django.db import models, transaction
 from django.utils import timezone
 
 
+class ArchiveOnlyQuerySet(models.QuerySet):
+    def delete(self):
+        raise ValidationError(
+            'حذف فیزیکی مجاز نیست؛ از عملیات بایگانی استفاده کنید.'
+        )
+
+
 class Organization(models.Model):
     """شرکت / سازمان مشتری"""
+
+    objects = ArchiveOnlyQuerySet.as_manager()
 
     STATUS_CHOICES = [
         ('active', 'فعال'),
@@ -45,6 +54,11 @@ class Organization(models.Model):
         verbose_name_plural = 'سازمان‌ها'
         ordering = ['name']
 
+    def delete(self, *args, **kwargs):
+        raise ValidationError(
+            'حذف فیزیکی شرکت مجاز نیست؛ ابتدا آن را بایگانی کنید.'
+        )
+
     def __str__(self):
         return self.name
 
@@ -52,14 +66,17 @@ class Organization(models.Model):
 class Branch(models.Model):
     """شعبه سازمان"""
 
+    objects = ArchiveOnlyQuerySet.as_manager()
+
     STATUS_CHOICES = [
         ('active', 'فعال'),
         ('inactive', 'غیرفعال'),
+        ('archived', 'بایگانی‌شده'),
     ]
 
     organization = models.ForeignKey(
         Organization,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='branches',
         verbose_name='سازمان'
     )
@@ -70,6 +87,13 @@ class Branch(models.Model):
     address = models.TextField(blank=True, verbose_name='آدرس')
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active', verbose_name='وضعیت')
+    archived_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان بایگانی')
+    archived_from_status = models.CharField(max_length=20, blank=True, verbose_name='وضعیت پیش از بایگانی')
+    archived_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='archived_branches',
+        verbose_name='بایگانی‌کننده',
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -79,6 +103,11 @@ class Branch(models.Model):
         verbose_name_plural = 'شعبه‌ها'
         ordering = ['organization', 'name']
         unique_together = [['organization', 'code']]
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError(
+            'حذف فیزیکی شعبه مجاز نیست؛ ابتدا آن را بایگانی کنید.'
+        )
 
     def __str__(self):
         return f'{self.organization.name} — {self.name}'

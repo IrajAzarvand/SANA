@@ -26,10 +26,6 @@ export const organizationsAPI = {
     return response.data;
   },
 
-  delete: async (id) => {
-    await apiClient.delete(`/organizations/${id}/`);
-  },
-
   archive: async (id) => {
     const response = await apiClient.post(`/organizations/${id}/archive/`);
     return response.data;
@@ -67,7 +63,13 @@ export const branchesAPI = {
     return response.data;
   },
 
-  delete: async (id) => {
-    await apiClient.delete(`/branches/${id}/`);
+  archive: async (id) => {
+    const response = await apiClient.post(`/branches/${id}/archive/`);
+    return response.data;
+  },
+
+  restore: async (id) => {
+    const response = await apiClient.post(`/branches/${id}/restore/`);
+    return response.data;
   },
 };

@@ -148,7 +148,14 @@ class BranchSerializer(serializers.ModelSerializer):
     def get_manager_name(self, instance):
         return _branch_manager_name(instance)
 
+    def validate_status(self, value):
+        if value == 'archived':
+            raise serializers.ValidationError('برای بایگانی شعبه از عملیات بایگانی استفاده کنید.')
+        return value
+
     def validate(self, attrs):
+        if self.instance is not None and self.instance.status == 'archived':
+            raise serializers.ValidationError('شعبه بایگانی‌شده فقط از مسیر بازیابی قابل تغییر است.')
         organization = attrs.get('organization')
         request = self.context.get('request')
         user = getattr(request, 'user', None) if request else None
@@ -215,10 +222,14 @@ class BranchSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'organization', 'organization_name',
             'name', 'code', 'phone', 'address', 'status', 'manager_name',
+            'archived_at', 'archived_by', 'archived_from_status',
             'vehicles_count', 'devices_count', 'drivers_count', 'users_count',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        read_only_fields = [
+            'id', 'archived_at', 'archived_by', 'archived_from_status',
+            'created_at', 'updated_at',
+        ]
 
 
 class BranchListSerializer(serializers.ModelSerializer):
@@ -267,6 +278,7 @@ class BranchListSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'organization', 'organization_name',
             'name', 'code', 'phone', 'status', 'manager_name',
+            'archived_at', 'archived_by',
             'vehicles_count', 'devices_count', 'drivers_count', 'users_count',
             'created_at',
         ]

@@ -214,6 +214,12 @@ class OrganizationViewSet(viewsets.ModelViewSet):
             return [CanManageOrganizationSettings()]
         return super().get_permissions()
 
+    def destroy(self, request, *args, **kwargs):
+        return Response(
+            {'detail': 'حذف فیزیکی شرکت مجاز نیست؛ از عملیات بایگانی استفاده کنید.'},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
     def perform_destroy(self, instance):
         # Organization deletion is archival: financial and operational history must survive.
         if instance.status == 'archived':
@@ -289,7 +295,14 @@ class BranchViewSet(viewsets.ModelViewSet):
             return qs.none()
 
         if user.is_site_admin:
-            pass
+            archived_filter = self.request.query_params.get('archived')
+            if self.action == 'list':
+                if archived_filter == 'true':
+                    qs = qs.filter(status='archived')
+                elif archived_filter == 'all':
+                    pass
+                else:
+                    qs = qs.exclude(status='archived')
         elif user.is_main_user and user.organization_id:
             qs = qs.filter(organization_id=user.organization_id)
         elif user.is_branch_manager and user.branch_id:
@@ -298,7 +311,7 @@ class BranchViewSet(viewsets.ModelViewSet):
             qs = qs.none()
 
         if not user.is_site_admin:
-            qs = qs.exclude(organization__status='archived')
+            qs = qs.exclude(organization__status='archived').exclude(status='archived')
 
         org = self.request.query_params.get('organization')
         if org:
@@ -307,7 +320,7 @@ class BranchViewSet(viewsets.ModelViewSet):
         return qs
 
     def get_permissions(self):
-        if self.action == 'destroy':
+        if self.action in ['destroy', 'archive', 'restore']:
             return [IsSiteAdmin()]
         if self.action in ['create', 'update', 'partial_update']:
             return [IsMainUserOrSiteAdmin()]
@@ -324,51 +337,59 @@ class BranchViewSet(viewsets.ModelViewSet):
             return
         serializer.save()
 
-    @transaction.atomic
     def destroy(self, request, *args, **kwargs):
-        # Acquire the row lock in the initial lookup. A second concurrent
-        # delete then waits and receives a normal 404 after the first commits,
-        # rather than racing between get_object() and the lock query.
-        lookup_url_kwarg = self.lookup_url_kwarg or self.lookup_field
-        lookup_value = self.kwargs[lookup_url_kwarg]
-        branch = self.filter_queryset(self.get_queryset()).select_for_update().filter(
-            **{self.lookup_field: lookup_value}
-        ).first()
-        if branch is None:
-            from rest_framework.exceptions import NotFound
-            raise NotFound()
-        self.check_object_permissions(request, branch)
+        return Response(
+            {'detail': 'حذف فیزیکی شعبه مجاز نیست؛ از عملیات بایگانی استفاده کنید.'},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
 
-        references = []
-        for relation in Branch._meta.related_objects:
-            related_model = relation.related_model
-            relation_field = relation.field
-            count = related_model._base_manager.filter(
-                **{relation_field.name: branch}
-            ).count()
-            if count:
-                references.append({
-                    'model': str(related_model._meta.verbose_name_plural),
-                    'count': count,
-                })
-
-        if references:
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def archive(self, request, pk=None):
+        branch = self.get_object()
+        branch = Branch.objects.select_for_update().get(pk=branch.pk)
+        if branch.status == 'archived':
             return Response(
-                {
-                    'detail': (
-                        'این شعبه دارای کاربر، خودرو، دستگاه یا سابقه عملیاتی است '
-                        'و حذف فیزیکی آن مجاز نیست. ابتدا وابستگی‌ها را از مسیرهای '
-                        'مجاز مدیریت کنید یا وضعیت شعبه را غیرفعال کنید.'
-                    ),
-                    'references': references,
-                },
+                {'detail': 'این شعبه قبلاً بایگانی شده است.'},
                 status=status.HTTP_409_CONFLICT,
             )
+        branch.archived_from_status = branch.status
+        branch.status = 'archived'
+        branch.archived_at = timezone.now()
+        branch.archived_by = request.user
+        branch.save(update_fields=[
+            'status', 'archived_at', 'archived_by',
+            'archived_from_status', 'updated_at',
+        ])
+        return Response(self.get_serializer(branch).data)
 
-        self.perform_destroy(branch)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def restore(self, request, pk=None):
+        branch = self.get_object()
+        branch = Branch.objects.select_for_update().get(pk=branch.pk)
+        if branch.status != 'archived':
+            return Response(
+                {'detail': 'این شعبه در وضعیت بایگانی نیست.'},
+                status=status.HTTP_409_CONFLICT,
+            )
+        branch.status = (
+            branch.archived_from_status
+            if branch.archived_from_status in {'active', 'inactive'}
+            else 'inactive'
+        )
+        branch.archived_at = None
+        branch.archived_by = None
+        branch.archived_from_status = ''
+        branch.save(update_fields=[
+            'status', 'archived_at', 'archived_by',
+            'archived_from_status', 'updated_at',
+        ])
+        return Response(self.get_serializer(branch).data)
 
     def perform_update(self, serializer):
+        if serializer.instance.status == 'archived':
+            raise serializers.ValidationError('شعبه بایگانی‌شده فقط از مسیر بازیابی قابل تغییر است.')
         user = self.request.user
         if user.is_main_user:
             # Never allow a company manager to move a branch into another tenant.
