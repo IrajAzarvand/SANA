@@ -9,6 +9,7 @@ import shutil
 import signal
 import subprocess
 import threading
+import time
 from collections.abc import Mapping
 from typing import Iterator
 
@@ -105,38 +106,68 @@ def _live_event(payload: dict) -> str:
 
 
 def _stop_process_group(process: subprocess.Popen, timeout: float = 2) -> None:
-    """Stop a command and any descendants in its dedicated process group."""
+    """Stop a command and wait for every process in its dedicated group to exit."""
     pid = getattr(process, "pid", None)
+    if not isinstance(pid, int) or pid <= 0:
+        if process.poll() is None:
+            try:
+                process.terminate()
+            except OSError:
+                pass
+        try:
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                process.kill()
+                process.wait(timeout=timeout)
+            except (OSError, subprocess.SubprocessError):
+                logger.warning("Could not stop process without a valid process-group id")
+        return
+
     try:
-        if isinstance(pid, int) and pid > 0:
-            os.killpg(pid, signal.SIGTERM)
-        elif process.poll() is None:
-            process.terminate()
-    except (ProcessLookupError, TypeError, ValueError):
-        pass
+        os.killpg(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        try:
+            process.wait(timeout=timeout)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return
     except OSError:
         if process.poll() is None:
             try:
                 process.terminate()
             except OSError:
                 pass
+
     try:
         process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
+        pass
+    except (OSError, subprocess.SubprocessError):
+        logger.warning("Could not wait for process-group leader %s", pid)
+
+    # wait() only reaps the group leader. Keep checking the process group so a
+    # surviving sudo/helper child cannot outlive a disconnected SSE client.
+    deadline = time.monotonic() + timeout
+    while True:
         try:
-            if isinstance(pid, int) and pid > 0:
-                os.killpg(pid, signal.SIGKILL)
-            else:
-                process.kill()
-        except (ProcessLookupError, OSError, TypeError, ValueError):
+            os.killpg(pid, 0)
+        except ProcessLookupError:
+            break
+        except OSError:
+            break
+        if time.monotonic() >= deadline:
             try:
-                process.kill()
-            except OSError:
+                os.killpg(pid, signal.SIGKILL)
+            except (ProcessLookupError, OSError):
                 pass
-        try:
-            process.wait(timeout=timeout)
-        except (OSError, subprocess.SubprocessError):
-            logger.warning("Could not fully stop process group %s", pid)
+            break
+        time.sleep(0.05)
+
+    try:
+        process.wait(timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        logger.warning("Could not fully reap process-group leader %s", pid)
 
 def _validated_capture(port_value: str, protocol_value: str) -> tuple[int, str]:
     if not port_value.isascii() or len(port_value) > 5 or not port_value.isdigit():
