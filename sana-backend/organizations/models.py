@@ -15,9 +15,9 @@ class ArchiveOnlyQuerySet(models.QuerySet):
 
 
 class Organization(models.Model):
-    objects = ArchiveOnlyQuerySet.as_manager()
-
     """شرکت / سازمان مشتری"""
+
+    objects = ArchiveOnlyQuerySet.as_manager()
 
     STATUS_CHOICES = [
         ('active', 'فعال'),
@@ -64,10 +64,9 @@ class Organization(models.Model):
 
 
 class Branch(models.Model):
-    objects = ArchiveOnlyQuerySet.as_manager()
-    objects = ArchiveOnlyQuerySet.as_manager()
-
     """شعبه سازمان"""
+
+    objects = ArchiveOnlyQuerySet.as_manager()
 
     STATUS_CHOICES = [
         ('active', 'فعال'),
