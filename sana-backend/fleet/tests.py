@@ -791,6 +791,7 @@ class ReportHistoryRequestSecurityTests(SimpleTestCase):
         queryset = MagicMock()
         queryset.filter.return_value.select_related.return_value.first.return_value = device
         view = DeviceViewSet()
+        view.action_map = {"get": "report_history"}
         view.get_queryset = MagicMock(return_value=queryset)
         request = view.initialize_request(APIRequestFactory().get(
             "/api/devices/report-history/",
