@@ -69,7 +69,7 @@ SECRET_ASSIGNMENT_RE = re.compile(r"(?i)\b(password|passwd|pwd|token|access[_-]?
 URL_CREDENTIAL_RE = re.compile(r"(?i)(https?://)[^/@\s]+:[^/@\s]+@")
 IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 HEX_PAYLOAD_RE = re.compile(r"(?i)\b(?:hex|payload|data)=([0-9a-f]{2,})\b")
-HEX_DUMP_LINE_RE = re.compile(r"^\s*(?:0x)?[0-9a-f]{4,8}:\s+(?:[0-9a-f]{4}\s+){2,}(?:[0-9a-f]{2}\s*)?$", re.IGNORECASE)
+HEX_DUMP_LINE_RE = re.compile(r"^\s*(?:0x)?[0-9a-f]{4,8}:\s+(?:[0-9a-f]{4}\s+){2,}", re.IGNORECASE)
 MAC_ADDRESS_RE = re.compile(r"(?i)\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b")
 
 
@@ -102,6 +102,34 @@ def _event(line: str) -> str:
 
 def _live_event(payload: dict) -> str:
     return "data: " + json.dumps(_redact_stream_value(payload), ensure_ascii=False) + "\n\n"
+
+
+def _stop_process_group(process: subprocess.Popen, timeout: float = 2) -> None:
+    """Stop a command and any descendants in its dedicated process group."""
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    except OSError:
+        if process.poll() is None:
+            try:
+                process.terminate()
+            except OSError:
+                pass
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, OSError):
+            try:
+                process.kill()
+            except OSError:
+                pass
+        try:
+            process.wait(timeout=timeout)
+        except (OSError, subprocess.SubprocessError):
+            logger.warning("Could not fully stop process group %s", process.pid)
 
 def _validated_capture(port_value: str, protocol_value: str) -> tuple[int, str]:
     if not port_value.isascii() or len(port_value) > 5 or not port_value.isdigit():
@@ -316,33 +344,7 @@ class LiveLogStreamView(APIView):
                 with process_lock:
                     active_processes = list(processes)
                 for process in active_processes:
-                    if process.poll() is None:
-                        try:
-                            # Each reader owns a process group so sudo/tcpdump children
-                            # are also stopped when the browser disconnects.
-                            os.killpg(process.pid, signal.SIGTERM)
-                        except ProcessLookupError:
-                            pass
-                        except OSError:
-                            try:
-                                process.terminate()
-                            except OSError:
-                                pass
-                for process in active_processes:
-                    try:
-                        process.wait(timeout=2)
-                    except subprocess.TimeoutExpired:
-                        try:
-                            os.killpg(process.pid, signal.SIGKILL)
-                        except (ProcessLookupError, OSError):
-                            try:
-                                process.kill()
-                            except OSError:
-                                pass
-                        try:
-                            process.wait(timeout=2)
-                        except (OSError, subprocess.SubprocessError):
-                            pass
+                    _stop_process_group(process, timeout=2)
                 for thread in threads:
                     thread.join(timeout=0.25)
 
@@ -481,23 +483,13 @@ class TraccarPortOperationView(APIView):
                 logger.warning("Traccar port operation failed: %s", exc)
                 yield _event("اجرای عملیات ممکن نشد؛ نصب واسط مدیریتی و مجوز sudo را بررسی کنید.")
             finally:
-                if process is not None and process.poll() is None:
-                    try:
-                        os.killpg(process.pid, signal.SIGTERM)
-                        process.wait(timeout=2)
-                    except subprocess.TimeoutExpired:
+                if process is not None:
+                    _stop_process_group(process, timeout=2)
+                    if process.stdout is not None:
                         try:
-                            os.killpg(process.pid, signal.SIGKILL)
-                        except (ProcessLookupError, OSError):
-                            process.kill()
-                        process.wait(timeout=2)
-                    except (ProcessLookupError, OSError):
-                        process.terminate()
-                        try:
-                            process.wait(timeout=2)
-                        except subprocess.TimeoutExpired:
-                            process.kill()
-                            process.wait(timeout=2)
+                            process.stdout.close()
+                        except OSError:
+                            pass
 
         response = StreamingHttpResponse(generate(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache, no-transform"
@@ -543,21 +535,13 @@ class TraccarCaptureLogView(APIView):
                 logger.warning("Could not stream raw GPS capture for port %s: %s", port, exc)
                 yield _event("خواندن لاگ زنده ممکن نشد؛ نصب helper و مجوز sudo را بررسی کنید.")
             finally:
-                if process is not None and process.poll() is None:
-                    try:
-                        os.killpg(process.pid, signal.SIGTERM)
-                        process.wait(timeout=3)
-                    except subprocess.TimeoutExpired:
+                if process is not None:
+                    _stop_process_group(process, timeout=3)
+                    if process.stdout is not None:
                         try:
-                            os.killpg(process.pid, signal.SIGKILL)
-                        except (ProcessLookupError, OSError):
-                            process.kill()
-                        process.wait(timeout=2)
-                    except OSError:
-                        logger.warning(
-                            "Could not terminate capture-tail process for port %s",
-                            port,
-                        )
+                            process.stdout.close()
+                        except OSError:
+                            pass
         response = StreamingHttpResponse(generate(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache, no-transform"
         response["X-Accel-Buffering"] = "no"
