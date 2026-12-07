@@ -12,6 +12,16 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AlterField(
             model_name='branch',
+            name='organization',
+            field=models.ForeignKey(
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name='branches',
+                to='organizations.organization',
+                verbose_name='سازمان',
+            ),
+        ),
+        migrations.AlterField(
+            model_name='branch',
             name='status',
             field=models.CharField(
                 choices=[
