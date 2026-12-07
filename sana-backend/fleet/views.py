@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, time as datetime_time
 import math
 from django.db import connection, transaction
 from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q
-from rest_framework import viewsets, filters, mixins
+from rest_framework import viewsets, filters, mixins, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
@@ -202,14 +202,22 @@ class VehicleTypeViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_permissions(self):
-        if self.action in ['create', 'update', 'partial_update', 'destroy']:
+        if self.action in ['create', 'update', 'partial_update', 'destroy', 'archive']:
             return [IsMainUserOrSiteAdmin()]
+        if self.action == 'restore':
+            return [IsSiteAdmin()]
         return super().get_permissions()
 
     def get_queryset(self):
         user = self.request.user
+        include_archived = (
+            user.is_site_admin
+            and self.action == 'list'
+            and self.request.query_params.get('include_archived') in {'1', 'true', 'yes'}
+        )
         if user.is_site_admin:
-            return VehicleType.objects.all()
+            queryset = VehicleType.objects.all()
+            return queryset if include_archived or self.action == 'restore' else queryset.filter(is_archived=False)
         organization_id = user.organization_id
         if user.is_branch_manager:
             organization_id = branch_manager_organization_id(user)
@@ -218,17 +226,55 @@ class VehicleTypeViewSet(viewsets.ModelViewSet):
             # Branch managers may select only vehicle types owned by their
             # organization; shared catalog entries are for customer accounts.
             return VehicleType.objects.filter(
-                organization_id=organization_id
+                organization_id=organization_id, is_archived=False
             ).exclude(organization__status='archived')
         if user.is_personal_user:
-            return VehicleType.objects.filter(organization__isnull=True)
+            return VehicleType.objects.filter(organization__isnull=True, is_archived=False)
         if organization_id:
             # Organization customers may use shared vehicle types as well as
             # types maintained by their own organization.
             return VehicleType.objects.filter(
-                Q(organization__isnull=True) | Q(organization_id=organization_id)
+                Q(organization__isnull=True) | Q(organization_id=organization_id),
+                is_archived=False,
             ).exclude(organization__status='archived')
         return VehicleType.objects.none()
+
+    def destroy(self, request, *args, **kwargs):
+        return Response(
+            {'detail': 'حذف فیزیکی نوع خودرو مجاز نیست؛ از عملیات بایگانی استفاده کنید.'},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def archive(self, request, pk=None):
+        vehicle_type = self.get_object()
+        vehicle_type = VehicleType.objects.select_for_update().get(pk=vehicle_type.pk)
+        if request.user.is_main_user and vehicle_type.organization_id != request.user.organization_id:
+            return Response(
+                {'detail': 'مدیر شرکت فقط می‌تواند انواع خودروی متعلق به شرکت خودش را بایگانی کند.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if vehicle_type.is_archived:
+            return Response({'detail': 'این نوع خودرو قبلاً بایگانی شده است.'}, status=status.HTTP_409_CONFLICT)
+        vehicle_type.is_archived = True
+        vehicle_type.archived_at = timezone.now()
+        vehicle_type.archived_by = request.user
+        vehicle_type.save(update_fields=['is_archived', 'archived_at', 'archived_by'])
+        return Response(self.get_serializer(vehicle_type).data)
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def restore(self, request, pk=None):
+        vehicle_type = self.get_object()
+        vehicle_type = VehicleType.objects.select_for_update().get(pk=vehicle_type.pk)
+        if not vehicle_type.is_archived:
+            return Response({'detail': 'این نوع خودرو بایگانی نشده است.'}, status=status.HTTP_409_CONFLICT)
+        vehicle_type.is_archived = False
+        vehicle_type.restored_at = timezone.now()
+        vehicle_type.restored_by = request.user
+        vehicle_type.save(update_fields=['is_archived', 'restored_at', 'restored_by'])
+        return Response(self.get_serializer(vehicle_type).data)
 
 
 class VehicleViewSet(viewsets.ModelViewSet):

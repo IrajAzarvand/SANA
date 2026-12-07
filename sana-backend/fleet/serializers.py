@@ -223,6 +223,8 @@ class VehicleTypeSerializer(serializers.ModelSerializer):
         return data
 
     def validate(self, attrs):
+        if self.instance is not None and self.instance.is_archived:
+            raise serializers.ValidationError('نوع خودروی بایگانی‌شده فقط از مسیر بازیابی قابل تغییر است.')
         request = self.context.get('request')
         user = request.user if request else None
         if user and user.is_main_user:
@@ -234,8 +236,14 @@ class VehicleTypeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = VehicleType
-        fields = ['id', 'name', 'organization', 'created_at']
-        read_only_fields = ['id', 'created_at']
+        fields = [
+            'id', 'name', 'organization', 'is_archived', 'archived_at',
+            'archived_by', 'restored_at', 'restored_by', 'created_at',
+        ]
+        read_only_fields = [
+            'id', 'is_archived', 'archived_at', 'archived_by',
+            'restored_at', 'restored_by', 'created_at',
+        ]
 
 
 class VehicleSerializer(serializers.ModelSerializer):
@@ -296,6 +304,10 @@ class VehicleSerializer(serializers.ModelSerializer):
             if branch is not None:
                 raise serializers.ValidationError({'branch': 'خودروی شخصی نمی‌تواند به شعبه سازمانی متصل شود.'})
             vehicle_type = attrs.get('vehicle_type', getattr(self.instance, 'vehicle_type', None))
+            if vehicle_type and vehicle_type.is_archived and (
+                self.instance is None or vehicle_type.pk != self.instance.vehicle_type_id
+            ):
+                raise serializers.ValidationError({'vehicle_type': 'نوع خودروی بایگانی‌شده قابل انتخاب نیست.'})
             if vehicle_type and vehicle_type.organization_id is not None:
                 raise serializers.ValidationError({'vehicle_type': 'برای خودروی شخصی فقط نوع‌های عمومی قابل انتخاب هستند.'})
             attrs['organization'] = None
@@ -305,6 +317,10 @@ class VehicleSerializer(serializers.ModelSerializer):
         elif user and user.is_main_user:
             owner = attrs.get('owner_user', getattr(self.instance, 'owner_user', None))
             vehicle_type = attrs.get('vehicle_type', getattr(self.instance, 'vehicle_type', None))
+            if vehicle_type and vehicle_type.is_archived and (
+                self.instance is None or vehicle_type.pk != self.instance.vehicle_type_id
+            ):
+                raise serializers.ValidationError({'vehicle_type': 'نوع خودروی بایگانی‌شده قابل انتخاب نیست.'})
             if organization and organization.pk != user.organization_id:
                 raise serializers.ValidationError({'organization': 'خودرو باید متعلق به سازمان خودتان باشد.'})
             organization = user.organization
@@ -323,6 +339,11 @@ class VehicleSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({'vehicle_type': 'نوع خودرو متعلق به سازمان دیگری است.'})
 
         elif user and user.is_site_admin:
+            vehicle_type = attrs.get('vehicle_type', getattr(self.instance, 'vehicle_type', None))
+            if vehicle_type and vehicle_type.is_archived and (
+                self.instance is None or vehicle_type.pk != self.instance.vehicle_type_id
+            ):
+                raise serializers.ValidationError({'vehicle_type': 'نوع خودروی بایگانی‌شده قابل انتخاب نیست.'})
             # Site admins may manage every company, but a vehicle's legal
             # organization cannot be changed after it has been assigned.
             if (
