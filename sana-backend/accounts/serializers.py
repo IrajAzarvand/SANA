@@ -5,12 +5,21 @@ from django.db import transaction
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
+from rest_framework_simplejwt.serializers import (
+    TokenObtainPairSerializer,
+    TokenRefreshSerializer,
+    TokenVerifySerializer,
+)
 from rest_framework_simplejwt.settings import api_settings
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.tokens import RefreshToken, UntypedToken
 from .models import User, UserSession
 from organizations.models import Branch, Organization
-from .session_utils import get_idle_timeout, get_session_lifetime, touch_session
+from .session_utils import (
+    get_idle_timeout,
+    get_session_for_token,
+    get_session_lifetime,
+    touch_session,
+)
 from .user_assignment import validate_branch_manager_slot, validate_user_assignment
 
 
@@ -438,6 +447,42 @@ class ContractAwareTokenRefreshSerializer(TokenRefreshSerializer):
             raise AuthenticationFailed(
                 'نشست ورود شما منقضی یا باطل شده است. لطفاً دوباره وارد شوید.'
             )
+        return data
+
+
+class ContractAwareTokenVerifySerializer(TokenVerifySerializer):
+    """Verify JWT integrity and SANA's server-side account/session state."""
+
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        token = UntypedToken(attrs['token'])
+        user_id = token.payload.get(api_settings.USER_ID_CLAIM)
+        user = get_user_model().objects.filter(
+            **{api_settings.USER_ID_FIELD: user_id}
+        ).first()
+
+        if user is None or not user.can_login:
+            raise AuthenticationFailed(
+                'قرارداد یا دسترسی حساب شما فعال نیست. لطفاً با پشتیبانی سانا تماس بگیرید.'
+            )
+
+        session = get_session_for_token(token, user=user)
+        if session is None:
+            raise AuthenticationFailed(
+                'نشست ورود شما منقضی یا باطل شده است. لطفاً دوباره وارد شوید.'
+            )
+
+        # A rotated refresh token must not pass verification after its JTI
+        # has been replaced, even though its JWT signature and expiry remain valid.
+        if (
+            token.payload.get('token_type') == 'refresh'
+            and session.current_refresh_jti != token.payload.get('jti')
+        ):
+            raise AuthenticationFailed(
+                'نشست ورود شما منقضی یا باطل شده است. لطفاً دوباره وارد شوید.'
+            )
+
+        touch_session(session)
         return data
 
 
