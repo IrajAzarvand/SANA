@@ -1949,6 +1949,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
             )
 
         raw_branch_id = request.data.get('branch_id')
+        if raw_branch_id in (None, ''):
+            raise ValidationError({'branch_id': 'شناسه شعبه الزامی و باید معتبر باشد.'})
         branch_id = _validated_positive_database_id(raw_branch_id, 'branch_id')
 
         raw_end_date = request.data.get('end_date')
