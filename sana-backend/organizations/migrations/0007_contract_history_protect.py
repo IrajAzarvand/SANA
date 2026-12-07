@@ -10,6 +10,83 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.AlterField(
+            model_name='organization',
+            name='archived_by',
+            field=models.ForeignKey(
+                blank=True, null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name='archived_organizations',
+                to='accounts.user',
+                verbose_name='بایگانی‌کننده',
+            ),
+        ),
+        migrations.AlterField(
+            model_name='branch',
+            name='archived_by',
+            field=models.ForeignKey(
+                blank=True, null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name='archived_branches',
+                to='accounts.user',
+                verbose_name='بایگانی‌کننده',
+            ),
+        ),
+        migrations.AlterField(
+            model_name='subscriptionoperation',
+            name='performed_by',
+            field=models.ForeignKey(
+                blank=True, null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name='subscription_operations',
+                to='accounts.user',
+                verbose_name='انجام‌دهنده',
+            ),
+        ),
+        migrations.AlterField(
+            model_name='subscriptiondevice',
+            name='added_by_operation',
+            field=models.ForeignKey(
+                blank=True, null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name='added_devices',
+                to='organizations.subscriptionoperation',
+                verbose_name='عملیات افزودن',
+            ),
+        ),
+        migrations.AlterField(
+            model_name='subscriptiondevice',
+            name='removed_by_operation',
+            field=models.ForeignKey(
+                blank=True, null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name='removed_devices',
+                to='organizations.subscriptionoperation',
+                verbose_name='عملیات حذف',
+            ),
+        ),
+        migrations.AlterField(
+            model_name='subscriptionpayment',
+            name='operation',
+            field=models.ForeignKey(
+                blank=True, null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name='payments',
+                to='organizations.subscriptionoperation',
+                verbose_name='عملیات',
+            ),
+        ),
+        migrations.AlterField(
+            model_name='subscriptioninstallmentplan',
+            name='created_by',
+            field=models.ForeignKey(
+                blank=True, null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name='created_installment_plans',
+                to='accounts.user',
+                verbose_name='ایجادکننده',
+            ),
+        ),
+        migrations.AlterField(
             model_name='subscription',
             name='organization',
             field=models.ForeignKey(
