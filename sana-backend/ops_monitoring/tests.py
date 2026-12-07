@@ -302,6 +302,41 @@ class GPSMonitoringPermissionsTests(TestCase):
         self.assertIn("[REDACTED]", redacted)
         self.assertIn("[IP-REDACTED]", redacted)
 
+
+    def test_live_event_recursively_redacts_sensitive_values_and_packet_dump(self):
+        import json
+        from ops_monitoring.views import _live_event
+
+        payload = {
+            "kind": "line",
+            "source": "network",
+            "line": [
+                "authorization=Bearer top-secret",
+                "0x0000:  4500 003c 1c46 4000 4006 0000 0000 0000",
+                "ether 00:11:22:33:44:55 > 66:77:88:99:aa:bb",
+                "remote=198.51.100.7",
+            ],
+        }
+        encoded = _live_event(payload).split("data: ", 1)[1].strip()
+        result = json.loads(encoded)
+        rendered = " ".join(result["line"])
+        for sensitive in ("top-secret", "4500", "00:11:22:33:44:55", "198.51.100.7"):
+            self.assertNotIn(sensitive, rendered)
+        self.assertIn("[PACKET-HEX-REDACTED]", rendered)
+        self.assertIn("[MAC-REDACTED]", rendered)
+        self.assertIn("[IP-REDACTED]", rendered)
+
+    def test_process_group_cleanup_signals_descendants_even_after_leader_exits(self):
+        from ops_monitoring.views import _stop_process_group
+
+        process = MagicMock()
+        process.pid = 4321
+        process.poll.return_value = 0
+        process.wait.return_value = 0
+        with patch("ops_monitoring.views.os.killpg") as killpg:
+            _stop_process_group(process)
+        killpg.assert_called_once_with(4321, __import__("signal").SIGTERM)
+
     def test_port_operation_rejects_non_object_json_body(self):
         self.client.force_authenticate(user=self.site_admin)
         response = self.client.post(
