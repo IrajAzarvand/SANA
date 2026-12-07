@@ -543,6 +543,13 @@ class DeviceViewSet(viewsets.ModelViewSet):
             return DeviceListSerializer
         return DeviceSerializer
 
+    def get_object(self):
+        lookup_url_kwarg = self.lookup_url_kwarg or self.lookup_field
+        self.kwargs[lookup_url_kwarg] = _validated_positive_database_id(
+            self.kwargs.get(lookup_url_kwarg), 'id'
+        )
+        return super().get_object()
+
     def get_queryset(self):
         user = self.request.user
         qs = Device.objects.select_related(
@@ -2718,6 +2725,13 @@ class DeviceOperationViewSet(viewsets.ModelViewSet):
     serializer_class = DeviceOperationSerializer
     permission_classes = [IsSiteAdmin]
     http_method_names = ['get', 'post', 'head', 'options']
+
+    def get_object(self):
+        lookup_url_kwarg = self.lookup_url_kwarg or self.lookup_field
+        self.kwargs[lookup_url_kwarg] = _validated_positive_database_id(
+            self.kwargs.get(lookup_url_kwarg), 'id'
+        )
+        return super().get_object()
 
     def get_queryset(self):
         if not self.request.user.is_site_admin:
