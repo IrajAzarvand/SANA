@@ -67,7 +67,13 @@ export const branchesAPI = {
     return response.data;
   },
 
-  delete: async (id) => {
-    await apiClient.delete(`/branches/${id}/`);
+  archive: async (id) => {
+    const response = await apiClient.post(`/branches/${id}/archive/`);
+    return response.data;
+  },
+
+  restore: async (id) => {
+    const response = await apiClient.post(`/branches/${id}/restore/`);
+    return response.data;
   },
 };
