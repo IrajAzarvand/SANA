@@ -305,8 +305,7 @@ class BranchViewSet(viewsets.ModelViewSet):
             qs = qs.none()
 
         if not user.is_site_admin:
-            qs = qs.exclude(organization__status='archived', status='archived')
-            qs = qs.exclude(status='archived')
+            qs = qs.exclude(organization__status='archived').exclude(status='archived')
 
         org = self.request.query_params.get('organization')
         if org:
