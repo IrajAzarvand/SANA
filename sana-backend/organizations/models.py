@@ -281,7 +281,7 @@ class SubscriptionOperation(models.Model):
     OPERATION_TYPE_CHOICES = [
         ('create', 'ایجاد قرارداد'), ('renew', 'تمدید'), ('modify', 'ویرایش'),
         ('payment', 'پرداخت'), ('add_device', 'افزودن دستگاه'),
-        ('remove_device', 'حذف دستگاه'), ('suspend', 'تعلیق'),
+        ('remove_device', 'خروج دستگاه از قرارداد'), ('suspend', 'تعلیق'),
         ('activate', 'فعال‌سازی'), ('cancel', 'لغو'),
     ]
 
