@@ -2507,14 +2507,28 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
         else:
             qs = qs.none()
 
-        driver = self.request.query_params.get('driver')
-        vehicle = self.request.query_params.get('vehicle')
-        active = self.request.query_params.get('active')
+        # Validate identifier filters before they reach the ORM so malformed
+        # query parameters return HTTP 400 instead of an uncaught conversion error.
+        for parameter, field in (
+            ('driver', 'driver_id'),
+            ('vehicle', 'vehicle_id'),
+        ):
+            raw_value = self.request.query_params.get(parameter)
+            if raw_value in (None, ''):
+                continue
+            try:
+                value = int(raw_value)
+            except (TypeError, ValueError, OverflowError):
+                raise ValidationError({
+                    parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
+                }) from None
+            if value <= 0 or str(value) != str(raw_value).strip():
+                raise ValidationError({
+                    parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
+                })
+            qs = qs.filter(**{field: value})
 
-        if driver:
-            qs = qs.filter(driver_id=driver)
-        if vehicle:
-            qs = qs.filter(vehicle_id=vehicle)
+        active = self.request.query_params.get('active')
         if active == 'true':
             qs = qs.filter(ended_at__isnull=True)
 
