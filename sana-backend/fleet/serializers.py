@@ -568,7 +568,7 @@ class DeviceSerializer(serializers.ModelSerializer):
 
         # Operational status changes must be recorded through DeviceOperation
         # so the operation and lifecycle histories cannot be bypassed.
-        if 'management_status' in attrs:
+        if 'management_status' in self.initial_data and 'management_status' in attrs:
             requested_status = attrs['management_status']
             if self.instance is None and requested_status != 'warehouse':
                 raise serializers.ValidationError({
