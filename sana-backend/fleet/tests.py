@@ -1918,19 +1918,21 @@ class PersonalTraccarAlertsTests(TestCase):
         requests = (
             (
                 '/api/devices/alerts/',
+                'post',
                 DeviceViewSet.as_view({'post': 'alerts'}),
-                self.user,
             ),
             (
                 '/api/devices/alert-preferences/',
+                'put',
                 DeviceViewSet.as_view({'put': 'alert_preferences'}),
-                self.user,
             ),
         )
-        for path, view, user in requests:
+        for path, method, view in requests:
             with self.subTest(path=path):
-                request = APIRequestFactory().post(path, [1, 2, 3], format='json')
-                force_authenticate(request, user=user)
+                request = getattr(APIRequestFactory(), method)(
+                    path, [1, 2, 3], format='json'
+                )
+                force_authenticate(request, user=self.user)
 
                 response = view(request)
 
