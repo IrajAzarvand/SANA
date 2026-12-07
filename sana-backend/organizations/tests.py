@@ -1,12 +1,13 @@
 from django.test import TestCase
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models.deletion import PROTECT
 from rest_framework.test import APIClient
 from unittest.mock import patch
 
 from accounts.models import User, UserSession
 from fleet.models import Device, Vehicle, Driver, VehicleType, DeviceCustomerAccessPeriod, DeviceOperation, DeviceLifecycleEvent
 from organizations.models import (
-    Branch, Organization, Subscription, SubscriptionDevice, SubscriptionPayment, SubscriptionOperation,
+    ArchiveOnlyModel, Branch, Organization, Subscription, SubscriptionDevice, SubscriptionPayment, SubscriptionOperation,
     SubscriptionOperationChange, SubscriptionInstallmentPlan, SubscriptionInstallment,
     SubscriptionPaymentAllocation,
 )
@@ -4682,6 +4683,27 @@ class ArchiveOnlyContractHistoryTests(TestCase):
             allocation_type='installment',
             amount=1000,
         )
+
+    def test_every_contract_and_organization_model_is_archive_only_and_protects_relations(self):
+        models_to_check = (
+            Organization,
+            Branch,
+            Subscription,
+            SubscriptionOperation,
+            SubscriptionOperationChange,
+            SubscriptionDevice,
+            SubscriptionPayment,
+            SubscriptionInstallmentPlan,
+            SubscriptionInstallment,
+            SubscriptionPaymentAllocation,
+        )
+        for model in models_to_check:
+            with self.subTest(model=model.__name__):
+                self.assertTrue(issubclass(model, ArchiveOnlyModel))
+                for field in model._meta.fields:
+                    if field.is_relation and field.remote_field is not None:
+                        with self.subTest(field=field.name):
+                            self.assertIs(field.remote_field.on_delete, PROTECT)
 
     def test_contract_and_financial_history_models_reject_instance_and_queryset_delete(self):
         records = (
