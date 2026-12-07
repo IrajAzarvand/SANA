@@ -261,13 +261,22 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.can_login
 
 
+class UserSessionQuerySet(models.QuerySet):
+    def delete(self):
+        from django.core.exceptions import ValidationError
+
+        raise ValidationError('حذف فیزیکی سوابق نشست مجاز نیست؛ سوابق احراز هویت باید حفظ شوند.')
+
+
 class UserSession(models.Model):
     """Server-side lifecycle record for one authenticated browser/device session."""
+
+    objects = UserSessionQuerySet.as_manager()
 
     id = models.UUIDField(primary_key=True, editable=False, default=uuid.uuid4)
     user = models.ForeignKey(
         'accounts.User',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='auth_sessions',
         verbose_name='کاربر',
     )
@@ -279,6 +288,11 @@ class UserSession(models.Model):
     current_refresh_jti = models.CharField(max_length=255, blank=True, verbose_name='شناسه Refresh فعلی')
     ip_address = models.GenericIPAddressField(null=True, blank=True, verbose_name='IP ورود')
     user_agent = models.CharField(max_length=512, blank=True, verbose_name='مرورگر/دستگاه')
+
+    def delete(self, *args, **kwargs):
+        from django.core.exceptions import ValidationError
+
+        raise ValidationError('حذف فیزیکی سوابق نشست مجاز نیست؛ سوابق احراز هویت باید حفظ شوند.')
 
     class Meta:
         verbose_name = 'نشست ورود'
