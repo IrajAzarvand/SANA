@@ -40,6 +40,9 @@ from .traccar_api import TraccarAPIError, traccar_current_positions, traccar_dev
 from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user, branch_manager_organization_id
 
 
+MAX_DATABASE_ID = (2 ** 63) - 1
+
+
 
 def paginate_alert_results(request, results, counts):
     """Return bounded alert pages when requested, preserving legacy callers."""
@@ -331,7 +334,7 @@ class VehicleViewSet(viewsets.ModelViewSet):
                 raise ValidationError({
                     parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
                 }) from None
-            if value <= 0 or str(value) != str(raw_value):
+            if value <= 0 or value > MAX_DATABASE_ID or str(value) != str(raw_value):
                 raise ValidationError({
                     parameter: 'شناسه فیلتر باید یک عدد صحیح مثبت باشد.'
                 })
@@ -2416,7 +2419,7 @@ class DriverViewSet(viewsets.ModelViewSet):
                 raise ValidationError({
                     'branch': 'شناسه شعبه باید یک عدد صحیح مثبت باشد.'
                 }) from None
-            if branch_id <= 0 or str(branch_id) != str(raw_branch):
+            if branch_id <= 0 or branch_id > MAX_DATABASE_ID or str(branch_id) != str(raw_branch):
                 raise ValidationError({
                     'branch': 'شناسه شعبه باید یک عدد صحیح مثبت باشد.'
                 })
