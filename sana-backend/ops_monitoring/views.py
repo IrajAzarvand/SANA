@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+from collections.abc import Mapping
 import os
 import queue
 import shutil
@@ -63,8 +65,21 @@ def _require_admin(request) -> None:
         raise PermissionDenied("این بخش فقط برای ادمین کل سایت مجاز است.")
 
 
+SECRET_ASSIGNMENT_RE = re.compile(r"(?i)\\b(password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|authorization)\\b(\\s*[:=]\\s*)([^\\s,;]+)")
+URL_CREDENTIAL_RE = re.compile(r"(?i)(https?://)[^/@\\s]+:[^/@\\s]+@")
+IPV4_RE = re.compile(r"\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b")
+HEX_PAYLOAD_RE = re.compile(r"(?i)\\b(?:hex|payload|data)=([0-9a-f]{12,})\\b")
+
+
+def _redact_log_line(line: str) -> str:
+    value = URL_CREDENTIAL_RE.sub(r"\\1[REDACTED]@", str(line))
+    value = SECRET_ASSIGNMENT_RE.sub(r"\\1\\2[REDACTED]", value)
+    value = HEX_PAYLOAD_RE.sub(lambda match: match.group(0).split("=", 1)[0] + "=[REDACTED]", value)
+    return IPV4_RE.sub("[IP-REDACTED]", value)
+
+
 def _event(line: str) -> str:
-    return "data: " + json.dumps({"line": line.rstrip("\n")}, ensure_ascii=False) + "\n\n"
+    return "data: " + json.dumps({"line": _redact_log_line(line.rstrip("\\n"))}, ensure_ascii=False) + "\\n\\n"
 
 
 def _live_event(payload: dict) -> str:
@@ -203,7 +218,7 @@ class LiveLogStreamView(APIView):
                         publish({
                             "kind": "line",
                             "source": source,
-                            "line": line.rstrip("\r\n"),
+                            "line": _redact_log_line(line.rstrip("\\r\\n")),
                         })
                     return_code = process.wait()
                     if not stop_event.is_set():
@@ -334,6 +349,8 @@ class TraccarPortOperationView(APIView):
 
     def post(self, request):
         _require_admin(request)
+        if not isinstance(request.data, Mapping):
+            return JsonResponse({"detail": "بدنهٔ درخواست باید یک شیء JSON باشد."}, status=400)
         action = str(request.data.get("action", "")).strip().lower()
 
         # API connectivity is independent of a listening-port selection. This is
@@ -349,8 +366,8 @@ class TraccarPortOperationView(APIView):
                     yield _event(f"موقعیت‌های فعلی برگشتی از API: {len(positions)}")
                     yield _event("آزمون API با موفقیت پایان یافت.")
                 except TraccarAPIError as exc:
-                    logger.info("Traccar API connectivity test failed: %s", exc)
-                    yield _event(f"آزمون API ناموفق بود: {exc}")
+                    logger.info("Traccar API connectivity test failed: %s", type(exc).__name__)
+                    yield _event("آزمون API ناموفق بود؛ جزئیات حساس در خروجی نمایش داده نمی‌شود.")
                 except Exception:
                     logger.exception("Unexpected error during Traccar API connectivity test")
                     yield _event("آزمون API به دلیل خطای داخلی بک‌اند متوقف شد؛ جزئیات در لاگ سرویس ثبت شده است.")
@@ -368,7 +385,7 @@ class TraccarPortOperationView(APIView):
             port = CAPTURE_TEST_PORT
         else:
             raw_port = str(request.data.get("port", "")).strip()
-            if not raw_port.isdigit():
+            if len(raw_port) > 5 or not raw_port.isascii() or not raw_port.isdigit():
                 return JsonResponse({"detail": "شماره پورت باید عددی باشد."}, status=400)
             port = int(raw_port)
             if not 1024 <= port <= 65535:
@@ -377,7 +394,7 @@ class TraccarPortOperationView(APIView):
         command = ["sudo", "-n", self.helper]
         if action == "apply":
             raw_model_id = str(request.data.get("device_model_id", "")).strip()
-            if not raw_model_id.isdigit():
+            if not raw_model_id.isascii() or not raw_model_id.isdigit() or len(raw_model_id) > 19 or int(raw_model_id) > 2**63 - 1:
                 return JsonResponse({"detail": "برای تعیین خودکار تنظیم Traccar، مدل دستگاه را انتخاب کنید."}, status=400)
             model = DeviceModel.objects.filter(
                 pk=int(raw_model_id),
@@ -413,7 +430,7 @@ class TraccarPortOperationView(APIView):
                 yield _event(f"شروع عملیات «{action}» برای پورت {port}")
                 process = subprocess.Popen(
                     safe_command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, bufsize=1, close_fds=True,
+                    text=True, bufsize=1, close_fds=True, start_new_session=True,
                 )
                 assert process.stdout is not None
                 for line in process.stdout:
@@ -448,11 +465,22 @@ class TraccarPortOperationView(APIView):
                 yield _event("اجرای عملیات ممکن نشد؛ نصب واسط مدیریتی و مجوز sudo را بررسی کنید.")
             finally:
                 if process is not None and process.poll() is None:
-                    process.terminate()
                     try:
+                        os.killpg(process.pid, signal.SIGTERM)
                         process.wait(timeout=2)
-                    except Exception:
-                        process.kill()
+                    except subprocess.TimeoutExpired:
+                        try:
+                            os.killpg(process.pid, signal.SIGKILL)
+                        except (ProcessLookupError, OSError):
+                            process.kill()
+                        process.wait(timeout=2)
+                    except (ProcessLookupError, OSError):
+                        process.terminate()
+                        try:
+                            process.wait(timeout=2)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            process.wait(timeout=2)
 
         response = StreamingHttpResponse(generate(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache, no-transform"
@@ -489,7 +517,7 @@ class TraccarCaptureLogView(APIView):
                 process = subprocess.Popen(
                     [sudo, "-n", self.helper, "capture-tail", str(port)],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, bufsize=1, close_fds=True,
+                    text=True, bufsize=1, close_fds=True, start_new_session=True,
                 )
                 assert process.stdout is not None
                 for line in process.stdout:
@@ -500,10 +528,13 @@ class TraccarCaptureLogView(APIView):
             finally:
                 if process is not None and process.poll() is None:
                     try:
-                        process.terminate()
+                        os.killpg(process.pid, signal.SIGTERM)
                         process.wait(timeout=3)
                     except subprocess.TimeoutExpired:
-                        process.kill()
+                        try:
+                            os.killpg(process.pid, signal.SIGKILL)
+                        except (ProcessLookupError, OSError):
+                            process.kill()
                         process.wait(timeout=2)
                     except OSError:
                         logger.warning(
