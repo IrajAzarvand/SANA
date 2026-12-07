@@ -65,7 +65,7 @@ def _require_admin(request) -> None:
         raise PermissionDenied("این بخش فقط برای ادمین کل سایت مجاز است.")
 
 
-SECRET_ASSIGNMENT_RE = re.compile(r"(?i)\b(password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|authorization)\b(\s*[:=]\s*)((?:Bearer\s+)?[^\s,;]+)")
+SECRET_ASSIGNMENT_RE = re.compile(r"""(?i)\b(password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|authorization)\b["']?(\s*[:=]\s*)["']?((?:Bearer\s+)?[^"'\s,;}]+)""")
 URL_CREDENTIAL_RE = re.compile(r"(?i)(https?://)[^/@\s]+:[^/@\s]+@")
 IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 HEX_PAYLOAD_RE = re.compile(r"(?i)\b(?:hex|payload|data)=([0-9a-f]{2,})\b")
