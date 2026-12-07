@@ -86,7 +86,7 @@ def _live_event(payload: dict) -> str:
 
 
 def _validated_capture(port_value: str, protocol_value: str) -> tuple[int, str]:
-    if not port_value.isdigit():
+    if not port_value.isascii() or len(port_value) > 5 or not port_value.isdigit():
         raise ValueError("شماره پورت باید عددی باشد.")
     port = int(port_value)
     if not 1024 <= port <= 65535:
