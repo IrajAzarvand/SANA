@@ -289,6 +289,43 @@ class GPSMonitoringPermissionsTests(TestCase):
         self.assertEqual(response["Content-Type"], "text/event-stream")
 
 
+    def test_log_redaction_masks_credentials_ips_and_packet_payloads(self):
+        from ops_monitoring.views import _redact_log_line
+
+        line = "password=secret token: abc123 remote=192.0.2.10 hex=010203"
+        redacted = _redact_log_line(line)
+        self.assertNotIn("secret", redacted)
+        self.assertNotIn("abc123", redacted)
+        self.assertNotIn("192.0.2.10", redacted)
+        self.assertNotIn("010203", redacted)
+        self.assertIn("[REDACTED]", redacted)
+        self.assertIn("[IP-REDACTED]", redacted)
+
+    def test_port_operation_rejects_non_object_json_body(self):
+        self.client.force_authenticate(user=self.site_admin)
+        response = self.client.post(
+            "/api/gps-monitor/ports/",
+            ["not", "an", "object"],
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_port_operation_rejects_oversized_port_and_model_ids(self):
+        self.client.force_authenticate(user=self.site_admin)
+        oversized_port = self.client.post(
+            "/api/gps-monitor/ports/",
+            {"action": "status", "port": "9" * 100},
+            format="json",
+        )
+        oversized_model = self.client.post(
+            "/api/gps-monitor/ports/",
+            {"action": "apply", "port": 9026, "device_model_id": "9" * 100},
+            format="json",
+        )
+        self.assertEqual(oversized_port.status_code, 400)
+        self.assertEqual(oversized_model.status_code, 400)
+
+
 class TraccarPortManagementPermissionsTests(GPSMonitoringPermissionsTests):
 
     def test_traccar_api_test_reports_device_and_position_counts(self):
