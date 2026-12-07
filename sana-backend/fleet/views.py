@@ -2405,10 +2405,22 @@ class DriverViewSet(viewsets.ModelViewSet):
         if not user.is_site_admin:
             qs = qs.exclude(organization__status='archived')
 
-        # فیلترها
-        branch = self.request.query_params.get('branch')
-        if branch:
-            qs = qs.filter(branch_id=branch)
+        # Validate the optional branch identifier before passing it to the ORM.
+        # Invalid values must return a controlled 400 response, not an uncaught
+        # ValueError/TypeError from the database field conversion.
+        raw_branch = self.request.query_params.get('branch')
+        if raw_branch not in (None, ''):
+            try:
+                branch_id = int(raw_branch)
+            except (TypeError, ValueError, OverflowError):
+                raise ValidationError({
+                    'branch': 'شناسه شعبه باید یک عدد صحیح مثبت باشد.'
+                }) from None
+            if branch_id <= 0 or str(branch_id) != str(raw_branch).strip():
+                raise ValidationError({
+                    'branch': 'شناسه شعبه باید یک عدد صحیح مثبت باشد.'
+                })
+            qs = qs.filter(branch_id=branch_id)
 
         return qs
 
