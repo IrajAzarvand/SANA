@@ -9,6 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from django.db import connection
+from django.db import models
 from django.db.models import Count
 from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
@@ -18,6 +19,7 @@ from rest_framework.views import APIView
 from accounts.models import User
 from accounts.permissions import IsSiteAdmin
 from fleet.models import Device, Vehicle
+from fleet.customer_access import active_subscription_links
 from fleet.traccar_api import TraccarAPIError, traccar_devices
 from organizations.models import Branch, Organization, Subscription
 
@@ -169,25 +171,32 @@ class AdminDashboardOverviewView(APIView):
         }
 
         subscriptions = Subscription.objects.all()
-        operational_subscriptions = subscriptions.exclude(status__in=("suspended", "cancelled"))
-        active_subscriptions = operational_subscriptions.filter(
-            start_date__lte=today, end_date__gte=today
+        active_subscriptions = subscriptions.filter(
+            status="active",
+            start_date__lte=today,
+            end_date__gte=today,
+        )
+        pending_subscriptions = subscriptions.filter(
+            status="active",
+            start_date__gt=today,
+        )
+        expired_subscriptions = subscriptions.filter(
+            models.Q(status="expired")
+            | models.Q(status="active", end_date__lt=today)
         )
         contracts = {
             "total": subscriptions.count(),
             "active": active_subscriptions.count(),
-            "pending": operational_subscriptions.filter(start_date__gt=today).count(),
-            "expired": operational_subscriptions.filter(end_date__lt=today).count(),
+            "pending": pending_subscriptions.count(),
+            "expired": expired_subscriptions.count(),
             "suspended": subscriptions.filter(status="suspended").count(),
             "cancelled": subscriptions.filter(status="cancelled").count(),
             "expiring_soon": active_subscriptions.filter(end_date__lte=soon).count(),
             "organization": subscriptions.filter(customer_type="organization").count(),
             "personal": subscriptions.filter(customer_type="personal").count(),
-            "active_devices": active_subscriptions.filter(
-                subscription_devices__unassigned_at__isnull=True,
-                subscription_devices__start_date__lte=today,
-                subscription_devices__end_date__gte=today,
-            ).values("subscription_devices__device_id").distinct().count(),
+            "active_devices": active_subscription_links(
+                now=timezone.now()
+            ).values("device_id").distinct().count(),
         }
 
         try:
