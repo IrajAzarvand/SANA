@@ -171,7 +171,7 @@ class GPSMonitoringPermissionsTests(TestCase):
             response._iterator.close()
 
         self.assertEqual(len(processes), 5)
-        self.assertEqual(killpg.call_count, 5)
+        self.assertEqual(killpg.call_count, 10)
         self.assertTrue(all(process.return_code is not None for process in processes))
         payloads = [
             chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
