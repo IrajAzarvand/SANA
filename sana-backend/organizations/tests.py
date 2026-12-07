@@ -1,5 +1,5 @@
 from django.test import TestCase
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.test import APIClient
 from unittest.mock import patch
 
@@ -4605,13 +4605,13 @@ class ArchiveOnlyCompanyAndBranchDeletionTests(TestCase):
         self.assertEqual(self.organization.status, 'archived')
 
     def test_company_and_branch_model_and_queryset_hard_delete_are_blocked(self):
-        with self.assertRaises(ValidationError):
+        with self.assertRaises(DjangoValidationError):
             self.organization.delete()
-        with self.assertRaises(ValidationError):
+        with self.assertRaises(DjangoValidationError):
             Organization.objects.filter(pk=self.organization.pk).delete()
-        with self.assertRaises(ValidationError):
+        with self.assertRaises(DjangoValidationError):
             self.branch.delete()
-        with self.assertRaises(ValidationError):
+        with self.assertRaises(DjangoValidationError):
             Branch.objects.filter(pk=self.branch.pk).delete()
 
         self.assertTrue(Organization.objects.filter(pk=self.organization.pk).exists())
