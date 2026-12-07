@@ -76,8 +76,6 @@ class Organization(ArchiveOnlyModel):
 class Branch(ArchiveOnlyModel):
     """شعبه سازمان"""
 
-    objects = ArchiveOnlyQuerySet.as_manager()
-
     STATUS_CHOICES = [
         ('active', 'فعال'),
         ('inactive', 'غیرفعال'),
