@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   ArrowRight, Building2, User as UserIcon, Package, CreditCard,
-  Pencil, Trash2, Plus, Hash, Phone, MapPin,
+  Pencil, Trash2, Unlink, Plus, Hash, Phone, MapPin,
   RotateCw, Ban, CheckCircle2, AlertTriangle, XCircle,
   History,
 } from 'lucide-react';
@@ -554,17 +554,7 @@ export default function SubscriptionDetail() {
     navigate(`/panel/devices?device=${deviceId}&action=edit`);
   };
 
-  const handleDeleteDevice = async (deviceId) => {
-    if (!confirm('آیا از حذف کامل این دستگاه از سامانه اطمینان دارید؟')) return;
-    try {
-      await devicesAPI.delete(deviceId);
-      refetch();
-    } catch (err) {
-      console.error('Error deleting device:', err);
-      const msg = err.response?.data?.detail || 'خطا در حذف دستگاه';
-      alert(msg);
-    }
-  };
+
 
   // ═══ افزودن پرداخت ═══
   const handleAddPayment = async (e) => {
@@ -1027,8 +1017,8 @@ export default function SubscriptionDetail() {
                           },
                           ...(isSiteAdmin && !isCancelled ? [
                             {
-                              label: 'حذف از قرارداد',
-                              icon: Trash2,
+                              label: 'خروج از قرارداد',
+                              icon: Unlink,
                               variant: 'danger',
                               onClick: () => openEditModal(d.id),
                             },
@@ -1038,12 +1028,6 @@ export default function SubscriptionDetail() {
                               label: 'ویرایش',
                               icon: Pencil,
                               onClick: () => openDeviceEdit(d.device),
-                            },
-                            {
-                              label: 'حذف کامل دستگاه',
-                              icon: Trash2,
-                              variant: 'danger',
-                              onClick: () => handleDeleteDevice(d.device),
                             },
                           ] : []),
                         ]}
@@ -1349,7 +1333,7 @@ export default function SubscriptionDetail() {
 
                     {removedDevices.length > 0 && (
                       <div>
-                        <div className="text-[10px] font-medium text-text-muted mb-2">دستگاه‌های حذف‌شده</div>
+                        <div className="text-[10px] font-medium text-text-muted mb-2">دستگاه‌های خارج‌شده از قرارداد</div>
                         <div className="space-y-2">
                           {removedDevices.map((device) => (
                             <div key={device.id} className="flex items-center gap-3 p-3 rounded-xl border border-danger/20 bg-danger/5">
@@ -1360,7 +1344,7 @@ export default function SubscriptionDetail() {
                                   {device.device_model || 'بدون مدل'} · شروع {toJalali(device.start_date)} · پایان {toJalali(device.end_date)}
                                 </div>
                               </div>
-                              <Badge variant="danger">حذف شد</Badge>
+                              <Badge variant="danger">خارج شد</Badge>
                             </div>
                           ))}
                         </div>
@@ -1505,7 +1489,7 @@ export default function SubscriptionDetail() {
               return <label key={d.id} className={`flex items-center gap-3 p-3 rounded-field border ${marked ? 'border-danger/40 bg-danger/5' : 'border-border-base bg-bg-base'} cursor-pointer`}>
                 <input type="checkbox" checked={marked} onChange={() => toggleEditDeviceRemoval(d.id)} className="accent-danger" />
                 <div className="flex-1"><div data-latin-digits="true" className="text-xs font-mono">{d.device_imei}</div><div className="text-[10px] text-text-muted">شروع {toJalali(d.start_date)} · پایان {toJalali(d.end_date)}</div></div>
-                <span className={`text-[10px] ${marked ? 'text-danger' : 'text-text-muted'}`}>{marked ? 'حذف می‌شود' : 'باقی می‌ماند'}</span>
+                <span className={`text-[10px] ${marked ? 'text-danger' : 'text-text-muted'}`}>{marked ? 'از قرارداد خارج می‌شود' : 'باقی می‌ماند'}</span>
               </label>;
             })}
             {editForm.add_devices.map((item,index) => {
@@ -1528,7 +1512,7 @@ export default function SubscriptionDetail() {
                     <div className="text-[10px] text-text-muted">شروع {toJalali(item.start_date)} · پایان {toJalali(item.end_date)}</div>
                   </div>
                   <span className={`text-[10px] ${marked ? 'text-danger' : 'text-text-muted'}`}>
-                    {marked ? 'حذف می‌شود' : 'باقی می‌ماند'}
+                    {marked ? 'از قرارداد خارج می‌شود' : 'باقی می‌ماند'}
                   </span>
                 </label>
               );
@@ -1739,7 +1723,7 @@ export default function SubscriptionDetail() {
 
           <div className="text-[10px] text-text-muted leading-relaxed px-1">
             هر چیزی که در این فرم تغییر دهید در قالب یک <strong>عملیات تمدید</strong> ثبت می‌شود؛
-            یعنی تاریخ، اطلاعات مشتری، دستگاه‌های افزوده/حذف‌شده و پرداخت‌ها همگی به یک رویداد واحد متصل خواهند بود.
+            یعنی تاریخ، اطلاعات مشتری، دستگاه‌های افزوده/خارج‌شده و پرداخت‌ها همگی به یک رویداد واحد متصل خواهند بود.
           </div>
         </form>
       </Modal>
