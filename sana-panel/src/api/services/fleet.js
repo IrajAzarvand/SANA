@@ -173,6 +173,14 @@ export const vehicleTypesAPI = {
     const response = await apiClient.get('/vehicle-types/', { params });
     return response.data;
   },
+  archive: async (id) => {
+    const response = await apiClient.post(`/vehicle-types/${id}/archive/`);
+    return response.data;
+  },
+  restore: async (id) => {
+    const response = await apiClient.post(`/vehicle-types/${id}/restore/`);
+    return response.data;
+  },
 };
 
 export const usersAPI = {
