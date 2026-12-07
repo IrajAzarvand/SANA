@@ -65,7 +65,7 @@ class ArchiveOnlyFleetModelTests(TestCase):
             vehicle_type=vehicle_type,
             plate='FLEETARCHIVE01',
         )
-        device = Device.objects.create(imei='987654321099902')
+        device = Device.objects.create(imei='987654321099902', organization=organization)
         driver = Driver.objects.create(
             organization=organization,
             first_name='Archive',
