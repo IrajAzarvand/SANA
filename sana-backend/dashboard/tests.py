@@ -76,7 +76,7 @@ class SiteSettingsAPITests(TestCase):
             10,
         )
 
-    
+
     def test_patch_rejects_non_object_request_bodies(self):
         self.client.force_authenticate(user=self.admin)
         for payload in ([], ['map_provider'], None, 'invalid', 5):
@@ -95,8 +95,7 @@ class SiteSettingsAPITests(TestCase):
                     '/api/site-settings/', {'map_provider': provider}, format='json',
                 )
                 self.assertEqual(response.status_code, 400)
-        settings = SiteSettings.objects.get(pk=1)
-        self.assertEqual(settings.map_provider, 'leaflet-osm')
+        self.assertFalse(SiteSettings.objects.filter(pk=1).exists())
 
     def test_patch_requires_an_integer_refresh_interval(self):
         self.client.force_authenticate(user=self.admin)
@@ -108,8 +107,7 @@ class SiteSettingsAPITests(TestCase):
                     format='json',
                 )
                 self.assertEqual(response.status_code, 400)
-        settings = SiteSettings.objects.get(pk=1)
-        self.assertEqual(settings.map_refresh_interval_seconds, 10)
+        self.assertFalse(SiteSettings.objects.filter(pk=1).exists())
 
     def test_patch_validates_all_fields_before_persisting_any_change(self):
         self.client.force_authenticate(user=self.admin)
@@ -122,9 +120,7 @@ class SiteSettingsAPITests(TestCase):
             format='json',
         )
         self.assertEqual(response.status_code, 400)
-        settings = SiteSettings.objects.get(pk=1)
-        self.assertEqual(settings.map_provider, 'leaflet-osm')
-        self.assertEqual(settings.map_refresh_interval_seconds, 10)
+        self.assertFalse(SiteSettings.objects.filter(pk=1).exists())
 
     def test_patch_rejects_empty_payload(self):
         self.client.force_authenticate(user=self.admin)
