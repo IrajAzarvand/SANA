@@ -79,7 +79,7 @@ class VehicleType(ArchiveOnlyModel):
     )
     restored_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان بازیابی')
     restored_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
         related_name='restored_vehicle_types', verbose_name='بازیابی‌کننده',
     )
     created_at = models.DateTimeField(auto_now_add=True)
@@ -106,14 +106,14 @@ class Vehicle(ArchiveOnlyModel):
     )
     owner_user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='personal_vehicles',
         verbose_name='مالک شخصی'
     )
     branch = models.ForeignKey(
         'organizations.Branch',
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='vehicles',
         verbose_name='شعبه'
@@ -130,9 +130,9 @@ class Vehicle(ArchiveOnlyModel):
 
     is_archived = models.BooleanField(default=False, db_index=True, verbose_name='بایگانی شده')
     archived_at = models.DateTimeField(null=True, blank=True, verbose_name='آخرین زمان بایگانی')
-    archived_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='archived_vehicles', verbose_name='آخرین بایگانی‌کننده')
+    archived_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='archived_vehicles', verbose_name='آخرین بایگانی‌کننده')
     restored_at = models.DateTimeField(null=True, blank=True, verbose_name='آخرین زمان بازگردانی')
-    restored_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='restored_vehicles', verbose_name='آخرین بازگرداننده')
+    restored_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='restored_vehicles', verbose_name='آخرین بازگرداننده')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -195,7 +195,7 @@ class Device(ArchiveOnlyModel):
     # مدل دستگاه اختیاری است؛ ثبت اولیه فقط با IMEI انجام می‌شود.
     device_model = models.ForeignKey(
         DeviceModel,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name='devices',
@@ -214,21 +214,21 @@ class Device(ArchiveOnlyModel):
     # مالکیت — یکی از این دو
     organization = models.ForeignKey(
         'organizations.Organization',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='devices',
         verbose_name='سازمان'
     )
     owner_user = models.ForeignKey(
         'accounts.User',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='personal_devices',
         verbose_name='مالک شخصی'
     )
     branch = models.ForeignKey(
         'organizations.Branch',
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='devices',
         verbose_name='شعبه'
@@ -237,14 +237,14 @@ class Device(ArchiveOnlyModel):
     # محل/تحویل‌گیرنده فعلی (از مالکیت مستقل است؛ برای دستگاه امانی/تعمیراتی)
     current_holder_organization = models.ForeignKey(
         'organizations.Organization',
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='held_devices',
         verbose_name='تحویل‌گیرنده فعلی'
     )
     current_holder_user = models.ForeignKey(
         'accounts.User',
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='held_devices_personal',
         verbose_name='تحویل‌گیرنده شخصی'
@@ -256,7 +256,7 @@ class Device(ArchiveOnlyModel):
     # نصب روی خودرو
     vehicle = models.ForeignKey(
         'fleet.Vehicle',
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='devices',
         verbose_name='خودرو'
@@ -270,9 +270,9 @@ class Device(ArchiveOnlyModel):
     installed_at = models.DateField(null=True, blank=True, verbose_name='تاریخ نصب')
     is_archived = models.BooleanField(default=False, db_index=True, verbose_name='بایگانی شده')
     archived_at = models.DateTimeField(null=True, blank=True, verbose_name='آخرین زمان بایگانی')
-    archived_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='archived_devices', verbose_name='آخرین بایگانی‌کننده')
+    archived_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='archived_devices', verbose_name='آخرین بایگانی‌کننده')
     restored_at = models.DateTimeField(null=True, blank=True, verbose_name='آخرین زمان بازگردانی')
-    restored_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='restored_devices', verbose_name='آخرین بازگرداننده')
+    restored_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='restored_devices', verbose_name='آخرین بازگرداننده')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -350,16 +350,16 @@ class DeviceOwnershipHistory(ArchiveOnlyModel):
     """تاریخچه مالکیت قانونی دستگاه؛ مستقل از قرارداد و دسترسی عملیاتی مشتری."""
 
     device = models.ForeignKey(
-        Device, on_delete=models.CASCADE, related_name='ownership_history',
+        Device, on_delete=models.PROTECT, related_name='ownership_history',
         verbose_name='دستگاه',
     )
     organization = models.ForeignKey(
-        'organizations.Organization', on_delete=models.CASCADE,
+        'organizations.Organization', on_delete=models.PROTECT,
         null=True, blank=True, related_name='device_ownership_history',
         verbose_name='سازمان مالک',
     )
     owner_user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         null=True, blank=True, related_name='device_ownership_history',
         verbose_name='مالک شخصی',
     )
@@ -433,26 +433,26 @@ class DeviceCustomerAccessPeriod(ArchiveOnlyModel):
     """بازه مجاز مشاهده/رصد دستگاه برای یک مشتری؛ مستقل از مالکیت و قرارداد."""
 
     device = models.ForeignKey(
-        Device, on_delete=models.CASCADE, related_name='customer_access_periods',
+        Device, on_delete=models.PROTECT, related_name='customer_access_periods',
         verbose_name='دستگاه',
     )
     organization = models.ForeignKey(
-        'organizations.Organization', on_delete=models.CASCADE,
+        'organizations.Organization', on_delete=models.PROTECT,
         null=True, blank=True, related_name='device_access_periods',
         verbose_name='سازمان',
     )
     user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         null=True, blank=True, related_name='device_access_periods',
         verbose_name='کاربر شخصی',
     )
     subscription = models.ForeignKey(
-        'organizations.Subscription', on_delete=models.SET_NULL,
+        'organizations.Subscription', on_delete=models.PROTECT,
         null=True, blank=True, related_name='device_access_periods',
         verbose_name='قرارداد مرتبط',
     )
     branch = models.ForeignKey(
-        'organizations.Branch', on_delete=models.SET_NULL,
+        'organizations.Branch', on_delete=models.PROTECT,
         null=True, blank=True, related_name='device_access_periods',
         verbose_name='شعبه مرتبط',
     )
@@ -558,27 +558,27 @@ class DeviceOperation(ArchiveOnlyModel):
         related_name='replacement_operations', verbose_name='دستگاه جایگزین'
     )
     subscription = models.ForeignKey(
-        'organizations.Subscription', on_delete=models.SET_NULL,
+        'organizations.Subscription', on_delete=models.PROTECT,
         null=True, blank=True, related_name='device_operations', verbose_name='قرارداد'
     )
     target_subscription = models.ForeignKey(
-        'organizations.Subscription', on_delete=models.SET_NULL,
+        'organizations.Subscription', on_delete=models.PROTECT,
         null=True, blank=True, related_name='target_device_operations', verbose_name='قرارداد مقصد'
     )
     target_organization = models.ForeignKey(
-        'organizations.Organization', on_delete=models.SET_NULL,
+        'organizations.Organization', on_delete=models.PROTECT,
         null=True, blank=True, related_name='target_device_operations', verbose_name='سازمان مقصد'
     )
     target_user = models.ForeignKey(
-        'accounts.User', on_delete=models.SET_NULL,
+        'accounts.User', on_delete=models.PROTECT,
         null=True, blank=True, related_name='target_device_operations', verbose_name='کاربر مقصد'
     )
     target_branch = models.ForeignKey(
-        'organizations.Branch', on_delete=models.SET_NULL,
+        'organizations.Branch', on_delete=models.PROTECT,
         null=True, blank=True, related_name='target_device_operations', verbose_name='شعبه مقصد'
     )
     target_vehicle = models.ForeignKey(
-        'fleet.Vehicle', on_delete=models.SET_NULL,
+        'fleet.Vehicle', on_delete=models.PROTECT,
         null=True, blank=True, related_name='target_device_operations', verbose_name='خودرو مقصد'
     )
     replacement_type = models.CharField(
@@ -593,7 +593,7 @@ class DeviceOperation(ArchiveOnlyModel):
     new_status = models.CharField(max_length=20, blank=True, verbose_name='وضعیت جدید')
     performed_at = models.DateTimeField(default=timezone.now, verbose_name='زمان عملیات')
     performed_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         null=True, blank=True, related_name='device_operations', verbose_name='انجام‌دهنده'
     )
 
@@ -616,13 +616,13 @@ class DeviceReplacementRelation(ArchiveOnlyModel):
 
     source_device = models.ForeignKey(
         Device,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='replacement_relations_as_source',
         verbose_name='دستگاه قبلی',
     )
     replacement_device = models.ForeignKey(
         Device,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='replacement_relations_as_replacement',
         verbose_name='دستگاه جایگزین',
     )
@@ -634,11 +634,11 @@ class DeviceReplacementRelation(ArchiveOnlyModel):
     replacement_date = models.DateTimeField(default=timezone.now, verbose_name='تاریخ جایگزینی')
     returned_at = models.DateTimeField(null=True, blank=True, verbose_name='تاریخ بازگشت جایگزین')
     returned_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         null=True, blank=True, related_name='returned_device_replacements', verbose_name='ثبت‌کننده بازگشت جایگزین'
     )
     return_operation = models.ForeignKey(
-        'fleet.DeviceOperation', on_delete=models.SET_NULL,
+        'fleet.DeviceOperation', on_delete=models.PROTECT,
         null=True, blank=True, related_name='returned_replacement_relations', verbose_name='عملیات بازگشت جایگزین'
     )
     description = models.TextField(blank=True, verbose_name='شرح')
@@ -668,13 +668,13 @@ class Driver(ArchiveOnlyModel):
 
     organization = models.ForeignKey(
         'organizations.Organization',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='drivers',
         verbose_name='سازمان'
     )
     branch = models.ForeignKey(
         'organizations.Branch',
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='drivers',
         verbose_name='شعبه'
@@ -706,12 +706,12 @@ class Driver(ArchiveOnlyModel):
     is_archived = models.BooleanField(default=False, db_index=True, verbose_name='بایگانی شده')
     archived_at = models.DateTimeField(null=True, blank=True, verbose_name='آخرین زمان بایگانی')
     archived_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         null=True, blank=True, related_name='archived_drivers', verbose_name='آخرین بایگانی‌کننده'
     )
     restored_at = models.DateTimeField(null=True, blank=True, verbose_name='آخرین زمان بازگردانی')
     restored_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         null=True, blank=True, related_name='restored_drivers', verbose_name='آخرین بازگرداننده'
     )
 
@@ -815,32 +815,32 @@ class DeviceLifecycleEvent(ArchiveOnlyModel):
     ]
 
     device = models.ForeignKey(
-        Device, on_delete=models.CASCADE, related_name='lifecycle_events', verbose_name='دستگاه'
+        Device, on_delete=models.PROTECT, related_name='lifecycle_events', verbose_name='دستگاه'
     )
     device_operation = models.ForeignKey(
-        'fleet.DeviceOperation', on_delete=models.SET_NULL,
+        'fleet.DeviceOperation', on_delete=models.PROTECT,
         null=True, blank=True, related_name='lifecycle_events', verbose_name='عملیات دستگاه'
     )
     event_type = models.CharField(max_length=30, choices=EVENT_TYPE_CHOICES, verbose_name='نوع رویداد')
     event_date = models.DateTimeField(default=timezone.now, verbose_name='تاریخ رویداد')
     subscription = models.ForeignKey(
-        'organizations.Subscription', on_delete=models.SET_NULL,
+        'organizations.Subscription', on_delete=models.PROTECT,
         null=True, blank=True, related_name='device_lifecycle_events', verbose_name='قرارداد'
     )
     organization = models.ForeignKey(
-        'organizations.Organization', on_delete=models.SET_NULL,
+        'organizations.Organization', on_delete=models.PROTECT,
         null=True, blank=True, related_name='device_lifecycle_events', verbose_name='سازمان'
     )
     user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         null=True, blank=True, related_name='device_lifecycle_events', verbose_name='کاربر'
     )
     vehicle = models.ForeignKey(
-        'fleet.Vehicle', on_delete=models.SET_NULL,
+        'fleet.Vehicle', on_delete=models.PROTECT,
         null=True, blank=True, related_name='device_lifecycle_events', verbose_name='خودرو'
     )
     branch = models.ForeignKey(
-        'organizations.Branch', on_delete=models.SET_NULL,
+        'organizations.Branch', on_delete=models.PROTECT,
         null=True, blank=True, related_name='device_lifecycle_events', verbose_name='شعبه'
     )
     reason = models.CharField(max_length=30, choices=RETURN_REASON_CHOICES, blank=True, verbose_name='دلیل')
@@ -848,7 +848,7 @@ class DeviceLifecycleEvent(ArchiveOnlyModel):
     previous_status = models.CharField(max_length=20, blank=True, verbose_name='وضعیت قبلی')
     new_status = models.CharField(max_length=20, blank=True, verbose_name='وضعیت جدید')
     performed_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         null=True, blank=True, related_name='performed_device_lifecycle_events', verbose_name='انجام‌دهنده'
     )
     created_at = models.DateTimeField(auto_now_add=True)
@@ -874,13 +874,13 @@ class DeviceAlertState(ArchiveOnlyModel):
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='device_alert_states',
         verbose_name='کاربر',
     )
     device = models.ForeignKey(
         Device,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name='alert_states',
@@ -922,7 +922,7 @@ class PersonalAlertPreference(ArchiveOnlyModel):
 
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='personal_alert_preference',
         verbose_name='کاربر',
     )
