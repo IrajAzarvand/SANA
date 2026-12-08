@@ -397,6 +397,12 @@ class GPSMonitoringPermissionsTests(TestCase):
         self.assertIn("[REDACTED]", basic_header)
         self.assertIn("[REDACTED]", cookie_header)
 
+        for key in ("secret_key", "signing_key", "encryption_key"):
+            with self.subTest(key=key):
+                redacted = _redact_log_line(f"{key}=sensitive-{key}")
+                self.assertNotIn(f"sensitive-{key}", redacted)
+                self.assertIn("[REDACTED]", redacted)
+
     def test_live_event_recursively_redacts_sensitive_values_and_packet_dump(self):
         import json
         from ops_monitoring.views import _live_event
