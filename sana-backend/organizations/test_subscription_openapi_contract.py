@@ -30,5 +30,17 @@ class SubscriptionPaymentAmountRepresentationTests(TestCase):
             with self.subTest(serializer=serializer_class.__name__):
                 rendered = JSONRenderer().render(serializer_class(subscription).data)
                 payload = json.loads(rendered)
+                monetary_fields = (
+                    'total_payment_amount',
+                    'paid_payment_amount',
+                    'future_payment_amount',
+                    'outstanding_payment_amount',
+                    'overdue_balance',
+                    'future_due_balance',
+                    'unallocated_credit',
+                )
+                for field in monetary_fields:
+                    with self.subTest(serializer=serializer_class.__name__, field=field):
+                        self.assertIsInstance(payload[field], str)
                 self.assertEqual(payload['total_payment_amount'], '0')
-                self.assertIsInstance(payload['total_payment_amount'], str)
+                self.assertEqual(payload['paid_payment_amount'], '0')
