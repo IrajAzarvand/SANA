@@ -439,6 +439,11 @@ class OpenAPISchemaTests(APITestCase):
 
         self.assertEqual(response.status_code, 200)
         html = response.content.decode(response.charset or 'utf-8')
-        self.assertIn('tryItOutEnabled', html)
-        self.assertIn('persistAuthorization', html)
-        self.assertIn('false', html.lower())
+        # drf-spectacular serializes SWAGGER_UI_SETTINGS as JSON in the
+        # initialization script. Assert the actual values, not just key names.
+        self.assertIn('"tryItOutEnabled": true', html)
+        self.assertIn('"persistAuthorization": false', html)
+        self.assertIn('"deepLinking": true', html)
+        self.assertIn('"displayRequestDuration": true', html)
+        self.assertIn('"filter": true', html)
+        self.assertIn('"docExpansion": "list"', html)
