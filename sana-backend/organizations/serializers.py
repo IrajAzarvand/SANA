@@ -620,7 +620,7 @@ class SubscriptionInstallmentSerializer(serializers.ModelSerializer):
         from django.db.models import Sum
         return obj.allocations.filter(
             payment__created_at__gt=obj.plan.created_at,
-        ).aggregate(total=Sum('amount'))['total'] or 0
+        ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_remaining_amount(self, obj):
@@ -926,7 +926,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_total_payment_amount(self, obj):
-        return sum((payment.amount or 0) for payment in obj.payments.all())
+        return sum((payment.amount or Decimal('0') for payment in obj.payments.all()), Decimal('0'))
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_paid_payment_amount(self, obj):
