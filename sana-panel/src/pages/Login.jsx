@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { User, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import SanaLogo from '../components/SanaLogo';
 import { useAuth } from '../context/AuthContext';
+import { getApiErrorMessage } from '../utils/apiErrorMessage.js';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -31,12 +32,8 @@ export default function Login() {
 
       if (err.response?.status === 401) {
         setError('نام کاربری یا رمز عبور اشتباه است');
-      } else if (err.response?.data?.detail) {
-        setError(err.response.data.detail);
-      } else if (err.code === 'ERR_NETWORK') {
-        setError('ارتباط با سرور برقرار نشد. اتصال اینترنت یا سرور را بررسی کنید.');
       } else {
-        setError('خطا در ورود. لطفاً دوباره تلاش کنید.');
+        setError(getApiErrorMessage(err));
       }
     } finally {
       setLoading(false);

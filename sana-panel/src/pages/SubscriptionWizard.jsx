@@ -21,6 +21,7 @@ import JalaliDatePicker from '../components/JalaliDatePicker';
 import { toJalali, todayGregorian } from '../utils/dateUtils';
 import UserComboBox from '../components/UserComboBox';
 import { fetchAllPages } from '../utils/fetchAllPages';
+import { getApiErrorMessages } from '../utils/apiErrorMessage.js';
 
 
 const STEPS = [
@@ -365,15 +366,7 @@ export default function SubscriptionWizard() {
       navigate(`/panel/subscriptions/${result.id}`);
     } catch (err) {
       console.error('Error creating subscription:', err);
-      const errData = err.response?.data;
-      if (errData) {
-        const messages = Object.entries(errData)
-          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v[0] : v}`)
-          .join('\n');
-        setError(messages);
-      } else {
-        setError('خطا در ساخت قرارداد. لطفاً دوباره تلاش کنید.');
-      }
+      setError(getApiErrorMessages(err).join('\n'));
     } finally {
       setSaving(false);
     }

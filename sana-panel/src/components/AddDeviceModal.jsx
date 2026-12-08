@@ -5,6 +5,7 @@ import Button from './Button';
 import Input from './Input';
 import { devicesAPI, deviceModelsAPI } from '../api/services/fleet';
 import { fetchAllPages } from '../utils/fetchAllPages';
+import { getApiErrorMessages } from '../utils/apiErrorMessage.js';
 
 export function SearchablePicker({
   label, value, options, onChange, placeholder, disabled = false, required = false,
@@ -207,15 +208,7 @@ export default function AddDeviceModal({ open, onClose, onSuccess }) {
       onClose();
     } catch (err) {
       console.error('Error creating device:', err);
-      const errData = err.response?.data;
-      if (errData) {
-        const messages = Object.entries(errData)
-          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v[0] : v}`)
-          .join('\n');
-        setError(messages);
-      } else {
-        setError('خطا در ذخیره دستگاه. لطفاً دوباره تلاش کنید.');
-      }
+      setError(getApiErrorMessages(err).join('\n'));
     } finally {
       setSaving(false);
     }

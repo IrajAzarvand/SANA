@@ -17,6 +17,7 @@ import { subscriptionsAPI } from '../api/services/subscriptions';
 import { usersAPI, vehiclesAPI, devicesAPI } from '../api/services/fleet';
 import { useApi } from '../hooks/useApi';
 import { fetchAllPages } from '../utils/fetchAllPages';
+import { getApiErrorMessages } from '../utils/apiErrorMessage.js';
 
 
 export default function Companies() {
@@ -97,7 +98,7 @@ export default function Companies() {
       refetch();
     } catch (err) {
       console.error('Error adding organization:', err);
-      alert('خطا در افزودن شرکت: ' + (err.response?.data?.code?.[0] || 'لطفاً دوباره تلاش کنید'));
+      alert('خطا در افزودن شرکت:\n' + getApiErrorMessages(err).join('\n'));
     } finally {
       setSaving(false);
     }

@@ -17,6 +17,7 @@ import { organizationsAPI, branchesAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
 import { fetchAllPages } from '../utils/fetchAllPages';
 import { canSubmitBranchForm } from '../utils/apiLookupUiState.js';
+import { getApiErrorMessage, getApiErrorMessages } from '../utils/apiErrorMessage.js';
 
 export default function Branches() {
   const [search, setSearch] = useState('');
@@ -113,10 +114,7 @@ export default function Branches() {
       refetch();
     } catch (err) {
       console.error('Error saving branch:', err);
-      const errData = err.response?.data;
-      const errMsg = errData
-        ? Object.entries(errData).map(([k, v]) => `${k}: ${Array.isArray(v) ? v[0] : v}`).join('\n')
-        : 'لطفاً دوباره تلاش کنید';
+      const errMsg = getApiErrorMessages(err).join('\n');
       alert('خطا در ذخیره شعبه:\n' + errMsg);
     } finally {
       setSaving(false);
@@ -145,7 +143,7 @@ export default function Branches() {
     } catch (err) {
       console.error('Error loading branch details:', err);
       setViewBranch(null);
-      alert(err.response?.data?.detail || 'دریافت جزئیات شعبه انجام نشد.');
+      alert(getApiErrorMessage(err));
     } finally {
       setViewLoading(false);
     }
@@ -165,7 +163,7 @@ export default function Branches() {
       refetch();
     } catch (err) {
       console.error('Error archiving branch:', err);
-      alert(err.response?.data?.detail || 'بایگانی شعبه انجام نشد.');
+      alert(getApiErrorMessage(err));
     }
   };
 
@@ -176,7 +174,7 @@ export default function Branches() {
       refetch();
     } catch (err) {
       console.error('Error restoring branch:', err);
-      alert(err.response?.data?.detail || 'بازیابی شعبه انجام نشد.');
+      alert(getApiErrorMessage(err));
     }
   };
 

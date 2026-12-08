@@ -24,6 +24,7 @@ import { useApi } from '../hooks/useApi';
 import { fetchAllPages } from '../utils/fetchAllPages';
 import { managementStatusMap, getManagementStatus } from '../utils/deviceStatus';
 import { getListEmptyState } from '../utils/listEmptyState';
+import { getApiErrorMessage, getApiErrorMessages } from '../utils/apiErrorMessage.js';
 
 const protocolLabelMap = {
   teltonika: 'Teltonika',
@@ -393,15 +394,7 @@ function DevicesTab() {
       await refetch();
     } catch (err) {
       console.error('Error updating device:', err);
-      const errData = err.response?.data;
-      if (errData) {
-        const messages = Object.entries(errData)
-          .map(([key, value]) => `${key}: ${Array.isArray(value) ? value[0] : value}`)
-          .join('\\n');
-        setEditError(messages);
-      } else {
-        setEditError('خطا در ویرایش دستگاه. لطفاً دوباره تلاش کنید.');
-      }
+      setEditError(getApiErrorMessages(err).join('\n'));
     } finally {
       setSaving(false);
     }
@@ -496,8 +489,7 @@ function DevicesTab() {
       await devicesAPI.archive(device.id, confirmedImei.trim());
       await refetch();
     } catch (err) {
-      const detail = err.response?.data?.detail || Object.values(err.response?.data || {}).flat().filter(Boolean).join(' ');
-      alert(detail || 'بایگانی دستگاه ناموفق بود.');
+      alert(getApiErrorMessage(err));
     }
   };
 
