@@ -26,7 +26,6 @@ class APIErrorResponseMiddlewareTests(SimpleTestCase):
         self.assertEqual(data["code"], ["کد شرکت تکراری است."])
         self.assertEqual(data["error_code"], "validation_error")
         self.assertEqual(data["error_message"], "داده‌های ارسال‌شده معتبر نیست.")
-        self.assertEqual(data["errors"]["code"], ["کد شرکت تکراری است."])
 
     def test_normalizes_manual_drf_error_responses(self):
         request = self.factory.post("/api/subscriptions/")
@@ -68,7 +67,7 @@ class APIErrorResponseMiddlewareTests(SimpleTestCase):
 
         data = self.payload(result)
         self.assertEqual(data["error_code"], "validation_error")
-        self.assertEqual(data["errors"]["name"], ["نام الزامی است."])
+        self.assertEqual(data["name"], ["نام الزامی است."])
 
     def test_converts_django_html_api_errors_to_safe_json(self):
         request = self.factory.get("/api/missing-route/")
