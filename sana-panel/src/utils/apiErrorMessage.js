@@ -52,6 +52,9 @@ export function getApiErrorMessage(error) {
   const status = error?.response?.status;
   const data = error?.response?.data;
 
+  if (error?.code === 'REPORT_HISTORY_CURSOR_INVALID') {
+    return error.message || 'صفحه‌بندی تاریخچه مسیر نامعتبر است؛ دریافت گزارش متوقف شد.';
+  }
   if (status === 401 || status === 403) {
     return status === 403
       ? 'شما به این بخش دسترسی ندارید'
