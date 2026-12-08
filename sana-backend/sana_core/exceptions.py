@@ -12,7 +12,6 @@ from rest_framework.views import (
 
 
 logger = logging.getLogger("sana.api")
-
 VALIDATION_MESSAGE = "داده‌های ارسال‌شده معتبر نیست."
 
 STATUS_MESSAGES = {
@@ -24,6 +23,7 @@ STATUS_MESSAGES = {
     406: "قالب پاسخ درخواستی پشتیبانی نمی‌شود.",
     409: "درخواست با وضعیت فعلی اطلاعات سازگار نیست.",
     415: "قالب محتوای ارسالی پشتیبانی نمی‌شود.",
+    422: "اطلاعات ارسالی قابل پردازش نیست.",
     429: "تعداد درخواست‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید.",
 }
 
@@ -51,17 +51,50 @@ def _exception_code(exc, status_code):
         404: "not_found",
         405: "method_not_allowed",
         409: "conflict",
+        422: "unprocessable_entity",
         429: "throttled",
     }.get(status_code, "server_error" if status_code >= 500 else "api_error")
 
 
-def api_exception_handler(exc, context):
-    """Add a stable error contract while preserving legacy DRF field keys.
+def normalize_api_error_payload(status_code, original_data, exc=None):
+    """Normalize a JSON API error without removing any legacy field keys."""
+    payload = dict(original_data) if isinstance(original_data, Mapping) else {
+        "detail": original_data,
+    }
 
-    Successful responses are untouched. For validation errors, existing
-    top-level field keys remain available to older clients and the complete
-    field-error structure is also exposed under the errors key.
-    """
+    if status_code >= 500:
+        # Never expose server-side exception details to API consumers.
+        message = _fallback_message(status_code)
+        payload["detail"] = message
+        code = "server_error"
+    elif isinstance(exc, ValidationError) or (
+        status_code == 400 and "detail" not in payload
+    ):
+        message = VALIDATION_MESSAGE
+        # Preserve the original field keys and expose the complete structure
+        # under errors for newer clients.
+        payload["errors"] = original_data
+        code = "validation_error"
+    elif "error_code" in payload and "error_message" in payload:
+        return payload
+    else:
+        detail = payload.get("detail")
+        message = detail if isinstance(detail, str) and detail.strip() else _fallback_message(
+            status_code
+        )
+        code = _exception_code(exc, status_code) if exc is not None else _exception_code(
+            None, status_code
+        )
+
+    # Namespaced metadata avoids collisions with common serializer fields
+    # such as "code", "message", or "detail".
+    payload["error_code"] = code
+    payload["error_message"] = message
+    return payload
+
+
+def api_exception_handler(exc, context):
+    """Add consistent metadata to DRF exceptions and safely handle unknown ones."""
     response = drf_exception_handler(exc, context)
     if response is None:
         # Keep the traceback in server logs, but never send exception internals
@@ -86,33 +119,9 @@ def api_exception_handler(exc, context):
             status=500,
         )
 
-    original_data = response.data
-    payload = dict(original_data) if isinstance(original_data, Mapping) else {
-        "detail": original_data,
-    }
-
-    if isinstance(exc, ValidationError):
-        message = VALIDATION_MESSAGE
-        # Do not overwrite serializer fields such as "code" or "detail".
-        # Older clients keep receiving the exact field keys they received before.
-        payload["errors"] = original_data
-        code = "validation_error"
-    elif response.status_code >= 500:
-        # Even explicitly raised server-side APIException instances must not
-        # expose internal details to API consumers.
-        message = _fallback_message(response.status_code)
-        payload["detail"] = message
-        code = "server_error"
-    else:
-        detail = payload.get("detail")
-        message = detail if isinstance(detail, str) and detail.strip() else _fallback_message(
-            response.status_code
-        )
-        code = _exception_code(exc, response.status_code)
-
-    # Namespaced metadata avoids collisions with ordinary serializer fields
-    # such as "code", "message", or "detail".
-    payload["error_code"] = code
-    payload["error_message"] = message
-    response.data = payload
+    response.data = normalize_api_error_payload(
+        response.status_code,
+        response.data,
+        exc=exc,
+    )
     return response
