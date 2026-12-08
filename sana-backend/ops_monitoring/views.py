@@ -105,7 +105,6 @@ def _live_event(payload: dict) -> str:
     return "data: " + json.dumps(_redact_stream_value(payload), ensure_ascii=False) + "\n\n"
 
 
-
 def _close_process_stdout(process) -> None:
     """Close subprocess stdout when the object exposes a close method."""
     stdout = getattr(process, "stdout", None)
@@ -552,11 +551,7 @@ class TraccarCaptureLogView(APIView):
             finally:
                 if process is not None:
                     _stop_process_group(process, timeout=3)
-                    if process.stdout is not None:
-                        try:
-                            process.stdout.close()
-                        except OSError:
-                            pass
+                    _close_process_stdout(process)
         response = StreamingHttpResponse(generate(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache, no-transform"
         response["X-Accel-Buffering"] = "no"
