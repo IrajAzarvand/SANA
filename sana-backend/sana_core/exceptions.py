@@ -1,0 +1,87 @@
+"""Consistent, backward-compatible error responses for the SANA REST API."""
+
+from collections.abc import Mapping
+
+from rest_framework.exceptions import ValidationError
+from rest_framework.views import exception_handler as drf_exception_handler
+
+
+VALIDATION_MESSAGE = "داده‌های ارسال‌شده معتبر نیست."
+
+STATUS_MESSAGES = {
+    400: "درخواست ارسال‌شده معتبر نیست.",
+    401: "برای انجام این درخواست باید وارد سامانه شوید.",
+    403: "شما به این بخش دسترسی ندارید.",
+    404: "اطلاعات یا مسیر مورد نظر یافت نشد.",
+    405: "این روش درخواست برای مسیر مورد نظر پشتیبانی نمی‌شود.",
+    406: "قالب پاسخ درخواستی پشتیبانی نمی‌شود.",
+    409: "درخواست با وضعیت فعلی اطلاعات سازگار نیست.",
+    415: "قالب محتوای ارسالی پشتیبانی نمی‌شود.",
+    429: "تعداد درخواست‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید.",
+}
+
+
+def _fallback_message(status_code):
+    if status_code >= 500:
+        return "خطای داخلی سرور رخ داد؛ لطفاً کمی بعد دوباره تلاش کنید."
+    return STATUS_MESSAGES.get(status_code, "انجام درخواست با خطا مواجه شد.")
+
+
+def _exception_code(exc, status_code):
+    """Return one stable machine-readable code, never a nested field-code map."""
+    try:
+        code = exc.get_codes()
+    except (AttributeError, TypeError):
+        code = None
+
+    if isinstance(code, str) and code:
+        return code
+
+    return {
+        400: "bad_request",
+        401: "not_authenticated",
+        403: "permission_denied",
+        404: "not_found",
+        405: "method_not_allowed",
+        409: "conflict",
+        429: "throttled",
+    }.get(status_code, "server_error" if status_code >= 500 else "api_error")
+
+
+def api_exception_handler(exc, context):
+    """Add a stable error contract while preserving legacy DRF field keys.
+
+    Successful responses are untouched. For validation errors, existing
+    top-level field keys remain available to older clients and the complete
+    field-error structure is also exposed under the errors key.
+    """
+    response = drf_exception_handler(exc, context)
+    if response is None:
+        # Keep Django's normal handling/logging for unexpected non-DRF errors.
+        # In production DEBUG=False prevents traceback details reaching clients.
+        return None
+
+    original_data = response.data
+    payload = dict(original_data) if isinstance(original_data, Mapping) else {
+        "detail": original_data,
+    }
+
+    if isinstance(exc, ValidationError):
+        message = VALIDATION_MESSAGE
+        payload["detail"] = message
+        payload["errors"] = original_data
+        code = "validation_error"
+    else:
+        detail = payload.get("detail")
+        message = detail if isinstance(detail, str) and detail.strip() else _fallback_message(
+            response.status_code
+        )
+        payload["detail"] = message
+        code = _exception_code(exc, response.status_code)
+
+    # detail remains the legacy human-readable field. message and code provide
+    # a predictable contract for newer API consumers.
+    payload.setdefault("message", message)
+    payload["code"] = code
+    response.data = payload
+    return response
