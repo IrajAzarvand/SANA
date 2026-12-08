@@ -96,12 +96,13 @@ def paginate_alert_results(request, results, counts):
 
 
 def traccar_position_timestamp(position):
-    """Return only Traccar's server-side receipt time.
-
-    Device/fix timestamps are retained as raw diagnostics, but must never be
-    used for freshness, ordering, or communication-state calculations.
-    """
+    """Return Traccar's server-side receipt time for connection freshness."""
     return parse_datetime(str(position.get('serverTime') or ''))
+
+
+def traccar_position_fix_timestamp(position):
+    """Return the GPS fix time used to order and paginate historical positions."""
+    return parse_datetime(str(position.get('fixTime') or ''))
 
 
 def traccar_position_protocol(position):
@@ -195,14 +196,14 @@ def parse_report_history_cursor(raw_cursor_time, raw_cursor_id):
 
 
 def normalize_traccar_history_positions(positions, range_start, range_end, cursor_time=None, cursor_id=0):
-    """Validate, deduplicate and order Traccar history using serverTime only."""
+    """Validate, deduplicate and order report history by GPS fixTime."""
     normalized = []
     seen_position_ids = set()
 
     for item in positions:
         try:
             point_id = int(item['id'])
-            point_time = traccar_position_timestamp(item)
+            point_time = traccar_position_fix_timestamp(item)
             latitude = float(item['latitude'])
             longitude = float(item['longitude'])
         except (KeyError, TypeError, ValueError, OverflowError):
