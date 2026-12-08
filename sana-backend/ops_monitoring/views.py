@@ -87,11 +87,17 @@ def _redact_log_line(line: str) -> str:
 
 def _is_sensitive_stream_key(key) -> bool:
     normalized = re.sub(r"[^a-z0-9]", "", str(key).lower())
-    return normalized in {
-        "password", "passwd", "pwd", "token", "accesstoken", "refreshtoken",
-        "apikey", "clientsecret", "privatekey", "secret", "authorization",
-        "cookie", "setcookie", "jwt",
-    }
+    # Cover common prefixed/suffixed variants such as x-api-key,
+    # session_token, id_token, db_password, and service_credentials.
+    sensitive_suffixes = (
+        "password", "passwd", "pwd", "token", "apikey", "secret",
+        "secretkey", "privatekey", "authorization", "cookie", "jwt",
+        "credential", "credentials",
+    )
+    return normalized in {"password", "passwd", "pwd", "token", "accesstoken",
+                          "refreshtoken", "apikey", "clientsecret", "privatekey",
+                          "secret", "authorization", "cookie", "setcookie", "jwt"} \
+        or normalized.endswith(sensitive_suffixes)
 
 
 def _redact_stream_value(value):
