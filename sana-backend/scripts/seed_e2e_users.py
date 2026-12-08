@@ -1,8 +1,4 @@
-"""Create disposable users and contracts for browser E2E tests.
-
-Run only against the dedicated CI database:
-    python manage.py shell < scripts/seed_e2e_users.py
-"""
+"""Create disposable users and operational fixtures for browser E2E tests."""
 from datetime import timedelta
 import os
 
@@ -11,9 +7,9 @@ from django.db import connection
 from django.utils import timezone
 
 from accounts.models import User
-from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
-from organizations.financial import create_installment_plan
 from fleet.models import Device
+from organizations.financial import create_installment_plan
+from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
 
 if os.environ.get("SANA_E2E_ALLOW_SEED") != "1":
     raise RuntimeError("E2E seed refused: explicit SANA_E2E_ALLOW_SEED=1 is required.")
@@ -34,41 +30,27 @@ branch = Branch.objects.create(
 )
 
 site_admin = User.objects.create_user(
-    username="e2e-site-admin",
-    password=E2E_PASSWORD,
-    role="site_admin",
-    account_type="admin",
-    first_name="E2E",
-    last_name="Site Admin",
+    username="e2e-site-admin", password=E2E_PASSWORD,
+    role="site_admin", account_type="admin",
+    first_name="E2E", last_name="Site Admin",
 )
-main_user = User.objects.create_user(
-    username="e2e-main-user",
-    password=E2E_PASSWORD,
-    role="main_user",
-    account_type="organization",
-    organization=organization,
-    first_name="E2E",
-    last_name="Company Manager",
+User.objects.create_user(
+    username="e2e-main-user", password=E2E_PASSWORD,
+    role="main_user", account_type="organization", organization=organization,
+    first_name="E2E", last_name="Company Manager",
 )
-branch_manager = User.objects.create_user(
-    username="e2e-branch-manager",
-    password=E2E_PASSWORD,
-    role="branch_manager",
-    account_type="organization",
-    branch=branch,
-    first_name="E2E",
-    last_name="Branch Manager",
+User.objects.create_user(
+    username="e2e-branch-manager", password=E2E_PASSWORD,
+    role="branch_manager", account_type="organization", branch=branch,
+    first_name="E2E", last_name="Branch Manager",
 )
 personal_user = User.objects.create_user(
-    username="e2e-personal-user",
-    password=E2E_PASSWORD,
-    role="personal_user",
-    account_type="personal",
-    first_name="E2E",
-    last_name="Personal Customer",
+    username="e2e-personal-user", password=E2E_PASSWORD,
+    role="personal_user", account_type="personal",
+    first_name="E2E", last_name="Personal Customer",
 )
 
-Subscription.objects.create(
+organization_subscription = Subscription.objects.create(
     contract_number="SANA-E2E-ORG-CONTRACT",
     customer_type="organization",
     organization=organization,
@@ -77,7 +59,7 @@ Subscription.objects.create(
     status="active",
     price=1000000,
 )
-organization_subscription = Subscription.objects.get(contract_number="SANA-E2E-ORG-CONTRACT")
+Subscription.objects.create(
     contract_number="SANA-E2E-PERSONAL-CONTRACT",
     customer_type="personal",
     user=personal_user,
@@ -87,14 +69,13 @@ organization_subscription = Subscription.objects.get(contract_number="SANA-E2E-O
     price=1000000,
 )
 
-# Deterministic warehouse devices let browser scenarios exercise contract
-# allocation/release without depending on a live Traccar installation.
+# Deterministic fixtures exercise the contract lifecycle without a live Traccar.
 contract_device = Device.objects.create(
     imei="860000000000101",
     organization=organization,
     management_status="installed",
 )
-warehouse_device = Device.objects.create(
+Device.objects.create(
     imei="860000000000102",
     organization=organization,
     management_status="warehouse",
