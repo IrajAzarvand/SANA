@@ -615,16 +615,19 @@ class SubscriptionInstallmentSerializer(serializers.ModelSerializer):
         fields = ['id', 'number', 'amount', 'due_date', 'status', 'paid_amount', 'remaining_amount', 'is_overdue']
         read_only_fields = fields
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_paid_amount(self, obj):
         from django.db.models import Sum
         return obj.allocations.filter(
             payment__created_at__gt=obj.plan.created_at,
         ).aggregate(total=Sum('amount'))['total'] or 0
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_remaining_amount(self, obj):
         from .financial import installment_remaining_amount
         return installment_remaining_amount(obj)
 
+    @extend_schema_field(serializers.BooleanField(read_only=True))
     def get_is_overdue(self, obj):
         return obj.due_date < timezone.localdate() and self.get_remaining_amount(obj) > 0
 
