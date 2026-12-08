@@ -152,6 +152,8 @@ class GPSMonitoringPermissionsTests(TestCase):
             return process
 
         def stop_process_group(pid, signum):
+            if signum == 0:
+                raise ProcessLookupError
             process = next(item for item in processes if item.pid == pid)
             process.return_code = -15
 
@@ -171,7 +173,7 @@ class GPSMonitoringPermissionsTests(TestCase):
             response._iterator.close()
 
         self.assertEqual(len(processes), 5)
-        self.assertEqual(killpg.call_count, 5)
+        self.assertEqual(killpg.call_count, 20)
         self.assertTrue(all(process.return_code is not None for process in processes))
         payloads = [
             chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
@@ -248,6 +250,50 @@ class GPSMonitoringPermissionsTests(TestCase):
         self.assertEqual(len(backend_errors), 1)
         self.assertEqual(len(gps_disconnected), 1)
 
+    def test_live_log_stream_preserves_trailing_n_in_log_line(self):
+        self.client.force_authenticate(user=self.site_admin)
+
+        class FakeProcess:
+            def __init__(self):
+                self.stdout = io.StringIO("connection\n")
+            def wait(self, timeout=None):
+                return 0
+            def poll(self):
+                return 0
+            def terminate(self):
+                pass
+            def kill(self):
+                pass
+
+        class ImmediateThread:
+            def __init__(self, target, args=(), name=None, daemon=None):
+                self.target = target
+                self.args = args
+            def start(self):
+                self.target(*self.args)
+            def join(self, timeout=None):
+                pass
+
+        with patch("ops_monitoring.views.shutil.which", return_value="/usr/bin/journalctl"), patch(
+            "ops_monitoring.views.subprocess.Popen", side_effect=lambda *args, **kwargs: FakeProcess()
+        ), patch("ops_monitoring.views.threading.Thread", ImmediateThread):
+            response = self.client.get(
+                "/api/gps-monitor/logs/",
+                HTTP_ACCEPT="text/event-stream",
+            )
+            stream = iter(response.streaming_content)
+            # This endpoint is intentionally an open-ended SSE stream. Consume
+            # the finite events emitted by the synchronous fake reader, then
+            # close the client side instead of waiting for a keep-alive forever.
+            chunks = [next(stream) for _ in range(3)]
+            response._iterator.close()
+            content = "".join(
+                chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
+                for chunk in chunks
+            )
+
+        self.assertIn('"line": "connection"', content)
+
     def test_network_capture_uses_a_dedicated_validating_helper(self):
         self.assertEqual(
             LIVE_CAPTURE_HELPER,
@@ -287,6 +333,209 @@ class GPSMonitoringPermissionsTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "text/event-stream")
+
+
+    def test_log_redaction_masks_credentials_ips_and_packet_payloads(self):
+        from ops_monitoring.views import _redact_log_line
+
+        line = 'password=secret token: abc123 authorization=Bearer xyz987 remote=192.0.2.10 hex=010203 json={"password": "json-secret", "client_secret": "space secret phrase"}'
+        redacted = _redact_log_line(line)
+        self.assertNotIn("password=secret", redacted)
+        self.assertNotIn("abc123", redacted)
+        self.assertNotIn("xyz987", redacted)
+        self.assertNotIn("json-secret", redacted)
+        self.assertNotIn("space secret phrase", redacted)
+        self.assertNotIn("192.0.2.10", redacted)
+        self.assertNotIn("010203", redacted)
+        self.assertIn("[REDACTED]", redacted)
+        self.assertIn("[IP-REDACTED]", redacted)
+
+    def test_log_redaction_masks_prefixed_token_and_credential_assignments(self):
+        from ops_monitoring.views import _redact_log_line
+
+        line = "session_token=session-secret id_token=id-secret db_password=db-secret service_credentials=service-secret"
+        redacted = _redact_log_line(line)
+        for secret in ("session-secret", "id-secret", "db-secret", "service-secret"):
+            with self.subTest(secret=secret):
+                self.assertNotIn(secret, redacted)
+        self.assertEqual(redacted.count("[REDACTED]"), 4)
+
+
+    def test_log_redaction_masks_text_and_named_packet_payload_fields(self):
+        from ops_monitoring.views import _redact_log_line
+
+        line = (
+            'payload="private packet contents" '
+            'packet_data=encoded-packet-bytes raw_data=raw-private-data'
+        )
+        redacted = _redact_log_line(line)
+
+        for secret in (
+            "private packet contents",
+            "encoded-packet-bytes",
+            "raw-private-data",
+        ):
+            self.assertNotIn(secret, redacted)
+        self.assertEqual(redacted.count("[REDACTED]"), 3)
+
+    def test_log_redaction_masks_underscored_api_keys_and_complete_auth_headers(self):
+        from ops_monitoring.views import _redact_log_line
+
+        raw_assignment = _redact_log_line("x_api_key=underscored-api-secret")
+        basic_header = _redact_log_line(
+            "Authorization: Basic dXNlcjpwYXNzd29yZA=="
+        )
+        cookie_header = _redact_log_line(
+            "Cookie: sessionid=session-secret; csrftoken=csrf-secret"
+        )
+
+        self.assertNotIn("underscored-api-secret", raw_assignment)
+        self.assertNotIn("dXNlcjpwYXNzd29yZA==", basic_header)
+        self.assertNotIn("session-secret", cookie_header)
+        self.assertNotIn("csrf-secret", cookie_header)
+        self.assertIn("[REDACTED]", raw_assignment)
+        self.assertIn("[REDACTED]", basic_header)
+        self.assertIn("[REDACTED]", cookie_header)
+
+        for key in ("secret_key", "signing_key", "encryption_key"):
+            with self.subTest(key=key):
+                redacted = _redact_log_line(f"{key}=sensitive-{key}")
+                self.assertNotIn(f"sensitive-{key}", redacted)
+                self.assertIn("[REDACTED]", redacted)
+
+    def test_live_event_recursively_redacts_sensitive_values_and_packet_dump(self):
+        import json
+        from ops_monitoring.views import _live_event
+
+        payload = {
+            "kind": "line",
+            "source": "network",
+            "line": [
+                "authorization=Bearer top-secret",
+                "0x0000:  4500 003c 1c46 4000 4006 0000 0000 0000",
+                "ether 00:11:22:33:44:55 > 66:77:88:99:aa:bb",
+                "remote=198.51.100.7",
+            ],
+        }
+        encoded = _live_event(payload).split("data: ", 1)[1].strip()
+        result = json.loads(encoded)
+        rendered = " ".join(result["line"])
+        for sensitive in ("top-secret", "4500", "00:11:22:33:44:55", "198.51.100.7"):
+            self.assertNotIn(sensitive, rendered)
+        self.assertIn("[PACKET-HEX-REDACTED]", rendered)
+        self.assertIn("[MAC-REDACTED]", rendered)
+        self.assertIn("[IP-REDACTED]", rendered)
+
+    def test_live_event_redacts_sensitive_json_field_values_recursively(self):
+        import json
+        from ops_monitoring.views import _live_event
+
+        payload = {
+            "kind": "line",
+            "details": {
+                "password": "field-password-secret",
+                "client_secret": "field-client-secret",
+                "x-api-key": "field-api-key-secret",
+                "session_token": "field-session-token-secret",
+                "nested": [{"refresh_token": "field-refresh-secret"}],
+                "safe_message": "ordinary diagnostic text",
+            },
+        }
+        encoded = _live_event(payload).split("data: ", 1)[1].strip()
+        result = json.loads(encoded)
+        rendered = json.dumps(result)
+        for sensitive in (
+            "field-password-secret",
+            "field-client-secret",
+            "field-api-key-secret",
+            "field-session-token-secret",
+            "field-refresh-secret",
+        ):
+            self.assertNotIn(sensitive, rendered)
+        self.assertEqual(result["details"]["password"], "[REDACTED]")
+        self.assertEqual(result["details"]["client_secret"], "[REDACTED]")
+        self.assertEqual(result["details"]["x-api-key"], "[REDACTED]")
+        self.assertEqual(result["details"]["session_token"], "[REDACTED]")
+        self.assertEqual(
+            result["details"]["nested"][0]["refresh_token"], "[REDACTED]"
+        )
+        self.assertEqual(result["details"]["safe_message"], "ordinary diagnostic text")
+
+    def test_process_group_cleanup_signals_group_after_leader_exits(self):
+        from ops_monitoring.views import _stop_process_group
+
+        process = MagicMock()
+        process.pid = 4321
+        process.poll.return_value = 0
+        process.wait.return_value = 0
+        signal = __import__("signal")
+
+        def stop_group(pid, signum):
+            if signum == 0:
+                raise ProcessLookupError
+
+        with patch("ops_monitoring.views.os.killpg", side_effect=stop_group) as killpg:
+            _stop_process_group(process)
+        self.assertEqual(
+            [call.args for call in killpg.call_args_list],
+            [(4321, signal.SIGTERM), (4321, 0)],
+        )
+
+    def test_process_group_cleanup_escalates_to_sigkill_for_surviving_children(self):
+        from ops_monitoring.views import _stop_process_group
+
+        process = MagicMock()
+        process.pid = 4321
+        process.poll.return_value = 0
+        process.wait.return_value = 0
+        signal = __import__("signal")
+
+        with patch("ops_monitoring.views.os.killpg") as killpg, patch(
+            "ops_monitoring.views.time.monotonic", side_effect=[0, 3]
+        ), patch("ops_monitoring.views.time.sleep"):
+            _stop_process_group(process, timeout=2)
+
+        self.assertEqual(
+            [call.args for call in killpg.call_args_list],
+            [
+                (4321, signal.SIGTERM),
+                (4321, 0),
+                (4321, signal.SIGKILL),
+            ],
+        )
+
+    def test_port_operation_rejects_non_object_json_body(self):
+        self.client.force_authenticate(user=self.site_admin)
+        response = self.client.post(
+            "/api/gps-monitor/ports/",
+            ["not", "an", "object"],
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_port_operation_rejects_oversized_port_and_model_ids(self):
+        self.client.force_authenticate(user=self.site_admin)
+        oversized_port = self.client.post(
+            "/api/gps-monitor/ports/",
+            {"action": "status", "port": "9" * 100},
+            format="json",
+        )
+        oversized_model = self.client.post(
+            "/api/gps-monitor/ports/",
+            {"action": "apply", "port": 9026, "device_model_id": "9" * 100},
+            format="json",
+        )
+        self.assertEqual(oversized_port.status_code, 400)
+        self.assertEqual(oversized_model.status_code, 400)
+
+
+    def test_capture_validation_rejects_oversized_and_non_ascii_ports(self):
+        from ops_monitoring.views import _validated_capture
+
+        for value in ("9" * 100, "１２５６"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    _validated_capture(value, "tcp")
 
 
 class TraccarPortManagementPermissionsTests(GPSMonitoringPermissionsTests):

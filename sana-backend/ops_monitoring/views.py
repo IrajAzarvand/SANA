@@ -4,10 +4,13 @@ import json
 import logging
 import os
 import queue
+import re
 import shutil
 import signal
 import subprocess
 import threading
+import time
+from collections.abc import Mapping
 from typing import Iterator
 
 from django.http import StreamingHttpResponse, JsonResponse
@@ -63,16 +66,144 @@ def _require_admin(request) -> None:
         raise PermissionDenied("این بخش فقط برای ادمین کل سایت مجاز است.")
 
 
+SECRET_ASSIGNMENT_RE = re.compile(r"""(?i)(?<![A-Za-z0-9])([A-Za-z0-9_.-]*(?:password|passwd|pwd|token|api[_-]?key|secret[_-]?key|signing[_-]?key|encryption[_-]?key|secret|private[_-]?key|authorization|cookie|jwt|credential)s?)(["']?)(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:Bearer\s+)?[^\s,;}]+)""")
+AUTH_HEADER_RE = re.compile(
+    r"(?i)(?<![A-Za-z0-9])([A-Za-z0-9_.-]*(?:authorization|cookie|set-cookie))\s*:\s*[^\r\n]*"
+)
+URL_CREDENTIAL_RE = re.compile(r"(?i)(https?://)[^/@\s]+:[^/@\s]+@")
+IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+PACKET_PAYLOAD_RE = re.compile(r"""(?i)(?<![A-Za-z0-9])([A-Za-z0-9_.-]*(?:payload|packet[_-]?data|raw[_-]?data|hex))(["']?)(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)""")
+HEX_DUMP_LINE_RE = re.compile(r"^\s*(?:0x)?[0-9a-f]{4,8}:\s+(?:[0-9a-f]{4}\s+){2,}", re.IGNORECASE)
+MAC_ADDRESS_RE = re.compile(r"(?i)\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b")
+
+
+def _redact_log_line(line: str) -> str:
+    value = str(line).rstrip("\r\n")
+    if HEX_DUMP_LINE_RE.match(value):
+        return "[PACKET-HEX-REDACTED]"
+    value = URL_CREDENTIAL_RE.sub(r"\1[REDACTED]@", value)
+    value = AUTH_HEADER_RE.sub(lambda match: f"{match.group(1)}: [REDACTED]", value)
+    value = SECRET_ASSIGNMENT_RE.sub(r"\1\2\3[REDACTED]", value)
+    value = PACKET_PAYLOAD_RE.sub(r"\1\2\3[REDACTED]", value)
+    value = MAC_ADDRESS_RE.sub("[MAC-REDACTED]", value)
+    return IPV4_RE.sub("[IP-REDACTED]", value)
+
+
+def _is_sensitive_stream_key(key) -> bool:
+    normalized = re.sub(r"[^a-z0-9]", "", str(key).lower())
+    # Cover common prefixed/suffixed variants such as x-api-key,
+    # session_token, id_token, db_password, and service_credentials.
+    sensitive_suffixes = (
+        "password", "passwd", "pwd", "token", "apikey", "secret",
+        "secretkey", "signingkey", "encryptionkey", "privatekey", "authorization", "cookie", "jwt",
+        "credential", "credentials",
+    )
+    return normalized in {"password", "passwd", "pwd", "token", "accesstoken",
+                          "refreshtoken", "apikey", "clientsecret", "privatekey",
+                          "secret", "authorization", "cookie", "setcookie", "jwt"} \
+        or normalized.endswith(sensitive_suffixes)
+
+
+def _redact_stream_value(value):
+    if isinstance(value, str):
+        return _redact_log_line(value)
+    if isinstance(value, dict):
+        return {
+            key: "[REDACTED]" if _is_sensitive_stream_key(key)
+            else _redact_stream_value(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact_stream_value(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_redact_stream_value(item) for item in value)
+    return value
+
+
 def _event(line: str) -> str:
-    return "data: " + json.dumps({"line": line.rstrip("\n")}, ensure_ascii=False) + "\n\n"
+    return "data: " + json.dumps({"line": _redact_log_line(line)}, ensure_ascii=False) + "\n\n"
 
 
 def _live_event(payload: dict) -> str:
-    return "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
+    return "data: " + json.dumps(_redact_stream_value(payload), ensure_ascii=False) + "\n\n"
 
+
+def _close_process_stdout(process) -> None:
+    """Close subprocess stdout when the object exposes a close method."""
+    stdout = getattr(process, "stdout", None)
+    close = getattr(stdout, "close", None)
+    if callable(close):
+        try:
+            close()
+        except OSError:
+            logger.debug("Could not close subprocess stdout", exc_info=True)
+
+def _stop_process_group(process: subprocess.Popen, timeout: float = 2) -> None:
+    """Stop a command and wait for every process in its dedicated group to exit."""
+    pid = getattr(process, "pid", None)
+    if not isinstance(pid, int) or pid <= 0:
+        if process.poll() is None:
+            try:
+                process.terminate()
+            except OSError:
+                pass
+        try:
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                process.kill()
+                process.wait(timeout=timeout)
+            except (OSError, subprocess.SubprocessError):
+                logger.warning("Could not stop process without a valid process-group id")
+        return
+
+    try:
+        os.killpg(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        try:
+            process.wait(timeout=timeout)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return
+    except OSError:
+        if process.poll() is None:
+            try:
+                process.terminate()
+            except OSError:
+                pass
+
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        pass
+    except (OSError, subprocess.SubprocessError):
+        logger.warning("Could not wait for process-group leader %s", pid)
+
+    # wait() only reaps the group leader. Keep checking the process group so a
+    # surviving sudo/helper child cannot outlive a disconnected SSE client.
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            os.killpg(pid, 0)
+        except ProcessLookupError:
+            break
+        except OSError:
+            break
+        if time.monotonic() >= deadline:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except (ProcessLookupError, OSError):
+                pass
+            break
+        time.sleep(0.05)
+
+    try:
+        process.wait(timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        logger.warning("Could not fully reap process-group leader %s", pid)
 
 def _validated_capture(port_value: str, protocol_value: str) -> tuple[int, str]:
-    if not port_value.isdigit():
+    if not port_value.isascii() or len(port_value) > 5 or not port_value.isdigit():
         raise ValueError("شماره پورت باید عددی باشد.")
     port = int(port_value)
     if not 1024 <= port <= 65535:
@@ -163,37 +294,7 @@ class LiveLogStreamView(APIView):
                         processes.append(process)
                         disconnected_before_registration = stop_event.is_set()
                     if disconnected_before_registration:
-                        try:
-                            os.killpg(process.pid, signal.SIGTERM)
-                        except ProcessLookupError:
-                            pass
-                        except OSError:
-                            try:
-                                process.terminate()
-                            except OSError:
-                                pass
-                        try:
-                            process.wait(timeout=2)
-                        except subprocess.TimeoutExpired:
-                            try:
-                                os.killpg(process.pid, signal.SIGKILL)
-                            except (ProcessLookupError, OSError):
-                                try:
-                                    process.kill()
-                                except OSError:
-                                    pass
-                            try:
-                                process.wait(timeout=2)
-                            except (OSError, subprocess.SubprocessError):
-                                logger.warning(
-                                    "Could not fully stop disconnected live log source %s",
-                                    source,
-                                )
-                        except (OSError, subprocess.SubprocessError):
-                            logger.warning(
-                                "Could not stop disconnected live log source %s",
-                                source,
-                            )
+                        _stop_process_group(process, timeout=2)
                         return
                     publish({"kind": "status", "source": source, "status": "live"})
                     assert process.stdout is not None
@@ -203,7 +304,7 @@ class LiveLogStreamView(APIView):
                         publish({
                             "kind": "line",
                             "source": source,
-                            "line": line.rstrip("\r\n"),
+                            "line": _redact_log_line(line.rstrip("\r\n")),
                         })
                     return_code = process.wait()
                     if not stop_event.is_set():
@@ -224,43 +325,13 @@ class LiveLogStreamView(APIView):
                     # Normal browser disconnect cleanup is handled by the stream
                     # generator; this path covers a reader failing while SSE lives.
                     if process is not None and not stop_event.is_set():
-                        try:
-                            if process.poll() is None:
-                                try:
-                                    os.killpg(process.pid, signal.SIGTERM)
-                                except ProcessLookupError:
-                                    pass
-                                except OSError:
-                                    try:
-                                        process.terminate()
-                                    except OSError:
-                                        pass
-                                try:
-                                    process.wait(timeout=2)
-                                except subprocess.TimeoutExpired:
-                                    try:
-                                        os.killpg(process.pid, signal.SIGKILL)
-                                    except (ProcessLookupError, OSError):
-                                        try:
-                                            process.kill()
-                                        except OSError:
-                                            pass
-                                    try:
-                                        process.wait(timeout=2)
-                                    except (OSError, subprocess.SubprocessError):
-                                        pass
-                        except (OSError, subprocess.SubprocessError):
-                            logger.warning("Could not fully stop failed live log source %s", source)
+                        _stop_process_group(process, timeout=2)
                     publish({
                         "kind": "status", "source": source, "status": "error",
                         "message": "اجرای منبع لاگ ممکن نشد؛ مجوزها و نصب ابزار را بررسی کنید.",
                     })
                 finally:
-                    if process is not None and process.stdout is not None:
-                        try:
-                            process.stdout.close()
-                        except OSError:
-                            pass
+                    _close_process_stdout(process)
 
             for source, command in commands.items():
                 thread = threading.Thread(
@@ -284,33 +355,7 @@ class LiveLogStreamView(APIView):
                 with process_lock:
                     active_processes = list(processes)
                 for process in active_processes:
-                    if process.poll() is None:
-                        try:
-                            # Each reader owns a process group so sudo/tcpdump children
-                            # are also stopped when the browser disconnects.
-                            os.killpg(process.pid, signal.SIGTERM)
-                        except ProcessLookupError:
-                            pass
-                        except OSError:
-                            try:
-                                process.terminate()
-                            except OSError:
-                                pass
-                for process in active_processes:
-                    try:
-                        process.wait(timeout=2)
-                    except subprocess.TimeoutExpired:
-                        try:
-                            os.killpg(process.pid, signal.SIGKILL)
-                        except (ProcessLookupError, OSError):
-                            try:
-                                process.kill()
-                            except OSError:
-                                pass
-                        try:
-                            process.wait(timeout=2)
-                        except (OSError, subprocess.SubprocessError):
-                            pass
+                    _stop_process_group(process, timeout=2)
                 for thread in threads:
                     thread.join(timeout=0.25)
 
@@ -334,6 +379,8 @@ class TraccarPortOperationView(APIView):
 
     def post(self, request):
         _require_admin(request)
+        if not isinstance(request.data, Mapping):
+            return JsonResponse({"detail": "بدنهٔ درخواست باید یک شیء JSON باشد."}, status=400)
         action = str(request.data.get("action", "")).strip().lower()
 
         # API connectivity is independent of a listening-port selection. This is
@@ -349,8 +396,8 @@ class TraccarPortOperationView(APIView):
                     yield _event(f"موقعیت‌های فعلی برگشتی از API: {len(positions)}")
                     yield _event("آزمون API با موفقیت پایان یافت.")
                 except TraccarAPIError as exc:
-                    logger.info("Traccar API connectivity test failed: %s", exc)
-                    yield _event(f"آزمون API ناموفق بود: {exc}")
+                    logger.info("Traccar API connectivity test failed: %s", type(exc).__name__)
+                    yield _event("آزمون API ناموفق بود؛ جزئیات حساس در خروجی نمایش داده نمی‌شود.")
                 except Exception:
                     logger.exception("Unexpected error during Traccar API connectivity test")
                     yield _event("آزمون API به دلیل خطای داخلی بک‌اند متوقف شد؛ جزئیات در لاگ سرویس ثبت شده است.")
@@ -368,7 +415,7 @@ class TraccarPortOperationView(APIView):
             port = CAPTURE_TEST_PORT
         else:
             raw_port = str(request.data.get("port", "")).strip()
-            if not raw_port.isdigit():
+            if len(raw_port) > 5 or not raw_port.isascii() or not raw_port.isdigit():
                 return JsonResponse({"detail": "شماره پورت باید عددی باشد."}, status=400)
             port = int(raw_port)
             if not 1024 <= port <= 65535:
@@ -377,7 +424,7 @@ class TraccarPortOperationView(APIView):
         command = ["sudo", "-n", self.helper]
         if action == "apply":
             raw_model_id = str(request.data.get("device_model_id", "")).strip()
-            if not raw_model_id.isdigit():
+            if not raw_model_id.isascii() or not raw_model_id.isdigit() or len(raw_model_id) > 19 or int(raw_model_id) > 2**63 - 1:
                 return JsonResponse({"detail": "برای تعیین خودکار تنظیم Traccar، مدل دستگاه را انتخاب کنید."}, status=400)
             model = DeviceModel.objects.filter(
                 pk=int(raw_model_id),
@@ -413,7 +460,7 @@ class TraccarPortOperationView(APIView):
                 yield _event(f"شروع عملیات «{action}» برای پورت {port}")
                 process = subprocess.Popen(
                     safe_command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, bufsize=1, close_fds=True,
+                    text=True, bufsize=1, close_fds=True, start_new_session=True,
                 )
                 assert process.stdout is not None
                 for line in process.stdout:
@@ -447,12 +494,9 @@ class TraccarPortOperationView(APIView):
                 logger.warning("Traccar port operation failed: %s", exc)
                 yield _event("اجرای عملیات ممکن نشد؛ نصب واسط مدیریتی و مجوز sudo را بررسی کنید.")
             finally:
-                if process is not None and process.poll() is None:
-                    process.terminate()
-                    try:
-                        process.wait(timeout=2)
-                    except Exception:
-                        process.kill()
+                if process is not None:
+                    _stop_process_group(process, timeout=2)
+                    _close_process_stdout(process)
 
         response = StreamingHttpResponse(generate(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache, no-transform"
@@ -489,7 +533,7 @@ class TraccarCaptureLogView(APIView):
                 process = subprocess.Popen(
                     [sudo, "-n", self.helper, "capture-tail", str(port)],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, bufsize=1, close_fds=True,
+                    text=True, bufsize=1, close_fds=True, start_new_session=True,
                 )
                 assert process.stdout is not None
                 for line in process.stdout:
@@ -498,18 +542,9 @@ class TraccarCaptureLogView(APIView):
                 logger.warning("Could not stream raw GPS capture for port %s: %s", port, exc)
                 yield _event("خواندن لاگ زنده ممکن نشد؛ نصب helper و مجوز sudo را بررسی کنید.")
             finally:
-                if process is not None and process.poll() is None:
-                    try:
-                        process.terminate()
-                        process.wait(timeout=3)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.wait(timeout=2)
-                    except OSError:
-                        logger.warning(
-                            "Could not terminate capture-tail process for port %s",
-                            port,
-                        )
+                if process is not None:
+                    _stop_process_group(process, timeout=3)
+                    _close_process_stdout(process)
         response = StreamingHttpResponse(generate(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache, no-transform"
         response["X-Accel-Buffering"] = "no"
