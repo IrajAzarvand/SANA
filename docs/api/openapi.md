@@ -65,7 +65,7 @@ python manage.py spectacular --file schema.yml --validate
 
 ## قرارداد پاسخ خطا
 
-پاسخ‌های موفق تغییری نکرده‌اند و بدنه هر endpoint همان ساختار قبلی را حفظ می‌کند. برای تمام پاسخ‌های خطای JSON در مسیرهای `/api/`، چه از exception handler و چه از پاسخ‌های مستقیم Viewها، متادیتای استاندارد زیر به بدنه افزوده می‌شود:
+پاسخ‌های موفق تغییری نکرده‌اند و بدنه هر endpoint همان ساختار قبلی را حفظ می‌کند. تمام پاسخ‌های خطا در مسیرهای `/api/` به JSON یکدست تبدیل می‌شوند؛ این شامل exception handler، پاسخ‌های مستقیم Viewها و خطاهای سطح Django مانند مسیر API ناموجود است:
 
 - `error_code`: کد ماشینی خطا برای منطق برنامه؛ مانند `validation_error`، `not_authenticated` یا `permission_denied`
 - `error_message`: پیام عمومی و قابل نمایش به کاربر
