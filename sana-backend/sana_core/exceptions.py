@@ -72,6 +72,12 @@ def api_exception_handler(exc, context):
         # Older clients keep receiving the exact field keys they received before.
         payload["errors"] = original_data
         code = "validation_error"
+    elif response.status_code >= 500:
+        # Even explicitly raised server-side APIException instances must not
+        # expose internal details to API consumers.
+        message = _fallback_message(response.status_code)
+        payload["detail"] = message
+        code = "server_error"
     else:
         detail = payload.get("detail")
         message = detail if isinstance(detail, str) and detail.strip() else _fallback_message(
