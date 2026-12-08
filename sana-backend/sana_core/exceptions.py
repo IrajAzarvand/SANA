@@ -1,17 +1,10 @@
 """Consistent, backward-compatible error responses for the SANA REST API."""
 
 from collections.abc import Mapping
-import logging
-
 from rest_framework.exceptions import ValidationError
-from rest_framework.response import Response
-from rest_framework.views import (
-    exception_handler as drf_exception_handler,
-    set_rollback,
-)
+from rest_framework.views import exception_handler as drf_exception_handler
 
 
-logger = logging.getLogger("sana.api")
 VALIDATION_MESSAGE = "داده‌های ارسال‌شده معتبر نیست."
 
 STATUS_MESSAGES = {
@@ -92,30 +85,13 @@ def normalize_api_error_payload(status_code, original_data, exc=None):
 
 
 def api_exception_handler(exc, context):
-    """Add consistent metadata to DRF exceptions and safely handle unknown ones."""
+    """Add consistent metadata to DRF-managed exceptions."""
     response = drf_exception_handler(exc, context)
     if response is None:
-        # Keep the traceback in server logs, but never send exception internals
-        # to an API consumer. Roll back any request transaction before returning.
-        request = context.get("request") if context else None
-        logger.exception(
-            "Unhandled API exception",
-            extra={
-                "api_path": getattr(request, "path", ""),
-                "api_method": getattr(request, "method", ""),
-                "exception_type": type(exc).__name__,
-            },
-        )
-        set_rollback()
-        message = _fallback_message(500)
-        return Response(
-            {
-                "detail": message,
-                "error_code": "server_error",
-                "error_message": message,
-            },
-            status=500,
-        )
+        # Preserve Django's exception propagation, logging and transaction
+        # rollback semantics. APIErrorResponseMiddleware sanitizes the final
+        # Django 500 response before it reaches an API consumer.
+        return None
 
     response.data = normalize_api_error_payload(
         response.status_code,
