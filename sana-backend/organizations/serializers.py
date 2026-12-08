@@ -1033,11 +1033,11 @@ class SubscriptionListSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_overdue_balance(self, obj):
-        return _subscription_due_balances(obj)[0]
+        return str(_subscription_due_balances(obj)[0])
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_future_due_balance(self, obj):
-        return _subscription_due_balances(obj)[1]
+        return str(_subscription_due_balances(obj)[1])
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_unallocated_credit(self, obj):
@@ -1045,7 +1045,7 @@ class SubscriptionListSerializer(serializers.ModelSerializer):
         from decimal import Decimal
         receipts = obj.payments.aggregate(value=Sum('amount'))['value'] or Decimal('0')
         allocations = SubscriptionPaymentAllocation.objects.filter(payment__subscription=obj).aggregate(value=Sum('amount'))['value'] or Decimal('0')
-        return max(receipts - allocations, Decimal('0'))
+        return str(max(receipts - allocations, Decimal('0')))
 
 
 # ═══════════════════════════════════════════════
