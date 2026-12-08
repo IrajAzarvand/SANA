@@ -3,6 +3,7 @@ import { formatJalaliDateTime, formatTehranDateTimeLocal, tehranDateTimeToISOStr
 import { calculateReportMovementStats, isReportPointMoving } from '../utils/reportMovementStats';
 import { Activity, CalendarClock, ChevronLeft, ChevronRight, CircleAlert, Download, Gauge, Play, Search, SkipBack, SkipForward } from 'lucide-react';
 import apiClient from '../api/client';
+import { getApiErrorMessage } from '../utils/apiErrorMessage.js';
 import { TRACCAR_ATTRIBUTE_LABELS as attributeLabels } from '../utils/traccarAttributes';
 import JalaliDatePicker from './JalaliDatePicker';
 import LiveDeviceMap from '../../../sana-map/src/LiveDeviceMap';
@@ -347,7 +348,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       if (pointsById.size === 0) setNotice('در این بازه نقطه مکانی معتبر ثبت نشده است.');
     } catch (err) {
       if (requestId === historyRequestIdRef.current) {
-        setError(err.response?.data?.detail || err.message || 'دریافت تاریخچه دستگاه ناموفق بود.');
+        setError(getApiErrorMessage(err));
       }
     } finally {
       if (requestId === historyRequestIdRef.current) setLoadingHistory(false);
