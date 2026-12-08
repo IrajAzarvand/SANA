@@ -4,11 +4,19 @@ Run only against the dedicated CI database:
     python manage.py shell < scripts/seed_e2e_users.py
 """
 from datetime import timedelta
+import os
 
+from django.conf import settings
+from django.db import connection
 from django.utils import timezone
 
 from accounts.models import User
 from organizations.models import Branch, Organization, Subscription
+
+if os.environ.get("SANA_E2E_ALLOW_SEED") != "1":
+    raise RuntimeError("E2E seed refused: explicit SANA_E2E_ALLOW_SEED=1 is required.")
+if connection.settings_dict["NAME"] != "sana_e2e" or not settings.DEBUG:
+    raise RuntimeError("E2E seed is restricted to the disposable DEBUG sana_e2e database.")
 
 E2E_PASSWORD = "E2E-Test-Only-Password-123!"
 today = timezone.localdate()
