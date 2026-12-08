@@ -183,6 +183,13 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.get_by_role("button", name="تنظیمات سامانه", exact=True).click()
         interval = page.get_by_label("فاصله زمانی (ثانیه)")
         interval.wait_for(state="visible", timeout=10000)
+        page.wait_for_function(
+            """() => {
+                const input = document.getElementById("map-refresh-interval");
+                return Boolean(input && !input.disabled && input.value === "15");
+            }""",
+            timeout=10000,
+        )
         self.assertEqual(interval.input_value(), "15")
 
     def exercise_subscription_wizard(self, page):
