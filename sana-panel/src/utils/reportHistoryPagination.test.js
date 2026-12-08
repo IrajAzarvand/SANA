@@ -17,7 +17,8 @@ test('rejects a repeated history cursor before another page request', () => {
   rememberReportHistoryCursor(cursor, seen);
   assert.throws(
     () => rememberReportHistoryCursor(cursor, seen),
-    /نشانگر صفحه‌بندی تاریخچه تکراری است/,
+    (error) => error.code === 'REPORT_HISTORY_CURSOR_INVALID'
+      && /نشانگر صفحه‌بندی تاریخچه تکراری است/.test(error.message),
   );
 });
 
