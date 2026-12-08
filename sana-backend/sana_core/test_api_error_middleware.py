@@ -45,13 +45,15 @@ class APIErrorResponseMiddlewareTests(SimpleTestCase):
 
     def test_sanitizes_json_server_errors(self):
         request = self.factory.post("/api/example/")
-        response = JsonResponse({"detail": "database password leaked"}, status=500)
+        response = JsonResponse({"detail": "database password leaked", "debug": "private traceback", "traceback": "internal stack"}, status=500)
 
         result = self.middleware.process_response(request, response)
         data = self.payload(result)
 
         self.assertEqual(data["error_code"], "server_error")
         self.assertNotIn("database password", result.content.decode())
+        self.assertNotIn("private traceback", result.content.decode())
+        self.assertNotIn("internal stack", result.content.decode())
         self.assertEqual(
             data["error_message"],
             "خطای داخلی سرور رخ داد؛ لطفاً کمی بعد دوباره تلاش کنید.",
