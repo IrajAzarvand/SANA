@@ -189,6 +189,13 @@ class OrganizationViewSet(viewsets.ModelViewSet):
 
     def get_serializer_class(self):
         if (
+            getattr(self, 'swagger_fake_view', False)
+            and self.action in ['update', 'partial_update']
+        ):
+            # Schema generation has no authenticated role; expose the full
+            # site-admin contract while runtime role checks remain unchanged.
+            return OrganizationSerializer
+        if (
             self.action in ['update', 'partial_update']
             and not getattr(self.request.user, 'is_site_admin', False)
         ):
