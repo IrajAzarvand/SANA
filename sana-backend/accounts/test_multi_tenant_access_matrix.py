@@ -202,6 +202,7 @@ class OrganizationTenantQueryIsolationTests(TestCase):
             f'/api/drivers/{self.foreign_driver.pk}/',
             f'/api/driver-vehicle-assignments/{self.foreign_assignment.pk}/',
             f'/api/devices/{self.foreign_device.pk}/',
+            f'/api/devices/{self.foreign_company_device.pk}/',
         )
         for path in cases:
             with self.subTest(path=path):
