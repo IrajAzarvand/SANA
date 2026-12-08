@@ -1010,7 +1010,10 @@ class SubscriptionListSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_total_payment_amount(self, obj):
-        return sum((payment.amount or 0) for payment in obj.payments.all())
+        return sum(
+            (payment.amount or Decimal('0') for payment in obj.payments.all()),
+            Decimal('0'),
+        )
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_paid_payment_amount(self, obj):
