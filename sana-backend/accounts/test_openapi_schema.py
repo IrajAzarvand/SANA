@@ -17,20 +17,39 @@ class OpenAPISchemaTests(APITestCase):
         paths = schema['paths']
         self.assertIn('users', paths['/api/users/']['get']['tags'])
         self.assertIn('auth', paths['/api/auth/login/']['post']['tags'])
-        for path in (
-            '/api/auth/login/',
-            '/api/users/',
-            '/api/organizations/',
-            '/api/branches/',
-            '/api/subscriptions/',
-            '/api/vehicles/',
-            '/api/devices/',
-            '/api/drivers/',
-            '/api/dashboard/stats/',
-            '/api/site-settings/',
-        ):
+        expected_operations = {
+            '/api/auth/login/': ('post',),
+            '/api/users/': ('get', 'post'),
+            '/api/organizations/': ('get', 'post'),
+            '/api/branches/': ('get', 'post'),
+            '/api/subscriptions/': ('get', 'post'),
+            '/api/vehicles/': ('get', 'post'),
+            '/api/devices/': ('get', 'post'),
+            '/api/drivers/': ('get', 'post'),
+            '/api/dashboard/stats/': ('get',),
+            '/api/dashboard/admin-overview/': ('get',),
+            '/api/site-settings/': ('get', 'patch'),
+            '/api/gps-monitor/logs/': ('get',),
+            '/api/gps-monitor/ports/': ('post',),
+            '/api/gps-monitor/ports/capture/{port}/': ('get',),
+        }
+        for path, methods in expected_operations.items():
             with self.subTest(path=path):
                 self.assertIn(path, paths)
+                for method in methods:
+                    self.assertIn(
+                        method,
+                        paths[path],
+                        f'{method.upper()} {path} must have an OpenAPI operation.',
+                    )
+
+        http_methods = {'get', 'post', 'put', 'patch', 'delete', 'options', 'head'}
+        for path, path_item in paths.items():
+            with self.subTest(path=path):
+                self.assertTrue(
+                    http_methods.intersection(path_item),
+                    f'{path} must not be emitted as an empty OpenAPI path item.',
+                )
 
     def test_schema_documents_bearer_authentication(self):
         response = self.client.get(
