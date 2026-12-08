@@ -29,6 +29,7 @@ import { formatJalaliDateTime, nextGregorianDate, toJalali, toPersianDigits, tod
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchAllPages } from '../utils/fetchAllPages';
 import { paymentChangeFieldLabels, paymentChangeDateFields, formatPaymentChangeFieldValue } from '../utils/paymentChangeFields';
+import { getApiErrorMessages } from '../utils/apiErrorMessage.js';
 
 const statusMap = {
   active:    { label: 'فعال',          variant: 'success' },
@@ -268,9 +269,7 @@ export default function SubscriptionDetail() {
       refetch();
     } catch (err) {
       console.error('Error modifying contract:', err);
-      const msg = err.response?.data
-        ? Object.entries(err.response.data).map(([k, v]) => `${k}: ${Array.isArray(v) ? v[0] : v}`).join('\n')
-        : 'خطا در ویرایش قرارداد';
+      const msg = getApiErrorMessages(err).join('\n');
       setActionError(msg);
     } finally {
       setSaving(false);
@@ -454,9 +453,7 @@ export default function SubscriptionDetail() {
       refetch();
     } catch (err) {
       console.error('Error renewing:', err);
-      const msg = err.response?.data
-        ? Object.entries(err.response.data).map(([k, v]) => `${k}: ${Array.isArray(v) ? v[0] : v}`).join('\n')
-        : 'خطا در تمدید قرارداد';
+      const msg = getApiErrorMessages(err).join('\n');
       setActionError(msg);
     } finally {
       setSaving(false);
@@ -536,9 +533,7 @@ export default function SubscriptionDetail() {
       refetch();
     } catch (err) {
       console.error('Error adding device:', err);
-      const msg = err.response?.data
-        ? Object.entries(err.response.data).map(([k, v]) => `${k}: ${Array.isArray(v) ? v[0] : v}`).join('\n')
-        : 'خطا در افزودن دستگاه';
+      const msg = getApiErrorMessages(err).join('\n');
       setActionError(msg);
     } finally {
       setSaving(false);
@@ -585,9 +580,7 @@ export default function SubscriptionDetail() {
       refetch();
     } catch (err) {
       console.error('Error adding payment:', err);
-      const msg = err.response?.data
-        ? Object.entries(err.response.data).map(([k, v]) => `${k}: ${Array.isArray(v) ? v[0] : v}`).join('\n')
-        : 'خطا در افزودن پرداخت';
+      const msg = getApiErrorMessages(err).join('\n');
       setActionError(msg);
     } finally {
       setSaving(false);
@@ -649,9 +642,7 @@ export default function SubscriptionDetail() {
       setPlanRevisionModalOpen(false);
       refetch();
     } catch (err) {
-      const msg = err.response?.data
-        ? Object.entries(err.response.data).map(([key, value]) => `${key}: ${Array.isArray(value) ? value[0] : value}`).join('\n')
-        : 'خطا در بازتنظیم برنامه اقساط';
+      const msg = getApiErrorMessages(err).join('\n');
       setActionError(msg);
     } finally {
       setSaving(false);
@@ -683,9 +674,7 @@ export default function SubscriptionDetail() {
       setAllocationPaymentId(null);
       refetch();
     } catch (err) {
-      const msg = err.response?.data
-        ? Object.entries(err.response.data).map(([key, value]) => `${key}: ${Array.isArray(value) ? value[0] : value}`).join('\n')
-        : 'خطا در تخصیص اعتبار';
+      const msg = getApiErrorMessages(err).join('\n');
       setActionError(msg);
     } finally {
       setSaving(false);
