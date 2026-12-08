@@ -36,7 +36,8 @@ Authorization: Bearer <access-token>
 | قرارداد و مالی | `/api/subscriptions/`, `/api/subscription-devices/`, `/api/subscription-payments/` | قراردادها، دستگاه‌های قرارداد و پرداخت |
 | ناوگان | `/api/vehicle-types/`, `/api/vehicles/`, `/api/drivers/` | انواع وسیله، خودرو و راننده |
 | دستگاه‌ها | `/api/device-models/`, `/api/devices/` | مدل، دستگاه و عملیات مرتبط |
-| تاریخچه دستگاه | مسیرهای `/api/device-*-history/` و مسیرهای lifecycle/operation | تاریخچه و رویدادهای چرخه عمر |
+| هشدارها و گزارش GPS | `/api/devices/alerts/`, `/api/devices/alert-preferences/`, `/api/devices/report-history/`, `/api/devices/map-positions/` | هشدارهای شخصی، تاریخچه گزارش و موقعیت‌های نقشه؛ داده خام و موقعیت زنده همچنان از Traccar دریافت می‌شود |
+| تاریخچه چرخه عمر دستگاه | `/api/device-lifecycle-events/`, `/api/device-replacement-relations/`, `/api/device-operations/`, `/api/device-ownership-history/`, `/api/device-customer-access-history/` | تاریخچه و رویدادهای چرخه عمر و دسترسی دستگاه |
 | داشبورد | `/api/dashboard/` | آمار متناسب با نقش |
 | تنظیمات | `/api/site-settings/` | تنظیمات سامانه |
 | پایش GPS | `/api/gps-monitor/` و گزارش‌های دستگاه | پایش عملیاتی و گزارش‌های مرتبط |
