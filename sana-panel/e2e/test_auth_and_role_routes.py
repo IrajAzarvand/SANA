@@ -319,7 +319,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         driver_inputs.nth(1).fill("آزمون")
         driver_inputs.nth(3).fill("09123456780")
         driver_inputs.nth(4).fill("E2E-UI-DRIVER-01")
-        dialog.locator("select").nth(1).select_option(label=branch_name)
+        self.select_branch_in_dialog(page, dialog, 1, branch_name)
         dialog.get_by_role("button", name="ذخیره", exact=True).click()
         dialog.wait_for(state="hidden", timeout=10000)
         page.get_by_text("راننده آزمون", exact=True).wait_for(
