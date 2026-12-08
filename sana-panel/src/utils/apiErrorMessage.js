@@ -43,8 +43,8 @@ function validationMessage(data) {
     ].includes(key)),
   );
   return firstMessage(fieldPayload)
-    || firstMessage(data.error_message)
     || firstMessage(data.detail)
+    || firstMessage(data.error_message)
     || firstMessage(data.message);
 }
 
