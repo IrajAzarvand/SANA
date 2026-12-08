@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getApiErrorMessage } from './apiErrorMessage.js';
+import { getApiErrorMessage, getApiErrorMessages } from './apiErrorMessage.js';
 
 test('maps authorization and missing-resource responses to Persian messages', () => {
   assert.match(getApiErrorMessage({ response: { status: 403 } }), /دسترسی ندارید/);
@@ -63,4 +63,26 @@ test('uses a safe fallback for unknown errors and never stringifies objects', ()
     getApiErrorMessage({ response: { data: { detail: { field: { nested: true } } } } }),
     /\[object Object\]/,
   );
+});
+
+test('returns all field errors without treating metadata as form fields', () => {
+  const error = {
+    response: {
+      status: 400,
+      data: {
+        error_code: 'validation_error',
+        error_message: 'داده‌های ارسال‌شده معتبر نیست.',
+        errors: {
+          code: ['کد شرکت تکراری است.'],
+          mobile: ['شماره همراه نامعتبر است.'],
+          non_field_errors: ['اطلاعات با هم سازگار نیستند.'],
+        },
+      },
+    },
+  };
+  assert.deepEqual(getApiErrorMessages(error), [
+    'code: کد شرکت تکراری است.',
+    'mobile: شماره همراه نامعتبر است.',
+    'اطلاعات با هم سازگار نیستند.',
+  ]);
 });
