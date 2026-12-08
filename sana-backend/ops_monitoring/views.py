@@ -16,6 +16,8 @@ from typing import Iterator
 from django.http import StreamingHttpResponse, JsonResponse
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.exceptions import PermissionDenied
 
 from accounts.permissions import IsSiteAdmin
@@ -226,6 +228,13 @@ class LiveLogStreamView(APIView):
             return JSONRenderer(), "application/json"
         return super().perform_content_negotiation(request, force)
 
+    @extend_schema(
+        parameters=[
+            OpenApiParameter('capture_port', OpenApiTypes.INT, required=False, description='پورت مورد پایش شبکه'),
+            OpenApiParameter('capture_protocol', OpenApiTypes.STR, required=False, description='tcp، udp یا both'),
+        ],
+        responses={(200, 'text/event-stream'): OpenApiTypes.STR, 400: OpenApiTypes.OBJECT},
+    )
     def get(self, request):
         _require_admin(request)
 
@@ -377,6 +386,10 @@ class TraccarPortOperationView(APIView):
             return JSONRenderer(), "application/json"
         return super().perform_content_negotiation(request, force)
 
+    @extend_schema(
+        request=OpenApiTypes.OBJECT,
+        responses={(200, 'text/event-stream'): OpenApiTypes.STR, 400: OpenApiTypes.OBJECT},
+    )
     def post(self, request):
         _require_admin(request)
         if not isinstance(request.data, Mapping):
@@ -515,6 +528,9 @@ class TraccarCaptureLogView(APIView):
             return JSONRenderer(), "application/json"
         return super().perform_content_negotiation(request, force)
 
+    @extend_schema(
+        responses={(200, 'text/event-stream'): OpenApiTypes.STR, 400: OpenApiTypes.OBJECT},
+    )
     def get(self, request, port: int):
         _require_admin(request)
         if int(port) != CAPTURE_TEST_PORT:
