@@ -374,6 +374,35 @@ class GPSMonitoringPermissionsTests(TestCase):
         self.assertIn("[MAC-REDACTED]", rendered)
         self.assertIn("[IP-REDACTED]", rendered)
 
+    def test_live_event_redacts_sensitive_json_field_values_recursively(self):
+        import json
+        from ops_monitoring.views import _live_event
+
+        payload = {
+            "kind": "line",
+            "details": {
+                "password": "field-password-secret",
+                "client_secret": "field-client-secret",
+                "nested": [{"refresh_token": "field-refresh-secret"}],
+                "safe_message": "ordinary diagnostic text",
+            },
+        }
+        encoded = _live_event(payload).split("data: ", 1)[1].strip()
+        result = json.loads(encoded)
+        rendered = json.dumps(result)
+        for sensitive in (
+            "field-password-secret",
+            "field-client-secret",
+            "field-refresh-secret",
+        ):
+            self.assertNotIn(sensitive, rendered)
+        self.assertEqual(result["details"]["password"], "[REDACTED]")
+        self.assertEqual(result["details"]["client_secret"], "[REDACTED]")
+        self.assertEqual(
+            result["details"]["nested"][0]["refresh_token"], "[REDACTED]"
+        )
+        self.assertEqual(result["details"]["safe_message"], "ordinary diagnostic text")
+
     def test_process_group_cleanup_signals_descendants_even_after_leader_exits(self):
         from ops_monitoring.views import _stop_process_group
 
