@@ -113,6 +113,24 @@ class OpenAPISchemaTests(APITestCase):
                     schema, item['properties'][field]
                 )
                 self.assertEqual(property_schema['type'], expected_type)
+
+        subscription_device_item = self._list_item_schema(
+            schema, '/api/subscription-devices/'
+        )
+        replacement_relation = self._resolve_schema(
+            schema, subscription_device_item['properties']['replacement_relation']
+        )
+        self.assertEqual(
+            set(replacement_relation['properties']),
+            {
+                'direction', 'label', 'replacement_type', 'replacement_type_display',
+                'replacement_date', 'replacement_start_date', 'replacement_end_date',
+                'related_device_id', 'related_device_imei', 'related_device_model',
+                'related_device_sim', 'related_device_status',
+                'related_device_status_display',
+            },
+        )
+
         device_schema = item_schemas['/api/devices/']
         self.assertEqual(
             self._resolve_schema(
