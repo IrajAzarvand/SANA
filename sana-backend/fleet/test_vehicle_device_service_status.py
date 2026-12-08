@@ -183,6 +183,63 @@ class VehicleDeviceServiceStatusTests(TestCase):
             'active',
         )
 
+    def test_vehicle_detail_shows_installed_device_imei_for_organization_customer(self):
+        vehicle = self.make_vehicle(
+            '76الف706', organization=self.organization, branch=self.branch,
+        )
+        device = self.attach_organization_device(vehicle, '860000000007107')
+
+        self.client.force_authenticate(user=self.main_user)
+        response = self.client.get(f'/api/vehicles/{vehicle.pk}/')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['device_imei'], device.imei)
+
+    def test_vehicle_detail_shows_installed_device_imei_for_personal_customer(self):
+        today = timezone.localdate()
+        vehicle = self.make_vehicle('77الف707', owner_user=self.personal_user)
+        device = Device.objects.create(
+            imei='860000000007108',
+            owner_user=self.personal_user,
+            vehicle=vehicle,
+            management_status='installed',
+        )
+        subscription = Subscription.objects.create(
+            contract_number='VEH-SERVICE-PERSONAL-002',
+            customer_type='personal',
+            user=self.personal_user,
+            start_date=today - timedelta(days=5),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=device,
+            start_date=subscription.start_date,
+            end_date=subscription.end_date,
+            assigned_at=timezone.now() - timedelta(minutes=2),
+        )
+
+        self.client.force_authenticate(user=self.personal_user)
+        response = self.client.get(f'/api/vehicles/{vehicle.pk}/')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['device_imei'], device.imei)
+
+    def test_vehicle_detail_does_not_show_archived_attached_device_imei(self):
+        vehicle = self.make_vehicle(
+            '78الف708', organization=self.organization, branch=self.branch,
+        )
+        device = self.attach_organization_device(vehicle, '860000000007109')
+        device.is_archived = True
+        device.save(update_fields=['is_archived'])
+
+        self.client.force_authenticate(user=self.main_user)
+        response = self.client.get(f'/api/vehicles/{vehicle.pk}/')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIsNone(response.data['device_imei'])
+
     def test_vehicle_without_any_attached_device_is_reported_as_none(self):
         vehicle = self.make_vehicle(
             '75الف705', organization=self.organization, branch=self.branch,
