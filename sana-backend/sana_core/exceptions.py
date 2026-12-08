@@ -71,9 +71,7 @@ def normalize_api_error_payload(status_code, original_data, exc=None):
         status_code == 400 and "detail" not in payload
     ):
         message = VALIDATION_MESSAGE
-        # Preserve the original field keys and expose the complete structure
-        # under errors for newer clients.
-        payload["errors"] = original_data
+        # Keep the original field-error body exactly as older clients expect.
         code = "validation_error"
     elif "error_code" in payload and "error_message" in payload:
         return payload
