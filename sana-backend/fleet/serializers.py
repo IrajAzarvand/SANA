@@ -285,7 +285,10 @@ class VehicleSerializer(serializers.ModelSerializer):
         else:
             devices = obj.devices.all()
 
-        device = devices.filter(management_status='active').order_by('-updated_at', '-id').first()
+        device = devices.filter(
+            is_archived=False,
+            management_status__in=('active', 'installed'),
+        ).order_by('-updated_at', '-id').first()
         return device.imei if device else None
 
     def validate(self, attrs):
