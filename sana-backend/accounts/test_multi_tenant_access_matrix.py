@@ -208,6 +208,17 @@ class OrganizationTenantQueryIsolationTests(TestCase):
                 self.assertEqual(self.client.get(path).status_code, 404)
 
     def test_own_tenant_records_remain_visible_after_foreign_filter_attempts(self):
+        organizations = self.client.get('/api/organizations/')
+        self.assertEqual(organizations.status_code, 200, organizations.data)
+        self.assertEqual(
+            {row['id'] for row in response_rows(organizations)},
+            {self.organization.pk},
+        )
+        self.assertEqual(
+            self.client.get(f'/api/organizations/{self.organization.pk}/').status_code,
+            200,
+        )
+
         own_cases = (
             ('/api/branches/', self.branch.pk),
             ('/api/subscriptions/', self.subscription.pk),
