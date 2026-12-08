@@ -83,3 +83,17 @@ test('returns all original field errors without treating metadata as form fields
     'اطلاعات با هم سازگار نیستند.',
   ]);
 });
+
+test('preserves non-field validation messages returned as a detail list', () => {
+  const error = {
+    response: {
+      status: 400,
+      data: {
+        detail: ['بازه زمانی گزارش معتبر نیست.'],
+        error_code: 'validation_error',
+        error_message: 'داده‌های ارسال‌شده معتبر نیست.',
+      },
+    },
+  };
+  assert.equal(getApiErrorMessage(error), 'بازه زمانی گزارش معتبر نیست.');
+});
