@@ -5,6 +5,7 @@ disposable CI database. They never use production accounts or services.
 """
 import os
 import unittest
+from datetime import date, timedelta
 
 from playwright.sync_api import sync_playwright
 
@@ -140,7 +141,9 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
     @staticmethod
     def response_items(response):
         payload = response.json()
-        return payload.get("results", payload if isinstance(payload, list) else [])
+        if isinstance(payload, list):
+            return payload
+        return payload.get("results", [])
 
     def test_contract_payment_allocation_and_role_permissions(self):
         context = self.browser.new_context()
@@ -162,7 +165,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 data={
                     "subscription": subscription["id"],
                     "amount": 500000,
-                    "payment_date": __import__("datetime").date.today().isoformat(),
+                    "payment_date": (date.today() - timedelta(days=1)).isoformat(),
                     "description": "E2E installment receipt",
                     "allocation_mode": "automatic",
                 },
@@ -189,7 +192,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 data={
                     "subscription": subscription["id"],
                     "amount": 1000,
-                    "payment_date": __import__("datetime").date.today().isoformat(),
+                    "payment_date": (date.today() - timedelta(days=1)).isoformat(),
                     "description": "must be rejected",
                 },
             )
