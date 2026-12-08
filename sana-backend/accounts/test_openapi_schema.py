@@ -188,3 +188,51 @@ class OpenAPISchemaTests(APITestCase):
             any('jwtAuth' in requirement for requirement in user_read_security),
             'Authenticated user endpoints must reference the custom JWT security scheme.',
         )
+    def test_site_settings_schema_documents_request_response_and_role_boundary(self):
+        response = self.client.get(
+            '/api/schema/',
+            HTTP_ACCEPT='application/vnd.oai.openapi+json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        schema = response.json()
+        path = schema['paths']['/api/site-settings/']
+
+        patch = path['patch']
+        self.assertIn('مدیر سایت', patch.get('description', ''))
+        request_schema = self._resolve_schema(
+            schema,
+            patch['requestBody']['content']['application/json']['schema'],
+        )
+        self.assertEqual(
+            set(request_schema['properties']),
+            {'map_provider', 'map_refresh_interval_seconds'},
+        )
+        self.assertEqual(
+            self._resolve_schema(
+                schema, request_schema['properties']['map_provider']
+            )['enum'],
+            ['leaflet-osm', 'neshan-leaflet'],
+        )
+        interval_schema = self._resolve_schema(
+            schema, request_schema['properties']['map_refresh_interval_seconds']
+        )
+        self.assertEqual(interval_schema['type'], 'integer')
+        self.assertEqual(interval_schema['minimum'], 5)
+        self.assertEqual(interval_schema['maximum'], 300)
+
+        get_response = self._resolve_schema(
+            schema,
+            path['get']['responses']['200']['content']['application/json']['schema'],
+        )
+        self.assertEqual(
+            set(get_response['properties']),
+            {'map_provider', 'map_refresh_interval_seconds', 'updated_at'},
+        )
+        self.assertEqual(
+            self._resolve_schema(
+                schema, get_response['properties']['updated_at']
+            )['format'],
+            'date-time',
+        )
+
