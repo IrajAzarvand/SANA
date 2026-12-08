@@ -153,7 +153,9 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             action_menu = page.locator('div.w-44[style*="position: fixed"]')
             action_menu.wait_for(state="visible", timeout=5000)
             self.assertIn("بایگانی دستگاه", action_menu.inner_text())
-            action_menu.locator("button").nth(2).dispatch_event("click")
+            menu_buttons = action_menu.locator("button")
+            self.assertEqual(menu_buttons.count(), 3, action_menu.inner_html())
+            menu_buttons.nth(2).evaluate("(button) => button.click()")
             active_row.wait_for(state="detached", timeout=10000)
         finally:
             page.remove_listener("dialog", accept_archive_dialog)
@@ -166,7 +168,9 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         action_menu = page.locator('div.w-44[style*="position: fixed"]')
         action_menu.wait_for(state="visible", timeout=5000)
         self.assertIn("بازگردانی از بایگانی", action_menu.inner_text())
-        action_menu.locator("button").nth(1).dispatch_event("click")
+        menu_buttons = action_menu.locator("button")
+        self.assertEqual(menu_buttons.count(), 2, action_menu.inner_html())
+        menu_buttons.nth(1).evaluate("(button) => button.click()")
         page.once("dialog", lambda dialog: dialog.accept())
         archived_row.wait_for(state="detached", timeout=10000)
 
