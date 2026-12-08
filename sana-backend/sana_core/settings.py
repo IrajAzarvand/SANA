@@ -239,6 +239,8 @@ SPECTACULAR_SETTINGS = {
     ),
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
+    # Strip the common /api prefix only when deriving operation tags.
+    'SCHEMA_PATH_PREFIX': r'/api',
     'TAGS': [
         {'name': 'auth', 'description': 'ورود، تمدید و اعتبارسنجی توکن و خروج از نشست'},
         {'name': 'users', 'description': 'مدیریت کاربران، پروفایل و وضعیت بایگانی'},
