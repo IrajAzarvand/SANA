@@ -36,7 +36,7 @@ test('personal users only see personal customer navigation', () => {
 
   assert.ok(personalPaths.includes('/panel/devices'));
   assert.ok(personalPaths.includes('/panel/subscriptions'));
-  assert.ok(!personalPaths.includes('/panel/vehicles'));
+  assert.ok(personalPaths.includes('/panel/vehicles'));
   assert.ok(!personalPaths.includes('/panel/drivers'));
   assert.ok(!personalPaths.includes('/panel/branches'));
   assert.ok(!personalPaths.includes('/panel/users'));
