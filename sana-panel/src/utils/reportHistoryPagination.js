@@ -7,12 +7,16 @@ export function rememberReportHistoryCursor(cursor, seenCursors) {
   const positionId = cursor.cursor_id;
 
   if (!fixTime || positionId === null || positionId === undefined || String(positionId).trim() === '') {
-    throw new Error('نشانگر صفحه‌بندی تاریخچه از سرویس Traccar نامعتبر است.');
+    const error = new Error('نشانگر صفحه‌بندی تاریخچه از سرویس Traccar نامعتبر است.');
+    error.code = 'REPORT_HISTORY_CURSOR_INVALID';
+    throw error;
   }
 
   const key = JSON.stringify([fixTime, String(positionId)]);
   if (seenCursors.has(key)) {
-    throw new Error('نشانگر صفحه‌بندی تاریخچه تکراری است؛ دریافت گزارش متوقف شد.');
+    const error = new Error('نشانگر صفحه‌بندی تاریخچه تکراری است؛ دریافت گزارش متوقف شد.');
+    error.code = 'REPORT_HISTORY_CURSOR_INVALID';
+    throw error;
   }
 
   seenCursors.add(key);
