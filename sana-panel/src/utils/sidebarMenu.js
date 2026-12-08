@@ -65,6 +65,7 @@ export function buildSidebarMenu(role, unreadCount = 0) {
   const personalMenu = [
     { path: '/panel/dashboard', icon: LayoutDashboard, label: 'داشبورد' },
     { path: '/panel/map', icon: MapIcon, label: 'نقشه' },
+    { path: '/panel/vehicles', icon: Truck, label: 'خودروهای من' },
     { path: '/panel/devices', icon: Cpu, label: 'دستگاه‌های من' },
     { path: '/panel/subscriptions', icon: FileText, label: 'قرارداد' },
     {
