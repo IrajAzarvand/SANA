@@ -11,7 +11,7 @@ import {
   toJalali,
   todayGregorian,
 } from './dateUtils.js';
-import { calculateReportMovementStats, isReportPointMoving } from './reportMovementStats.js';
+import { calculateReportMovementStats, isReportPointMoving, sortReportHistoryPoints } from './reportMovementStats.js';
 
 test('converts valid Jalali dates and accepts Persian digits', () => {
   assert.equal(toGregorian('۱۴۰۳/۰۱/۰۱'), '2024-03-20');
@@ -88,11 +88,11 @@ test('report movement treats a speed of at least 3 km/h as moving even when moti
 
 test('report movement calculates moving and stopped intervals through the next sample', () => {
   const points = [
-    { server_received_at: '2026-12-05T10:00:00Z', motion: false, speed: 0 },
-    { server_received_at: '2026-12-05T10:02:00Z', motion: false, speed: 0 },
-    { server_received_at: '2026-12-05T10:05:00Z', motion: false, speed: 0 },
-    { server_received_at: '2026-12-05T10:06:00Z', motion: true, speed: 5 },
-    { server_received_at: '2026-12-05T10:08:00Z', motion: false, speed: 0 },
+    { device_time: '2026-12-05T10:00:00Z', server_received_at: '2026-12-05T10:30:00Z', motion: false, speed: 0 },
+    { device_time: '2026-12-05T10:02:00Z', server_received_at: '2026-12-05T10:00:00Z', motion: false, speed: 0 },
+    { device_time: '2026-12-05T10:05:00Z', server_received_at: '2026-12-05T10:04:00Z', motion: false, speed: 0 },
+    { device_time: '2026-12-05T10:06:00Z', server_received_at: '2026-12-05T10:02:00Z', motion: true, speed: 5 },
+    { device_time: '2026-12-05T10:08:00Z', server_received_at: '2026-12-05T10:01:00Z', motion: false, speed: 0 },
   ];
   const stats = calculateReportMovementStats(points);
   assert.equal(stats.stoppedMs, 6 * 60 * 1000);
@@ -105,11 +105,11 @@ test('report movement calculates moving and stopped intervals through the next s
 
 test('report movement excludes long gaps and starts a new trip after the gap', () => {
   const points = [
-    { server_received_at: '2026-12-05T10:00:00Z', motion: true, speed: 10 },
-    { server_received_at: '2026-12-05T10:02:00Z', motion: true, speed: 10 },
-    { server_received_at: '2026-12-05T10:20:00Z', motion: true, speed: 10 },
-    { server_received_at: '2026-12-05T10:22:00Z', motion: false, speed: 0 },
-    { server_received_at: '2026-12-05T10:24:00Z', motion: false, speed: 0 },
+    { device_time: '2026-12-05T10:00:00Z', server_received_at: '2026-12-05T10:00:00Z', motion: true, speed: 10 },
+    { device_time: '2026-12-05T10:02:00Z', server_received_at: '2026-12-05T10:02:00Z', motion: true, speed: 10 },
+    { device_time: '2026-12-05T10:20:00Z', server_received_at: '2026-12-05T10:20:00Z', motion: true, speed: 10 },
+    { device_time: '2026-12-05T10:22:00Z', server_received_at: '2026-12-05T10:22:00Z', motion: false, speed: 0 },
+    { device_time: '2026-12-05T10:24:00Z', server_received_at: '2026-12-05T10:24:00Z', motion: false, speed: 0 },
   ];
   const stats = calculateReportMovementStats(points);
   assert.equal(stats.movingMs, 4 * 60 * 1000);
@@ -121,10 +121,35 @@ test('report movement excludes long gaps and starts a new trip after the gap', (
 
 test('report movement does not report a stop shorter than three minutes', () => {
   const points = [
-    { server_received_at: '2026-12-05T10:00:00Z', motion: false, speed: 0 },
-    { server_received_at: '2026-12-05T10:02:59Z', motion: true, speed: 4 },
+    { device_time: '2026-12-05T10:00:00Z', server_received_at: '2026-12-05T10:00:00Z', motion: false, speed: 0 },
+    { device_time: '2026-12-05T10:02:59Z', server_received_at: '2026-12-05T10:02:59Z', motion: true, speed: 4 },
   ];
   const stats = calculateReportMovementStats(points);
   assert.equal(stats.stoppedMs, 179000);
   assert.equal(stats.stops.length, 0);
+});
+
+
+test('GPS report playback sorts points by device fix time, not server receipt time', () => {
+  const points = [
+    { id: 2, device_time: '2026-12-05T10:02:00Z', server_received_at: '2026-12-05T10:01:00Z' },
+    { id: 1, device_time: '2026-12-05T10:01:00Z', server_received_at: '2026-12-05T10:02:00Z' },
+  ];
+
+  assert.deepEqual(
+    sortReportHistoryPoints(points).map((point) => point.id),
+    [1, 2],
+  );
+});
+
+test('GPS movement duration and stops use fix time when server receipt order differs', () => {
+  const points = [
+    { device_time: '2026-12-05T10:00:00Z', server_received_at: '2026-12-05T10:30:00Z', motion: false, speed: 0 },
+    { device_time: '2026-12-05T10:04:00Z', server_received_at: '2026-12-05T10:00:00Z', motion: true, speed: 5 },
+  ];
+
+  const stats = calculateReportMovementStats(points);
+  assert.equal(stats.stoppedMs, 4 * 60 * 1000);
+  assert.equal(stats.stops[0].start, '2026-12-05T10:00:00Z');
+  assert.equal(stats.stops[0].end, '2026-12-05T10:04:00Z');
 });
