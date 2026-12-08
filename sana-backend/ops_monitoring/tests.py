@@ -281,9 +281,15 @@ class GPSMonitoringPermissionsTests(TestCase):
                 "/api/gps-monitor/logs/",
                 HTTP_ACCEPT="text/event-stream",
             )
+            stream = iter(response.streaming_content)
+            # This endpoint is intentionally an open-ended SSE stream. Consume
+            # the finite events emitted by the synchronous fake reader, then
+            # close the client side instead of waiting for a keep-alive forever.
+            chunks = [next(stream) for _ in range(3)]
+            response._iterator.close()
             content = "".join(
                 chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
-                for chunk in response.streaming_content
+                for chunk in chunks
             )
 
         self.assertIn('"line": "connection"', content)
