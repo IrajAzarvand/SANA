@@ -48,7 +48,6 @@ class APIExceptionResponseTests(SimpleTestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data["error_code"], "validation_error")
         self.assertEqual(response.data["error_message"], "داده‌های ارسال‌شده معتبر نیست.")
-        self.assertEqual(response.data["error_message"], "داده‌های ارسال‌شده معتبر نیست.")
         self.assertIn("email", response.data)
         self.assertEqual(
             str(response.data["errors"]["email"][0]),
