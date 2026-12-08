@@ -32,8 +32,9 @@ ROUTES = (
 )
 
 ALL_ROLES = {"site_admin", "main_user", "branch_manager", "personal_user"}
+ALL_ROUTE_KEYS = {route_key for route_key, _ in ROUTES}
 ROLE_ACCESS = {
-    "site_admin": ALL_ROLES,
+    "site_admin": ALL_ROUTE_KEYS,
     "main_user": {
         "dashboard", "map", "devices", "reports", "tripReports", "alerts",
         "settings", "vehicles", "drivers", "subscriptions",
