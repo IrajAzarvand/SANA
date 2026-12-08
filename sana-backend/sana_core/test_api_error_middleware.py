@@ -74,7 +74,8 @@ class APIErrorResponseMiddlewareTests(SimpleTestCase):
         request = self.factory.get("/api/missing-route/")
         response = HttpResponse("<html>private debug details</html>", status=404)
 
-        result = self.middleware(request, response)
+        middleware = APIErrorResponseMiddleware(lambda incoming_request: response)
+        result = middleware(request)
 
         data = self.payload(result)
         self.assertEqual(result.status_code, 404)
