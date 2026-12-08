@@ -354,3 +354,168 @@ class PersonalTenantQueryIsolationTests(TestCase):
                     object_id,
                     {row['id'] for row in response_rows(response)},
                 )
+
+
+
+class BranchTenantQueryIsolationTests(TestCase):
+    """A branch manager must not cross into a sibling branch in the same company."""
+
+    def setUp(self):
+        today = timezone.localdate()
+        self.organization = Organization.objects.create(
+            name='Branch Matrix Organization',
+            code='BRANCH-MATRIX-ORG',
+        )
+        self.branch = Branch.objects.create(
+            organization=self.organization,
+            name='Branch Matrix Assigned',
+            code='BRANCH-MATRIX-ASSIGNED',
+        )
+        self.sibling_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Branch Matrix Sibling',
+            code='BRANCH-MATRIX-SIBLING',
+        )
+        self.manager = User.objects.create_user(
+            username='branch-matrix-manager',
+            password='test-password',
+            role='branch_manager',
+            account_type='organization',
+            organization=self.organization,
+            branch=self.branch,
+        )
+        vehicle_type = VehicleType.objects.create(
+            organization=self.organization,
+            name='Branch Matrix Vehicle Type',
+        )
+        self.vehicle = Vehicle.objects.create(
+            plate='BM-OWN-01',
+            vehicle_type=vehicle_type,
+            organization=self.organization,
+            branch=self.branch,
+        )
+        self.sibling_vehicle = Vehicle.objects.create(
+            plate='BM-SIB-01',
+            vehicle_type=vehicle_type,
+            organization=self.organization,
+            branch=self.sibling_branch,
+        )
+        self.driver = Driver.objects.create(
+            first_name='Assigned',
+            last_name='Branch Driver',
+            mobile='09120000111',
+            organization=self.organization,
+            branch=self.branch,
+        )
+        self.sibling_driver = Driver.objects.create(
+            first_name='Sibling',
+            last_name='Branch Driver',
+            mobile='09120000112',
+            organization=self.organization,
+            branch=self.sibling_branch,
+        )
+        self.assignment = DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now(),
+        )
+        self.sibling_assignment = DriverVehicleAssignment.objects.create(
+            driver=self.sibling_driver,
+            vehicle=self.sibling_vehicle,
+            started_at=timezone.now(),
+        )
+        self.subscription = Subscription.objects.create(
+            contract_number='BRANCH-MATRIX-CONTRACT',
+            customer_type='organization',
+            organization=self.organization,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=30),
+            price=100000,
+            status='active',
+        )
+        self.device = Device.objects.create(
+            imei='860000000009905',
+            organization=self.organization,
+            management_status='installed',
+        )
+        self.sibling_device = Device.objects.create(
+            imei='860000000009906',
+            organization=self.organization,
+            management_status='installed',
+        )
+        self.subscription_device = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=self.device,
+            start_date=self.subscription.start_date,
+            end_date=self.subscription.end_date,
+        )
+        self.sibling_subscription_device = SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=self.sibling_device,
+            start_date=self.subscription.start_date,
+            end_date=self.subscription.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=self.device,
+            organization=self.organization,
+            subscription=self.subscription,
+            branch=self.branch,
+            started_at=timezone.now() - timedelta(minutes=1),
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=self.sibling_device,
+            organization=self.organization,
+            subscription=self.subscription,
+            branch=self.sibling_branch,
+            started_at=timezone.now() - timedelta(minutes=1),
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.manager)
+
+    def test_sibling_branch_direct_ids_and_filters_are_denied(self):
+        direct_ids = (
+            f'/api/branches/{self.sibling_branch.pk}/',
+            f'/api/vehicles/{self.sibling_vehicle.pk}/',
+            f'/api/drivers/{self.sibling_driver.pk}/',
+            f'/api/driver-vehicle-assignments/{self.sibling_assignment.pk}/',
+            f'/api/devices/{self.sibling_device.pk}/',
+        )
+        for path in direct_ids:
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 404)
+
+        filtered_lists = (
+            ('/api/branches/', {'organization': self.organization.pk}),
+            ('/api/vehicles/', {'branch': self.sibling_branch.pk}),
+            ('/api/drivers/', {'branch': self.sibling_branch.pk}),
+            ('/api/driver-vehicle-assignments/', {'vehicle': self.sibling_vehicle.pk}),
+            ('/api/devices/', {'branch': self.sibling_branch.pk}),
+        )
+        for path, params in filtered_lists:
+            with self.subTest(path=path, params=params):
+                response = self.client.get(path, params)
+                self.assertEqual(response.status_code, 200, response.data)
+                if path == '/api/branches/':
+                    self.assertEqual(
+                        {row['id'] for row in response_rows(response)},
+                        {self.branch.pk},
+                    )
+                else:
+                    self.assertEqual(response_rows(response), [])
+
+    def test_assigned_branch_records_remain_visible(self):
+        own_cases = (
+            ('/api/branches/', self.branch.pk),
+            ('/api/vehicles/', self.vehicle.pk),
+            ('/api/drivers/', self.driver.pk),
+            ('/api/driver-vehicle-assignments/', self.assignment.pk),
+            ('/api/devices/', self.device.pk),
+        )
+        for path, object_id in own_cases:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertIn(
+                    object_id,
+                    {row['id'] for row in response_rows(response)},
+                )
