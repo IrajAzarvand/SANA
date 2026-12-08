@@ -55,6 +55,63 @@ class OpenAPISchemaTests(APITestCase):
                     f'{path} must not be emitted as an empty OpenAPI path item.',
                 )
 
+    def _resolve_schema(self, schema, node):
+        while '$ref' in node:
+            reference = node['$ref'].split('/')
+            node = schema['components']['schemas'][reference[-1]]
+        return node
+
+    def _list_item_schema(self, schema, path):
+        operation = schema['paths'][path]['get']
+        response = operation['responses']['200']['content']['application/json']['schema']
+        response = self._resolve_schema(schema, response)
+        results = response.get('properties', {}).get('results')
+        if results is not None:
+            results = self._resolve_schema(schema, results)
+            if results.get('type') == 'array':
+                return self._resolve_schema(schema, results['items'])
+        if response.get('type') == 'array':
+            return self._resolve_schema(schema, response['items'])
+        return response
+
+    def test_serializer_method_fields_have_accurate_openapi_types(self):
+        response = self.client.get(
+            '/api/schema/',
+            HTTP_ACCEPT='application/vnd.oai.openapi+json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        schema = response.json()
+        expected_fields = (
+            ('/api/users/', 'organization_data', 'object'),
+            ('/api/branches/', 'manager_name', 'string'),
+            ('/api/vehicles/', 'device_status', 'string'),
+            ('/api/devices/', 'data_active', 'boolean'),
+            ('/api/devices/', 'subscription_id', 'integer'),
+            ('/api/devices/', 'subscription_start_date', 'string'),
+            ('/api/subscriptions/', 'device_count', 'integer'),
+            ('/api/subscriptions/', 'total_payment_amount', 'string'),
+            ('/api/subscriptions/', 'installment_plan_history', 'array'),
+            ('/api/subscription-devices/', 'replacement_relation', 'object'),
+        )
+        item_schemas = {}
+        for path, field, expected_type in expected_fields:
+            with self.subTest(path=path, field=field):
+                item = item_schemas.setdefault(
+                    path, self._list_item_schema(schema, path)
+                )
+                property_schema = self._resolve_schema(
+                    schema, item['properties'][field]
+                )
+                self.assertEqual(property_schema['type'], expected_type)
+        device_schema = item_schemas['/api/devices/']
+        self.assertEqual(
+            self._resolve_schema(
+                schema, device_schema['properties']['subscription_start_date']
+            ).get('format'),
+            'date',
+        )
+
     def test_authenticated_api_groups_reference_jwt_security(self):
         response = self.client.get(
             '/api/schema/',
