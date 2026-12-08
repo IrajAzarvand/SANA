@@ -438,7 +438,7 @@ class GPSMonitoringPermissionsTests(TestCase):
         )
         self.assertEqual(result["details"]["safe_message"], "ordinary diagnostic text")
 
-    def test_process_group_cleanup_signals_descendants_even_after_leader_exits(self):
+    def test_process_group_cleanup_signals_group_after_leader_exits(self):
         from ops_monitoring.views import _stop_process_group
 
         process = MagicMock()
@@ -456,6 +456,29 @@ class GPSMonitoringPermissionsTests(TestCase):
         self.assertEqual(
             [call.args for call in killpg.call_args_list],
             [(4321, signal.SIGTERM), (4321, 0)],
+        )
+
+    def test_process_group_cleanup_escalates_to_sigkill_for_surviving_children(self):
+        from ops_monitoring.views import _stop_process_group
+
+        process = MagicMock()
+        process.pid = 4321
+        process.poll.return_value = 0
+        process.wait.return_value = 0
+        signal = __import__("signal")
+
+        with patch("ops_monitoring.views.os.killpg") as killpg, patch(
+            "ops_monitoring.views.time.monotonic", side_effect=[0, 3]
+        ), patch("ops_monitoring.views.time.sleep"):
+            _stop_process_group(process, timeout=2)
+
+        self.assertEqual(
+            [call.args for call in killpg.call_args_list],
+            [
+                (4321, signal.SIGTERM),
+                (4321, 0),
+                (4321, signal.SIGKILL),
+            ],
         )
 
     def test_port_operation_rejects_non_object_json_body(self):
