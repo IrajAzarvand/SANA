@@ -5,6 +5,8 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.throttling import ScopedRateThrottle
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -31,6 +33,7 @@ class DashboardStatsView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'dashboard_stats'
 
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request):
         user = request.user
         today = timezone.localdate()
@@ -487,10 +490,12 @@ class SiteSettingsView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request):
         settings, _ = SiteSettings.objects.get_or_create(pk=1)
         return Response(self.serialize(settings))
 
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT, 400: OpenApiTypes.OBJECT, 403: OpenApiTypes.OBJECT})
     def patch(self, request):
         if not request.user.is_site_admin:
             return Response(
