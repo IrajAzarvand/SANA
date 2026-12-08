@@ -250,6 +250,44 @@ class GPSMonitoringPermissionsTests(TestCase):
         self.assertEqual(len(backend_errors), 1)
         self.assertEqual(len(gps_disconnected), 1)
 
+    def test_live_log_stream_preserves_trailing_n_in_log_line(self):
+        self.client.force_authenticate(user=self.site_admin)
+
+        class FakeProcess:
+            def __init__(self):
+                self.stdout = io.StringIO("connection\\n")
+            def wait(self, timeout=None):
+                return 0
+            def poll(self):
+                return 0
+            def terminate(self):
+                pass
+            def kill(self):
+                pass
+
+        class ImmediateThread:
+            def __init__(self, target, args=(), name=None, daemon=None):
+                self.target = target
+                self.args = args
+            def start(self):
+                self.target(*self.args)
+            def join(self, timeout=None):
+                pass
+
+        with patch("ops_monitoring.views.shutil.which", return_value="/usr/bin/journalctl"), patch(
+            "ops_monitoring.views.subprocess.Popen", side_effect=lambda *args, **kwargs: FakeProcess()
+        ), patch("ops_monitoring.views.threading.Thread", ImmediateThread):
+            response = self.client.get(
+                "/api/gps-monitor/logs/",
+                HTTP_ACCEPT="text/event-stream",
+            )
+            content = "".join(
+                chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
+                for chunk in response.streaming_content
+            )
+
+        self.assertIn('"line": "connection"', content)
+
     def test_network_capture_uses_a_dedicated_validating_helper(self):
         self.assertEqual(
             LIVE_CAPTURE_HELPER,
