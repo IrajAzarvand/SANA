@@ -674,8 +674,8 @@ class SubscriptionOperationChangeSerializer(serializers.ModelSerializer):
 
 
 class SubscriptionOperationAssociationSnapshotSchemaSerializer(serializers.Serializer):
-    device_id = serializers.IntegerField(read_only=True)
-    device_imei = serializers.CharField(read_only=True)
+    device_id = serializers.IntegerField(read_only=True, allow_null=True)
+    device_imei = serializers.CharField(read_only=True, allow_null=True)
     device_model = serializers.CharField(read_only=True, allow_null=True)
     device_start_date = serializers.DateField(read_only=True)
     device_end_date = serializers.DateField(read_only=True)
