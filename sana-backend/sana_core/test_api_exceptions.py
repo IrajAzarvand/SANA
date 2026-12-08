@@ -100,17 +100,8 @@ class APIExceptionResponseTests(SimpleTestCase):
         self.assertIn("Retry-After", response)
         self.assertEqual(response["Retry-After"], "30")
 
-    def test_unexpected_api_exceptions_return_safe_json_and_log_the_traceback(self):
+    def test_unexpected_exceptions_are_delegated_to_django(self):
         exception = RuntimeError("sensitive internal details")
+        response = api_exception_handler(exception, {"request": self.request})
 
-        with self.assertLogs("sana.api", level="ERROR") as captured:
-            response = api_exception_handler(exception, {"request": self.request})
-
-        self.assertEqual(response.status_code, 500)
-        self.assertEqual(response.data["error_code"], "server_error")
-        self.assertEqual(
-            response.data["detail"],
-            "خطای داخلی سرور رخ داد؛ لطفاً کمی بعد دوباره تلاش کنید.",
-        )
-        self.assertNotIn("sensitive internal details", str(response.data))
-        self.assertTrue(any("Unhandled API exception" in line for line in captured.output))
+        self.assertIsNone(response)
