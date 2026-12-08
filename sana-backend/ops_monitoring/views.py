@@ -66,7 +66,7 @@ def _require_admin(request) -> None:
         raise PermissionDenied("این بخش فقط برای ادمین کل سایت مجاز است.")
 
 
-SECRET_ASSIGNMENT_RE = re.compile(r"""(?i)(?<![A-Za-z0-9])([A-Za-z0-9_.-]*(?:password|passwd|pwd|token|api[_-]?key|secret|private[_-]?key|authorization|cookie|jwt|credential)s?)(["']?)(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:Bearer\s+)?[^\s,;}]+)""")
+SECRET_ASSIGNMENT_RE = re.compile(r"""(?i)(?<![A-Za-z0-9])([A-Za-z0-9_.-]*(?:password|passwd|pwd|token|api[_-]?key|secret[_-]?key|signing[_-]?key|encryption[_-]?key|secret|private[_-]?key|authorization|cookie|jwt|credential)s?)(["']?)(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:Bearer\s+)?[^\s,;}]+)""")
 AUTH_HEADER_RE = re.compile(
     r"(?i)(?<![A-Za-z0-9])([A-Za-z0-9_.-]*(?:authorization|cookie|set-cookie))\s*:\s*[^\r\n]*"
 )
@@ -95,7 +95,7 @@ def _is_sensitive_stream_key(key) -> bool:
     # session_token, id_token, db_password, and service_credentials.
     sensitive_suffixes = (
         "password", "passwd", "pwd", "token", "apikey", "secret",
-        "secretkey", "privatekey", "authorization", "cookie", "jwt",
+        "secretkey", "signingkey", "encryptionkey", "privatekey", "authorization", "cookie", "jwt",
         "credential", "credentials",
     )
     return normalized in {"password", "passwd", "pwd", "token", "accesstoken",
