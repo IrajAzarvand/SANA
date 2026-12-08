@@ -3,6 +3,7 @@ import json
 from django.test import RequestFactory, SimpleTestCase
 from django.http import JsonResponse
 from rest_framework.response import Response
+from rest_framework.renderers import JSONRenderer
 
 from sana_core.middleware import APIErrorResponseMiddleware
 
@@ -30,6 +31,9 @@ class APIErrorResponseMiddlewareTests(SimpleTestCase):
     def test_normalizes_manual_drf_error_responses(self):
         request = self.factory.post("/api/subscriptions/")
         response = Response({"detail": "بازه تاریخ نامعتبر است."}, status=400)
+        response.accepted_renderer = JSONRenderer()
+        response.accepted_media_type = "application/json"
+        response.renderer_context = {}
         response.render()
 
         result = self.middleware.process_response(request, response)
