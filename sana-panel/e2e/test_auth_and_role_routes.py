@@ -123,9 +123,165 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                             expected_path,
                             f"{role} access policy mismatch for {route_key}",
                         )
+                        if role == "site_admin" and route_key == "settings":
+                            self.exercise_system_settings(page)
+                        if role == "site_admin" and route_key == "subscriptionNew":
+                            self.exercise_subscription_wizard(page)
+
+                    if role == "main_user":
+                        self.exercise_company_manager_forms(page)
                 finally:
                     context.close()
 
+
+    def exercise_system_settings(self, page):
+        page.get_by_role("button", name="تنظیمات سامانه", exact=True).click()
+        interval = page.get_by_label("فاصله زمانی (ثانیه)")
+        interval.wait_for(state="visible", timeout=10000)
+        interval.fill("15")
+        page.get_by_role("button", name="ذخیره تنظیمات", exact=True).click()
+        page.get_by_role("status").get_by_text(
+            "تنظیمات با موفقیت ذخیره شد.", exact=False
+        ).wait_for(state="visible", timeout=10000)
+
+        page.reload(wait_until="domcontentloaded")
+        page.get_by_role("button", name="تنظیمات سامانه", exact=True).click()
+        interval = page.get_by_label("فاصله زمانی (ثانیه)")
+        interval.wait_for(state="visible", timeout=10000)
+        self.assertEqual(interval.input_value(), "15")
+
+    def exercise_subscription_wizard(self, page):
+        organization_select = page.locator("select").nth(0)
+        organization_select.select_option(
+            label="SANA E2E Wizard Organization — SANA-E2E-WIZARD-ORG"
+        )
+
+        user_input = page.get_by_placeholder("تایپ کنید یا انتخاب کنید...")
+        user_input.fill("e2e-wizard-main-user")
+        user_option = page.locator("button").filter(
+            has_text="e2e-wizard-main-user"
+        ).last
+        user_option.wait_for(state="visible", timeout=10000)
+        user_option.click()
+
+        page.get_by_role("button", name="مرحله بعد", exact=True).click()
+        contract_input = page.locator('input[placeholder="در حال بارگذاری..."]')
+        page.wait_for_function(
+            """() => {
+                const input = document.querySelector('input[placeholder="در حال بارگذاری..."]');
+                return Boolean(input && input.value.trim());
+            }""",
+            timeout=15000,
+        )
+        contract_number = contract_input.input_value()
+
+        jalali_dates = page.evaluate(
+            """() => {
+                const format = (offsetDays) => {
+                    const target = new Date(Date.now() + offsetDays * 86400000);
+                    const parts = new Intl.DateTimeFormat(
+                        "en-US-u-ca-persian-nu-latn",
+                        {
+                            timeZone: "Asia/Tehran",
+                            year: "numeric",
+                            month: "2-digit",
+                            day: "2-digit",
+                        }
+                    ).formatToParts(target);
+                    const values = Object.fromEntries(
+                        parts.map(({ type, value }) => [type, value])
+                    );
+                    return values.year + "/" +
+                        String(values.month).padStart(2, "0") + "/" +
+                        String(values.day).padStart(2, "0");
+                };
+                return { start: format(-1), end: format(30) };
+            }"""
+        )
+        date_inputs = page.locator('input[placeholder="1405/06/26"]')
+        date_inputs.nth(0).fill(jalali_dates["start"])
+        date_inputs.nth(1).fill(jalali_dates["end"])
+        page.get_by_placeholder("مثلاً 100,000,000").fill("1000000")
+        page.get_by_role("button", name="مرحله بعد", exact=True).click()
+
+        warehouse_device = page.locator("button").filter(
+            has_text="860000000000103"
+        ).last
+        warehouse_device.wait_for(state="visible", timeout=10000)
+        warehouse_device.click()
+        page.get_by_role("button", name="مرحله بعد", exact=True).click()
+        page.get_by_role("button", name="مرحله بعد", exact=True).click()
+
+        page.get_by_role("button", name="ثبت قرارداد", exact=True).click()
+        page.wait_for_function(
+            """() => /^\\/panel\\/subscriptions\\/\\d+$/.test(window.location.pathname)""",
+            timeout=20000,
+        )
+        self.assertTrue(contract_number)
+        page.get_by_text(contract_number, exact=True).wait_for(
+            state="visible", timeout=10000
+        )
+        page.get_by_text("860000000000103", exact=True).wait_for(
+            state="visible", timeout=10000
+        )
+
+    def exercise_company_manager_forms(self, page):
+        branch_name = "SANA E2E UI Branch"
+        branch_code = "SANA-E2E-UI-BRANCH"
+        vehicle_plate = "77الف707"
+
+        page.goto(f"{BASE_URL}/panel/branches", wait_until="domcontentloaded")
+        page.get_by_role("button", name="افزودن شعبه", exact=True).click()
+        dialog = page.get_by_role("dialog")
+        dialog.locator("input").nth(0).fill(branch_name)
+        dialog.locator("input").nth(1).fill(branch_code)
+        dialog.get_by_role("button", name="ذخیره", exact=True).click()
+        dialog.wait_for(state="hidden", timeout=10000)
+        page.get_by_text(branch_name, exact=True).wait_for(
+            state="visible", timeout=10000
+        )
+
+        page.goto(f"{BASE_URL}/panel/vehicles", wait_until="domcontentloaded")
+        page.get_by_role("button", name="افزودن خودرو", exact=True).click()
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_placeholder("مثلاً ۱۲ب۳۴۵۶۷").fill(vehicle_plate)
+        dialog.locator("select").nth(1).select_option(label=branch_name)
+        dialog.get_by_role("button", name="ذخیره", exact=True).click()
+        dialog.wait_for(state="hidden", timeout=10000)
+        page.get_by_text(vehicle_plate, exact=True).wait_for(
+            state="visible", timeout=10000
+        )
+
+        page.goto(f"{BASE_URL}/panel/drivers", wait_until="domcontentloaded")
+        page.get_by_role("button", name="افزودن راننده", exact=True).click()
+        dialog = page.get_by_role("dialog")
+        driver_inputs = dialog.locator("input")
+        driver_inputs.nth(0).fill("راننده")
+        driver_inputs.nth(1).fill("آزمون")
+        driver_inputs.nth(3).fill("09123456780")
+        driver_inputs.nth(4).fill("E2E-UI-DRIVER-01")
+        dialog.locator("select").nth(1).select_option(label=branch_name)
+        dialog.get_by_role("button", name="ذخیره", exact=True).click()
+        dialog.wait_for(state="hidden", timeout=10000)
+        page.get_by_text("راننده آزمون", exact=True).wait_for(
+            state="visible", timeout=10000
+        )
+
+        page.goto(f"{BASE_URL}/panel/users", wait_until="domcontentloaded")
+        page.get_by_role("button", name="افزودن کاربر", exact=True).click()
+        dialog = page.get_by_role("dialog")
+        user_inputs = dialog.locator("input")
+        user_inputs.nth(0).fill("e2e-ui-branch-manager")
+        user_inputs.nth(1).fill(PASSWORD)
+        user_inputs.nth(2).fill("مدیر")
+        user_inputs.nth(3).fill("آزمون")
+        user_inputs.nth(5).fill("09123456781")
+        dialog.locator("select").nth(0).select_option(label=branch_name)
+        dialog.get_by_role("button", name="ذخیره", exact=True).click()
+        dialog.wait_for(state="hidden", timeout=10000)
+        page.get_by_text("e2e-ui-branch-manager", exact=True).wait_for(
+            state="visible", timeout=10000
+        )
 
     def authenticated_api(self, page, context):
         token = page.evaluate(
@@ -179,6 +335,26 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 500000,
             )
             self.assertEqual(str(payment["unallocated_amount"]), "0")
+
+            # Exercise the actual payment form and its credit allocation mode.
+            page.goto(
+                f"{BASE_URL}/panel/subscriptions/{subscription['id']}",
+                wait_until="domcontentloaded",
+            )
+            page.get_by_role("button", name="ثبت دریافتی", exact=True).click()
+            payment_dialog = page.get_by_role("dialog")
+            payment_dialog.get_by_placeholder("مثلاً 50000000").fill("1000")
+            payment_dialog.locator("select").nth(0).select_option("credit")
+            payment_dialog.get_by_placeholder(
+                "مثلاً پرداخت برای ۲ دستگاه"
+            ).fill("E2E UI payment")
+            payment_dialog.get_by_role(
+                "button", name="افزودن", exact=True
+            ).click()
+            payment_dialog.wait_for(state="hidden", timeout=10000)
+            page.get_by_text("E2E UI payment", exact=True).wait_for(
+                state="visible", timeout=10000
+            )
 
             # The company manager can read its own contract but cannot record
             # receipts; financial mutations remain centralized to site admins.
