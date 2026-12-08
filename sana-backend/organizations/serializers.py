@@ -838,6 +838,13 @@ def _subscription_due_balances(obj):
     return overdue, future
 
 
+def _subscription_total_payment_amount(subscription):
+    return sum(
+        (payment.amount or Decimal('0') for payment in subscription.payments.all()),
+        Decimal('0'),
+    )
+
+
 class SubscriptionSerializer(serializers.ModelSerializer):
     """سریالایزر کامل قرارداد با nested"""
 
@@ -926,19 +933,19 @@ class SubscriptionSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_total_payment_amount(self, obj):
-        return sum((payment.amount or Decimal('0') for payment in obj.payments.all()), Decimal('0'))
+        return str(_subscription_total_payment_amount(obj))
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_paid_payment_amount(self, obj):
-        return self.get_total_payment_amount(obj)
+        return str(_subscription_total_payment_amount(obj))
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_future_payment_amount(self, obj):
-        return self.get_future_due_balance(obj)
+        return str(self.get_future_due_balance(obj))
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_outstanding_payment_amount(self, obj):
-        return max(obj.price - self.get_total_payment_amount(obj), 0)
+        return str(max(obj.price - _subscription_total_payment_amount(obj), Decimal('0')))
 
     @extend_schema_field(serializers.DictField(allow_null=True, read_only=True))
     def get_installment_plan(self, obj):
@@ -952,11 +959,11 @@ class SubscriptionSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_overdue_balance(self, obj):
-        return _subscription_due_balances(obj)[0]
+        return str(_subscription_due_balances(obj)[0])
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_future_due_balance(self, obj):
-        return _subscription_due_balances(obj)[1]
+        return str(_subscription_due_balances(obj)[1])
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_unallocated_credit(self, obj):
@@ -966,7 +973,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
         allocations = SubscriptionPaymentAllocation.objects.filter(
             payment__subscription=obj
         ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
-        return max(receipts - allocations, Decimal('0'))
+        return str(max(receipts - allocations, Decimal('0')))
 
 class SubscriptionListSerializer(serializers.ModelSerializer):
     """سریالایزر سبک برای لیست"""
@@ -1010,22 +1017,19 @@ class SubscriptionListSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_total_payment_amount(self, obj):
-        return sum(
-            (payment.amount or Decimal('0') for payment in obj.payments.all()),
-            Decimal('0'),
-        )
+        return str(_subscription_total_payment_amount(obj))
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_paid_payment_amount(self, obj):
-        return self.get_total_payment_amount(obj)
+        return str(_subscription_total_payment_amount(obj))
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_future_payment_amount(self, obj):
-        return self.get_future_due_balance(obj)
+        return str(self.get_future_due_balance(obj))
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_outstanding_payment_amount(self, obj):
-        return max(obj.price - self.get_total_payment_amount(obj), 0)
+        return str(max(obj.price - _subscription_total_payment_amount(obj), Decimal('0')))
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_overdue_balance(self, obj):
