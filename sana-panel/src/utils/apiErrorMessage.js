@@ -87,3 +87,39 @@ export function getApiErrorMessage(error) {
 
   return 'خطا در دریافت اطلاعات؛ لطفاً دوباره تلاش کنید';
 }
+
+function collectFieldMessages(value, field = '', depth = 0) {
+  if (depth > 6 || value == null) return [];
+  if (typeof value === 'string') {
+    const message = value.trim();
+    if (!message) return [];
+    return [field && field !== 'non_field_errors' ? `${field}: ${message}` : message];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => collectFieldMessages(item, field, depth + 1));
+  }
+  if (typeof value !== 'object') return [];
+
+  return Object.entries(value).flatMap(([key, nestedValue]) => {
+    if (['detail', 'message', 'error_code', 'error_message', 'status', 'request_id', 'type'].includes(key)) {
+      return [];
+    }
+    const nextField = key === 'non_field_errors'
+      ? ''
+      : field ? `${field}.${key}` : key;
+    return collectFieldMessages(nestedValue, nextField, depth + 1);
+  });
+}
+
+export function getApiErrorMessages(error) {
+  const status = error?.response?.status;
+  const data = error?.response?.data;
+
+  if (status !== 400 || !data || typeof data !== 'object') {
+    return [getApiErrorMessage(error)];
+  }
+
+  const fieldErrors = data.errors ?? data;
+  const messages = collectFieldMessages(fieldErrors);
+  return messages.length ? messages : [getApiErrorMessage(error)];
+}
