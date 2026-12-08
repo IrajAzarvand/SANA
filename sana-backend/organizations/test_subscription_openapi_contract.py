@@ -83,7 +83,7 @@ class SubscriptionPaymentAmountRepresentationTests(TestCase):
             plan=plan,
             number=1,
             amount=Decimal('1000'),
-            due_date=today + timedelta(days=30),
+            due_date=today - timedelta(days=1),
         )
         payment = SubscriptionPayment.objects.create(
             subscription=subscription,
@@ -107,6 +107,7 @@ class SubscriptionPaymentAmountRepresentationTests(TestCase):
         self.assertEqual(payment_payload['unallocated_amount'], '175')
         self.assertEqual(installment_payload['paid_amount'], '125')
         self.assertEqual(installment_payload['remaining_amount'], '875')
+        self.assertTrue(installment_payload['is_overdue'])
         self.assertIsInstance(payment_payload['unallocated_amount'], str)
         self.assertIsInstance(installment_payload['paid_amount'], str)
         self.assertIsInstance(installment_payload['remaining_amount'], str)
