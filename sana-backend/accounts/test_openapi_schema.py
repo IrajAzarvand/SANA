@@ -268,6 +268,18 @@ class OpenAPISchemaTests(APITestCase):
                 'vehicle_plate', 'as_of',
             },
         )
+        # Snapshot device identity is deliberately redacted to null for users
+        # without the contract's device-detail visibility.
+        for field in (
+            'device_id', 'device_imei', 'device_model', 'branch_id',
+            'branch_name', 'vehicle_id', 'vehicle_plate',
+        ):
+            with self.subTest(snapshot_nullable_field=field):
+                property_schema = self._resolve_schema(
+                    schema, snapshot_item['properties'][field]
+                )
+                self.assertTrue(property_schema.get('nullable', False))
+
         for field in ('added_devices', 'removed_devices'):
             links = self._resolve_schema(
                 schema, operation_item['properties'][field]
