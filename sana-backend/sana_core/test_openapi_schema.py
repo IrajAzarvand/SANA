@@ -15,6 +15,8 @@ class OpenAPISchemaTests(APITestCase):
         self.assertEqual(schema['info']['version'], '1.0.0')
 
         paths = schema['paths']
+        self.assertIn('users', paths['/api/users/']['get']['tags'])
+        self.assertIn('auth', paths['/api/auth/login/']['post']['tags'])
         for path in (
             '/api/auth/login/',
             '/api/users/',
