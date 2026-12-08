@@ -37,7 +37,7 @@ test('extracts field validation messages from the standardized error envelope', 
       data: {
         detail: 'داده‌های ارسال‌شده معتبر نیست.',
         message: 'داده‌های ارسال‌شده معتبر نیست.',
-        code: 'validation_error',
+        error_code: 'validation_error',
         errors: { email: ['نشانی ایمیل معتبر نیست.'] },
         email: ['نشانی ایمیل معتبر نیست.'],
       },
