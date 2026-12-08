@@ -1,0 +1,147 @@
+"""Browser-level authentication and role-route smoke tests for SANA.
+
+These tests use real Django authentication and a real browser against the
+disposable CI database. They never use production accounts or services.
+"""
+import os
+import unittest
+
+from playwright.sync_api import sync_playwright
+
+
+BASE_URL = os.environ.get("SANA_E2E_BASE_URL", "http://127.0.0.1:4173").rstrip("/")
+PASSWORD = "E2E-Test-Only-Password-123!"
+
+ROUTES = (
+    ("dashboard", "/panel/dashboard"),
+    ("map", "/panel/map"),
+    ("devices", "/panel/devices"),
+    ("reports", "/panel/reports"),
+    ("tripReports", "/panel/reports/trips"),
+    ("liveLogs", "/panel/reports/live-logs"),
+    ("alerts", "/panel/alerts"),
+    ("settings", "/panel/settings"),
+    ("vehicles", "/panel/vehicles"),
+    ("drivers", "/panel/drivers"),
+    ("subscriptions", "/panel/subscriptions"),
+    ("subscriptionNew", "/panel/subscriptions/new"),
+    ("subscriptionDetail", "/panel/subscriptions/1"),
+    ("companies", "/panel/companies"),
+    ("users", "/panel/users"),
+    ("branches", "/panel/branches"),
+)
+
+ALL_ROLES = {"site_admin", "main_user", "branch_manager", "personal_user"}
+ROLE_ACCESS = {
+    "site_admin": ALL_ROLES,
+    "main_user": {
+        "dashboard", "map", "devices", "reports", "tripReports", "alerts",
+        "settings", "vehicles", "drivers", "subscriptions",
+        "subscriptionDetail", "users", "branches",
+    },
+    "branch_manager": {
+        "dashboard", "map", "devices", "reports", "tripReports", "alerts",
+        "settings", "vehicles", "drivers",
+    },
+    "personal_user": {
+        "dashboard", "map", "devices", "reports", "tripReports", "alerts",
+        "settings", "vehicles", "subscriptions", "subscriptionDetail",
+    },
+}
+USERS = (
+    ("site_admin", "e2e-site-admin", "ادمین کل سایت"),
+    ("main_user", "e2e-main-user", "مدیر شرکت"),
+    ("branch_manager", "e2e-branch-manager", "مدیر شعبه SANA E2E Branch"),
+    ("personal_user", "e2e-personal-user", "مشتری شخصی"),
+)
+
+
+class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.playwright = sync_playwright().start()
+        cls.browser = cls.playwright.chromium.launch(headless=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+
+    def login(self, page, username, password=PASSWORD):
+        page.goto(f"{BASE_URL}/login", wait_until="domcontentloaded")
+        page.get_by_placeholder("نام کاربری خود را وارد کنید").fill(username)
+        page.get_by_placeholder("رمز عبور خود را وارد کنید").fill(password)
+        with page.expect_response(
+            lambda response: response.request.method == "POST"
+            and response.url.endswith("/auth/login/")
+        ) as response_info:
+            page.get_by_role("button", name="ورود", exact=True).click()
+        response = response_info.value
+        self.assertEqual(response.status, 200, f"Login failed for {username}")
+        page.wait_for_url(f"{BASE_URL}/panel/dashboard", timeout=15000)
+        page.locator("header").wait_for(state="visible", timeout=10000)
+        return page
+
+    def test_real_login_and_all_panel_routes_for_each_role(self):
+        for role, username, role_label in USERS:
+            with self.subTest(role=role):
+                context = self.browser.new_context()
+                page = context.new_page()
+                try:
+                    self.login(page, username)
+                    self.assertTrue(page.get_by_text(role_label, exact=True).is_visible())
+
+                    allowed_routes = ROLE_ACCESS[role]
+                    for route_key, route_path in ROUTES:
+                        expected_path = (
+                            route_path if route_key in allowed_routes
+                            else "/panel/dashboard"
+                        )
+                        page.goto(f"{BASE_URL}{route_path}", wait_until="domcontentloaded")
+                        page.locator("header").wait_for(state="visible", timeout=10000)
+                        page.wait_for_function(
+                            "(expected) => window.location.pathname === expected",
+                            arg=expected_path,
+                            timeout=10000,
+                        )
+                        self.assertEqual(
+                            page.evaluate("window.location.pathname"),
+                            expected_path,
+                            f"{role} access policy mismatch for {route_key}",
+                        )
+                finally:
+                    context.close()
+
+    def test_invalid_credentials_are_rejected_without_entering_panel(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        try:
+            page.goto(f"{BASE_URL}/login", wait_until="domcontentloaded")
+            page.get_by_placeholder("نام کاربری خود را وارد کنید").fill("e2e-site-admin")
+            page.get_by_placeholder("رمز عبور خود را وارد کنید").fill("incorrect-password")
+            with page.expect_response(
+                lambda response: response.request.method == "POST"
+                and response.url.endswith("/auth/login/")
+            ) as response_info:
+                page.get_by_role("button", name="ورود", exact=True).click()
+            self.assertEqual(response_info.value.status, 401)
+            self.assertTrue(
+                page.get_by_text("نام کاربری یا رمز عبور اشتباه است", exact=True).is_visible()
+            )
+            self.assertEqual(page.evaluate("window.location.pathname"), "/login")
+        finally:
+            context.close()
+
+    def test_unauthenticated_user_cannot_open_panel_routes(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        try:
+            page.goto(f"{BASE_URL}/panel/companies", wait_until="domcontentloaded")
+            page.wait_for_url(f"{BASE_URL}/login", timeout=10000)
+            self.assertEqual(page.evaluate("window.location.pathname"), "/login")
+        finally:
+            context.close()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
