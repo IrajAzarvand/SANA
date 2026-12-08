@@ -260,6 +260,32 @@ class PersonalTenantQueryIsolationTests(TestCase):
             name='Personal Matrix Foreign Organization',
             code='PERSONAL-MATRIX-FOREIGN-ORG',
         )
+        self.foreign_company_subscription = Subscription.objects.create(
+            contract_number='TENANT-MATRIX-FOREIGN-COMPANY-CONTRACT',
+            customer_type='organization',
+            organization=self.foreign_organization,
+            start_date=today - timedelta(days=2),
+            end_date=today + timedelta(days=30),
+            price=100000,
+            status='active',
+        )
+        self.foreign_company_device = Device.objects.create(
+            imei='860000000009907',
+            organization=self.foreign_organization,
+            management_status='installed',
+        )
+        foreign_company_link = SubscriptionDevice.objects.create(
+            subscription=self.foreign_company_subscription,
+            device=self.foreign_company_device,
+            start_date=self.foreign_company_subscription.start_date,
+            end_date=self.foreign_company_subscription.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=self.foreign_company_device,
+            organization=self.foreign_organization,
+            subscription=self.foreign_company_subscription,
+            started_at=timezone.now() - timedelta(minutes=1),
+        )
         shared_type = VehicleType.objects.create(
             organization=None,
             name='Tenant Matrix Shared Type',
