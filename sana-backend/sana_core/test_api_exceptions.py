@@ -19,6 +19,12 @@ class ConflictAPIException(APIException):
     default_code = "conflict"
 
 
+class ServerAPIException(APIException):
+    status_code = 503
+    default_detail = "internal upstream credential details"
+    default_code = "service_unavailable"
+
+
 class APIExceptionResponseTests(SimpleTestCase):
     def setUp(self):
         self.request = APIRequestFactory().post("/api/example/")
@@ -81,6 +87,17 @@ class APIExceptionResponseTests(SimpleTestCase):
             response.data["error_message"],
             "این عملیات با وضعیت فعلی سازگار نیست.",
         )
+
+    def test_server_side_api_exceptions_never_expose_internal_details(self):
+        response = self.handle(ServerAPIException())
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["error_code"], "server_error")
+        self.assertEqual(
+            response.data["detail"],
+            "خطای داخلی سرور رخ داد؛ لطفاً کمی بعد دوباره تلاش کنید.",
+        )
+        self.assertNotIn("credential", response.data["detail"])
 
     def test_throttling_error_keeps_retry_headers_and_gets_a_stable_code(self):
         response = self.handle(Throttled(wait=30))
