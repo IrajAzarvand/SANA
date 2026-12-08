@@ -54,6 +54,7 @@ jobs:
       DJANGO_SETTINGS_MODULE: sana_core.test_settings
       VITE_API_URL: http://127.0.0.1:8000/api
       SANA_E2E_BASE_URL: http://127.0.0.1:4173
+      SANA_E2E_ALLOW_SEED: "1"
 
     steps:
       - name: Checkout
