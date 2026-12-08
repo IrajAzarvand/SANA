@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from drf_spectacular.utils import extend_schema_field
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -21,6 +22,19 @@ from .session_utils import (
     touch_session,
 )
 from .user_assignment import validate_branch_manager_slot, validate_user_assignment
+
+
+class UserOrganizationDataSchemaSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    code = serializers.CharField(read_only=True)
+    registration_number = serializers.CharField(read_only=True)
+    economy_code = serializers.CharField(read_only=True)
+    phone = serializers.CharField(read_only=True)
+    email = serializers.CharField(read_only=True)
+    address = serializers.CharField(read_only=True)
+    website = serializers.CharField(read_only=True)
+    status = serializers.CharField(read_only=True)
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -54,6 +68,7 @@ class UserSerializer(serializers.ModelSerializer):
             data['organization_data'] = None
         return data
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_organization_name(self, obj):
         if obj.organization_id:
             return obj.organization.name
@@ -61,6 +76,7 @@ class UserSerializer(serializers.ModelSerializer):
             return obj.branch.organization.name
         return None
 
+    @extend_schema_field(UserOrganizationDataSchemaSerializer(allow_null=True))
     def get_organization_data(self, obj):
         """اطلاعات کامل سازمان را فقط به نقش‌های مجاز نمایش بده."""
         request = self.context.get('request')
@@ -195,9 +211,22 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         fields = super().get_fields()
         request = self.context.get('request')
         actor = getattr(request, 'user', None)
-        if actor and actor.is_main_user:
+        view = self.context.get('view')
+        if getattr(view, 'swagger_fake_view', False):
+            # Schema generation has no real role. Document the union of fields
+            # that authorized main users and site admins may update.
+            fields.update({
+                'role': serializers.ChoiceField(choices=User.ROLE_CHOICES, required=False),
+                'account_type': serializers.ChoiceField(choices=User.ACCOUNT_TYPE_CHOICES, required=False),
+                'organization': serializers.PrimaryKeyRelatedField(
+                    queryset=Organization.objects.all(),
+                    required=False, allow_null=True,
+                ),
+                'is_active': serializers.BooleanField(required=False),
+            })
+        if getattr(actor, 'is_authenticated', False) and actor.is_main_user:
             fields['is_active'] = serializers.BooleanField(required=False)
-        if actor and actor.is_site_admin:
+        if getattr(actor, 'is_authenticated', False) and actor.is_site_admin:
             fields.update({
                 'role': serializers.ChoiceField(choices=User.ROLE_CHOICES, required=False),
                 'account_type': serializers.ChoiceField(choices=User.ACCOUNT_TYPE_CHOICES, required=False),
@@ -212,7 +241,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         request = self.context.get('request')
         actor = getattr(request, 'user', None)
-        if actor and actor.is_main_user:
+        if getattr(actor, 'is_authenticated', False) and actor.is_main_user:
             if 'branch' in attrs:
                 branch = attrs['branch']
                 if branch and branch.organization_id != actor.organization_id:

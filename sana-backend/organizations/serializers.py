@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from drf_spectacular.utils import extend_schema_field
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from decimal import Decimal, InvalidOperation
@@ -145,6 +146,7 @@ class BranchSerializer(serializers.ModelSerializer):
     organization_name = serializers.CharField(source='organization.name', read_only=True)
     manager_name = serializers.SerializerMethodField()
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_manager_name(self, instance):
         return _branch_manager_name(instance)
 
@@ -236,6 +238,7 @@ class BranchListSerializer(serializers.ModelSerializer):
     organization_name = serializers.CharField(source='organization.name', read_only=True)
     manager_name = serializers.SerializerMethodField()
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_manager_name(self, instance):
         return _branch_manager_name(instance)
 
@@ -287,6 +290,22 @@ class BranchListSerializer(serializers.ModelSerializer):
 # ═══════════════════════════════════════════════
 # SubscriptionDevice
 # ═══════════════════════════════════════════════
+
+class SubscriptionDeviceReplacementRelationSchemaSerializer(serializers.Serializer):
+    direction = serializers.CharField(read_only=True)
+    label = serializers.CharField(read_only=True)
+    replacement_type = serializers.CharField(read_only=True)
+    replacement_type_display = serializers.CharField(read_only=True)
+    replacement_date = serializers.DateTimeField(read_only=True)
+    replacement_start_date = serializers.DateField(read_only=True)
+    replacement_end_date = serializers.DateField(read_only=True, allow_null=True)
+    related_device_id = serializers.IntegerField(read_only=True)
+    related_device_imei = serializers.CharField(read_only=True)
+    related_device_model = serializers.CharField(read_only=True, allow_null=True)
+    related_device_sim = serializers.CharField(read_only=True, allow_null=True)
+    related_device_status = serializers.CharField(read_only=True, allow_null=True)
+    related_device_status_display = serializers.CharField(read_only=True, allow_null=True)
+
 
 class SubscriptionDeviceSerializer(serializers.ModelSerializer):
     device_imei = serializers.SerializerMethodField()
@@ -351,22 +370,27 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
             ).exists()
         return cache[device_id]
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_device_imei(self, obj):
         return obj.device.imei if self._can_view_device_details(obj) else None
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_device_model(self, obj):
         if not self._can_view_device_details(obj):
             return None
         return obj.device.device_model.name if obj.device.device_model else None
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_device_model_manufacturer(self, obj):
         if not self._can_view_device_details(obj):
             return None
         return obj.device.device_model.manufacturer if obj.device.device_model else None
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_device_sim(self, obj):
         return obj.device.sim_number if self._can_view_device_details(obj) else None
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_vehicle_plate(self, obj):
         if not self._can_view_device_details(obj) or not obj.device.vehicle_id:
             return None
@@ -377,12 +401,15 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
             return None
         return obj.device.vehicle.plate
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_management_status(self, obj):
         return obj.device.management_status if self._is_site_admin() else None
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_management_status_display(self, obj):
         return obj.device.get_management_status_display() if self._is_site_admin() else None
 
+    @extend_schema_field(SubscriptionDeviceReplacementRelationSchemaSerializer(allow_null=True))
     def get_replacement_relation(self, obj):
         device = obj.device
         is_admin = self._is_site_admin()
@@ -586,11 +613,12 @@ class SubscriptionPaymentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('تاریخ دریافت وجه نمی‌تواند در آینده باشد')
         return value
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_unallocated_amount(self, obj):
         from django.db.models import Sum
         from decimal import Decimal
         allocated = obj.allocations.aggregate(total=Sum('amount'))['total'] or Decimal('0')
-        return max(Decimal(obj.amount) - allocated, Decimal('0'))
+        return str(max(Decimal(obj.amount) - allocated, Decimal('0')))
 
 
 class SubscriptionInstallmentSerializer(serializers.ModelSerializer):
@@ -603,18 +631,22 @@ class SubscriptionInstallmentSerializer(serializers.ModelSerializer):
         fields = ['id', 'number', 'amount', 'due_date', 'status', 'paid_amount', 'remaining_amount', 'is_overdue']
         read_only_fields = fields
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_paid_amount(self, obj):
         from django.db.models import Sum
-        return obj.allocations.filter(
+        amount = obj.allocations.filter(
             payment__created_at__gt=obj.plan.created_at,
-        ).aggregate(total=Sum('amount'))['total'] or 0
+        ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+        return str(amount)
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_remaining_amount(self, obj):
         from .financial import installment_remaining_amount
-        return installment_remaining_amount(obj)
+        return str(installment_remaining_amount(obj))
 
+    @extend_schema_field(serializers.BooleanField(read_only=True))
     def get_is_overdue(self, obj):
-        return obj.due_date < timezone.localdate() and self.get_remaining_amount(obj) > 0
+        return obj.due_date < timezone.localdate() and Decimal(self.get_remaining_amount(obj)) > 0
 
 
 class SubscriptionInstallmentPlanSerializer(serializers.ModelSerializer):
@@ -641,6 +673,32 @@ class SubscriptionOperationChangeSerializer(serializers.ModelSerializer):
         read_only_fields = ['id']
 
 
+class SubscriptionOperationAssociationSnapshotSchemaSerializer(serializers.Serializer):
+    device_id = serializers.IntegerField(read_only=True, allow_null=True)
+    device_imei = serializers.CharField(read_only=True, allow_null=True)
+    device_model = serializers.CharField(read_only=True, allow_null=True)
+    device_start_date = serializers.DateField(read_only=True)
+    device_end_date = serializers.DateField(read_only=True)
+    branch_id = serializers.IntegerField(read_only=True, allow_null=True)
+    branch_name = serializers.CharField(read_only=True, allow_null=True)
+    vehicle_id = serializers.IntegerField(read_only=True, allow_null=True)
+    vehicle_plate = serializers.CharField(read_only=True, allow_null=True)
+    as_of = serializers.DateField(read_only=True)
+
+
+class SubscriptionOperationDeviceLinkSchemaSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    device_id = serializers.IntegerField(read_only=True)
+    device_imei = serializers.CharField(read_only=True, allow_null=True)
+    device_model = serializers.CharField(read_only=True, allow_null=True)
+    device_sim = serializers.CharField(read_only=True, allow_null=True)
+    vehicle_plate = serializers.CharField(read_only=True, allow_null=True)
+    start_date = serializers.DateField(read_only=True)
+    end_date = serializers.DateField(read_only=True)
+    assigned_at = serializers.DateTimeField(read_only=True)
+    unassigned_at = serializers.DateTimeField(read_only=True, allow_null=True)
+
+
 class SubscriptionOperationSerializer(serializers.ModelSerializer):
     operation_type_display = serializers.CharField(source='get_operation_type_display', read_only=True)
     performed_by_name = serializers.SerializerMethodField()
@@ -661,6 +719,7 @@ class SubscriptionOperationSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'performed_at', 'performed_by']
 
+    @extend_schema_field(SubscriptionOperationChangeSerializer(many=True))
     def get_changes(self, obj):
         return SubscriptionOperationChangeSerializer(
             obj.changes.exclude(entity_type='SubscriptionExpirySnapshot'),
@@ -668,6 +727,7 @@ class SubscriptionOperationSerializer(serializers.ModelSerializer):
             context=self.context,
         ).data
 
+    @extend_schema_field(SubscriptionOperationAssociationSnapshotSchemaSerializer(many=True))
     def get_association_snapshot(self, obj):
         import json
 
@@ -760,12 +820,15 @@ class SubscriptionOperationSerializer(serializers.ModelSerializer):
             })
         return serialized
 
+    @extend_schema_field(SubscriptionOperationDeviceLinkSchemaSerializer(many=True))
     def get_added_devices(self, obj):
         return self._serialize_device_links(obj.added_devices)
 
+    @extend_schema_field(SubscriptionOperationDeviceLinkSchemaSerializer(many=True))
     def get_removed_devices(self, obj):
         return self._serialize_device_links(obj.removed_devices)
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_performed_by_name(self, obj):
         if not obj.performed_by:
             return None
@@ -816,6 +879,13 @@ def _subscription_due_balances(obj):
     overdue -= overdue_credit
     future = max(future - max(credit - overdue_credit, Decimal('0')), Decimal('0'))
     return overdue, future
+
+
+def _subscription_total_payment_amount(subscription):
+    return sum(
+        (payment.amount or Decimal('0') for payment in subscription.payments.all()),
+        Decimal('0'),
+    )
 
 
 class SubscriptionSerializer(serializers.ModelSerializer):
@@ -880,6 +950,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
 
+    @extend_schema_field(SubscriptionDeviceSerializer(many=True))
     def get_devices(self, obj):
         """فقط لینک‌های فعال (unassigned_at=None) رو برگردون"""
         active_links = (
@@ -895,38 +966,49 @@ class SubscriptionSerializer(serializers.ModelSerializer):
             active_links, many=True, context=self.context
         ).data
 
+    @extend_schema_field(serializers.IntegerField(read_only=True))
     def get_device_count(self, obj):
         return obj.subscription_devices.filter(unassigned_at__isnull=True).count()
 
+    @extend_schema_field(serializers.IntegerField(read_only=True))
     def get_active_device_count(self, obj):
         return obj.active_device_count
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_total_payment_amount(self, obj):
-        return sum((payment.amount or 0) for payment in obj.payments.all())
+        return str(_subscription_total_payment_amount(obj))
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_paid_payment_amount(self, obj):
-        return self.get_total_payment_amount(obj)
+        return str(_subscription_total_payment_amount(obj))
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_future_payment_amount(self, obj):
-        return self.get_future_due_balance(obj)
+        return str(self.get_future_due_balance(obj))
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_outstanding_payment_amount(self, obj):
-        return max(obj.price - self.get_total_payment_amount(obj), 0)
+        return str(max(obj.price - _subscription_total_payment_amount(obj), Decimal('0')))
 
+    @extend_schema_field(SubscriptionInstallmentPlanSerializer(allow_null=True))
     def get_installment_plan(self, obj):
         plan = obj.installment_plans.filter(status='active').prefetch_related('installments__allocations').first()
         return SubscriptionInstallmentPlanSerializer(plan).data if plan else None
 
+    @extend_schema_field(SubscriptionInstallmentPlanSerializer(many=True))
     def get_installment_plan_history(self, obj):
         plans = obj.installment_plans.prefetch_related('installments__allocations').order_by('-version')
         return SubscriptionInstallmentPlanSerializer(plans, many=True).data
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_overdue_balance(self, obj):
-        return _subscription_due_balances(obj)[0]
+        return str(_subscription_due_balances(obj)[0])
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_future_due_balance(self, obj):
-        return _subscription_due_balances(obj)[1]
+        return str(_subscription_due_balances(obj)[1])
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_unallocated_credit(self, obj):
         from django.db.models import Sum
         from decimal import Decimal
@@ -934,7 +1016,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
         allocations = SubscriptionPaymentAllocation.objects.filter(
             payment__subscription=obj
         ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
-        return max(receipts - allocations, Decimal('0'))
+        return str(max(receipts - allocations, Decimal('0')))
 
 class SubscriptionListSerializer(serializers.ModelSerializer):
     """سریالایزر سبک برای لیست"""
@@ -968,36 +1050,45 @@ class SubscriptionListSerializer(serializers.ModelSerializer):
             'overdue_balance', 'future_due_balance', 'unallocated_credit',
         ]
 
+    @extend_schema_field(serializers.IntegerField(read_only=True))
     def get_device_count(self, obj):
         return obj.subscription_devices.filter(unassigned_at__isnull=True).count()
 
+    @extend_schema_field(serializers.IntegerField(read_only=True))
     def get_active_device_count(self, obj):
         return obj.active_device_count
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_total_payment_amount(self, obj):
-        return sum((payment.amount or 0) for payment in obj.payments.all())
+        return str(_subscription_total_payment_amount(obj))
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_paid_payment_amount(self, obj):
-        return self.get_total_payment_amount(obj)
+        return str(_subscription_total_payment_amount(obj))
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_future_payment_amount(self, obj):
-        return self.get_future_due_balance(obj)
+        return str(self.get_future_due_balance(obj))
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_outstanding_payment_amount(self, obj):
-        return max(obj.price - self.get_total_payment_amount(obj), 0)
+        return str(max(obj.price - _subscription_total_payment_amount(obj), Decimal('0')))
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_overdue_balance(self, obj):
-        return _subscription_due_balances(obj)[0]
+        return str(_subscription_due_balances(obj)[0])
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_future_due_balance(self, obj):
-        return _subscription_due_balances(obj)[1]
+        return str(_subscription_due_balances(obj)[1])
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_unallocated_credit(self, obj):
         from django.db.models import Sum
         from decimal import Decimal
         receipts = obj.payments.aggregate(value=Sum('amount'))['value'] or Decimal('0')
         allocations = SubscriptionPaymentAllocation.objects.filter(payment__subscription=obj).aggregate(value=Sum('amount'))['value'] or Decimal('0')
-        return max(receipts - allocations, Decimal('0'))
+        return str(max(receipts - allocations, Decimal('0')))
 
 
 # ═══════════════════════════════════════════════

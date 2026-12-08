@@ -14,8 +14,11 @@ from collections.abc import Mapping
 from typing import Iterator
 
 from django.http import StreamingHttpResponse, JsonResponse
+from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework.exceptions import PermissionDenied
 
 from accounts.permissions import IsSiteAdmin
@@ -226,6 +229,13 @@ class LiveLogStreamView(APIView):
             return JSONRenderer(), "application/json"
         return super().perform_content_negotiation(request, force)
 
+    @extend_schema(
+        parameters=[
+            OpenApiParameter('capture_port', OpenApiTypes.INT, required=False, description='پورت مورد پایش شبکه'),
+            OpenApiParameter('capture_protocol', OpenApiTypes.STR, required=False, description='tcp، udp یا both'),
+        ],
+        responses={(200, 'text/event-stream'): OpenApiTypes.STR, 400: OpenApiTypes.OBJECT},
+    )
     def get(self, request):
         _require_admin(request)
 
@@ -377,6 +387,24 @@ class TraccarPortOperationView(APIView):
             return JSONRenderer(), "application/json"
         return super().perform_content_negotiation(request, force)
 
+    @extend_schema(
+        request=inline_serializer(
+            name='TraccarPortOperationRequest',
+            fields={
+                'action': serializers.ChoiceField(
+                    choices=(
+                        'api-test', 'apply', 'test', 'status', 'diagnostics',
+                        'restore', 'repair-permissions', 'capture-toggle',
+                        'capture-start', 'capture-stop', 'capture-status',
+                    ),
+                    help_text='مقادیر مجاز: api-test، apply، test، status، diagnostics، restore، repair-permissions، capture-toggle، capture-start، capture-stop و capture-status. device_model_id فقط برای apply و port برای عملیات غیر از api-test و capture الزامی است.',
+                ),
+                'port': serializers.CharField(required=False, help_text='پورت موردنظر؛ برای api-test نادیده گرفته می‌شود و عملیات capture از پورت ثابت استفاده می‌کنند.'),
+                'device_model_id': serializers.CharField(required=False, help_text='شناسه مدل تأییدشده Traccar؛ فقط برای action=apply الزامی است.'),
+            },
+        ),
+        responses={(200, 'text/event-stream'): OpenApiTypes.STR, 400: OpenApiTypes.OBJECT},
+    )
     def post(self, request):
         _require_admin(request)
         if not isinstance(request.data, Mapping):
@@ -515,6 +543,9 @@ class TraccarCaptureLogView(APIView):
             return JSONRenderer(), "application/json"
         return super().perform_content_negotiation(request, force)
 
+    @extend_schema(
+        responses={(200, 'text/event-stream'): OpenApiTypes.STR, 400: OpenApiTypes.OBJECT},
+    )
     def get(self, request, port: int):
         _require_admin(request)
         if int(port) != CAPTURE_TEST_PORT:

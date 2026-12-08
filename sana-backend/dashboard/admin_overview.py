@@ -15,6 +15,8 @@ from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 
 from accounts.models import User
 from accounts.permissions import IsSiteAdmin
@@ -150,6 +152,7 @@ class AdminDashboardOverviewView(APIView):
 
     permission_classes = [IsAuthenticated, IsSiteAdmin]
 
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request):
         today = timezone.localdate()
         soon = today + timedelta(days=30)

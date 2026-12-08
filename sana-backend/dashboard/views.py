@@ -1,10 +1,12 @@
 from collections.abc import Mapping
 
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.throttling import ScopedRateThrottle
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema, inline_serializer
 from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -31,6 +33,7 @@ class DashboardStatsView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'dashboard_stats'
 
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request):
         user = request.user
         today = timezone.localdate()
@@ -487,10 +490,58 @@ class SiteSettingsView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        summary='دریافت تنظیمات سامانه',
+        description='این مسیر برای همه کاربران واردشده قابل خواندن است.',
+        responses={
+            200: inline_serializer(
+                name='SiteSettingsResponse',
+                fields={
+                    'map_provider': serializers.ChoiceField(
+                        choices=SiteSettings.MAP_PROVIDER_CHOICES, read_only=True
+                    ),
+                    'map_refresh_interval_seconds': serializers.IntegerField(read_only=True),
+                    'updated_at': serializers.DateTimeField(read_only=True),
+                },
+            ),
+        },
+    )
     def get(self, request):
         settings, _ = SiteSettings.objects.get_or_create(pk=1)
         return Response(self.serialize(settings))
 
+    @extend_schema(
+        summary='ویرایش تنظیمات سامانه',
+        description=(
+            'فقط مدیر سایت مجاز به ویرایش است. حداقل یکی از فیلدها باید ارسال شود؛ '
+            'map_refresh_interval_seconds عدد صحیح بین ۵ تا ۳۰۰ است.'
+        ),
+        request=inline_serializer(
+            name='SiteSettingsPatchRequest',
+            fields={
+                'map_provider': serializers.ChoiceField(
+                    choices=SiteSettings.MAP_PROVIDER_CHOICES, required=False
+                ),
+                'map_refresh_interval_seconds': serializers.IntegerField(
+                    min_value=5, max_value=300, required=False
+                ),
+            },
+        ),
+        responses={
+            200: inline_serializer(
+                name='SiteSettingsPatchResponse',
+                fields={
+                    'map_provider': serializers.ChoiceField(
+                        choices=SiteSettings.MAP_PROVIDER_CHOICES, read_only=True
+                    ),
+                    'map_refresh_interval_seconds': serializers.IntegerField(read_only=True),
+                    'updated_at': serializers.DateTimeField(read_only=True),
+                },
+            ),
+            400: OpenApiTypes.OBJECT,
+            403: OpenApiTypes.OBJECT,
+        },
+    )
     def patch(self, request):
         if not request.user.is_site_admin:
             return Response(

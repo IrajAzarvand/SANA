@@ -189,8 +189,15 @@ class OrganizationViewSet(viewsets.ModelViewSet):
 
     def get_serializer_class(self):
         if (
+            getattr(self, 'swagger_fake_view', False)
+            and self.action in ['update', 'partial_update']
+        ):
+            # Schema generation has no authenticated role; expose the full
+            # site-admin contract while runtime role checks remain unchanged.
+            return OrganizationSerializer
+        if (
             self.action in ['update', 'partial_update']
-            and not self.request.user.is_site_admin
+            and not getattr(self.request.user, 'is_site_admin', False)
         ):
             return OrganizationSettingsSerializer
         if self.action == 'list':
@@ -199,6 +206,8 @@ class OrganizationViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
+        if not getattr(user, 'is_authenticated', False):
+            return Organization.objects.none()
         if user.is_site_admin:
             return Organization.objects.all()
         if user.is_branch_manager:
@@ -272,7 +281,7 @@ class BranchViewSet(viewsets.ModelViewSet):
         # A company manager's branch is always created inside their own tenant.
         # Supply that organization before serializer validation so the API does
         # not require the client to send a field the server already knows.
-        if self.action == 'create' and self.request.user.is_main_user:
+        if self.action == 'create' and getattr(self.request.user, 'is_main_user', False):
             data = kwargs.get('data')
             if data is not None and 'organization' not in data:
                 payload = data.copy()
@@ -282,6 +291,8 @@ class BranchViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
+        if not getattr(user, 'is_authenticated', False):
+            return Branch.objects.none()
         qs = Branch.objects.select_related('organization').prefetch_related(
             Prefetch(
                 'users',
