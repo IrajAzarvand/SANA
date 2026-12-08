@@ -1,0 +1,64 @@
+import json
+
+from django.test import RequestFactory, SimpleTestCase
+from django.http import JsonResponse
+from rest_framework.response import Response
+
+from sana_core.middleware import APIErrorResponseMiddleware
+
+
+class APIErrorResponseMiddlewareTests(SimpleTestCase):
+    def setUp(self):
+        self.middleware = APIErrorResponseMiddleware(lambda request: None)
+        self.factory = RequestFactory()
+
+    def payload(self, response):
+        return json.loads(response.content.decode(response.charset or "utf-8"))
+
+    def test_normalizes_manual_json_validation_responses_and_keeps_field_keys(self):
+        request = self.factory.post("/api/organizations/")
+        response = JsonResponse({"code": ["کد شرکت تکراری است."]}, status=400)
+
+        result = self.middleware.process_response(request, response)
+        data = self.payload(result)
+
+        self.assertEqual(data["code"], ["کد شرکت تکراری است."])
+        self.assertEqual(data["error_code"], "validation_error")
+        self.assertEqual(data["error_message"], "داده‌های ارسال‌شده معتبر نیست.")
+        self.assertEqual(data["errors"]["code"], ["کد شرکت تکراری است."])
+
+    def test_normalizes_manual_drf_error_responses(self):
+        request = self.factory.post("/api/subscriptions/")
+        response = Response({"detail": "بازه تاریخ نامعتبر است."}, status=400)
+        response.render()
+
+        result = self.middleware.process_response(request, response)
+        data = self.payload(result)
+
+        self.assertEqual(data["detail"], "بازه تاریخ نامعتبر است.")
+        self.assertEqual(data["error_code"], "bad_request")
+        self.assertEqual(data["error_message"], "بازه تاریخ نامعتبر است.")
+
+    def test_sanitizes_json_server_errors(self):
+        request = self.factory.post("/api/example/")
+        response = JsonResponse({"detail": "database password leaked"}, status=500)
+
+        result = self.middleware.process_response(request, response)
+        data = self.payload(result)
+
+        self.assertEqual(data["error_code"], "server_error")
+        self.assertNotIn("database password", result.content.decode())
+        self.assertEqual(
+            data["error_message"],
+            "خطای داخلی سرور رخ داد؛ لطفاً کمی بعد دوباره تلاش کنید.",
+        )
+
+    def test_does_not_change_success_or_non_api_responses(self):
+        success_request = self.factory.get("/api/example/")
+        success = JsonResponse({"ok": True}, status=200)
+        non_api_request = self.factory.post("/login/")
+        non_api_error = JsonResponse({"detail": "invalid"}, status=400)
+
+        self.assertIs(self.middleware.process_response(success_request, success), success)
+        self.assertIs(self.middleware.process_response(non_api_request, non_api_error), non_api_error)
+        self.assertEqual(self.payload(non_api_error), {"detail": "invalid"})
