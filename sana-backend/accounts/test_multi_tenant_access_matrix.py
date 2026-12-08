@@ -519,3 +519,34 @@ class BranchTenantQueryIsolationTests(TestCase):
                     object_id,
                     {row['id'] for row in response_rows(response)},
                 )
+
+
+class InconsistentAccountBindingIsolationTests(TestCase):
+    """Invalid role/tenant combinations must fail closed at the API boundary."""
+
+    def setUp(self):
+        self.organization = Organization.objects.create(
+            name='Invalid Personal Binding Organization',
+            code='INVALID-PERSONAL-BINDING',
+        )
+        # Simulate a legacy or manually-corrupted row. Normal serializers and
+        # assignment validation reject this role/organization combination.
+        self.personal_user = User.objects.create_user(
+            username='invalid-personal-org-binding',
+            password='test-password',
+            role='personal_user',
+            account_type='personal',
+            organization=self.organization,
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.personal_user)
+
+    def test_personal_role_cannot_read_company_even_with_stale_organization_fk(self):
+        list_response = self.client.get('/api/organizations/')
+        detail_response = self.client.get(
+            f'/api/organizations/{self.organization.pk}/'
+        )
+
+        self.assertEqual(list_response.status_code, 200, list_response.data)
+        self.assertEqual(response_rows(list_response), [])
+        self.assertEqual(detail_response.status_code, 404)
