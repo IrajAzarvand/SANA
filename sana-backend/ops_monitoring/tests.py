@@ -361,6 +361,23 @@ class GPSMonitoringPermissionsTests(TestCase):
         self.assertEqual(redacted.count("[REDACTED]"), 4)
 
 
+    def test_log_redaction_masks_text_and_named_packet_payload_fields(self):
+        from ops_monitoring.views import _redact_log_line
+
+        line = (
+            'payload="private packet contents" '
+            'packet_data=encoded-packet-bytes raw_data=raw-private-data'
+        )
+        redacted = _redact_log_line(line)
+
+        for secret in (
+            "private packet contents",
+            "encoded-packet-bytes",
+            "raw-private-data",
+        ):
+            self.assertNotIn(secret, redacted)
+        self.assertEqual(redacted.count("[REDACTED]"), 3)
+
     def test_log_redaction_masks_underscored_api_keys_and_complete_auth_headers(self):
         from ops_monitoring.views import _redact_log_line
 
