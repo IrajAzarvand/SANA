@@ -43,7 +43,7 @@ class APIExceptionResponseTests(SimpleTestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data["error_code"], "validation_error")
         self.assertEqual(response.data["error_message"], "داده‌های ارسال‌شده معتبر نیست.")
-        self.assertEqual(response.data["error_message"], response.data["error_message"])
+        self.assertEqual(response.data["error_message"], "داده‌های ارسال‌شده معتبر نیست.")
         self.assertIn("email", response.data)
         self.assertEqual(
             str(response.data["errors"]["email"][0]),
@@ -54,16 +54,23 @@ class APIExceptionResponseTests(SimpleTestCase):
             "اطلاعات با یکدیگر سازگار نیستند.",
         )
 
+    def test_validation_metadata_does_not_overwrite_a_serializer_field_named_code(self):
+        response = self.handle(ValidationError({"code": ["کد شرکت تکراری است."]}))
+
+        self.assertEqual(response.data["code"][0], "کد شرکت تکراری است.")
+        self.assertEqual(response.data["error_code"], "validation_error")
+        self.assertEqual(response.data["errors"]["code"][0], "کد شرکت تکراری است.")
+
     def test_authentication_and_permission_errors_keep_their_existing_detail(self):
         unauthenticated = self.handle(NotAuthenticated("ابتدا وارد شوید."))
         forbidden = self.handle(PermissionDenied("دسترسی مجاز نیست."))
 
         self.assertEqual(unauthenticated.status_code, 401)
         self.assertEqual(unauthenticated.data["detail"], "ابتدا وارد شوید.")
-        self.assertEqual(unauthenticated.data["code"], "not_authenticated")
+        self.assertEqual(unauthenticated.data["error_code"], "not_authenticated")
         self.assertEqual(forbidden.status_code, 403)
         self.assertEqual(forbidden.data["detail"], "دسترسی مجاز نیست.")
-        self.assertEqual(forbidden.data["code"], "permission_denied")
+        self.assertEqual(forbidden.data["error_code"], "permission_denied")
 
     def test_api_exception_exposes_machine_code_and_human_message(self):
         response = self.handle(ConflictAPIException())
