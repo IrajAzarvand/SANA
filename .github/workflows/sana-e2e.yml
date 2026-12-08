@@ -122,7 +122,7 @@ jobs:
             IF to_regclass('gps.map_matching_watchers') IS NULL THEN
               RAISE EXCEPTION 'gps.map_matching_watchers was not provisioned';
             END IF;
-          END
+          END;
           $gps_schema$;
           SQL
 
