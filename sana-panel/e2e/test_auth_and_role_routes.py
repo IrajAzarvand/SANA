@@ -131,7 +131,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                             self.exercise_subscription_wizard(page)
 
                     if role == "main_user":
-                        self.exercise_company_manager_forms(page)
+                        self.exercise_company_manager_forms(page, context)
                 finally:
                     context.close()
 
@@ -150,10 +150,10 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.on("dialog", accept_archive_dialog)
         try:
             active_row.locator("button").last.click()
-            page.get_by_text("تاریخچه و رویدادها", exact=False).wait_for(
-                state="visible", timeout=5000
-            )
-            page.get_by_text("بایگانی دستگاه", exact=False).click()
+            action_menu = page.locator('div.w-44[style*="position: fixed"]')
+            action_menu.wait_for(state="visible", timeout=5000)
+            self.assertIn("بایگانی دستگاه", action_menu.inner_text())
+            action_menu.locator("button").nth(2).click()
             active_row.wait_for(state="detached", timeout=10000)
         finally:
             page.remove_listener("dialog", accept_archive_dialog)
@@ -163,7 +163,10 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         archived_row = page.locator("tr").filter(has_text=imei).last
         archived_row.wait_for(state="visible", timeout=10000)
         archived_row.locator("button").last.click()
-        page.get_by_text("بازگردانی از بایگانی", exact=False).click()
+        action_menu = page.locator('div.w-44[style*="position: fixed"]')
+        action_menu.wait_for(state="visible", timeout=5000)
+        self.assertIn("بازگردانی از بایگانی", action_menu.inner_text())
+        action_menu.locator("button").nth(1).click()
         page.once("dialog", lambda dialog: dialog.accept())
         archived_row.wait_for(state="detached", timeout=10000)
 
@@ -294,63 +297,85 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         )
         dialog.locator("select").nth(select_index).select_option(label=branch_name)
 
-    def exercise_company_manager_forms(self, page):
+    def exercise_company_manager_forms(self, page, context):
         branch_name = "SANA E2E UI Branch"
         branch_code = "SANA-E2E-UI-BRANCH"
         vehicle_plate = "77الف707"
+        api = self.authenticated_api(page, context)
+        try:
+            page.goto(f"{BASE_URL}/panel/branches", wait_until="domcontentloaded")
+            page.get_by_role("button", name="افزودن شعبه", exact=True).click()
+            dialog = page.get_by_role("dialog")
+            dialog.locator("input").nth(0).fill(branch_name)
+            dialog.locator("input").nth(1).fill(branch_code)
+            dialog.get_by_role("button", name="ذخیره", exact=True).click()
+            dialog.wait_for(state="hidden", timeout=10000)
+            branches_response = api.get("branches/?page_size=1000")
+            self.assertEqual(branches_response.status, 200, branches_response.text())
+            self.assertTrue(
+                any(item.get("name") == branch_name for item in self.response_items(branches_response)),
+                self.response_items(branches_response),
+            )
 
-        page.goto(f"{BASE_URL}/panel/branches", wait_until="domcontentloaded")
-        page.get_by_role("button", name="افزودن شعبه", exact=True).click()
-        dialog = page.get_by_role("dialog")
-        dialog.locator("input").nth(0).fill(branch_name)
-        dialog.locator("input").nth(1).fill(branch_code)
-        dialog.get_by_role("button", name="ذخیره", exact=True).click()
-        dialog.wait_for(state="hidden", timeout=10000)
-        page.get_by_text(branch_name, exact=False).wait_for(
-            state="visible", timeout=10000
-        )
+            page.goto(f"{BASE_URL}/panel/vehicles", wait_until="domcontentloaded")
+            page.get_by_role("button", name="افزودن خودرو", exact=True).click()
+            dialog = page.get_by_role("dialog")
+            dialog.get_by_placeholder("مثلاً ۱۲ب۳۴۵۶۷").fill(vehicle_plate)
+            self.select_branch_in_dialog(page, dialog, 1, branch_name)
+            dialog.get_by_role("button", name="ذخیره", exact=True).click()
+            dialog.wait_for(state="hidden", timeout=10000)
+            vehicles_response = api.get("vehicles/?page_size=1000")
+            self.assertEqual(vehicles_response.status, 200, vehicles_response.text())
+            self.assertTrue(
+                any(item.get("plate") == vehicle_plate for item in self.response_items(vehicles_response)),
+                self.response_items(vehicles_response),
+            )
 
-        page.goto(f"{BASE_URL}/panel/vehicles", wait_until="domcontentloaded")
-        page.get_by_role("button", name="افزودن خودرو", exact=True).click()
-        dialog = page.get_by_role("dialog")
-        dialog.get_by_placeholder("مثلاً ۱۲ب۳۴۵۶۷").fill(vehicle_plate)
-        self.select_branch_in_dialog(page, dialog, 1, branch_name)
-        dialog.get_by_role("button", name="ذخیره", exact=True).click()
-        dialog.wait_for(state="hidden", timeout=10000)
-        page.get_by_text(vehicle_plate, exact=False).wait_for(
-            state="visible", timeout=10000
-        )
+            page.goto(f"{BASE_URL}/panel/drivers", wait_until="domcontentloaded")
+            page.get_by_role("button", name="افزودن راننده", exact=True).click()
+            dialog = page.get_by_role("dialog")
+            driver_inputs = dialog.locator("input")
+            driver_inputs.nth(0).fill("راننده")
+            driver_inputs.nth(1).fill("آزمون")
+            driver_inputs.nth(3).fill("09123456780")
+            driver_inputs.nth(4).fill("E2E-UI-DRIVER-01")
+            self.select_branch_in_dialog(page, dialog, 1, branch_name)
+            dialog.get_by_role("button", name="ذخیره", exact=True).click()
+            dialog.wait_for(state="hidden", timeout=10000)
+            drivers_response = api.get("drivers/?page_size=1000")
+            self.assertEqual(drivers_response.status, 200, drivers_response.text())
+            self.assertTrue(
+                any(
+                    item.get("first_name") == "راننده"
+                    and item.get("last_name") == "آزمون"
+                    for item in self.response_items(drivers_response)
+                ),
+                self.response_items(drivers_response),
+            )
 
-        page.goto(f"{BASE_URL}/panel/drivers", wait_until="domcontentloaded")
-        page.get_by_role("button", name="افزودن راننده", exact=True).click()
-        dialog = page.get_by_role("dialog")
-        driver_inputs = dialog.locator("input")
-        driver_inputs.nth(0).fill("راننده")
-        driver_inputs.nth(1).fill("آزمون")
-        driver_inputs.nth(3).fill("09123456780")
-        driver_inputs.nth(4).fill("E2E-UI-DRIVER-01")
-        self.select_branch_in_dialog(page, dialog, 1, branch_name)
-        dialog.get_by_role("button", name="ذخیره", exact=True).click()
-        dialog.wait_for(state="hidden", timeout=10000)
-        page.get_by_text("راننده آزمون", exact=False).wait_for(
-            state="visible", timeout=10000
-        )
-
-        page.goto(f"{BASE_URL}/panel/users", wait_until="domcontentloaded")
-        page.get_by_role("button", name="افزودن کاربر", exact=True).click()
-        dialog = page.get_by_role("dialog")
-        user_inputs = dialog.locator("input")
-        user_inputs.nth(0).fill("e2e-ui-branch-manager")
-        user_inputs.nth(1).fill(PASSWORD)
-        user_inputs.nth(2).fill("مدیر")
-        user_inputs.nth(3).fill("آزمون")
-        user_inputs.nth(5).fill("09123456781")
-        self.select_branch_in_dialog(page, dialog, 0, branch_name)
-        dialog.get_by_role("button", name="ذخیره", exact=True).click()
-        dialog.wait_for(state="hidden", timeout=10000)
-        page.get_by_text("e2e-ui-branch-manager", exact=False).wait_for(
-            state="visible", timeout=10000
-        )
+            page.goto(f"{BASE_URL}/panel/users", wait_until="domcontentloaded")
+            page.get_by_role("button", name="افزودن کاربر", exact=True).click()
+            dialog = page.get_by_role("dialog")
+            user_inputs = dialog.locator("input")
+            user_inputs.nth(0).fill("e2e-ui-branch-manager")
+            user_inputs.nth(1).fill(PASSWORD)
+            user_inputs.nth(2).fill("مدیر")
+            user_inputs.nth(3).fill("آزمون")
+            user_inputs.nth(5).fill("09123456781")
+            self.select_branch_in_dialog(page, dialog, 0, branch_name)
+            dialog.get_by_role("button", name="ذخیره", exact=True).click()
+            dialog.wait_for(state="hidden", timeout=10000)
+            users_response = api.get("users/?page_size=1000")
+            self.assertEqual(users_response.status, 200, users_response.text())
+            self.assertTrue(
+                any(
+                    item.get("username") == "e2e-ui-branch-manager"
+                    for item in self.response_items(users_response)
+                ),
+                self.response_items(users_response),
+            )
+        finally:
+            api.dispose()
 
     def authenticated_api(self, page, context):
         token = page.evaluate(
