@@ -39,10 +39,11 @@ function validationMessage(data) {
 
   const fieldPayload = Object.fromEntries(
     Object.entries(data).filter(([key]) => ![
-      'detail', 'message', 'code', 'status', 'request_id', 'type',
+      'detail', 'message', 'error_code', 'error_message', 'status', 'request_id', 'type',
     ].includes(key)),
   );
   return firstMessage(fieldPayload)
+    || firstMessage(data.error_message)
     || firstMessage(data.detail)
     || firstMessage(data.message);
 }
@@ -81,7 +82,7 @@ export function getApiErrorMessage(error) {
 
   const message = status === 400
     ? validationMessage(data)
-    : firstMessage(data?.detail) || firstMessage(data?.message) || firstMessage(data?.errors);
+    : firstMessage(data?.error_message) || firstMessage(data?.detail) || firstMessage(data?.message) || firstMessage(data?.errors);
   if (message) return message;
 
   return 'خطا در دریافت اطلاعات؛ لطفاً دوباره تلاش کنید';
