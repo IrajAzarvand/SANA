@@ -145,41 +145,6 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             return payload
         return payload.get("results", [])
 
-    def test_map_matching_watcher_heartbeat_uses_canonical_gps_schema(self):
-        context = self.browser.new_context()
-        page = context.new_page()
-        api = None
-        session_id = "sana-e2e-map-matching-schema"
-        try:
-            self.login(page, "e2e-site-admin")
-            api = self.authenticated_api(page, context)
-
-            activate_response = api.post(
-                "devices/map-matching-activity/",
-                data={"session_id": session_id, "active": True},
-            )
-            self.assertEqual(
-                activate_response.status,
-                200,
-                activate_response.text(),
-            )
-            self.assertTrue(activate_response.json()["active"])
-
-            deactivate_response = api.post(
-                "devices/map-matching-activity/",
-                data={"session_id": session_id, "active": False},
-            )
-            self.assertEqual(
-                deactivate_response.status,
-                200,
-                deactivate_response.text(),
-            )
-            self.assertFalse(deactivate_response.json()["active"])
-        finally:
-            if api:
-                api.dispose()
-            context.close()
-
     def test_contract_payment_allocation_and_role_permissions(self):
         context = self.browser.new_context()
         page = context.new_page()
@@ -246,6 +211,36 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         try:
             self.login(page, "e2e-site-admin")
             api = self.authenticated_api(page, context)
+
+            # Exercise the canonical watcher table in the same authenticated
+            # session so the E2E login throttle remains representative.
+            heartbeat_response = api.post(
+                "devices/map-matching-activity/",
+                data={
+                    "session_id": "sana-e2e-map-matching-schema",
+                    "active": True,
+                },
+            )
+            self.assertEqual(
+                heartbeat_response.status,
+                200,
+                heartbeat_response.text(),
+            )
+            self.assertTrue(heartbeat_response.json()["active"])
+            stop_heartbeat_response = api.post(
+                "devices/map-matching-activity/",
+                data={
+                    "session_id": "sana-e2e-map-matching-schema",
+                    "active": False,
+                },
+            )
+            self.assertEqual(
+                stop_heartbeat_response.status,
+                200,
+                stop_heartbeat_response.text(),
+            )
+            self.assertFalse(stop_heartbeat_response.json()["active"])
+
             subscriptions_response = api.get("subscriptions/")
             self.assertEqual(subscriptions_response.status, 200)
             subscription = next(
