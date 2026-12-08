@@ -11,7 +11,9 @@ from django.db import connection
 from django.utils import timezone
 
 from accounts.models import User
-from organizations.models import Branch, Organization, Subscription
+from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
+from organizations.financial import create_installment_plan
+from fleet.models import Device
 
 if os.environ.get("SANA_E2E_ALLOW_SEED") != "1":
     raise RuntimeError("E2E seed refused: explicit SANA_E2E_ALLOW_SEED=1 is required.")
@@ -73,14 +75,46 @@ Subscription.objects.create(
     start_date=today - timedelta(days=1),
     end_date=today + timedelta(days=30),
     status="active",
+    price=1000000,
 )
-Subscription.objects.create(
+organization_subscription = Subscription.objects.get(contract_number="SANA-E2E-ORG-CONTRACT")
     contract_number="SANA-E2E-PERSONAL-CONTRACT",
     customer_type="personal",
     user=personal_user,
     start_date=today - timedelta(days=1),
     end_date=today + timedelta(days=30),
     status="active",
+    price=1000000,
 )
 
-print("Created disposable SANA E2E users and active test contracts.")
+# Deterministic warehouse devices let browser scenarios exercise contract
+# allocation/release without depending on a live Traccar installation.
+contract_device = Device.objects.create(
+    imei="860000000000101",
+    organization=organization,
+    management_status="installed",
+)
+warehouse_device = Device.objects.create(
+    imei="860000000000102",
+    organization=organization,
+    management_status="warehouse",
+)
+SubscriptionDevice.objects.create(
+    subscription=organization_subscription,
+    device=contract_device,
+    start_date=organization_subscription.start_date,
+    end_date=organization_subscription.end_date,
+)
+create_installment_plan(
+    organization_subscription,
+    {
+        "installment_count": 2,
+        "interval_months": 1,
+        "calculation_mode": "equal",
+        "scheduled_amount": 1000000,
+        "surplus_policy": "credit",
+    },
+    created_by=site_admin,
+)
+
+print("Created disposable SANA E2E users, contracts, devices, and installment plan.")
