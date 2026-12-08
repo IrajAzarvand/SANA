@@ -1,0 +1,91 @@
+from django.conf import settings
+from django.test import SimpleTestCase
+from rest_framework.exceptions import (
+    APIException,
+    NotAuthenticated,
+    PermissionDenied,
+    Throttled,
+    ValidationError,
+)
+from rest_framework.test import APIRequestFactory
+from rest_framework.views import exception_handler as drf_exception_handler
+
+from sana_core.exceptions import api_exception_handler
+
+
+class ConflictAPIException(APIException):
+    status_code = 409
+    default_detail = "این عملیات با وضعیت فعلی سازگار نیست."
+    default_code = "conflict"
+
+
+class APIExceptionResponseTests(SimpleTestCase):
+    def setUp(self):
+        self.request = APIRequestFactory().post("/api/example/")
+
+    def handle(self, exception):
+        return api_exception_handler(exception, {"request": self.request})
+
+    def test_custom_handler_is_registered_for_drf(self):
+        self.assertEqual(
+            settings.REST_FRAMEWORK["EXCEPTION_HANDLER"],
+            "sana_core.exceptions.api_exception_handler",
+        )
+
+    def test_validation_errors_have_stable_metadata_and_keep_legacy_field_keys(self):
+        exception = ValidationError({
+            "email": ["نشانی ایمیل معتبر نیست."],
+            "non_field_errors": ["اطلاعات با یکدیگر سازگار نیستند."],
+        })
+
+        response = self.handle(exception)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["code"], "validation_error")
+        self.assertEqual(response.data["detail"], "داده‌های ارسال‌شده معتبر نیست.")
+        self.assertEqual(response.data["message"], response.data["detail"])
+        self.assertIn("email", response.data)
+        self.assertEqual(
+            str(response.data["errors"]["email"][0]),
+            "نشانی ایمیل معتبر نیست.",
+        )
+        self.assertEqual(
+            str(response.data["non_field_errors"][0]),
+            "اطلاعات با یکدیگر سازگار نیستند.",
+        )
+
+    def test_authentication_and_permission_errors_keep_their_existing_detail(self):
+        unauthenticated = self.handle(NotAuthenticated("ابتدا وارد شوید."))
+        forbidden = self.handle(PermissionDenied("دسترسی مجاز نیست."))
+
+        self.assertEqual(unauthenticated.status_code, 401)
+        self.assertEqual(unauthenticated.data["detail"], "ابتدا وارد شوید.")
+        self.assertEqual(unauthenticated.data["code"], "not_authenticated")
+        self.assertEqual(forbidden.status_code, 403)
+        self.assertEqual(forbidden.data["detail"], "دسترسی مجاز نیست.")
+        self.assertEqual(forbidden.data["code"], "permission_denied")
+
+    def test_api_exception_exposes_machine_code_and_human_message(self):
+        response = self.handle(ConflictAPIException())
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data["code"], "conflict")
+        self.assertEqual(
+            response.data["message"],
+            "این عملیات با وضعیت فعلی سازگار نیست.",
+        )
+
+    def test_throttling_error_keeps_retry_headers_and_gets_a_stable_code(self):
+        response = self.handle(Throttled(wait=30))
+
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.data["code"], "throttled")
+        self.assertIn("Retry-After", response)
+        self.assertEqual(response["Retry-After"], "30")
+
+    def test_non_drf_exceptions_are_left_to_django_error_handling(self):
+        exception = RuntimeError("sensitive internal details")
+        response = api_exception_handler(exception, {"request": self.request})
+
+        self.assertIsNone(response)
+        self.assertIsNone(drf_exception_handler(exception, {"request": self.request}))
