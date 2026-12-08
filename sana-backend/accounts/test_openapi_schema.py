@@ -154,7 +154,9 @@ class OpenAPISchemaTests(APITestCase):
             {'action', 'port', 'device_model_id'},
         )
         self.assertEqual(
-            request_schema['properties']['action']['enum'],
+            self._resolve_schema(
+                schema, request_schema['properties']['action']
+            )['enum'],
             [
                 'api-test', 'apply', 'test', 'status', 'diagnostics',
                 'restore', 'repair-permissions', 'capture-toggle',
