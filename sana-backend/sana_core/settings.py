@@ -176,6 +176,7 @@ REST_FRAMEWORK = {
         'dashboard_stats': '30/min',
     },
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    'EXCEPTION_HANDLER': 'sana_core.exceptions.api_exception_handler',
 }
 
 
