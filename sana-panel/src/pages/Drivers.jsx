@@ -18,6 +18,7 @@ import { driversAPI, vehiclesAPI, driverVehicleAssignmentsAPI } from '../api/ser
 import { branchesAPI, organizationsAPI } from '../api/services/organizations';
 import { fetchAllPages } from '../utils/fetchAllPages';
 import { useApi } from '../hooks/useApi';
+import { getApiErrorMessage, getApiErrorMessages } from '../utils/apiErrorMessage.js';
 import { formatJalaliDateTime, tehranDateTimeToISOString, toJalali } from '../utils/dateUtils';
 
 const positions = [
@@ -177,10 +178,7 @@ export default function Drivers() {
       refetch();
     } catch (err) {
       console.error('Error saving driver:', err);
-      const errData = err.response?.data;
-      const errMsg = errData
-        ? Object.entries(errData).map(([k, v]) => `${k}: ${Array.isArray(v) ? v[0] : v}`).join('\n')
-        : 'لطفاً دوباره تلاش کنید';
+      const errMsg = getApiErrorMessages(err).join('\n');
       alert('خطا در ذخیره راننده:\n' + errMsg);
     } finally {
       setSaving(false);
@@ -256,10 +254,7 @@ export default function Drivers() {
       setAssignmentStartTime('');
       alert('تخصیص راننده با موفقیت ثبت شد.');
     } catch (err) {
-      const errData = err.response?.data;
-      const errMsg = errData
-        ? Object.values(errData).flat().join('\n')
-        : 'لطفاً دوباره تلاش کنید';
+      const errMsg = getApiErrorMessages(err).join('\n');
       alert('خطا در ثبت تخصیص:\n' + errMsg);
     } finally {
       setAssignmentSaving(false);
@@ -274,10 +269,7 @@ export default function Drivers() {
       });
       await loadDriverAssignments(assignmentDriver.id);
     } catch (err) {
-      const errData = err.response?.data;
-      const errMsg = errData
-        ? Object.values(errData).flat().join('\n')
-        : 'لطفاً دوباره تلاش کنید';
+      const errMsg = getApiErrorMessages(err).join('\n');
       alert('خطا در پایان تخصیص:\n' + errMsg);
     }
   };
@@ -290,8 +282,7 @@ export default function Drivers() {
       await driversAPI.archive(driver.id, confirmation);
       refetch();
     } catch (err) {
-      const detail = err.response?.data?.detail || err.response?.data?.confirm_name || 'خطا در بایگانی راننده';
-      alert(Array.isArray(detail) ? detail[0] : detail);
+      alert(getApiErrorMessage(err));
     }
   };
 
@@ -301,8 +292,7 @@ export default function Drivers() {
       await driversAPI.restore(driver.id);
       refetch();
     } catch (err) {
-      const detail = err.response?.data?.detail || 'خطا در بازگردانی راننده';
-      alert(Array.isArray(detail) ? detail[0] : detail);
+      alert(getApiErrorMessage(err));
     }
   };
 
