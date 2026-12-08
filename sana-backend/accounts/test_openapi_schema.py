@@ -91,7 +91,6 @@ class OpenAPISchemaTests(APITestCase):
             ('/api/devices/', 'subscription_start_date', 'string'),
             ('/api/subscriptions/', 'device_count', 'integer'),
             ('/api/subscriptions/', 'total_payment_amount', 'string'),
-            ('/api/subscriptions/', 'installment_plan_history', 'array'),
             ('/api/subscription-devices/', 'replacement_relation', 'object'),
         )
         item_schemas = {}
@@ -110,6 +109,31 @@ class OpenAPISchemaTests(APITestCase):
                 schema, device_schema['properties']['subscription_start_date']
             ).get('format'),
             'date',
+        )
+
+        subscription_detail_path = next(
+            path for path in schema['paths']
+            if path.startswith('/api/subscriptions/')
+            and path != '/api/subscriptions/'
+            and '{' in path
+        )
+        subscription_detail = self._list_item_schema(schema, subscription_detail_path)
+        self.assertEqual(
+            self._resolve_schema(
+                schema, subscription_detail['properties']['installment_plan']
+            )['type'],
+            'object',
+        )
+        self.assertTrue(
+            self._resolve_schema(
+                schema, subscription_detail['properties']['installment_plan']
+            ).get('nullable', False)
+        )
+        self.assertEqual(
+            self._resolve_schema(
+                schema, subscription_detail['properties']['installment_plan_history']
+            )['type'],
+            'array',
         )
 
     def test_authenticated_api_groups_reference_jwt_security(self):
