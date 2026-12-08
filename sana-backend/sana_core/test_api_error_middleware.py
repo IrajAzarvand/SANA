@@ -59,6 +59,17 @@ class APIErrorResponseMiddlewareTests(SimpleTestCase):
             "خطای داخلی سرور رخ داد؛ لطفاً کمی بعد دوباره تلاش کنید.",
         )
 
+    def test_middleware_call_chain_applies_response_normalization(self):
+        request = self.factory.post("/api/example/")
+        response = JsonResponse({"name": ["نام الزامی است."]}, status=400)
+        middleware = APIErrorResponseMiddleware(lambda incoming_request: response)
+
+        result = middleware(request)
+
+        data = self.payload(result)
+        self.assertEqual(data["error_code"], "validation_error")
+        self.assertEqual(data["errors"]["name"], ["نام الزامی است."])
+
     def test_does_not_change_success_or_non_api_responses(self):
         success_request = self.factory.get("/api/example/")
         success = JsonResponse({"ok": True}, status=200)
