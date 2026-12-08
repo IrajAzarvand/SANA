@@ -25,6 +25,7 @@ export const PANEL_ROLES = Object.freeze([
 ]);
 
 export function canAccessPanelRoute(role, routeKey) {
+  if (!PANEL_ROLES.includes(role)) return false;
   if (!Object.hasOwn(PANEL_ROUTE_ACCESS, routeKey)) return false;
   if (role === 'site_admin') return true;
   const allowedRoles = PANEL_ROUTE_ACCESS[routeKey];
