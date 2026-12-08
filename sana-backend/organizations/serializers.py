@@ -657,6 +657,32 @@ class SubscriptionOperationChangeSerializer(serializers.ModelSerializer):
         read_only_fields = ['id']
 
 
+class SubscriptionOperationAssociationSnapshotSchemaSerializer(serializers.Serializer):
+    device_id = serializers.IntegerField(read_only=True)
+    device_imei = serializers.CharField(read_only=True)
+    device_model = serializers.CharField(read_only=True, allow_null=True)
+    device_start_date = serializers.DateField(read_only=True)
+    device_end_date = serializers.DateField(read_only=True)
+    branch_id = serializers.IntegerField(read_only=True, allow_null=True)
+    branch_name = serializers.CharField(read_only=True, allow_null=True)
+    vehicle_id = serializers.IntegerField(read_only=True, allow_null=True)
+    vehicle_plate = serializers.CharField(read_only=True, allow_null=True)
+    as_of = serializers.DateField(read_only=True)
+
+
+class SubscriptionOperationDeviceLinkSchemaSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    device_id = serializers.IntegerField(read_only=True)
+    device_imei = serializers.CharField(read_only=True, allow_null=True)
+    device_model = serializers.CharField(read_only=True, allow_null=True)
+    device_sim = serializers.CharField(read_only=True, allow_null=True)
+    vehicle_plate = serializers.CharField(read_only=True, allow_null=True)
+    start_date = serializers.DateField(read_only=True)
+    end_date = serializers.DateField(read_only=True)
+    assigned_at = serializers.DateTimeField(read_only=True)
+    unassigned_at = serializers.DateTimeField(read_only=True, allow_null=True)
+
+
 class SubscriptionOperationSerializer(serializers.ModelSerializer):
     operation_type_display = serializers.CharField(source='get_operation_type_display', read_only=True)
     performed_by_name = serializers.SerializerMethodField()
@@ -685,7 +711,7 @@ class SubscriptionOperationSerializer(serializers.ModelSerializer):
             context=self.context,
         ).data
 
-    @extend_schema_field(serializers.ListField(child=serializers.DictField(), read_only=True))
+    @extend_schema_field(SubscriptionOperationAssociationSnapshotSchemaSerializer(many=True))
     def get_association_snapshot(self, obj):
         import json
 
@@ -778,11 +804,11 @@ class SubscriptionOperationSerializer(serializers.ModelSerializer):
             })
         return serialized
 
-    @extend_schema_field(serializers.ListField(child=serializers.DictField(), read_only=True))
+    @extend_schema_field(SubscriptionOperationDeviceLinkSchemaSerializer(many=True))
     def get_added_devices(self, obj):
         return self._serialize_device_links(obj.added_devices)
 
-    @extend_schema_field(serializers.ListField(child=serializers.DictField(), read_only=True))
+    @extend_schema_field(SubscriptionOperationDeviceLinkSchemaSerializer(many=True))
     def get_removed_devices(self, obj):
         return self._serialize_device_links(obj.removed_devices)
 
@@ -948,7 +974,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
     def get_outstanding_payment_amount(self, obj):
         return str(max(obj.price - _subscription_total_payment_amount(obj), Decimal('0')))
 
-    @extend_schema_field(serializers.DictField(allow_null=True, read_only=True))
+    @extend_schema_field(SubscriptionInstallmentPlanSerializer(allow_null=True))
     def get_installment_plan(self, obj):
         plan = obj.installment_plans.filter(status='active').prefetch_related('installments__allocations').first()
         return SubscriptionInstallmentPlanSerializer(plan).data if plan else None
