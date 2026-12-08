@@ -136,6 +136,32 @@ class OpenAPISchemaTests(APITestCase):
             'array',
         )
 
+    def test_traccar_port_operation_documents_conditional_request_fields(self):
+        response = self.client.get(
+            '/api/schema/',
+            HTTP_ACCEPT='application/vnd.oai.openapi+json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        schema = response.json()
+        request_schema = self._resolve_schema(
+            schema,
+            schema['paths']['/api/gps-monitor/ports/']['post']
+            ['requestBody']['content']['application/json']['schema'],
+        )
+        self.assertEqual(
+            set(request_schema['properties']),
+            {'action', 'port', 'device_model_id'},
+        )
+        self.assertEqual(
+            request_schema['properties']['action']['enum'],
+            [
+                'api-test', 'apply', 'test', 'status', 'diagnostics',
+                'restore', 'repair-permissions', 'capture-toggle',
+                'capture-start', 'capture-stop', 'capture-status',
+            ],
+        )
+
     def test_authenticated_api_groups_reference_jwt_security(self):
         response = self.client.get(
             '/api/schema/',

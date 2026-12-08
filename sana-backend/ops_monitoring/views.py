@@ -14,10 +14,11 @@ from collections.abc import Mapping
 from typing import Iterator
 
 from django.http import StreamingHttpResponse, JsonResponse
+from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework.exceptions import PermissionDenied
 
 from accounts.permissions import IsSiteAdmin
@@ -387,7 +388,21 @@ class TraccarPortOperationView(APIView):
         return super().perform_content_negotiation(request, force)
 
     @extend_schema(
-        request=OpenApiTypes.OBJECT,
+        request=inline_serializer(
+            name='TraccarPortOperationRequest',
+            fields={
+                'action': serializers.ChoiceField(
+                    choices=(
+                        'api-test', 'apply', 'test', 'status', 'diagnostics',
+                        'restore', 'repair-permissions', 'capture-toggle',
+                        'capture-start', 'capture-stop', 'capture-status',
+                    ),
+                    help_text='عملیات موردنظر؛ device_model_id فقط برای apply و port برای عملیات غیر از api-test و capture الزامی است.',
+                ),
+                'port': serializers.CharField(required=False, help_text='پورت موردنظر؛ برای api-test نادیده گرفته می‌شود و عملیات capture از پورت ثابت استفاده می‌کنند.'),
+                'device_model_id': serializers.CharField(required=False, help_text='شناسه مدل تأییدشده Traccar؛ فقط برای action=apply الزامی است.'),
+            },
+        ),
         responses={(200, 'text/event-stream'): OpenApiTypes.STR, 400: OpenApiTypes.OBJECT},
     )
     def post(self, request):
