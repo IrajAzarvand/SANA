@@ -602,7 +602,7 @@ class SubscriptionPaymentSerializer(serializers.ModelSerializer):
         from django.db.models import Sum
         from decimal import Decimal
         allocated = obj.allocations.aggregate(total=Sum('amount'))['total'] or Decimal('0')
-        return max(Decimal(obj.amount) - allocated, Decimal('0'))
+        return str(max(Decimal(obj.amount) - allocated, Decimal('0')))
 
 
 class SubscriptionInstallmentSerializer(serializers.ModelSerializer):
@@ -618,18 +618,19 @@ class SubscriptionInstallmentSerializer(serializers.ModelSerializer):
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_paid_amount(self, obj):
         from django.db.models import Sum
-        return obj.allocations.filter(
+        amount = obj.allocations.filter(
             payment__created_at__gt=obj.plan.created_at,
         ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+        return str(amount)
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_remaining_amount(self, obj):
         from .financial import installment_remaining_amount
-        return installment_remaining_amount(obj)
+        return str(installment_remaining_amount(obj))
 
     @extend_schema_field(serializers.BooleanField(read_only=True))
     def get_is_overdue(self, obj):
-        return obj.due_date < timezone.localdate() and self.get_remaining_amount(obj) > 0
+        return obj.due_date < timezone.localdate() and Decimal(self.get_remaining_amount(obj)) > 0
 
 
 class SubscriptionInstallmentPlanSerializer(serializers.ModelSerializer):
