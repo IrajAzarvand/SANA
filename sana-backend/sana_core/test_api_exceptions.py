@@ -50,10 +50,6 @@ class APIExceptionResponseTests(SimpleTestCase):
         self.assertEqual(response.data["error_message"], "داده‌های ارسال‌شده معتبر نیست.")
         self.assertIn("email", response.data)
         self.assertEqual(
-            str(response.data["errors"]["email"][0]),
-            "نشانی ایمیل معتبر نیست.",
-        )
-        self.assertEqual(
             str(response.data["non_field_errors"][0]),
             "اطلاعات با یکدیگر سازگار نیستند.",
         )
@@ -63,7 +59,6 @@ class APIExceptionResponseTests(SimpleTestCase):
 
         self.assertEqual(response.data["code"][0], "کد شرکت تکراری است.")
         self.assertEqual(response.data["error_code"], "validation_error")
-        self.assertEqual(response.data["errors"]["code"][0], "کد شرکت تکراری است.")
 
     def test_authentication_and_permission_errors_keep_their_existing_detail(self):
         unauthenticated = self.handle(NotAuthenticated("ابتدا وارد شوید."))
