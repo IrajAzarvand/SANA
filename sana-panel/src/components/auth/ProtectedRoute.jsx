@@ -22,8 +22,8 @@ export default function ProtectedRoute({ children, allowRoles = null, routeKey =
     return <Navigate to="/login" replace />;
   }
 
-  // ادمین کل سایت از تمام مسیرهای پنل عبور می‌کند؛
-  // allowRoles فقط محدودیت نقش‌های غیرادمین را اعمال می‌کند.
+  // ادمین کل سایت از تمام مسیرهای پنل عبور می‌کند؛ سیاست هر مسیر
+  // برای سایر نقش‌ها از ماتریس متمرکز مسیرها خوانده می‌شود.
   const isSiteAdmin = user.role === 'site_admin';
   if (routeKey && !canAccessPanelRoute(user.role, routeKey)) {
     return <Navigate to="/panel/dashboard" replace />;
