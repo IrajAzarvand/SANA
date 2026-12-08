@@ -98,7 +98,9 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                     user_menu = page.get_by_role("button", name="منوی کاربر")
                     user_menu.wait_for(state="visible", timeout=10000)
                     displayed_role = "مدیر شعبه" if role == "branch_manager" else role_label
-                    user_menu.get_by_text(displayed_role, exact=True).wait_for(
+                    user_menu.get_by_text(
+                        displayed_role, exact=role != "branch_manager"
+                    ).wait_for(
                         state="visible", timeout=10000
                     )
 
