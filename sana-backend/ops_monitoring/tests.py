@@ -350,6 +350,16 @@ class GPSMonitoringPermissionsTests(TestCase):
         self.assertIn("[REDACTED]", redacted)
         self.assertIn("[IP-REDACTED]", redacted)
 
+    def test_log_redaction_masks_prefixed_token_and_credential_assignments(self):
+        from ops_monitoring.views import _redact_log_line
+
+        line = "session_token=session-secret id_token=id-secret db_password=db-secret service_credentials=service-secret"
+        redacted = _redact_log_line(line)
+        for secret in ("session-secret", "id-secret", "db-secret", "service-secret"):
+            with self.subTest(secret=secret):
+                self.assertNotIn(secret, redacted)
+        self.assertEqual(redacted.count("[REDACTED]"), 4)
+
 
     def test_live_event_recursively_redacts_sensitive_values_and_packet_dump(self):
         import json
