@@ -195,7 +195,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         fields = super().get_fields()
         request = self.context.get('request')
         actor = getattr(request, 'user', None)
-        if actor and actor.is_main_user:
+        if getattr(actor, 'is_authenticated', False) and actor.is_main_user:
             fields['is_active'] = serializers.BooleanField(required=False)
         if actor and actor.is_site_admin:
             fields.update({
@@ -212,7 +212,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         request = self.context.get('request')
         actor = getattr(request, 'user', None)
-        if actor and actor.is_main_user:
+        if getattr(actor, 'is_authenticated', False) and actor.is_main_user:
             if 'branch' in attrs:
                 branch = attrs['branch']
                 if branch and branch.organization_id != actor.organization_id:
