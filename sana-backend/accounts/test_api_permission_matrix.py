@@ -158,3 +158,110 @@ class BackendPermissionMatrixTests(SimpleTestCase):
                 self.assert_permission(UserViewSet, action, IsMainUserOrSiteAdmin)
 
         self.assert_permission(UserViewSet, 'me', IsAuthenticated)
+
+
+    def assert_action_access(self, view_class, action, method, role, expected):
+        user = role_user(role)
+        request = SimpleNamespace(user=user, method=method)
+        view = view_class()
+        view.action = action
+        view.request = request
+        decisions = [
+            permission.has_permission(request, view)
+            for permission in view.get_permissions()
+        ]
+        self.assertTrue(
+            decisions and all(decisions) is expected,
+            msg=(
+                f'{view_class.__name__}.{action} must be '
+                f'{"allowed" if expected else "denied"} for {role}; '
+                f'permission decisions={decisions}'
+            ),
+        )
+
+    def test_api_action_permission_matrix_enforces_actual_role_decisions(self):
+        # These are permission-class decisions only. Tenant/object visibility
+        # remains independently enforced by each viewset's queryset.
+        matrix = [
+            (OrganizationViewSet, 'create', 'POST', {'site_admin'}),
+            (OrganizationViewSet, 'update', 'PATCH', {'site_admin', 'main_user'}),
+            (BranchViewSet, 'create', 'POST', {'site_admin', 'main_user'}),
+            (BranchViewSet, 'update', 'PATCH', {'site_admin', 'main_user'}),
+            (BranchViewSet, 'archive', 'POST', {'site_admin'}),
+            (SubscriptionViewSet, 'create', 'POST', {'site_admin'}),
+            (SubscriptionViewSet, 'renew', 'POST', {'site_admin'}),
+            (SubscriptionViewSet, 'modify', 'POST', {'site_admin'}),
+            (SubscriptionViewSet, 'revise_installment_plan', 'POST', {'site_admin'}),
+            (SubscriptionViewSet, 'suspend', 'POST', {'site_admin'}),
+            (SubscriptionViewSet, 'activate', 'POST', {'site_admin'}),
+            (SubscriptionViewSet, 'cancel', 'POST', {'site_admin'}),
+            (SubscriptionViewSet, 'next_number', 'GET', {'site_admin', 'main_user'}),
+            (SubscriptionDeviceViewSet, 'create', 'POST', {'site_admin'}),
+            (SubscriptionDeviceViewSet, 'allocate', 'POST', {'site_admin'}),
+            (SubscriptionDeviceViewSet, 'release', 'POST', {'site_admin'}),
+            (SubscriptionPaymentViewSet, 'create', 'POST', {'site_admin'}),
+            (SubscriptionPaymentViewSet, 'allocate', 'POST', {'site_admin'}),
+            (VehicleTypeViewSet, 'create', 'POST', {'site_admin', 'main_user'}),
+            (VehicleTypeViewSet, 'archive', 'POST', {'site_admin', 'main_user'}),
+            (VehicleTypeViewSet, 'restore', 'POST', {'site_admin'}),
+            (VehicleViewSet, 'create', 'POST', {'site_admin', 'main_user', 'personal_user'}),
+            (VehicleViewSet, 'update', 'PATCH', {'site_admin', 'main_user', 'personal_user'}),
+            (VehicleViewSet, 'archive', 'POST', {'site_admin', 'main_user'}),
+            (VehicleViewSet, 'restore', 'POST', {'site_admin'}),
+            (DeviceViewSet, 'create', 'POST', {'site_admin'}),
+            (DeviceViewSet, 'update', 'PATCH', {'site_admin'}),
+            (DeviceViewSet, 'archive', 'POST', {'site_admin'}),
+            (DeviceViewSet, 'restore', 'POST', {'site_admin'}),
+            (DriverViewSet, 'create', 'POST', {'site_admin', 'main_user'}),
+            (DriverViewSet, 'archive', 'POST', {'site_admin', 'main_user'}),
+            (DriverViewSet, 'restore', 'POST', {'site_admin'}),
+            (DriverVehicleAssignmentViewSet, 'create', 'POST', {'site_admin', 'main_user'}),
+            (DriverVehicleAssignmentViewSet, 'update', 'PATCH', {'site_admin', 'main_user'}),
+            (DeviceOperationViewSet, 'list', 'GET', {'site_admin'}),
+            (DeviceLifecycleEventViewSet, 'list', 'GET', {'site_admin'}),
+            (DeviceOwnershipHistoryViewSet, 'list', 'GET', {'site_admin'}),
+            (DeviceCustomerAccessPeriodViewSet, 'list', 'GET', {'site_admin'}),
+            (DeviceReplacementRelationViewSet, 'list', 'GET', {
+                'site_admin', 'main_user', 'branch_manager', 'personal_user'
+            }),
+            (UserViewSet, 'create', 'POST', {'site_admin', 'main_user'}),
+            (UserViewSet, 'archive', 'POST', {'site_admin', 'main_user'}),
+            (UserViewSet, 'me', 'GET', {
+                'site_admin', 'main_user', 'branch_manager', 'personal_user'
+            }),
+            (UserViewSet, 'notifications', 'GET', {
+                'site_admin', 'main_user', 'branch_manager', 'personal_user'
+            }),
+        ]
+
+        roles = ('site_admin', 'main_user', 'branch_manager', 'personal_user')
+        for view_class, action, method, allowed_roles in matrix:
+            for role in roles:
+                with self.subTest(
+                    view=view_class.__name__, action=action, role=role
+                ):
+                    self.assert_action_access(
+                        view_class, action, method, role, role in allowed_roles
+                    )
+
+    def test_shared_permission_classes_cover_all_role_types(self):
+        for role in ('site_admin', 'main_user', 'branch_manager', 'personal_user'):
+            request = SimpleNamespace(user=role_user(role), method='GET')
+            with self.subTest(permission='IsOrganizationMember', role=role):
+                from accounts.permissions import IsOrganizationMember
+                self.assertEqual(
+                    bool(IsOrganizationMember().has_permission(request, None)),
+                    role in {'site_admin', 'main_user', 'branch_manager'},
+                )
+            with self.subTest(permission='IsSiteAdminOrReadOnly', role=role):
+                from accounts.permissions import IsSiteAdminOrReadOnly
+                self.assertTrue(
+                    IsSiteAdminOrReadOnly().has_permission(request, None)
+                )
+            request.method = 'POST'
+            with self.subTest(permission='IsSiteAdminOrReadOnly write', role=role):
+                from accounts.permissions import IsSiteAdminOrReadOnly
+                self.assertEqual(
+                    bool(IsSiteAdminOrReadOnly().has_permission(request, None)),
+                    role == 'site_admin',
+                )
