@@ -424,3 +424,21 @@ class OpenAPISchemaTests(APITestCase):
             'date-time',
         )
 
+
+    def test_swagger_ui_is_available_to_render_the_api_reference(self):
+        response = self.client.get('/api/docs/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'].split(';')[0], 'text/html')
+        html = response.content.decode(response.charset or 'utf-8')
+        self.assertIn('swagger-ui', html)
+        self.assertIn('/api/schema/', html)
+
+    def test_swagger_ui_supports_try_it_out_without_persisting_authorization(self):
+        response = self.client.get('/api/docs/')
+
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode(response.charset or 'utf-8')
+        self.assertIn('tryItOutEnabled', html)
+        self.assertIn('persistAuthorization', html)
+        self.assertIn('false', html.lower())
