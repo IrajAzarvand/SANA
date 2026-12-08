@@ -19,6 +19,7 @@ import { formatJalaliDateTime } from '../utils/dateUtils';
 import { branchesAPI, organizationsAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
 import { fetchAllPages } from '../utils/fetchAllPages';
+import { getApiErrorMessage, getApiErrorMessages } from '../utils/apiErrorMessage.js';
 
 const deviceStatusMap = {
   active: { label: 'سرویس فعال', variant: 'success' },
@@ -178,10 +179,7 @@ export default function Vehicles() {
       refetch();
     } catch (err) {
       console.error('Error saving vehicle:', err);
-      const errData = err.response?.data;
-      const errMsg = errData
-        ? Object.entries(errData).map(([k, v]) => `${k}: ${Array.isArray(v) ? v[0] : v}`).join('\n')
-        : 'لطفاً دوباره تلاش کنید';
+      const errMsg = getApiErrorMessages(err).join('\n');
       alert('خطا در ذخیره خودرو:\n' + errMsg);
     } finally {
       setSaving(false);
@@ -235,8 +233,7 @@ export default function Vehicles() {
       await vehiclesAPI.archive(vehicle.id, confirmation.trim());
       refetch();
     } catch (err) {
-      const detail = err.response?.data?.detail || err.response?.data?.confirm_plate?.[0] || 'خطا در بایگانی خودرو';
-      alert(detail);
+      alert(getApiErrorMessage(err));
     }
   };
 
@@ -246,7 +243,7 @@ export default function Vehicles() {
       await vehiclesAPI.restore(id);
       refetch();
     } catch (err) {
-      alert(err.response?.data?.detail || 'خطا در بازگردانی خودرو');
+      alert(getApiErrorMessage(err));
     }
   };
 
@@ -256,7 +253,7 @@ export default function Vehicles() {
       await vehicleTypesAPI.archive(vehicleType.id);
       refetchVehicleTypes();
     } catch (err) {
-      alert(err.response?.data?.detail || 'خطا در بایگانی نوع خودرو');
+      alert(getApiErrorMessage(err));
     }
   };
 
@@ -266,7 +263,7 @@ export default function Vehicles() {
       await vehicleTypesAPI.restore(vehicleType.id);
       refetchVehicleTypes();
     } catch (err) {
-      alert(err.response?.data?.detail || 'خطا در بازیابی نوع خودرو');
+      alert(getApiErrorMessage(err));
     }
   };
 
