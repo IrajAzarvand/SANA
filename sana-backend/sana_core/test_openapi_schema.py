@@ -3,7 +3,10 @@ from rest_framework.test import APITestCase
 
 class OpenAPISchemaTests(APITestCase):
     def test_schema_is_available_and_describes_core_api_groups(self):
-        response = self.client.get('/api/schema/')
+        response = self.client.get(
+            '/api/schema/',
+            HTTP_ACCEPT='application/vnd.oai.openapi+json',
+        )
 
         self.assertEqual(response.status_code, 200)
         schema = response.json()
@@ -28,7 +31,10 @@ class OpenAPISchemaTests(APITestCase):
                 self.assertIn(path, paths)
 
     def test_schema_documents_bearer_authentication(self):
-        response = self.client.get('/api/schema/')
+        response = self.client.get(
+            '/api/schema/',
+            HTTP_ACCEPT='application/vnd.oai.openapi+json',
+        )
 
         self.assertEqual(response.status_code, 200)
         schemes = response.json().get('components', {}).get('securitySchemes', {})
