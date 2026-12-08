@@ -80,6 +80,12 @@ Device.objects.create(
     organization=organization,
     management_status="warehouse",
 )
+# A separate warehouse unit is reserved for the real UI contract-wizard flow.
+Device.objects.create(
+    imei="860000000000103",
+    organization=organization,
+    management_status="warehouse",
+)
 SubscriptionDevice.objects.create(
     subscription=organization_subscription,
     device=contract_device,
