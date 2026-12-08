@@ -33,22 +33,7 @@ class DashboardStatsView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'dashboard_stats'
 
-    @extend_schema(
-        summary='دریافت تنظیمات سامانه',
-        description='این مسیر برای همه کاربران واردشده قابل خواندن است.',
-        responses={
-            200: inline_serializer(
-                name='SiteSettingsResponse',
-                fields={
-                    'map_provider': serializers.ChoiceField(
-                        choices=SiteSettings.MAP_PROVIDER_CHOICES, read_only=True
-                    ),
-                    'map_refresh_interval_seconds': serializers.IntegerField(read_only=True),
-                    'updated_at': serializers.DateTimeField(read_only=True),
-                },
-            ),
-        },
-    )
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request):
         user = request.user
         today = timezone.localdate()
@@ -505,7 +490,22 @@ class SiteSettingsView(APIView):
 
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(
+        summary='دریافت تنظیمات سامانه',
+        description='این مسیر برای همه کاربران واردشده قابل خواندن است.',
+        responses={
+            200: inline_serializer(
+                name='SiteSettingsResponse',
+                fields={
+                    'map_provider': serializers.ChoiceField(
+                        choices=SiteSettings.MAP_PROVIDER_CHOICES, read_only=True
+                    ),
+                    'map_refresh_interval_seconds': serializers.IntegerField(read_only=True),
+                    'updated_at': serializers.DateTimeField(read_only=True),
+                },
+            ),
+        },
+    )
     def get(self, request):
         settings, _ = SiteSettings.objects.get_or_create(pk=1)
         return Response(self.serialize(settings))
