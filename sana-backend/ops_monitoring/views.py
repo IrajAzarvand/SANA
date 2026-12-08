@@ -66,7 +66,10 @@ def _require_admin(request) -> None:
         raise PermissionDenied("این بخش فقط برای ادمین کل سایت مجاز است.")
 
 
-SECRET_ASSIGNMENT_RE = re.compile(r"""(?i)\b(password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|session[_-]?token|id[_-]?token|bearer[_-]?token|api[_-]?key|client[_-]?secret|private[_-]?key|secret|authorization|cookie|set-cookie|jwt|db[_-]?password|service[_-]?credential(?:s)?)\b["']?(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:Bearer\s+)?[^\s,;}]+)""")
+SECRET_ASSIGNMENT_RE = re.compile(r"""(?i)(?<![A-Za-z0-9])([A-Za-z0-9_.-]*(?:password|passwd|pwd|token|api[_-]?key|secret|private[_-]?key|authorization|cookie|jwt|credential)s?)(["']?)(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:Bearer\s+)?[^\s,;}]+)""")
+AUTH_HEADER_RE = re.compile(
+    r"(?i)(?<![A-Za-z0-9])([A-Za-z0-9_.-]*(?:authorization|cookie|set-cookie))\s*:\s*[^\r\n]*"
+)
 URL_CREDENTIAL_RE = re.compile(r"(?i)(https?://)[^/@\s]+:[^/@\s]+@")
 IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 HEX_PAYLOAD_RE = re.compile(r"(?i)\b(?:hex|payload|data)=([0-9a-f]{2,})\b")
@@ -79,7 +82,8 @@ def _redact_log_line(line: str) -> str:
     if HEX_DUMP_LINE_RE.match(value):
         return "[PACKET-HEX-REDACTED]"
     value = URL_CREDENTIAL_RE.sub(r"\1[REDACTED]@", value)
-    value = SECRET_ASSIGNMENT_RE.sub(r"\1\2[REDACTED]", value)
+    value = AUTH_HEADER_RE.sub(lambda match: f"{match.group(1)}: [REDACTED]", value)
+    value = SECRET_ASSIGNMENT_RE.sub(r"\1\2\3[REDACTED]", value)
     value = HEX_PAYLOAD_RE.sub(lambda match: match.group(0).split("=", 1)[0] + "=[REDACTED]", value)
     value = MAC_ADDRESS_RE.sub("[MAC-REDACTED]", value)
     return IPV4_RE.sub("[IP-REDACTED]", value)
