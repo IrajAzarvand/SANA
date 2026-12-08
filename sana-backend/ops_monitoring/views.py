@@ -271,37 +271,7 @@ class LiveLogStreamView(APIView):
                         processes.append(process)
                         disconnected_before_registration = stop_event.is_set()
                     if disconnected_before_registration:
-                        try:
-                            os.killpg(process.pid, signal.SIGTERM)
-                        except ProcessLookupError:
-                            pass
-                        except OSError:
-                            try:
-                                process.terminate()
-                            except OSError:
-                                pass
-                        try:
-                            process.wait(timeout=2)
-                        except subprocess.TimeoutExpired:
-                            try:
-                                os.killpg(process.pid, signal.SIGKILL)
-                            except (ProcessLookupError, OSError):
-                                try:
-                                    process.kill()
-                                except OSError:
-                                    pass
-                            try:
-                                process.wait(timeout=2)
-                            except (OSError, subprocess.SubprocessError):
-                                logger.warning(
-                                    "Could not fully stop disconnected live log source %s",
-                                    source,
-                                )
-                        except (OSError, subprocess.SubprocessError):
-                            logger.warning(
-                                "Could not stop disconnected live log source %s",
-                                source,
-                            )
+                        _stop_process_group(process, timeout=2)
                         return
                     publish({"kind": "status", "source": source, "status": "live"})
                     assert process.stdout is not None
@@ -311,7 +281,7 @@ class LiveLogStreamView(APIView):
                         publish({
                             "kind": "line",
                             "source": source,
-                            "line": _redact_log_line(line.rstrip("\\r\\n")),
+                            "line": _redact_log_line(line.rstrip("\r\n")),
                         })
                     return_code = process.wait()
                     if not stop_event.is_set():
