@@ -212,7 +212,7 @@ class OrganizationViewSet(viewsets.ModelViewSet):
             return Organization.objects.all()
         if user.is_branch_manager:
             return Organization.objects.none()
-        if user.organization_id:
+        if user.is_main_user and user.organization_id:
             return Organization.objects.filter(id=user.organization_id).exclude(status='archived')
         return Organization.objects.none()
 
