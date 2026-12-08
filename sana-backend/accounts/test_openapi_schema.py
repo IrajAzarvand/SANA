@@ -146,6 +146,85 @@ class OpenAPISchemaTests(APITestCase):
             'array',
         )
 
+    def test_nested_serializer_method_fields_document_their_response_properties(self):
+        response = self.client.get(
+            '/api/schema/',
+            HTTP_ACCEPT='application/vnd.oai.openapi+json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        schema = response.json()
+
+        user_item = self._list_item_schema(schema, '/api/users/')
+        organization_data = self._resolve_schema(
+            schema, user_item['properties']['organization_data']
+        )
+        self.assertEqual(
+            set(organization_data['properties']),
+            {
+                'id', 'name', 'code', 'registration_number', 'economy_code',
+                'phone', 'email', 'address', 'website', 'status',
+            },
+        )
+
+        subscription_detail_path = next(
+            path for path in schema['paths']
+            if path.startswith('/api/subscriptions/')
+            and path != '/api/subscriptions/'
+            and '{' in path
+        )
+        subscription_item = self._list_item_schema(schema, subscription_detail_path)
+        installment_plan = self._resolve_schema(
+            schema, subscription_item['properties']['installment_plan']
+        )
+        self.assertEqual(
+            set(installment_plan['properties']),
+            {
+                'id', 'version', 'scheduled_amount', 'installment_count',
+                'interval_months', 'calculation_mode', 'surplus_policy',
+                'status', 'created_at', 'created_by', 'installments',
+            },
+        )
+        installments = self._resolve_schema(
+            schema, installment_plan['properties']['installments']
+        )
+        installment_item = self._resolve_schema(schema, installments['items'])
+        self.assertTrue(
+            {'paid_amount', 'remaining_amount', 'is_overdue'}.issubset(
+                installment_item['properties']
+            )
+        )
+
+        operations = self._resolve_schema(
+            schema, subscription_item['properties']['operations']
+        )
+        operation_item = self._resolve_schema(schema, operations['items'])
+        snapshot = self._resolve_schema(
+            schema, operation_item['properties']['association_snapshot']
+        )
+        snapshot_item = self._resolve_schema(schema, snapshot['items'])
+        self.assertEqual(
+            set(snapshot_item['properties']),
+            {
+                'device_id', 'device_imei', 'device_model', 'device_start_date',
+                'device_end_date', 'branch_id', 'branch_name', 'vehicle_id',
+                'vehicle_plate', 'as_of',
+            },
+        )
+        for field in ('added_devices', 'removed_devices'):
+            links = self._resolve_schema(
+                schema, operation_item['properties'][field]
+            )
+            link_item = self._resolve_schema(schema, links['items'])
+            self.assertEqual(
+                set(link_item['properties']),
+                {
+                    'id', 'device_id', 'device_imei', 'device_model',
+                    'device_sim', 'vehicle_plate', 'start_date', 'end_date',
+                    'assigned_at', 'unassigned_at',
+                },
+            )
+
     def test_traccar_port_operation_documents_conditional_request_fields(self):
         response = self.client.get(
             '/api/schema/',
