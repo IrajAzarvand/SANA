@@ -2,17 +2,13 @@
 
 import json
 
+from django.utils.deprecation import MiddlewareMixin
+
 from sana_core.exceptions import normalize_api_error_payload
 
 
-class APIErrorResponseMiddleware:
+class APIErrorResponseMiddleware(MiddlewareMixin):
     """Apply the shared error contract to manual DRF and JsonResponse errors."""
-
-    def __init__(self, get_response):
-        self.get_response = get_response
-
-    def __call__(self, request):
-        return self.get_response(request)
 
     def process_response(self, request, response):
         if not request.path_info.startswith("/api/") or response.status_code < 400:
