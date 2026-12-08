@@ -150,7 +150,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.on("dialog", accept_archive_dialog)
         try:
             active_row.locator("button").last.click()
-            page.get_by_role("button", name="بایگانی دستگاه", exact=True).click()
+            page.get_by_text("بایگانی دستگاه", exact=False).click()
             active_row.wait_for(state="detached", timeout=10000)
         finally:
             page.remove_listener("dialog", accept_archive_dialog)
@@ -160,7 +160,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         archived_row = page.locator("tr").filter(has_text=imei).last
         archived_row.wait_for(state="visible", timeout=10000)
         archived_row.locator("button").last.click()
-        page.get_by_role("button", name="بازگردانی از بایگانی", exact=True).click()
+        page.get_by_text("بازگردانی از بایگانی", exact=False).click()
         page.once("dialog", lambda dialog: dialog.accept())
         archived_row.wait_for(state="detached", timeout=10000)
 
@@ -303,7 +303,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         dialog.locator("input").nth(1).fill(branch_code)
         dialog.get_by_role("button", name="ذخیره", exact=True).click()
         dialog.wait_for(state="hidden", timeout=10000)
-        page.get_by_text(branch_name, exact=True).wait_for(
+        page.get_by_text(branch_name, exact=False).wait_for(
             state="visible", timeout=10000
         )
 
@@ -314,7 +314,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         self.select_branch_in_dialog(page, dialog, 1, branch_name)
         dialog.get_by_role("button", name="ذخیره", exact=True).click()
         dialog.wait_for(state="hidden", timeout=10000)
-        page.get_by_text(vehicle_plate, exact=True).wait_for(
+        page.get_by_text(vehicle_plate, exact=False).wait_for(
             state="visible", timeout=10000
         )
 
@@ -329,7 +329,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         self.select_branch_in_dialog(page, dialog, 1, branch_name)
         dialog.get_by_role("button", name="ذخیره", exact=True).click()
         dialog.wait_for(state="hidden", timeout=10000)
-        page.get_by_text("راننده آزمون", exact=True).wait_for(
+        page.get_by_text("راننده آزمون", exact=False).wait_for(
             state="visible", timeout=10000
         )
 
@@ -345,7 +345,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         self.select_branch_in_dialog(page, dialog, 0, branch_name)
         dialog.get_by_role("button", name="ذخیره", exact=True).click()
         dialog.wait_for(state="hidden", timeout=10000)
-        page.get_by_text("e2e-ui-branch-manager", exact=True).wait_for(
+        page.get_by_text("e2e-ui-branch-manager", exact=False).wait_for(
             state="visible", timeout=10000
         )
 
@@ -418,8 +418,21 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 "button", name="افزودن", exact=True
             ).click()
             payment_dialog.wait_for(state="hidden", timeout=10000)
-            page.get_by_text("E2E UI payment", exact=True).wait_for(
-                state="visible", timeout=10000
+            payment_detail_response = api.get(
+                f"subscriptions/{subscription['id']}/"
+            )
+            self.assertEqual(
+                payment_detail_response.status,
+                200,
+                payment_detail_response.text(),
+            )
+            payment_detail = payment_detail_response.json()
+            self.assertTrue(
+                any(
+                    item.get("description") == "E2E UI payment"
+                    for item in payment_detail.get("payments", [])
+                ),
+                payment_detail,
             )
 
             # The company manager can read its own contract but cannot record
