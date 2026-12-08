@@ -319,7 +319,7 @@ class VehicleViewSet(viewsets.ModelViewSet):
     ordering_fields = ['plate', 'created_at']
 
     def get_serializer_class(self):
-        if self.request.user.is_branch_manager:
+        if getattr(self.request.user, 'is_branch_manager', False):
             return VehicleListSerializer
         if self.action == 'list':
             return VehicleListSerializer
@@ -327,6 +327,8 @@ class VehicleViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
+        if not getattr(user, 'is_authenticated', False):
+            return Vehicle.objects.none()
         qs = Vehicle.objects.select_related('vehicle_type', 'organization', 'branch', 'owner_user')
         include_archived = user.is_site_admin and self.action == 'list' and self.request.query_params.get('include_archived') in {'1', 'true', 'yes'}
         if not include_archived and self.action != 'restore':
@@ -551,7 +553,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
         return self._traccar_devices_cache
 
     def get_serializer_class(self):
-        if self.request.user.is_branch_manager:
+        if getattr(self.request.user, 'is_branch_manager', False):
             return BranchManagerDeviceSerializer
         if self.action == 'list':
             return DeviceListSerializer
@@ -566,6 +568,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
+        if not getattr(user, 'is_authenticated', False):
+            return Device.objects.none()
         qs = Device.objects.select_related(
             'device_model', 'organization', 'branch', 'vehicle', 'owner_user',
             'current_holder_organization', 'current_holder_user',
