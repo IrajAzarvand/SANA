@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from drf_spectacular.utils import extend_schema_field
 from django.db.models import Q
 from django.utils import timezone
 from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user, branch_manager_organization_id
@@ -271,6 +272,7 @@ class VehicleSerializer(serializers.ModelSerializer):
             'owner_user': {'required': False, 'allow_null': True},
         }
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_device_imei(self, obj):
         request = self.context.get('request')
         if not request or not getattr(request.user, 'is_site_admin', False):
@@ -456,6 +458,7 @@ class VehicleListSerializer(serializers.ModelSerializer):
             'created_at',
         ]
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_device_status(self, obj):
         request = self.context.get('request')
         if not request:
@@ -508,6 +511,7 @@ class DeviceSerializer(serializers.ModelSerializer):
     management_status = serializers.SerializerMethodField()
     data_active = serializers.SerializerMethodField()
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_management_status(self, obj):
         request = self.context.get('request')
         if request and not getattr(request.user, 'is_site_admin', False):
@@ -516,6 +520,7 @@ class DeviceSerializer(serializers.ModelSerializer):
             return 'warehouse'
         return obj.management_status
 
+    @extend_schema_field(serializers.BooleanField(read_only=True))
     def get_data_active(self, obj):
         return _device_data_active_for_request(obj, self.context.get('request'))
 
@@ -698,6 +703,7 @@ class BranchManagerDeviceSerializer(serializers.ModelSerializer):
     traccar_protocol = serializers.CharField(read_only=True, allow_null=True)
     last_data_received_at = serializers.DateTimeField(read_only=True, allow_null=True)
 
+    @extend_schema_field(serializers.BooleanField(read_only=True))
     def get_data_active(self, obj):
         return _device_data_active_for_request(obj, self.context.get('request'))
 
@@ -859,12 +865,14 @@ class DeviceListSerializer(serializers.ModelSerializer):
             data, instance, request.user if request else None
         )
 
+    @extend_schema_field(serializers.BooleanField(allow_null=True, read_only=True))
     def get_is_in_warehouse(self, obj):
         request = self.context.get('request')
         if request and not getattr(request.user, 'is_site_admin', False):
             return None
         return self._is_in_warehouse(obj)
 
+    @extend_schema_field(serializers.BooleanField(read_only=True))
     def get_data_active(self, obj):
         link = self._active_subscription_link(obj)
         if not link or not link.is_active:
@@ -888,6 +896,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
             return False
         return True
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_data_inactive_reason(self, obj):
         """Return internal diagnostics to admins and a simple service message to customers."""
         request = self.context.get('request')
@@ -939,6 +948,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
         }
         return management_status_reasons.get(obj.management_status)
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_management_status(self, obj):
         """Management lifecycle is an admin-only field."""
         request = self.context.get('request')
@@ -953,6 +963,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
     traccar_protocol = serializers.SerializerMethodField()
     protocol = serializers.CharField(read_only=True)
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_traccar_protocol(self, obj):
         """Return the live decoder protocol from Traccar's current position."""
         return getattr(obj, 'traccar_protocol', None)
@@ -1004,6 +1015,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
             'created_at',
         ]
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_customer_name(self, obj):
         # The current contract is the strongest source for the customer shown
         # in this table. Ownership/holder fields remain fallbacks for devices
@@ -1053,26 +1065,31 @@ class DeviceListSerializer(serializers.ModelSerializer):
         obj._display_subscription_link_cache = result
         return result
 
+    @extend_schema_field(serializers.IntegerField(allow_null=True, read_only=True))
     def get_subscription_organization_id(self, obj):
         link = self._display_subscription_link(obj)
         if not link or not link.subscription_id:
             return None
         return link.subscription.organization_id
 
+    @extend_schema_field(serializers.IntegerField(allow_null=True, read_only=True))
     def get_subscription_id(self, obj):
         link = self._display_subscription_link(obj)
         return link.subscription.id if link else None
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_subscription_number(self, obj):
         link = self._display_subscription_link(obj)
         return link.subscription.contract_number if link else None
 
+    @extend_schema_field(serializers.DateField(allow_null=True, read_only=True))
     def get_subscription_start_date(self, obj):
         link = self._display_subscription_link(obj)
         if not link:
             return None
         return getattr(link, 'start_date', None) or getattr(link.subscription, 'start_date', None)
 
+    @extend_schema_field(serializers.DateField(allow_null=True, read_only=True))
     def get_subscription_end_date(self, obj):
         link = self._display_subscription_link(obj)
         if not link:
@@ -1105,6 +1122,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
             subscription=link.subscription,
         ).order_by('-performed_at', '-id').first()
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_subscription_device_type(self, obj):
         link = self._display_subscription_link(obj)
         if not link:
@@ -1148,6 +1166,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
 
         return 'primary'
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_management_status(self, obj):
         request = self.context.get('request')
         if request and not getattr(request.user, 'is_site_admin', False):
@@ -1164,6 +1183,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
 
         return obj.management_status
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_subscription_device_type_display(self, obj):
         value = self.get_subscription_device_type(obj)
         return {
@@ -1189,18 +1209,21 @@ class DeviceListSerializer(serializers.ModelSerializer):
         )
         return direction, relation
 
+    @extend_schema_field(serializers.IntegerField(allow_null=True, read_only=True))
     def get_replacement_device_id(self, obj):
         direction, relation = self._latest_replacement_relation(obj)
         if not relation:
             return None
         return relation.replacement_device_id if direction == 'source' else relation.source_device_id
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_replacement_device_imei(self, obj):
         direction, relation = self._latest_replacement_relation(obj)
         if not relation:
             return None
         return relation.replacement_device.imei if direction == 'source' else relation.source_device.imei
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_replacement_relation_direction(self, obj):
         direction, relation = self._latest_replacement_relation(obj)
         if not relation:
@@ -1264,6 +1287,7 @@ class DriverSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('شماره موبایل باید دقیقاً ۱۱ رقم و با ۰۹ شروع شود.')
         return normalized
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_full_name(self, obj):
         return f'{obj.first_name} {obj.last_name}'
 
@@ -1370,6 +1394,7 @@ class DriverVehicleAssignmentSerializer(serializers.ModelSerializer):
             'driver_branch_name', 'vehicle_branch_name', 'created_at',
         ]
 
+    @extend_schema_field(serializers.CharField(read_only=True))
     def get_driver_name(self, obj):
         return str(obj.driver)
 
@@ -1465,6 +1490,7 @@ class DeviceLifecycleEventSerializer(serializers.ModelSerializer):
             'performed_by', 'performed_by_name', 'created_at',
         ]
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_performed_by_name(self, obj):
         if not obj.performed_by:
             return None
@@ -1494,14 +1520,17 @@ class DeviceReplacementRelationSerializer(serializers.ModelSerializer):
             'returned_by_name', 'return_operation', 'created_at',
         ]
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_returned_by_name(self, obj):
         if not obj.returned_by_id:
             return None
         return obj.returned_by.full_name or obj.returned_by.username
 
+    @extend_schema_field(serializers.DateField(read_only=True))
     def get_replacement_start_date(self, obj):
         return timezone.localdate(obj.replacement_date)
 
+    @extend_schema_field(serializers.DateField(allow_null=True, read_only=True))
     def get_replacement_end_date(self, obj):
         # The source device's latest contract assignment at replacement time
         # defines the replacement's end date, including historical closed links.
@@ -1537,6 +1566,7 @@ class DeviceOperationSerializer(serializers.ModelSerializer):
             'old_status', 'new_status', 'performed_at', 'performed_by', 'performed_by_name',
         ]
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_performed_by_name(self, obj):
         if not obj.performed_by:
             return None
@@ -1576,6 +1606,7 @@ class DeviceOwnershipHistorySerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_owner_name(self, obj):
         if not obj.owner_user_id:
             return None
@@ -1599,6 +1630,7 @@ class DeviceCustomerAccessPeriodSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_user_name(self, obj):
         if not obj.user_id:
             return None
