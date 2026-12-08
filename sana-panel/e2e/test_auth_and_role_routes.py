@@ -186,6 +186,14 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         self.assertEqual(interval.input_value(), "15")
 
     def exercise_subscription_wizard(self, page):
+        page.wait_for_function(
+            """() => Array.from(document.querySelectorAll("select")).some(
+                (select) => Array.from(select.options).some(
+                    (option) => option.textContent.includes("SANA E2E Wizard Organization")
+                )
+            )""",
+            timeout=10000,
+        )
         organization_select = page.locator("select").nth(0)
         organization_select.select_option(
             label="SANA E2E Wizard Organization — SANA-E2E-WIZARD-ORG"
