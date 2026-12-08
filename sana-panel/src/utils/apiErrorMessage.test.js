@@ -71,6 +71,9 @@ test('returns all original field errors without treating metadata as form fields
       data: {
         error_code: 'validation_error',
         error_message: 'داده‌های ارسال‌شده معتبر نیست.',
+        code: ['کد شرکت تکراری است.'],
+        mobile: ['شماره همراه نامعتبر است.'],
+        non_field_errors: ['اطلاعات با هم سازگار نیستند.'],
       },
     },
   };
