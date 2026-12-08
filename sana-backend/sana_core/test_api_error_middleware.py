@@ -82,6 +82,19 @@ class APIErrorResponseMiddlewareTests(SimpleTestCase):
         self.assertEqual(data["error_code"], "not_found")
         self.assertNotIn("private debug details", result.content.decode())
 
+    def test_converts_django_html_server_errors_without_leaking_debug_details(self):
+        request = self.factory.post("/api/example/")
+        response = HttpResponse("<html>private traceback and credentials</html>", status=500)
+        middleware = APIErrorResponseMiddleware(lambda incoming_request: response)
+
+        result = middleware(request)
+
+        data = self.payload(result)
+        self.assertEqual(result.status_code, 500)
+        self.assertEqual(data["error_code"], "server_error")
+        self.assertNotIn("private traceback", result.content.decode())
+        self.assertNotIn("credentials", result.content.decode())
+
     def test_does_not_change_success_or_non_api_responses(self):
         success_request = self.factory.get("/api/example/")
         success = JsonResponse({"ok": True}, status=200)
