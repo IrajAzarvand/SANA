@@ -133,7 +133,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             "|| localStorage.getItem('sana_access_token')"
         )
         self.assertTrue(token, "Browser login did not persist an access token")
-        return context.request.new_context(
+        return self.playwright.request.new_context(
             base_url="http://127.0.0.1:8000/api",
             extra_http_headers={"Authorization": f"Bearer {token}"},
         )
@@ -182,6 +182,8 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
 
             # The company manager can read its own contract but cannot record
             # receipts; financial mutations remain centralized to site admins.
+            api.dispose()
+            api = None
             context.close()
             context = self.browser.new_context()
             page = context.new_page()
