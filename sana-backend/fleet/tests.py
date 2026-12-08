@@ -692,20 +692,33 @@ class TraccarHistoryIntegrityTests(SimpleTestCase):
         self.start = parse_datetime("2026-11-01T00:00:00Z")
         self.end = parse_datetime("2026-11-02T00:00:00Z")
 
-    def position(self, point_id, server_time, latitude=35.7, longitude=51.4, **extra):
+    def position(
+        self, point_id, fix_time, latitude=35.7, longitude=51.4,
+        server_time=None, **extra,
+    ):
         return {
             "id": point_id,
+            "fixTime": fix_time,
             "serverTime": server_time,
             "latitude": latitude,
             "longitude": longitude,
             **extra,
         }
 
-    def test_history_is_sorted_by_server_time_and_duplicate_position_ids_are_removed(self):
+    def test_history_is_sorted_by_fix_time_not_server_time_and_deduplicates_ids(self):
         positions = [
-            self.position(12, "2026-11-01T10:02:00Z"),
-            self.position(11, "2026-11-01T10:01:00Z"),
-            self.position(11, "2026-11-01T10:01:00Z", latitude=0, longitude=0),
+            self.position(
+                12, "2026-11-01T10:02:00Z",
+                server_time="2026-11-01T10:00:00Z",
+            ),
+            self.position(
+                11, "2026-11-01T10:01:00Z",
+                server_time="2026-11-01T10:03:00Z",
+            ),
+            self.position(
+                11, "2026-11-01T10:01:00Z",
+                latitude=0, longitude=0, server_time="2026-11-01T10:04:00Z",
+            ),
         ]
 
         result = normalize_traccar_history_positions(positions, self.start, self.end)
@@ -713,9 +726,9 @@ class TraccarHistoryIntegrityTests(SimpleTestCase):
         self.assertEqual([row[1] for row in result], [11, 12])
         self.assertEqual(result[0][3:], (35.7, 51.4))
 
-    def test_history_rejects_missing_server_time_and_invalid_coordinates(self):
+    def test_history_rejects_missing_fix_time_and_invalid_coordinates(self):
         positions = [
-            self.position(1, None),
+            self.position(1, None, server_time="2026-11-01T10:00:00Z"),
             self.position(2, "2026-11-01T10:00:00Z", latitude=91),
             self.position(3, "2026-11-01T10:00:00Z", longitude=181),
             self.position(4, "2026-11-01T10:00:00Z", latitude=float("nan")),
@@ -727,12 +740,21 @@ class TraccarHistoryIntegrityTests(SimpleTestCase):
             [],
         )
 
-    def test_history_cursor_uses_server_time_and_position_id_as_tiebreaker(self):
+    def test_history_keeps_valid_fix_time_when_server_time_is_missing(self):
+        positions = [
+            self.position(1, "2026-11-01T10:00:00Z", server_time=None),
+        ]
+
+        result = normalize_traccar_history_positions(positions, self.start, self.end)
+
+        self.assertEqual([row[1] for row in result], [1])
+
+    def test_history_cursor_uses_fix_time_and_position_id_as_tiebreaker(self):
         cursor_time = parse_datetime("2026-11-01T10:00:00Z")
         positions = [
-            self.position(10, "2026-11-01T10:00:00Z"),
-            self.position(11, "2026-11-01T10:00:00Z"),
-            self.position(12, "2026-11-01T10:01:00Z"),
+            self.position(10, "2026-11-01T10:00:00Z", server_time="2026-11-01T10:02:00Z"),
+            self.position(11, "2026-11-01T10:00:00Z", server_time="2026-11-01T09:59:00Z"),
+            self.position(12, "2026-11-01T10:01:00Z", server_time="2026-11-01T09:58:00Z"),
         ]
 
         result = normalize_traccar_history_positions(
@@ -1250,7 +1272,8 @@ class PersonalDeviceAccessQueryTests(TestCase):
             {
                 'id': position_id,
                 'fixTime': (base_time + timedelta(seconds=position_id)).isoformat(),
-                'serverTime': (base_time + timedelta(seconds=position_id)).isoformat(),
+                # Receipt order is intentionally reversed; report order must follow fixTime.
+                'serverTime': (base_time - timedelta(hours=position_id)).isoformat(),
                 'latitude': 35.7,
                 'longitude': 51.4,
             }
@@ -1272,6 +1295,18 @@ class PersonalDeviceAccessQueryTests(TestCase):
 
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['next_cursor']['cursor_id'], 2)
+        self.assertEqual(
+            [point['id'] for point in response.data['points']],
+            [1, 2],
+        )
+        self.assertEqual(
+            response.data['points'][0]['device_time'],
+            (base_time + timedelta(seconds=1)).isoformat(),
+        )
+        self.assertEqual(
+            response.data['points'][0]['server_received_at'],
+            (base_time - timedelta(hours=1)).isoformat(),
+        )
         self.assertIsNone(response.data['points'][0]['matched_latitude'])
         self.assertIsNone(response.data['points'][0]['matched_longitude'])
 
