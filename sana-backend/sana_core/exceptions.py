@@ -63,9 +63,9 @@ def normalize_api_error_payload(status_code, original_data, exc=None):
     }
 
     if status_code >= 500:
-        # Never expose server-side exception details to API consumers.
+        # Never expose server-side exception details or arbitrary debug fields.
         message = _fallback_message(status_code)
-        payload["detail"] = message
+        payload = {"detail": message}
         code = "server_error"
     elif isinstance(exc, ValidationError) or (
         status_code == 400 and "detail" not in payload
