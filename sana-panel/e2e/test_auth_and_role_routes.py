@@ -134,7 +134,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         )
         self.assertTrue(token, "Browser login did not persist an access token")
         return self.playwright.request.new_context(
-            base_url="http://127.0.0.1:8000/api",
+            base_url="http://127.0.0.1:8000/api/",
             extra_http_headers={"Authorization": f"Bearer {token}"},
         )
 
@@ -153,7 +153,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.login(page, "e2e-site-admin")
             api = self.authenticated_api(page, context)
 
-            subscriptions_response = api.get("/subscriptions/")
+            subscriptions_response = api.get("subscriptions/")
             self.assertEqual(subscriptions_response.status, 200)
             subscription = next(
                 item for item in self.response_items(subscriptions_response)
@@ -211,7 +211,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         try:
             self.login(page, "e2e-site-admin")
             api = self.authenticated_api(page, context)
-            subscriptions_response = api.get("/subscriptions/")
+            subscriptions_response = api.get("subscriptions/")
             self.assertEqual(subscriptions_response.status, 200)
             subscription = next(
                 item for item in self.response_items(subscriptions_response)
@@ -237,7 +237,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertEqual(historical_link_response.status, 200)
             self.assertIsNotNone(historical_link_response.json()["unassigned_at"])
 
-            device_response = api.get(f"/devices/{link['device']}/")
+            device_response = api.get(f"devices/{link['device']}/")
             self.assertEqual(device_response.status, 200)
             self.assertEqual(device_response.json()["imei"], "860000000000101")
 
@@ -266,13 +266,13 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         try:
             self.login(page, "e2e-site-admin")
             api = self.authenticated_api(page, context)
-            subscriptions_response = api.get("/subscriptions/")
+            subscriptions_response = api.get("subscriptions/")
             self.assertEqual(subscriptions_response.status, 200)
             subscription = next(
                 item for item in self.response_items(subscriptions_response)
                 if item["contract_number"] == "SANA-E2E-ORG-CONTRACT"
             )
-            devices_response = api.get("/devices/", params={"page_size": 200})
+            devices_response = api.get("devices/", params={"page_size": 200})
             self.assertEqual(devices_response.status, 200)
             warehouse_device = next(
                 item for item in self.response_items(devices_response)
