@@ -1,0 +1,39 @@
+from rest_framework.test import APITestCase
+
+
+class OpenAPISchemaTests(APITestCase):
+    def test_schema_is_available_and_describes_core_api_groups(self):
+        response = self.client.get('/api/schema/')
+
+        self.assertEqual(response.status_code, 200)
+        schema = response.json()
+
+        self.assertEqual(schema['info']['title'], 'SANA API')
+        self.assertEqual(schema['info']['version'], '1.0.0')
+
+        paths = schema['paths']
+        for path in (
+            '/api/auth/login/',
+            '/api/users/',
+            '/api/organizations/',
+            '/api/branches/',
+            '/api/subscriptions/',
+            '/api/vehicles/',
+            '/api/devices/',
+            '/api/drivers/',
+            '/api/dashboard/stats/',
+            '/api/site-settings/',
+        ):
+            with self.subTest(path=path):
+                self.assertIn(path, paths)
+
+    def test_schema_documents_bearer_authentication(self):
+        response = self.client.get('/api/schema/')
+
+        self.assertEqual(response.status_code, 200)
+        schemes = response.json().get('components', {}).get('securitySchemes', {})
+        bearer_schemes = [
+            scheme for scheme in schemes.values()
+            if scheme.get('type') == 'http' and scheme.get('scheme', '').lower() == 'bearer'
+        ]
+        self.assertTrue(bearer_schemes, 'OpenAPI must describe the JWT Bearer authentication scheme.')
