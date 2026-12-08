@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from drf_spectacular.utils import extend_schema_field
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -54,6 +55,7 @@ class UserSerializer(serializers.ModelSerializer):
             data['organization_data'] = None
         return data
 
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
     def get_organization_name(self, obj):
         if obj.organization_id:
             return obj.organization.name
@@ -61,6 +63,7 @@ class UserSerializer(serializers.ModelSerializer):
             return obj.branch.organization.name
         return None
 
+    @extend_schema_field(serializers.DictField(allow_null=True, read_only=True))
     def get_organization_data(self, obj):
         """اطلاعات کامل سازمان را فقط به نقش‌های مجاز نمایش بده."""
         request = self.context.get('request')
