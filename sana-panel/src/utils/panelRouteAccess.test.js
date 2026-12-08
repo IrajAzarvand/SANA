@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { canAccessPanelRoute, PANEL_ROLES, PANEL_ROUTE_ACCESS } from './panelRouteAccess.js';
+
+const expectedAccess = {
+  dashboard: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
+  map: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
+  devices: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
+  reports: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
+  tripReports: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
+  liveLogs: ['site_admin'],
+  alerts: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
+  settings: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
+  vehicles: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
+  drivers: ['site_admin', 'main_user', 'branch_manager'],
+  subscriptions: ['site_admin', 'main_user', 'personal_user'],
+  subscriptionNew: ['site_admin'],
+  subscriptionDetail: ['site_admin', 'main_user', 'personal_user'],
+  companies: ['site_admin'],
+  users: ['site_admin', 'main_user'],
+  branches: ['site_admin', 'main_user'],
+};
+
+test('every panel route has an explicit, tested access policy', () => {
+  assert.deepEqual(Object.keys(PANEL_ROUTE_ACCESS).sort(), Object.keys(expectedAccess).sort());
+});
+
+for (const [routeKey, expectedRoles] of Object.entries(expectedAccess)) {
+  test(`route ${routeKey} is accessible only to its intended roles`, () => {
+    for (const role of PANEL_ROLES) {
+      assert.equal(
+        canAccessPanelRoute(role, routeKey),
+        expectedRoles.includes(role),
+        `${role} access to ${routeKey}`,
+      );
+    }
+    assert.equal(canAccessPanelRoute('unknown_role', routeKey), false);
+  });
+}
+
+test('unknown route keys fail closed', () => {
+  assert.equal(canAccessPanelRoute('site_admin', 'not-a-real-route'), false);
+  assert.equal(canAccessPanelRoute('main_user', 'not-a-real-route'), false);
+});
