@@ -937,7 +937,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
     def get_outstanding_payment_amount(self, obj):
         return max(obj.price - self.get_total_payment_amount(obj), 0)
 
-    @extend_schema_field(SubscriptionInstallmentPlanSerializer)
+    @extend_schema_field(serializers.DictField(allow_null=True, read_only=True))
     def get_installment_plan(self, obj):
         plan = obj.installment_plans.filter(status='active').prefetch_related('installments__allocations').first()
         return SubscriptionInstallmentPlanSerializer(plan).data if plan else None
