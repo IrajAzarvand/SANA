@@ -22,7 +22,7 @@ function firstMessage(value, depth = 0) {
   }
 
   for (const [key, nestedValue] of Object.entries(value)) {
-    if (['code', 'status', 'request_id', 'type'].includes(key)) continue;
+    if (['error_code', 'status', 'request_id', 'type'].includes(key)) continue;
     const message = firstMessage(nestedValue, depth + 1);
     if (message) return message;
   }
