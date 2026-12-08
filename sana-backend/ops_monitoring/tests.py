@@ -255,7 +255,7 @@ class GPSMonitoringPermissionsTests(TestCase):
 
         class FakeProcess:
             def __init__(self):
-                self.stdout = io.StringIO("connection\\n")
+                self.stdout = io.StringIO("connection\n")
             def wait(self, timeout=None):
                 return 0
             def poll(self):
