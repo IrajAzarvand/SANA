@@ -150,6 +150,9 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.on("dialog", accept_archive_dialog)
         try:
             active_row.locator("button").last.click()
+            page.get_by_text("تاریخچه و رویدادها", exact=False).wait_for(
+                state="visible", timeout=5000
+            )
             page.get_by_text("بایگانی دستگاه", exact=False).click()
             active_row.wait_for(state="detached", timeout=10000)
         finally:
