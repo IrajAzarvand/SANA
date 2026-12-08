@@ -56,10 +56,20 @@ class OpenAPISchemaTests(APITestCase):
                 )
 
     def _resolve_schema(self, schema, node):
-        while '$ref' in node:
-            reference = node['$ref'].split('/')
-            node = schema['components']['schemas'][reference[-1]]
-        return node
+        while True:
+            if '$ref' in node:
+                reference = node['$ref'].split('/')
+                node = schema['components']['schemas'][reference[-1]]
+                continue
+            all_of = node.get('allOf', [])
+            if len(all_of) == 1:
+                resolved = self._resolve_schema(schema, all_of[0])
+                node = {
+                    **resolved,
+                    **{key: value for key, value in node.items() if key != 'allOf'},
+                }
+                continue
+            return node
 
     def _list_item_schema(self, schema, path):
         operation = schema['paths'][path]['get']
@@ -157,13 +167,14 @@ class OpenAPISchemaTests(APITestCase):
             schema, request_schema['properties']['action']
         )
         self.assertEqual(action_schema['type'], 'string')
-        for action in (
-            'api-test', 'apply', 'test', 'status', 'diagnostics',
-            'restore', 'repair-permissions', 'capture-toggle',
-            'capture-start', 'capture-stop', 'capture-status',
-        ):
-            with self.subTest(action=action):
-                self.assertIn(action, action_schema.get('description', ''))
+        self.assertEqual(
+            action_schema['enum'],
+            [
+                'api-test', 'apply', 'test', 'status', 'diagnostics',
+                'restore', 'repair-permissions', 'capture-toggle',
+                'capture-start', 'capture-stop', 'capture-status',
+            ],
+        )
 
     def test_authenticated_api_groups_reference_jwt_security(self):
         response = self.client.get(
