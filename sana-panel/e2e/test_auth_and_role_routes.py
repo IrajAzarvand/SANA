@@ -123,6 +123,8 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                             expected_path,
                             f"{role} access policy mismatch for {route_key}",
                         )
+                        if role == "site_admin" and route_key == "devices":
+                            self.exercise_device_archive_restore(page)
                         if role == "site_admin" and route_key == "settings":
                             self.exercise_system_settings(page)
                         if role == "site_admin" and route_key == "subscriptionNew":
@@ -133,6 +135,39 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 finally:
                     context.close()
 
+
+    def exercise_device_archive_restore(self, page):
+        imei = "860000000000102"
+        active_row = page.locator("tr").filter(has_text=imei).last
+        active_row.wait_for(state="visible", timeout=10000)
+
+        def accept_archive_dialog(dialog):
+            if dialog.type == "prompt":
+                dialog.accept(imei)
+            else:
+                dialog.accept()
+
+        page.on("dialog", accept_archive_dialog)
+        try:
+            active_row.locator("button").last.click()
+            page.get_by_role("button", name="بایگانی دستگاه", exact=True).click()
+            active_row.wait_for(state="detached", timeout=10000)
+        finally:
+            page.remove_listener("dialog", accept_archive_dialog)
+
+        archive_filter = page.locator('select:has(option[value="archived"])')
+        archive_filter.select_option("archived")
+        archived_row = page.locator("tr").filter(has_text=imei).last
+        archived_row.wait_for(state="visible", timeout=10000)
+        archived_row.locator("button").last.click()
+        page.get_by_role("button", name="بازگردانی از بایگانی", exact=True).click()
+        page.once("dialog", lambda dialog: dialog.accept())
+        archived_row.wait_for(state="detached", timeout=10000)
+
+        archive_filter.select_option("active")
+        page.locator("tr").filter(has_text=imei).last.wait_for(
+            state="visible", timeout=10000
+        )
 
     def exercise_system_settings(self, page):
         page.get_by_role("button", name="تنظیمات سامانه", exact=True).click()
