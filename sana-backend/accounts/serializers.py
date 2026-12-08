@@ -24,6 +24,19 @@ from .session_utils import (
 from .user_assignment import validate_branch_manager_slot, validate_user_assignment
 
 
+class UserOrganizationDataSchemaSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    code = serializers.CharField(read_only=True)
+    registration_number = serializers.CharField(read_only=True)
+    economy_code = serializers.CharField(read_only=True)
+    phone = serializers.CharField(read_only=True)
+    email = serializers.CharField(read_only=True)
+    address = serializers.CharField(read_only=True)
+    website = serializers.CharField(read_only=True)
+    status = serializers.CharField(read_only=True)
+
+
 class UserSerializer(serializers.ModelSerializer):
     full_name = serializers.CharField(read_only=True)
     organization_name = serializers.SerializerMethodField()
@@ -63,7 +76,7 @@ class UserSerializer(serializers.ModelSerializer):
             return obj.branch.organization.name
         return None
 
-    @extend_schema_field(serializers.DictField(allow_null=True, read_only=True))
+    @extend_schema_field(UserOrganizationDataSchemaSerializer(allow_null=True))
     def get_organization_data(self, obj):
         """اطلاعات کامل سازمان را فقط به نقش‌های مجاز نمایش بده."""
         request = self.context.get('request')
