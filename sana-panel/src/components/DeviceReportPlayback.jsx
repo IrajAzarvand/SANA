@@ -689,7 +689,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-text-muted">
               <span className="shrink-0 font-semibold text-text-primary">{points.length ? `${(pointIndex + 1).toLocaleString('fa-IR')} از ${points.length.toLocaleString('fa-IR')}` : 'بدون نقطه'}</span>
-              <span className="truncate">{currentPoint ? formatDate(currentPoint.server_received_at) : loadingHistory ? 'در حال دریافت…' : 'آماده بازپخش'}</span>
+              <span className="truncate">{currentPoint ? formatDate(currentPoint.device_time) : loadingHistory ? 'در حال دریافت…' : 'آماده بازپخش'}</span>
             </div>
             <div className="flex shrink-0 items-center gap-1">
               <label className="flex items-center gap-1 text-[10px] text-text-muted">سرعت
