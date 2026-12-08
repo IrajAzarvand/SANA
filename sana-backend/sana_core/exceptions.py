@@ -68,7 +68,8 @@ def api_exception_handler(exc, context):
 
     if isinstance(exc, ValidationError):
         message = VALIDATION_MESSAGE
-        payload["detail"] = message
+        # Do not overwrite serializer fields such as "code" or "detail".
+        # Older clients keep receiving the exact field keys they received before.
         payload["errors"] = original_data
         code = "validation_error"
     else:
@@ -76,12 +77,11 @@ def api_exception_handler(exc, context):
         message = detail if isinstance(detail, str) and detail.strip() else _fallback_message(
             response.status_code
         )
-        payload["detail"] = message
         code = _exception_code(exc, response.status_code)
 
-    # detail remains the legacy human-readable field. message and code provide
-    # a predictable contract for newer API consumers.
-    payload.setdefault("message", message)
-    payload["code"] = code
+    # Namespaced metadata avoids collisions with ordinary serializer fields
+    # such as "code", "message", or "detail".
+    payload["error_code"] = code
+    payload["error_message"] = message
     response.data = payload
     return response
