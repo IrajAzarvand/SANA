@@ -6,6 +6,7 @@ on:
       - "sana-backend/**"
       - "sana-panel/**"
       - "sana-map/**"
+      - "sana-gps/sql/**"
       - ".github/workflows/sana-e2e.yml"
   push:
     branches: [main]
@@ -97,6 +98,32 @@ jobs:
       - name: Apply migrations to the disposable E2E database
         working-directory: sana-backend
         run: python manage.py migrate --noinput
+
+      # The canonical GPS SQL resets legacy GPS objects. This is safe here
+      # because sana_e2e is a fresh, disposable CI service database only.
+      - name: Provision canonical GPS schema in the disposable E2E database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d sana_e2e -v ON_ERROR_STOP=1 -f sana-gps/sql/0000_roles.sql
+          psql -h 127.0.0.1 -U postgres -d sana_e2e -v ON_ERROR_STOP=1 -f sana-gps/sql/0001_traccar_authoritative_schema.sql
+
+      - name: Verify canonical GPS tables exist in E2E database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d sana_e2e -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          BEGIN
+            IF to_regclass('gps.map_matched_position') IS NULL THEN
+              RAISE EXCEPTION 'gps.map_matched_position was not provisioned';
+            END IF;
+            IF to_regclass('gps.map_matching_watchers') IS NULL THEN
+              RAISE EXCEPTION 'gps.map_matching_watchers was not provisioned';
+            END IF;
+          END
+          $;
+          SQL
 
       - name: Seed isolated E2E accounts and contracts
         working-directory: sana-backend
