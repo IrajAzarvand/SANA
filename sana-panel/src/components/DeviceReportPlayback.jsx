@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatJalaliDateTime, formatTehranDateTimeLocal, tehranDateTimeToISOString, todayGregorian } from '../utils/dateUtils';
-import { calculateReportMovementStats, isReportPointMoving } from '../utils/reportMovementStats';
+import { calculateReportMovementStats, isReportPointMoving, sortReportHistoryPoints } from '../utils/reportMovementStats';
 import { Activity, CalendarClock, ChevronLeft, ChevronRight, CircleAlert, Download, Gauge, Play, Search, SkipBack, SkipForward } from 'lucide-react';
 import apiClient from '../api/client';
 import { getApiErrorMessage } from '../utils/apiErrorMessage.js';
@@ -334,11 +334,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
             || isValidPair(point.latitude, point.longitude);
         });
         pagePoints.forEach((point) => pointsById.set(String(point.id), point));
-        const visiblePoints = [...pointsById.values()].sort((left, right) => {
-          const timeDifference = new Date(left.server_received_at).getTime()
-            - new Date(right.server_received_at).getTime();
-          return timeDifference || Number(left.id) - Number(right.id);
-        });
+        const visiblePoints = sortReportHistoryPoints([...pointsById.values()]);
         setPoints(visiblePoints);
         setHasUnmatchedCoordinates(visiblePoints.some((point) =>
           point.matched_latitude == null || point.matched_longitude == null
@@ -400,8 +396,8 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     if (!points.length) return null;
     let distanceKm = 0;
     for (let index = 1; index < points.length; index += 1) {
-      const previousTime = new Date(points[index - 1].server_received_at).getTime();
-      const currentTime = new Date(points[index].server_received_at).getTime();
+      const previousTime = new Date(points[index - 1].device_time).getTime();
+      const currentTime = new Date(points[index].device_time).getTime();
       const elapsedHours = (currentTime - previousTime) / 3600000;
       if (!Number.isFinite(elapsedHours) || elapsedHours <= 0 || elapsedHours > (10 / 60)) continue;
       const segmentKm = distanceBetween(points[index - 1], points[index]);
@@ -410,8 +406,8 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     const speeds = points.filter((point) => point.speed != null && point.speed !== '')
       .map((point) => Number(point.speed)).filter(Number.isFinite);
     const movingPoints = points.filter(isReportPointMoving).length;
-    const start = new Date(points[0].server_received_at).getTime();
-    const end = new Date(points[points.length - 1].server_received_at).getTime();
+    const start = new Date(points[0].device_time).getTime();
+    const end = new Date(points[points.length - 1].device_time).getTime();
     return {
       distanceKm,
       maxSpeed: speeds.length ? speeds.reduce((maximum, value) => Math.max(maximum, value), -Infinity) : null,
@@ -433,8 +429,8 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     for (let index = 1; index < points.length; index += 1) {
       const previous = points[index - 1];
       const current = points[index];
-      const previousTime = new Date(previous.server_received_at).getTime();
-      const currentTime = new Date(current.server_received_at).getTime();
+      const previousTime = new Date(previous.device_time).getTime();
+      const currentTime = new Date(current.device_time).getTime();
       const delta = currentTime - previousTime;
       if (!Number.isFinite(delta) || delta <= 0 || delta > 600000) continue;
       const ignition = ignitionState(previous);
@@ -466,7 +462,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
 
   const exportCsv = () => {
     if (!points.length) return;
-    const columns = ['server_received_at', 'latitude', 'longitude', 'matched_latitude', 'matched_longitude', 'speed', 'heading', 'altitude', 'accuracy', 'gps_valid', 'motion', 'ignition', 'satellites', 'battery_voltage', 'external_voltage', 'gsm_signal', 'odometer', 'engine_hours', 'fuel_level', 'attributes'];
+    const columns = ['device_time', 'server_received_at', 'latitude', 'longitude', 'matched_latitude', 'matched_longitude', 'speed', 'heading', 'altitude', 'accuracy', 'gps_valid', 'motion', 'ignition', 'satellites', 'battery_voltage', 'external_voltage', 'gsm_signal', 'odometer', 'engine_hours', 'fuel_level', 'attributes'];
     const escapeCsv = (value) => {
       const raw = value && typeof value === 'object' ? JSON.stringify(value) : String(value ?? '');
       return `"${raw.replace(/"/g, '""')}"`;
@@ -495,7 +491,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       longitude: Number(longitude),
       speed: Number(currentPoint.speed || 0),
       heading: currentPoint.heading === null ? null : Number(currentPoint.heading),
-      device_time: currentPoint.server_received_at,
+      device_time: currentPoint.device_time,
       last_seen: currentPoint.server_received_at,
       attributes: currentPoint.attributes && typeof currentPoint.attributes === 'object' ? currentPoint.attributes : {},
       position_is_current: Boolean(currentPoint.gps_valid),
@@ -682,7 +678,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
             <div className="mb-1 text-[10px] font-semibold text-text-muted">اطلاعات نقطه انتخاب‌شده</div>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-text-primary">
               <span>سرعت: <b>{showValue(currentPoint.speed, ' km/h', 1)}</b></span>
-              <span>زمان: <b>{formatDate(currentPoint.server_received_at)}</b></span>
+              <span>زمان: <b>{formatDate(currentPoint.device_time)}</b></span>
               <span>GPS: <b>{currentPoint.gps_valid ? 'معتبر' : 'نامعتبر'}</b></span>
               <span>ماهواره: <b>{showValue(currentPoint.satellites, '', 0)}</b></span>
             </div>
