@@ -93,6 +93,7 @@ create_installment_plan(
         "interval_months": 1,
         "calculation_mode": "equal",
         "scheduled_amount": 1000000,
+        "first_due_date": today - timedelta(days=1),
         "surplus_policy": "credit",
     },
     created_by=site_admin,
