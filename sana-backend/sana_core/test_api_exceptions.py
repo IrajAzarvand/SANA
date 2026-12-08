@@ -8,7 +8,6 @@ from rest_framework.exceptions import (
     ValidationError,
 )
 from rest_framework.test import APIRequestFactory
-from rest_framework.views import exception_handler as drf_exception_handler
 
 from sana_core.exceptions import api_exception_handler
 
@@ -107,9 +106,17 @@ class APIExceptionResponseTests(SimpleTestCase):
         self.assertIn("Retry-After", response)
         self.assertEqual(response["Retry-After"], "30")
 
-    def test_non_drf_exceptions_are_left_to_django_error_handling(self):
+    def test_unexpected_api_exceptions_return_safe_json_and_log_the_traceback(self):
         exception = RuntimeError("sensitive internal details")
-        response = api_exception_handler(exception, {"request": self.request})
 
-        self.assertIsNone(response)
-        self.assertIsNone(drf_exception_handler(exception, {"request": self.request}))
+        with self.assertLogs("sana.api", level="ERROR") as captured:
+            response = api_exception_handler(exception, {"request": self.request})
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.data["error_code"], "server_error")
+        self.assertEqual(
+            response.data["detail"],
+            "خطای داخلی سرور رخ داد؛ لطفاً کمی بعد دوباره تلاش کنید.",
+        )
+        self.assertNotIn("sensitive internal details", str(response.data))
+        self.assertTrue(any("Unhandled API exception" in line for line in captured.output))
