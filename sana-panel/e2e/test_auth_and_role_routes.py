@@ -78,8 +78,14 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page.get_by_role("button", name="ورود", exact=True).click()
         response = response_info.value
         self.assertEqual(response.status, 200, f"Login failed for {username}")
+        payload = response.json()
+        self.assertEqual(
+            payload.get("user", {}).get("username"),
+            username,
+            f"Login response returned an unexpected user for {username}",
+        )
         page.wait_for_url(f"{BASE_URL}/panel/dashboard", timeout=15000)
-        page.locator("header").wait_for(state="visible", timeout=10000)
+        page.locator("header").first.wait_for(state="visible", timeout=10000)
         return page
 
     def test_real_login_and_all_panel_routes_for_each_role(self):
@@ -89,7 +95,12 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 page = context.new_page()
                 try:
                     self.login(page, username)
-                    self.assertTrue(page.get_by_text(role_label, exact=True).is_visible())
+                    user_menu = page.get_by_role("button", name="منوی کاربر")
+                    user_menu.wait_for(state="visible", timeout=10000)
+                    displayed_role = "مدیر شعبه" if role == "branch_manager" else role_label
+                    user_menu.get_by_text(displayed_role, exact=True).wait_for(
+                        state="visible", timeout=10000
+                    )
 
                     allowed_routes = ROLE_ACCESS[role]
                     for route_key, route_path in ROUTES:
@@ -98,7 +109,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                             else "/panel/dashboard"
                         )
                         page.goto(f"{BASE_URL}{route_path}", wait_until="domcontentloaded")
-                        page.locator("header").wait_for(state="visible", timeout=10000)
+                        page.locator("header").first.wait_for(state="visible", timeout=10000)
                         page.wait_for_function(
                             "(expected) => window.location.pathname === expected",
                             arg=expected_path,
@@ -125,9 +136,9 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             ) as response_info:
                 page.get_by_role("button", name="ورود", exact=True).click()
             self.assertEqual(response_info.value.status, 401)
-            self.assertTrue(
-                page.get_by_text("نام کاربری یا رمز عبور اشتباه است", exact=True).is_visible()
-            )
+            page.get_by_text(
+                "نام کاربری یا رمز عبور اشتباه است", exact=True
+            ).wait_for(state="visible", timeout=10000)
             self.assertEqual(page.evaluate("window.location.pathname"), "/login")
         finally:
             context.close()
