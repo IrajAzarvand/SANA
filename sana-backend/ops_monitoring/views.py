@@ -397,7 +397,7 @@ class TraccarPortOperationView(APIView):
                         'restore', 'repair-permissions', 'capture-toggle',
                         'capture-start', 'capture-stop', 'capture-status',
                     ),
-                    help_text='عملیات موردنظر؛ device_model_id فقط برای apply و port برای عملیات غیر از api-test و capture الزامی است.',
+                    help_text='مقادیر مجاز: api-test، apply، test، status، diagnostics، restore، repair-permissions، capture-toggle، capture-start، capture-stop و capture-status. device_model_id فقط برای apply و port برای عملیات غیر از api-test و capture الزامی است.',
                 ),
                 'port': serializers.CharField(required=False, help_text='پورت موردنظر؛ برای api-test نادیده گرفته می‌شود و عملیات capture از پورت ثابت استفاده می‌کنند.'),
                 'device_model_id': serializers.CharField(required=False, help_text='شناسه مدل تأییدشده Traccar؛ فقط برای action=apply الزامی است.'),

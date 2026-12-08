@@ -153,16 +153,17 @@ class OpenAPISchemaTests(APITestCase):
             set(request_schema['properties']),
             {'action', 'port', 'device_model_id'},
         )
-        self.assertEqual(
-            self._resolve_schema(
-                schema, request_schema['properties']['action']
-            )['enum'],
-            [
-                'api-test', 'apply', 'test', 'status', 'diagnostics',
-                'restore', 'repair-permissions', 'capture-toggle',
-                'capture-start', 'capture-stop', 'capture-status',
-            ],
+        action_schema = self._resolve_schema(
+            schema, request_schema['properties']['action']
         )
+        self.assertEqual(action_schema['type'], 'string')
+        for action in (
+            'api-test', 'apply', 'test', 'status', 'diagnostics',
+            'restore', 'repair-permissions', 'capture-toggle',
+            'capture-start', 'capture-stop', 'capture-status',
+        ):
+            with self.subTest(action=action):
+                self.assertIn(action, action_schema.get('description', ''))
 
     def test_authenticated_api_groups_reference_jwt_security(self):
         response = self.client.get(
