@@ -1,7 +1,7 @@
 import json
 
 from django.test import RequestFactory, SimpleTestCase
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from rest_framework.response import Response
 from rest_framework.renderers import JSONRenderer
 
@@ -69,6 +69,18 @@ class APIErrorResponseMiddlewareTests(SimpleTestCase):
         data = self.payload(result)
         self.assertEqual(data["error_code"], "validation_error")
         self.assertEqual(data["errors"]["name"], ["نام الزامی است."])
+
+    def test_converts_django_html_api_errors_to_safe_json(self):
+        request = self.factory.get("/api/missing-route/")
+        response = HttpResponse("<html>private debug details</html>", status=404)
+
+        result = self.middleware(request, response)
+
+        data = self.payload(result)
+        self.assertEqual(result.status_code, 404)
+        self.assertEqual(result["Content-Type"].split(";")[0], "application/json")
+        self.assertEqual(data["error_code"], "not_found")
+        self.assertNotIn("private debug details", result.content.decode())
 
     def test_does_not_change_success_or_non_api_responses(self):
         success_request = self.factory.get("/api/example/")
