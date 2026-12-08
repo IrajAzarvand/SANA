@@ -383,6 +383,8 @@ class GPSMonitoringPermissionsTests(TestCase):
             "details": {
                 "password": "field-password-secret",
                 "client_secret": "field-client-secret",
+                "x-api-key": "field-api-key-secret",
+                "session_token": "field-session-token-secret",
                 "nested": [{"refresh_token": "field-refresh-secret"}],
                 "safe_message": "ordinary diagnostic text",
             },
@@ -393,11 +395,15 @@ class GPSMonitoringPermissionsTests(TestCase):
         for sensitive in (
             "field-password-secret",
             "field-client-secret",
+            "field-api-key-secret",
+            "field-session-token-secret",
             "field-refresh-secret",
         ):
             self.assertNotIn(sensitive, rendered)
         self.assertEqual(result["details"]["password"], "[REDACTED]")
         self.assertEqual(result["details"]["client_secret"], "[REDACTED]")
+        self.assertEqual(result["details"]["x-api-key"], "[REDACTED]")
+        self.assertEqual(result["details"]["session_token"], "[REDACTED]")
         self.assertEqual(
             result["details"]["nested"][0]["refresh_token"], "[REDACTED]"
         )
