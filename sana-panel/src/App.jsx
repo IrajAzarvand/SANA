@@ -4,7 +4,6 @@ import ErrorBoundary from './components/ErrorBoundary';
 const Login = lazy(() => import('./pages/Login'));
 import PanelLayout from './layouts/PanelLayout';
 import ProtectedRoute from './components/auth/ProtectedRoute';
-import { PANEL_ROUTE_ACCESS } from './utils/panelRouteAccess.js';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Map = lazy(() => import('./pages/Map'));
 const Vehicles = lazy(() => import('./pages/Vehicles'));
