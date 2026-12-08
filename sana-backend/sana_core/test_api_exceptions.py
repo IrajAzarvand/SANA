@@ -41,9 +41,9 @@ class APIExceptionResponseTests(SimpleTestCase):
         response = self.handle(exception)
 
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.data["code"], "validation_error")
-        self.assertEqual(response.data["detail"], "داده‌های ارسال‌شده معتبر نیست.")
-        self.assertEqual(response.data["message"], response.data["detail"])
+        self.assertEqual(response.data["error_code"], "validation_error")
+        self.assertEqual(response.data["error_message"], "داده‌های ارسال‌شده معتبر نیست.")
+        self.assertEqual(response.data["error_message"], response.data["error_message"])
         self.assertIn("email", response.data)
         self.assertEqual(
             str(response.data["errors"]["email"][0]),
@@ -69,9 +69,9 @@ class APIExceptionResponseTests(SimpleTestCase):
         response = self.handle(ConflictAPIException())
 
         self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.data["code"], "conflict")
+        self.assertEqual(response.data["error_code"], "conflict")
         self.assertEqual(
-            response.data["message"],
+            response.data["error_message"],
             "این عملیات با وضعیت فعلی سازگار نیست.",
         )
 
@@ -79,7 +79,7 @@ class APIExceptionResponseTests(SimpleTestCase):
         response = self.handle(Throttled(wait=30))
 
         self.assertEqual(response.status_code, 429)
-        self.assertEqual(response.data["code"], "throttled")
+        self.assertEqual(response.data["error_code"], "throttled")
         self.assertIn("Retry-After", response)
         self.assertEqual(response["Retry-After"], "30")
 
