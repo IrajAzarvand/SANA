@@ -245,6 +245,10 @@ class PersonalTenantQueryIsolationTests(TestCase):
             role='personal_user',
             account_type='personal',
         )
+        self.foreign_organization = Organization.objects.create(
+            name='Personal Matrix Foreign Organization',
+            code='PERSONAL-MATRIX-FOREIGN-ORG',
+        )
         shared_type = VehicleType.objects.create(
             organization=None,
             name='Tenant Matrix Shared Type',
@@ -318,7 +322,7 @@ class PersonalTenantQueryIsolationTests(TestCase):
             ('/api/subscription-devices/', {'subscription': self.foreign_subscription.pk}),
             ('/api/subscription-payments/', {'subscription': self.foreign_subscription.pk}),
             ('/api/vehicles/', {'owner_user': self.foreign_owner.pk}),
-            ('/api/devices/', {'owner_user': self.foreign_owner.pk}),
+            ('/api/devices/', {'organization': self.foreign_organization.pk}),
         )
         for path, params in cases:
             with self.subTest(path=path, params=params):
