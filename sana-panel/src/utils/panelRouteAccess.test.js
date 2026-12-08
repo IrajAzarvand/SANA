@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { canAccessPanelRoute, PANEL_ROLES, PANEL_ROUTE_ACCESS } from './panelRouteAccess.js';
 
 const expectedAccess = {
@@ -41,4 +42,12 @@ for (const [routeKey, expectedRoles] of Object.entries(expectedAccess)) {
 test('unknown route keys fail closed', () => {
   assert.equal(canAccessPanelRoute('site_admin', 'not-a-real-route'), false);
   assert.equal(canAccessPanelRoute('main_user', 'not-a-real-route'), false);
+});
+
+test('App applies exactly one tested policy to every panel page route', () => {
+  const appSource = readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+  const routeKeys = [...appSource.matchAll(/routeKey="([^"]+)"/g)].map((match) => match[1]);
+
+  assert.equal(routeKeys.length, Object.keys(PANEL_ROUTE_ACCESS).length);
+  assert.deepEqual([...routeKeys].sort(), Object.keys(PANEL_ROUTE_ACCESS).sort());
 });
