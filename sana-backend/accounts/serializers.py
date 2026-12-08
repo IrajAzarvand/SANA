@@ -211,6 +211,19 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         fields = super().get_fields()
         request = self.context.get('request')
         actor = getattr(request, 'user', None)
+        view = self.context.get('view')
+        if getattr(view, 'swagger_fake_view', False):
+            # Schema generation has no real role. Document the union of fields
+            # that authorized main users and site admins may update.
+            fields.update({
+                'role': serializers.ChoiceField(choices=User.ROLE_CHOICES, required=False),
+                'account_type': serializers.ChoiceField(choices=User.ACCOUNT_TYPE_CHOICES, required=False),
+                'organization': serializers.PrimaryKeyRelatedField(
+                    queryset=Organization.objects.all(),
+                    required=False, allow_null=True,
+                ),
+                'is_active': serializers.BooleanField(required=False),
+            })
         if getattr(actor, 'is_authenticated', False) and actor.is_main_user:
             fields['is_active'] = serializers.BooleanField(required=False)
         if getattr(actor, 'is_authenticated', False) and actor.is_site_admin:
