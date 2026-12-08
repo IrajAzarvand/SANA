@@ -229,7 +229,37 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 # drf-spectacular
 SPECTACULAR_SETTINGS = {
     'TITLE': 'SANA API',
-    'DESCRIPTION': 'سامانه اتوماسیون ناوگان ایران',
+    'DESCRIPTION': (
+        'رابط برنامه‌نویسی سامانه سانا برای احراز هویت، کاربران، سازمان‌ها و شعب، '
+        'قراردادها و پرداخت‌ها، ناوگان و دستگاه‌ها، داشبورد و گزارش‌های GPS.\n\n'
+        'تمام مسیرهای API به‌جز مسیرهای ورود و دریافت توکن، نیازمند احراز هویت هستند. '
+        'درخواست‌های احراز هویت‌شده با JWT باید از هدر Authorization با قالب Bearer استفاده کنند. '
+        'اعتبار توکن علاوه بر امضای JWT به وضعیت حساب و نشست سمت سرور وابسته است. '
+        'دسترسی هر کاربر نیز بر اساس نقش و محدوده سازمانی او کنترل می‌شود.'
+    ),
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
+    'TAGS': [
+        {'name': 'auth', 'description': 'ورود، تمدید و اعتبارسنجی توکن و خروج از نشست'},
+        {'name': 'users', 'description': 'مدیریت کاربران، پروفایل و وضعیت بایگانی'},
+        {'name': 'organizations', 'description': 'مدیریت سازمان‌ها و اطلاعات شرکت'},
+        {'name': 'branches', 'description': 'مدیریت شعب و ارتباط آن‌ها با سازمان'},
+        {'name': 'subscriptions', 'description': 'قراردادها، تمدید و عملیات چرخه عمر قرارداد'},
+        {'name': 'subscription-devices', 'description': 'تخصیص و خروج دستگاه از قرارداد'},
+        {'name': 'subscription-payments', 'description': 'پرداخت‌ها و تخصیص مبالغ به بدهی قرارداد'},
+        {'name': 'vehicle-types', 'description': 'انواع وسیله نقلیه و مدیریت بایگانی آن‌ها'},
+        {'name': 'vehicles', 'description': 'اطلاعات وسایل نقلیه و مالکیت قانونی'},
+        {'name': 'device-models', 'description': 'مدل‌ها و مشخصات فنی دستگاه‌های ردیاب'},
+        {'name': 'devices', 'description': 'دستگاه‌ها، وضعیت، دسترسی و داده‌های دریافتی از Traccar'},
+        {'name': 'drivers', 'description': 'اطلاعات رانندگان'},
+        {'name': 'device-lifecycle-events', 'description': 'رویدادهای چرخه عمر دستگاه'},
+        {'name': 'device-replacement-relations', 'description': 'ارتباط جایگزینی دستگاه‌ها'},
+        {'name': 'device-operations', 'description': 'عملیات ثبت‌شده روی دستگاه‌ها'},
+        {'name': 'device-ownership-history', 'description': 'تاریخچه مالکیت دستگاه'},
+        {'name': 'device-customer-access-history', 'description': 'تاریخچه دسترسی مشتری به دستگاه'},
+        {'name': 'driver-vehicle-assignments', 'description': 'تخصیص راننده به وسیله نقلیه'},
+        {'name': 'dashboard', 'description': 'آمار و اطلاعات داشبورد متناسب با نقش کاربر'},
+        {'name': 'site-settings', 'description': 'تنظیمات قابل مدیریت سامانه'},
+        {'name': 'gps-monitor', 'description': 'پایش عملیاتی و جریان گزارش‌های زنده؛ ویژه مدیر سایت'},
+    ],
 }
