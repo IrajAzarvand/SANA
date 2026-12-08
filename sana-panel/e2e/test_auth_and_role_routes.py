@@ -254,6 +254,45 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 api.dispose()
             context.close()
 
+
+    def test_site_admin_can_allocate_warehouse_device_to_contract(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        api = None
+        try:
+            self.login(page, "e2e-site-admin")
+            api = self.authenticated_api(page, context)
+            subscriptions_response = api.get("/subscriptions/")
+            self.assertEqual(subscriptions_response.status, 200)
+            subscription = next(
+                item for item in self.response_items(subscriptions_response)
+                if item["contract_number"] == "SANA-E2E-ORG-CONTRACT"
+            )
+            devices_response = api.get("/devices/", params={"page_size": 200})
+            self.assertEqual(devices_response.status, 200)
+            warehouse_device = next(
+                item for item in self.response_items(devices_response)
+                if item["imei"] == "860000000000102"
+            )
+
+            allocation_response = api.post(
+                "/subscription-devices/",
+                data={
+                    "subscription": subscription["id"],
+                    "device": warehouse_device["id"],
+                    "start_date": subscription["start_date"],
+                    "end_date": subscription["end_date"],
+                },
+            )
+            self.assertEqual(allocation_response.status, 201, allocation_response.text())
+            allocation = allocation_response.json()
+            self.assertEqual(allocation["device"], warehouse_device["id"])
+            self.assertIsNone(allocation["unassigned_at"])
+        finally:
+            if api:
+                api.dispose()
+            context.close()
+
     def test_invalid_credentials_are_rejected_without_entering_panel(self):
         context = self.browser.new_context()
         page = context.new_page()
