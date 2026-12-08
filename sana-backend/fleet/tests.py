@@ -1273,7 +1273,7 @@ class PersonalDeviceAccessQueryTests(TestCase):
                 'id': position_id,
                 'fixTime': (base_time + timedelta(seconds=position_id)).isoformat(),
                 # Receipt order is intentionally reversed; report order must follow fixTime.
-                'serverTime': (base_time + timedelta(hours=2 - position_id)).isoformat(),
+                'serverTime': (base_time - timedelta(hours=position_id)).isoformat(),
                 'latitude': 35.7,
                 'longitude': 51.4,
             }
@@ -1305,7 +1305,7 @@ class PersonalDeviceAccessQueryTests(TestCase):
         )
         self.assertEqual(
             response.data['points'][0]['server_received_at'],
-            (base_time + timedelta(hours=1)).isoformat(),
+            (base_time - timedelta(hours=1)).isoformat(),
         )
         self.assertIsNone(response.data['points'][0]['matched_latitude'])
         self.assertIsNone(response.data['points'][0]['matched_longitude'])
