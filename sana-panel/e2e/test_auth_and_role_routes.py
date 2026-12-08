@@ -242,6 +242,8 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertEqual(device_response.json()["imei"], "860000000000101")
 
             # A company manager cannot release a device from a contract.
+            api.dispose()
+            api = None
             context.close()
             context = self.browser.new_context()
             page = context.new_page()
