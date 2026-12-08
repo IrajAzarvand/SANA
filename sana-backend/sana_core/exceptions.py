@@ -1,10 +1,17 @@
 """Consistent, backward-compatible error responses for the SANA REST API."""
 
 from collections.abc import Mapping
+import logging
 
 from rest_framework.exceptions import ValidationError
-from rest_framework.views import exception_handler as drf_exception_handler
+from rest_framework.response import Response
+from rest_framework.views import (
+    exception_handler as drf_exception_handler,
+    set_rollback,
+)
 
+
+logger = logging.getLogger("sana.api")
 
 VALIDATION_MESSAGE = "داده‌های ارسال‌شده معتبر نیست."
 
@@ -57,9 +64,27 @@ def api_exception_handler(exc, context):
     """
     response = drf_exception_handler(exc, context)
     if response is None:
-        # Keep Django's normal handling/logging for unexpected non-DRF errors.
-        # In production DEBUG=False prevents traceback details reaching clients.
-        return None
+        # Keep the traceback in server logs, but never send exception internals
+        # to an API consumer. Roll back any request transaction before returning.
+        request = context.get("request") if context else None
+        logger.exception(
+            "Unhandled API exception",
+            extra={
+                "api_path": getattr(request, "path", ""),
+                "api_method": getattr(request, "method", ""),
+                "exception_type": type(exc).__name__,
+            },
+        )
+        set_rollback()
+        message = _fallback_message(500)
+        return Response(
+            {
+                "detail": message,
+                "error_code": "server_error",
+                "error_message": message,
+            },
+            status=500,
+        )
 
     original_data = response.data
     payload = dict(original_data) if isinstance(original_data, Mapping) else {
