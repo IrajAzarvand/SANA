@@ -211,6 +211,36 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         try:
             self.login(page, "e2e-site-admin")
             api = self.authenticated_api(page, context)
+
+            # Exercise the canonical watcher table in the same authenticated
+            # session so the E2E login throttle remains representative.
+            heartbeat_response = api.post(
+                "devices/map-matching-activity/",
+                data={
+                    "session_id": "sana-e2e-map-matching-schema",
+                    "active": True,
+                },
+            )
+            self.assertEqual(
+                heartbeat_response.status,
+                200,
+                heartbeat_response.text(),
+            )
+            self.assertTrue(heartbeat_response.json()["active"])
+            stop_heartbeat_response = api.post(
+                "devices/map-matching-activity/",
+                data={
+                    "session_id": "sana-e2e-map-matching-schema",
+                    "active": False,
+                },
+            )
+            self.assertEqual(
+                stop_heartbeat_response.status,
+                200,
+                stop_heartbeat_response.text(),
+            )
+            self.assertFalse(stop_heartbeat_response.json()["active"])
+
             subscriptions_response = api.get("subscriptions/")
             self.assertEqual(subscriptions_response.status, 200)
             subscription = next(
