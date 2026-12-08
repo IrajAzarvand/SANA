@@ -164,6 +164,45 @@ class OpenAPISchemaTests(APITestCase):
             'array',
         )
 
+    def test_role_dependent_update_schemas_include_authorized_admin_fields(self):
+        response = self.client.get(
+            '/api/schema/',
+            HTTP_ACCEPT='application/vnd.oai.openapi+json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        schema = response.json()
+
+        user_detail_path = next(
+            path for path in schema['paths']
+            if path.startswith('/api/users/') and '{' in path
+        )
+        user_request = self._resolve_schema(
+            schema,
+            schema['paths'][user_detail_path]['patch']
+            ['requestBody']['content']['application/json']['schema'],
+        )
+        self.assertTrue(
+            {'role', 'account_type', 'organization', 'is_active', 'branch'}.issubset(
+                user_request['properties']
+            )
+        )
+
+        organization_detail_path = next(
+            path for path in schema['paths']
+            if path.startswith('/api/organizations/') and '{' in path
+        )
+        organization_request = self._resolve_schema(
+            schema,
+            schema['paths'][organization_detail_path]['patch']
+            ['requestBody']['content']['application/json']['schema'],
+        )
+        self.assertTrue(
+            {'code', 'status', 'name'}.issubset(
+                organization_request['properties']
+            )
+        )
+
     def test_nested_serializer_method_fields_document_their_response_properties(self):
         response = self.client.get(
             '/api/schema/',
