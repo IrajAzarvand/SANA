@@ -239,6 +239,15 @@ SPECTACULAR_SETTINGS = {
     ),
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
+    # Keep the interactive API explorer useful without retaining bearer tokens.
+    'SWAGGER_UI_SETTINGS': {
+        'deepLinking': True,
+        'displayRequestDuration': True,
+        'filter': True,
+        'docExpansion': 'list',
+        'persistAuthorization': False,
+        'tryItOutEnabled': True,
+    },
     # Strip the common /api prefix only when deriving operation tags.
     'SCHEMA_PATH_PREFIX': r'/api',
     'TAGS': [
