@@ -394,7 +394,7 @@ function DevicesTab() {
       await refetch();
     } catch (err) {
       console.error('Error updating device:', err);
-      setEditError(getApiErrorMessages(err).join('\\n'));
+      setEditError(getApiErrorMessages(err).join('\n'));
     } finally {
       setSaving(false);
     }
