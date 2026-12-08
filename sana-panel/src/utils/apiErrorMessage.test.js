@@ -13,7 +13,11 @@ test('maps expired sessions and rate limits to actionable messages', () => {
 });
 
 test('maps server failures to a safe generic message', () => {
-  assert.match(getApiErrorMessage({ response: { status: 503 } }), /سرور با خطا/);
+  assert.match(getApiErrorMessage({ response: { status: 503, data: { detail: 'database password leaked' } } }), /سرور با خطا/);
+  assert.doesNotMatch(
+    getApiErrorMessage({ response: { status: 503, data: { detail: 'database password leaked' } } }),
+    /database password/,
+  );
 });
 
 test('maps request timeouts and gateway timeouts', () => {
@@ -26,11 +30,37 @@ test('maps network failures when the server did not respond', () => {
   assert.match(getApiErrorMessage({ request: {} }), /ارتباط با سرور/);
 });
 
-test('uses a server-provided string detail but never renders object payloads', () => {
-  assert.equal(getApiErrorMessage({ response: { data: { detail: 'خطای اعتبارسنجی' } } }), 'خطای اعتبارسنجی');
-  assert.match(getApiErrorMessage({ response: { data: { detail: { field: ['invalid'] } } } }), /خطا در دریافت اطلاعات/);
+test('extracts field validation messages from the standardized error envelope', () => {
+  const error = {
+    response: {
+      status: 400,
+      data: {
+        detail: 'داده‌های ارسال‌شده معتبر نیست.',
+        message: 'داده‌های ارسال‌شده معتبر نیست.',
+        code: 'validation_error',
+        errors: { email: ['نشانی ایمیل معتبر نیست.'] },
+        email: ['نشانی ایمیل معتبر نیست.'],
+      },
+    },
+  };
+  assert.equal(getApiErrorMessage(error), 'نشانی ایمیل معتبر نیست.');
 });
 
-test('uses a safe fallback for unknown errors', () => {
+test('supports legacy DRF field dictionaries and nested detail objects', () => {
+  assert.equal(
+    getApiErrorMessage({ response: { status: 400, data: { mobile: ['شماره همراه نامعتبر است.'] } } }),
+    'شماره همراه نامعتبر است.',
+  );
+  assert.equal(
+    getApiErrorMessage({ response: { data: { detail: { field: ['خطای اعتبارسنجی'] } } } }),
+    'خطای اعتبارسنجی',
+  );
+});
+
+test('uses a safe fallback for unknown errors and never stringifies objects', () => {
   assert.match(getApiErrorMessage(new Error('Internal stack detail')), /خطا در دریافت اطلاعات/);
+  assert.doesNotMatch(
+    getApiErrorMessage({ response: { data: { detail: { field: { nested: true } } } } }),
+    /\[object Object\]/,
+  );
 });
