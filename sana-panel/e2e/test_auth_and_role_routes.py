@@ -161,7 +161,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             )
 
             payment_response = api.post(
-                "/subscription-payments/",
+                "subscription-payments/",
                 data={
                     "subscription": subscription["id"],
                     "amount": 500000,
@@ -190,7 +190,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.login(page, "e2e-main-user")
             api = self.authenticated_api(page, context)
             denied_payment = api.post(
-                "/subscription-payments/",
+                "subscription-payments/",
                 data={
                     "subscription": subscription["id"],
                     "amount": 1000,
@@ -218,7 +218,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 if item["contract_number"] == "SANA-E2E-ORG-CONTRACT"
             )
             links_response = api.get(
-                "/subscription-devices/",
+                "subscription-devices/",
                 params={"subscription": subscription["id"]},
             )
             self.assertEqual(links_response.status, 200)
@@ -227,12 +227,12 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             link = links[0]
 
             release_response = api.post(
-                f"/subscription-devices/{link['id']}/release/"
+                f"subscription-devices/{link['id']}/release/"
             )
             self.assertEqual(release_response.status, 204)
 
             historical_link_response = api.get(
-                f"/subscription-devices/{link['id']}/"
+                f"subscription-devices/{link['id']}/"
             )
             self.assertEqual(historical_link_response.status, 200)
             self.assertIsNotNone(historical_link_response.json()["unassigned_at"])
@@ -250,7 +250,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.login(page, "e2e-main-user")
             api = self.authenticated_api(page, context)
             denied_release = api.post(
-                f"/subscription-devices/{link['id']}/release/"
+                f"subscription-devices/{link['id']}/release/"
             )
             self.assertEqual(denied_release.status, 403)
         finally:
@@ -280,7 +280,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             )
 
             allocation_response = api.post(
-                "/subscription-devices/",
+                "subscription-devices/",
                 data={
                     "subscription": subscription["id"],
                     "device": warehouse_device["id"],
