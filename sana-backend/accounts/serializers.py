@@ -197,7 +197,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         actor = getattr(request, 'user', None)
         if getattr(actor, 'is_authenticated', False) and actor.is_main_user:
             fields['is_active'] = serializers.BooleanField(required=False)
-        if actor and actor.is_site_admin:
+        if getattr(actor, 'is_authenticated', False) and actor.is_site_admin:
             fields.update({
                 'role': serializers.ChoiceField(choices=User.ROLE_CHOICES, required=False),
                 'account_type': serializers.ChoiceField(choices=User.ACCOUNT_TYPE_CHOICES, required=False),
