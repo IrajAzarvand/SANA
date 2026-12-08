@@ -38,7 +38,6 @@ test('extracts field validation messages from the standardized error envelope', 
         detail: 'داده‌های ارسال‌شده معتبر نیست.',
         message: 'داده‌های ارسال‌شده معتبر نیست.',
         error_code: 'validation_error',
-        errors: { email: ['نشانی ایمیل معتبر نیست.'] },
         email: ['نشانی ایمیل معتبر نیست.'],
       },
     },
@@ -65,18 +64,13 @@ test('uses a safe fallback for unknown errors and never stringifies objects', ()
   );
 });
 
-test('returns all field errors without treating metadata as form fields', () => {
+test('returns all original field errors without treating metadata as form fields', () => {
   const error = {
     response: {
       status: 400,
       data: {
         error_code: 'validation_error',
         error_message: 'داده‌های ارسال‌شده معتبر نیست.',
-        errors: {
-          code: ['کد شرکت تکراری است.'],
-          mobile: ['شماره همراه نامعتبر است.'],
-          non_field_errors: ['اطلاعات با هم سازگار نیستند.'],
-        },
       },
     },
   };
