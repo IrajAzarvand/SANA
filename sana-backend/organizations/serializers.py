@@ -291,6 +291,22 @@ class BranchListSerializer(serializers.ModelSerializer):
 # SubscriptionDevice
 # ═══════════════════════════════════════════════
 
+class SubscriptionDeviceReplacementRelationSchemaSerializer(serializers.Serializer):
+    direction = serializers.CharField(read_only=True)
+    label = serializers.CharField(read_only=True)
+    replacement_type = serializers.CharField(read_only=True)
+    replacement_type_display = serializers.CharField(read_only=True)
+    replacement_date = serializers.DateTimeField(read_only=True)
+    replacement_start_date = serializers.DateField(read_only=True)
+    replacement_end_date = serializers.DateField(read_only=True, allow_null=True)
+    related_device_id = serializers.IntegerField(read_only=True)
+    related_device_imei = serializers.CharField(read_only=True)
+    related_device_model = serializers.CharField(read_only=True, allow_null=True)
+    related_device_sim = serializers.CharField(read_only=True, allow_null=True)
+    related_device_status = serializers.CharField(read_only=True, allow_null=True)
+    related_device_status_display = serializers.CharField(read_only=True, allow_null=True)
+
+
 class SubscriptionDeviceSerializer(serializers.ModelSerializer):
     device_imei = serializers.SerializerMethodField()
     device_model = serializers.SerializerMethodField()
@@ -393,7 +409,7 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
     def get_management_status_display(self, obj):
         return obj.device.get_management_status_display() if self._is_site_admin() else None
 
-    @extend_schema_field(serializers.DictField(allow_null=True, read_only=True))
+    @extend_schema_field(SubscriptionDeviceReplacementRelationSchemaSerializer(allow_null=True))
     def get_replacement_relation(self, obj):
         device = obj.device
         is_admin = self._is_site_admin()
