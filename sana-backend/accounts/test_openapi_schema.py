@@ -51,6 +51,36 @@ class OpenAPISchemaTests(APITestCase):
                     f'{path} must not be emitted as an empty OpenAPI path item.',
                 )
 
+    def test_authenticated_api_groups_reference_jwt_security(self):
+        response = self.client.get(
+            '/api/schema/',
+            HTTP_ACCEPT='application/vnd.oai.openapi+json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        paths = response.json()['paths']
+        protected_operations = (
+            ('/api/organizations/', 'get'),
+            ('/api/branches/', 'get'),
+            ('/api/vehicles/', 'get'),
+            ('/api/devices/', 'get'),
+            ('/api/dashboard/stats/', 'get'),
+            ('/api/site-settings/', 'get'),
+            ('/api/gps-monitor/logs/', 'get'),
+            ('/api/gps-monitor/ports/', 'post'),
+            ('/api/gps-monitor/ports/capture/{port}/', 'get'),
+        )
+        for path, method in protected_operations:
+            with self.subTest(path=path, method=method):
+                operation = paths[path][method]
+                self.assertTrue(
+                    any('jwtAuth' in requirement for requirement in operation.get('security', [])),
+                    f'{method.upper()} {path} must require the documented JWT Bearer scheme.',
+                )
+
+        stream_response = paths['/api/gps-monitor/logs/']['get']['responses']['200']
+        self.assertIn('text/event-stream', stream_response.get('content', {}))
+
     def test_schema_documents_bearer_authentication(self):
         response = self.client.get(
             '/api/schema/',
