@@ -361,6 +361,25 @@ class GPSMonitoringPermissionsTests(TestCase):
         self.assertEqual(redacted.count("[REDACTED]"), 4)
 
 
+    def test_log_redaction_masks_underscored_api_keys_and_complete_auth_headers(self):
+        from ops_monitoring.views import _redact_log_line
+
+        raw_assignment = _redact_log_line("x_api_key=underscored-api-secret")
+        basic_header = _redact_log_line(
+            "Authorization: Basic dXNlcjpwYXNzd29yZA=="
+        )
+        cookie_header = _redact_log_line(
+            "Cookie: sessionid=session-secret; csrftoken=csrf-secret"
+        )
+
+        self.assertNotIn("underscored-api-secret", raw_assignment)
+        self.assertNotIn("dXNlcjpwYXNzd29yZA==", basic_header)
+        self.assertNotIn("session-secret", cookie_header)
+        self.assertNotIn("csrf-secret", cookie_header)
+        self.assertIn("[REDACTED]", raw_assignment)
+        self.assertIn("[REDACTED]", basic_header)
+        self.assertIn("[REDACTED]", cookie_header)
+
     def test_live_event_recursively_redacts_sensitive_values_and_packet_dump(self):
         import json
         from ops_monitoring.views import _live_event
