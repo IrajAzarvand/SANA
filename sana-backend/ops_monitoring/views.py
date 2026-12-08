@@ -85,11 +85,24 @@ def _redact_log_line(line: str) -> str:
     return IPV4_RE.sub("[IP-REDACTED]", value)
 
 
+def _is_sensitive_stream_key(key) -> bool:
+    normalized = re.sub(r"[^a-z0-9]", "", str(key).lower())
+    return normalized in {
+        "password", "passwd", "pwd", "token", "accesstoken", "refreshtoken",
+        "apikey", "clientsecret", "privatekey", "secret", "authorization",
+        "cookie", "setcookie", "jwt",
+    }
+
+
 def _redact_stream_value(value):
     if isinstance(value, str):
         return _redact_log_line(value)
     if isinstance(value, dict):
-        return {key: _redact_stream_value(item) for key, item in value.items()}
+        return {
+            key: "[REDACTED]" if _is_sensitive_stream_key(key)
+            else _redact_stream_value(item)
+            for key, item in value.items()
+        }
     if isinstance(value, list):
         return [_redact_stream_value(item) for item in value]
     if isinstance(value, tuple):
