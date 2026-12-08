@@ -1626,7 +1626,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
         )
 
         def fix_time_key(item):
-            value = parse_datetime(str(item.get('fixTime') or ''))
+            value = traccar_position_fix_timestamp(item)
             if value is None:
                 return None
             if timezone.is_naive(value):
