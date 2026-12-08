@@ -45,3 +45,8 @@ class OpenAPISchemaTests(APITestCase):
             if scheme.get('type') == 'http' and scheme.get('scheme', '').lower() == 'bearer'
         ]
         self.assertTrue(bearer_schemes, 'OpenAPI must describe the JWT Bearer authentication scheme.')
+        user_read_security = response.json()['paths']['/api/users/']['get'].get('security', [])
+        self.assertTrue(
+            any('jwtAuth' in requirement for requirement in user_read_security),
+            'Authenticated user endpoints must reference the custom JWT security scheme.',
+        )
