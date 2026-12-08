@@ -332,7 +332,7 @@ Attributes ترکار به شکل یک دیکشنری JSON دریافت می‌�
 | latitude / longitude | Position.latitude / Position.longitude |
 | gps_valid | Position.valid |
 | server_received_at | Position.serverTime |
-| device_time | زمان انتخاب‌شده برای نمایش نقطه |
+| device_time | Position.fixTime؛ زمان ثبت Fix موقعیت |
 | motion | attributes.motion |
 | ignition | attributes.ignition |
 | satellites | attributes.sat |
@@ -941,7 +941,7 @@ LiveDeviceMap رابط مشترک Panel با Providerها است. منبع دا�
 
 قابلیت‌های فعلی UI شامل انتخاب دستگاه، بازه زمانی جلالی، دریافت نقاط تاریخچه، نمایش مسیر، حرکت روی مسیر، آمار بازه، جزئیات نقطه انتخاب‌شده و خروجی CSV است.
 
-Backend تاریخچه را با serverTime اعتبارسنجی و مرتب می‌کند و از cursor_time و cursor_id برای صفحه‌بندی استفاده می‌کند. این روش از تکرار یا جاافتادن نقطه‌هایی که زمان دریافت یکسان دارند جلوگیری می‌کند.
+Backend تاریخچه را بر اساس fixTime اعتبارسنجی و مرتب می‌کند و از cursor_fix_time و cursor_id برای صفحه‌بندی استفاده می‌کند. serverTime جداگانه برای عیب‌یابی و بررسی زمان دریافت سرور حفظ می‌شود.
 
 برای هر نقطه، اطلاعات خام Traccar و در صورت وجود Overlay تطبیق‌یافته Neshan در پاسخ ارائه می‌شود.
 
@@ -1427,7 +1427,7 @@ Panel در محیط توسعه با Vite اجرا می‌شود و در اسکر
 2. مطابقت Traccar Device.uniqueId با fleet_device.imei را بررسی کن.
 3. دسترسی کاربر، سازمان، شعبه، قرارداد و DeviceCustomerAccessPeriod را بررسی کن.
 4. لاگ sana-backend و خطای API را بررسی کن.
-5. در گزارش تاریخی serverTime و بازه انتخابی را بررسی کن.
+5. در گزارش تاریخی fixTime و بازه انتخابی را بررسی کن؛ serverTime را برای بررسی تأخیر دریافت سرور مقایسه کن.
 
 ### نقطه خام هست ولی روی جاده قرار نمی‌گیرد
 
