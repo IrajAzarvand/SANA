@@ -97,3 +97,12 @@ test('preserves non-field validation messages returned as a detail list', () => 
   };
   assert.equal(getApiErrorMessage(error), 'بازه زمانی گزارش معتبر نیست.');
 });
+
+test('shows only the explicitly recognized report-history pagination error', () => {
+  const cursorError = Object.assign(
+    new Error('نشانگر صفحه‌بندی تاریخچه تکراری است؛ دریافت گزارش متوقف شد.'),
+    { code: 'REPORT_HISTORY_CURSOR_INVALID' },
+  );
+  assert.equal(getApiErrorMessage(cursorError), cursorError.message);
+  assert.match(getApiErrorMessage(new Error('Internal stack detail')), /خطا در دریافت اطلاعات/);
+});

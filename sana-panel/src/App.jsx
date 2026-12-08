@@ -36,69 +36,69 @@ export default function App() {
           }>
             <Route index element={<Navigate to="/panel/dashboard" replace />} />
 
-            <Route path="dashboard" element={<Dashboard />} />
-            <Route path="map"       element={<Map />} />
-            <Route path="devices"   element={<Devices />} />
-            <Route path="reports"   element={<Reports />} />
-            <Route path="reports/trips" element={<DeviceTripReport />} />
+            <Route path="dashboard" element={<ProtectedRoute routeKey="dashboard"><Dashboard /></ProtectedRoute>} />
+            <Route path="map"       element={<ProtectedRoute routeKey="map"><Map /></ProtectedRoute>} />
+            <Route path="devices"   element={<ProtectedRoute routeKey="devices"><Devices /></ProtectedRoute>} />
+            <Route path="reports"   element={<ProtectedRoute routeKey="reports"><Reports /></ProtectedRoute>} />
+            <Route path="reports/trips" element={<ProtectedRoute routeKey="tripReports"><DeviceTripReport /></ProtectedRoute>} />
             <Route path="reports/live-logs" element={
-              <ProtectedRoute allowRoles={['site_admin']}>
+              <ProtectedRoute routeKey="liveLogs">
                 <LiveLogs />
               </ProtectedRoute>
             } />
-            <Route path="alerts"    element={<Alerts />} />
-            <Route path="settings"  element={<Settings />} />
+            <Route path="alerts"    element={<ProtectedRoute routeKey="alerts"><Alerts /></ProtectedRoute>} />
+            <Route path="settings"  element={<ProtectedRoute routeKey="settings"><Settings /></ProtectedRoute>} />
 
             {/* خودروها */}
             <Route path="vehicles" element={
-              <ProtectedRoute allowRoles={['main_user', 'branch_manager', 'personal_user']}>
+              <ProtectedRoute routeKey="vehicles">
                 <Vehicles />
               </ProtectedRoute>
             } />
 
             {/* رانندگان */}
             <Route path="drivers" element={
-              <ProtectedRoute allowRoles={['main_user', 'branch_manager']}>
+              <ProtectedRoute routeKey="drivers">
                 <Drivers />
               </ProtectedRoute>
             } />
 
             {/* قراردادها */}
             <Route path="subscriptions" element={
-              <ProtectedRoute allowRoles={['site_admin', 'main_user', 'personal_user']}>
+              <ProtectedRoute routeKey="subscriptions">
                 <Subscriptions />
               </ProtectedRoute>
             } />
 
             <Route path="subscriptions/new" element={
-              <ProtectedRoute allowRoles={['site_admin']}>
+              <ProtectedRoute routeKey="subscriptionNew">
                 <SubscriptionWizard />
               </ProtectedRoute>
             } />
 
             <Route path="subscriptions/:id" element={
-              <ProtectedRoute allowRoles={['site_admin', 'main_user', 'personal_user']}>
+              <ProtectedRoute routeKey="subscriptionDetail">
                 <SubscriptionDetail />
               </ProtectedRoute>
             } />
 
             {/* شرکت‌ها */}
             <Route path="companies" element={
-              <ProtectedRoute allowRoles={['site_admin']}>
+              <ProtectedRoute routeKey="companies">
                 <Companies />
               </ProtectedRoute>
             } />
 
             {/* کاربران */}
             <Route path="users" element={
-              <ProtectedRoute allowRoles={['site_admin', 'main_user']}>
+              <ProtectedRoute routeKey="users">
                 <Users />
               </ProtectedRoute>
             } />
 
             {/* شعبه‌ها */}
             <Route path="branches" element={
-              <ProtectedRoute allowRoles={['site_admin', 'main_user']}>
+              <ProtectedRoute routeKey="branches">
                 <Branches />
               </ProtectedRoute>
             } />

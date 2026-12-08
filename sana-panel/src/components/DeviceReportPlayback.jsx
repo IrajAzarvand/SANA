@@ -7,6 +7,7 @@ import { getApiErrorMessage } from '../utils/apiErrorMessage.js';
 import { TRACCAR_ATTRIBUTE_LABELS as attributeLabels } from '../utils/traccarAttributes';
 import JalaliDatePicker from './JalaliDatePicker';
 import LiveDeviceMap from '../../../sana-map/src/LiveDeviceMap';
+import { rememberReportHistoryCursor } from '../utils/reportHistoryPagination.js';
 import { MAP_PROVIDER, MAP_PROVIDERS } from '../../../sana-map/src/config';
 
 const dateTimeLocal = (value) => formatTehranDateTimeLocal(value);
@@ -306,6 +307,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     setPointIndex(0);
     try {
       const pointsById = new Map();
+      const seenCursors = new Set();
       let cursor = null;
       let page = 0;
       do {
@@ -342,6 +344,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
           point.matched_latitude == null || point.matched_longitude == null
         ));
         cursor = data.next_cursor || null;
+        rememberReportHistoryCursor(cursor, seenCursors);
         page += 1;
         if (page > 200) throw new Error('بازه انتخابی بیش از حد بزرگ است؛ بازه کوتاه‌تری انتخاب کنید.');
       } while (cursor);
