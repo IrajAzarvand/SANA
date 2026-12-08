@@ -260,6 +260,22 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             state="visible", timeout=10000
         )
 
+    def select_branch_in_dialog(self, page, dialog, select_index, branch_name):
+        page.wait_for_function(
+            """({ selectIndex, branchName }) => {
+                const dialog = document.querySelector('[role="dialog"]');
+                const select = dialog?.querySelectorAll("select")[selectIndex];
+                return Boolean(
+                    select && Array.from(select.options).some(
+                        (option) => option.textContent.trim() === branchName
+                    )
+                );
+            }""",
+            arg={"selectIndex": select_index, "branchName": branch_name},
+            timeout=10000,
+        )
+        dialog.locator("select").nth(select_index).select_option(label=branch_name)
+
     def exercise_company_manager_forms(self, page):
         branch_name = "SANA E2E UI Branch"
         branch_code = "SANA-E2E-UI-BRANCH"
@@ -280,7 +296,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.get_by_role("button", name="افزودن خودرو", exact=True).click()
         dialog = page.get_by_role("dialog")
         dialog.get_by_placeholder("مثلاً ۱۲ب۳۴۵۶۷").fill(vehicle_plate)
-        dialog.locator("select").nth(1).select_option(label=branch_name)
+        self.select_branch_in_dialog(page, dialog, 1, branch_name)
         dialog.get_by_role("button", name="ذخیره", exact=True).click()
         dialog.wait_for(state="hidden", timeout=10000)
         page.get_by_text(vehicle_plate, exact=True).wait_for(
@@ -311,7 +327,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         user_inputs.nth(2).fill("مدیر")
         user_inputs.nth(3).fill("آزمون")
         user_inputs.nth(5).fill("09123456781")
-        dialog.locator("select").nth(0).select_option(label=branch_name)
+        self.select_branch_in_dialog(page, dialog, 0, branch_name)
         dialog.get_by_role("button", name="ذخیره", exact=True).click()
         dialog.wait_for(state="hidden", timeout=10000)
         page.get_by_text("e2e-ui-branch-manager", exact=True).wait_for(
