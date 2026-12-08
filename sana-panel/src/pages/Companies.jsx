@@ -98,7 +98,7 @@ export default function Companies() {
       refetch();
     } catch (err) {
       console.error('Error adding organization:', err);
-      alert('خطا در افزودن شرکت:\\n' + getApiErrorMessages(err).join('\\n'));
+      alert('خطا در افزودن شرکت:\n' + getApiErrorMessages(err).join('\n'));
     } finally {
       setSaving(false);
     }
