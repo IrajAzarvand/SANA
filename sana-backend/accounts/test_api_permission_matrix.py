@@ -4,7 +4,10 @@ from django.test import SimpleTestCase
 from rest_framework.permissions import IsAuthenticated
 
 from accounts.permissions import IsMainUserOrSiteAdmin, IsSiteAdmin
-from accounts.views import UserViewSet
+from accounts.views import UserViewSet, LogoutView
+from dashboard.views import DashboardStatsView, SiteSettingsView
+from dashboard.admin_overview import AdminDashboardOverviewView
+from ops_monitoring.views import LiveLogStreamView, TraccarPortOperationView, TraccarCaptureLogView
 from organizations.views import (
     CanManageOrganizationSettings,
     OrganizationViewSet,
@@ -265,3 +268,58 @@ class BackendPermissionMatrixTests(SimpleTestCase):
                     bool(IsSiteAdminOrReadOnly().has_permission(request, None)),
                     role == 'site_admin',
                 )
+
+
+    def test_api_view_role_boundaries_cover_dashboard_site_settings_and_monitoring(self):
+        protected_site_admin_views = (
+            AdminDashboardOverviewView,
+            LiveLogStreamView,
+            TraccarPortOperationView,
+            TraccarCaptureLogView,
+        )
+        for view_class in protected_site_admin_views:
+            for role in ('site_admin', 'main_user', 'branch_manager', 'personal_user'):
+                with self.subTest(view=view_class.__name__, role=role):
+                    request = SimpleNamespace(
+                        user=role_user(role), method='GET'
+                    )
+                    view = view_class()
+                    allowed = all(
+                        permission.has_permission(request, view)
+                        for permission in view.get_permissions()
+                    )
+                    self.assertEqual(allowed, role == 'site_admin')
+
+        for role in ('site_admin', 'main_user', 'branch_manager', 'personal_user'):
+            with self.subTest(view='DashboardStatsView', role=role):
+                request = SimpleNamespace(user=role_user(role), method='GET')
+                view = DashboardStatsView()
+                self.assertTrue(all(
+                    permission.has_permission(request, view)
+                    for permission in view.get_permissions()
+                ))
+
+            with self.subTest(view='SiteSettingsView GET', role=role):
+                request = SimpleNamespace(user=role_user(role), method='GET')
+                view = SiteSettingsView()
+                self.assertTrue(all(
+                    permission.has_permission(request, view)
+                    for permission in view.get_permissions()
+                ))
+
+            with self.subTest(view='SiteSettingsView PATCH', role=role):
+                response = SiteSettingsView().patch(
+                    SimpleNamespace(user=role_user(role), data={})
+                )
+                self.assertEqual(
+                    response.status_code,
+                    400 if role == 'site_admin' else 403,
+                )
+
+            with self.subTest(view='LogoutView', role=role):
+                request = SimpleNamespace(user=role_user(role), method='POST')
+                view = LogoutView()
+                self.assertTrue(all(
+                    permission.has_permission(request, view)
+                    for permission in view.get_permissions()
+                ))
