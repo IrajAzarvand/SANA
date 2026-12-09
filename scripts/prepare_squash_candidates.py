@@ -45,7 +45,7 @@ def inline_historical_callables(source: str, candidate: Path) -> str:
     inserted_nodes: list[str] = []
     module_callable_names: dict[tuple[str, str], str] = {}
     seen_imports: set[str] = set()
-    imported_aliases: dict[str, str] = {}
+    imported_aliases: dict[str, tuple[str, str]] = {}
 
     for module_name in module_names:
         relative = Path(*module_name.split(".")).with_suffix(".py")
@@ -78,12 +78,20 @@ def inline_historical_callables(source: str, candidate: Path) -> str:
                         item.name.split(".")[0] if isinstance(node, ast.Import) else item.name
                     )
                     previous = imported_aliases.get(bound_name)
-                    if previous is not None and previous != rendered:
-                        raise RuntimeError(
-                            f"{candidate.name}: conflicting historical import alias "
-                            f"{bound_name!r}: {previous!r} vs {rendered!r}"
+                    import_root = item.name.split(".")[0] if isinstance(node, ast.Import) and item.asname is None else rendered
+                    if previous is not None and previous != (rendered, import_root):
+                        previous_rendered, previous_root = previous
+                        compatible_namespace_imports = (
+                            isinstance(node, ast.Import)
+                            and item.asname is None
+                            and previous_root == import_root == bound_name
                         )
-                    imported_aliases[bound_name] = rendered
+                        if not compatible_namespace_imports:
+                            raise RuntimeError(
+                                f"{candidate.name}: conflicting historical import alias "
+                                f"{bound_name!r}: {previous_rendered!r} vs {rendered!r}"
+                            )
+                    imported_aliases[bound_name] = (rendered, import_root)
                 if rendered not in seen_imports:
                     seen_imports.add(rendered)
                     inserted_imports.append(rendered)
