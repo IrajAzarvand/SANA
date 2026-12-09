@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   generate-and-test:
@@ -47,6 +47,8 @@ jobs:
       TRACCAR_API_PASSWORD: ci
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
 
       - uses: actions/setup-python@v5
         with:
@@ -80,9 +82,7 @@ jobs:
           set -euo pipefail
           mkdir -p ../squash-preview/accounts ../squash-preview/organizations ../squash-preview/fleet
 
-          # Keep accounts.0001 as a boundary: organizations.0001 depends on
-          # fleet.0001, while later accounts migrations depend on organizations.
-          # Squashing accounts.0001 into the later chain creates a graph cycle.
+          # Keep graph boundaries that prevent cross-app dependency cycles.
           python manage.py squashmigrations accounts 0002 0012 --noinput
           cp accounts/migrations/*_squashed_*.py ../squash-preview/accounts/
           rm -f accounts/migrations/*_squashed_*.py
@@ -104,9 +104,9 @@ jobs:
           rm -f fleet/migrations/*_squashed_*.py
 
           python manage.py showmigrations --plan > ../squash-preview/current-migration-plan.txt
-          printf '%s\n' \
-            'Squash boundaries: accounts 0002..0012; organizations 0001..0003 and 0004..0006; fleet 0002..0022 and 0023..0026.' \
-            'Boundary migrations retained: accounts.0001_initial, fleet.0001_initial and organizations.0007_contract_history_protect.' \
+          printf '%s\\n' \\
+            'Squash boundaries: accounts 0002..0012; organizations 0001..0003 and 0004..0006; fleet 0002..0022 and 0023..0026.' \\
+            'Boundary migrations retained: accounts.0001_initial, fleet.0001_initial and organizations.0007_contract_history_protect.' \\
             > ../squash-preview/segmentation-notes.txt
           python ../scripts/prepare_squash_candidates.py
           git status --short
@@ -124,6 +124,11 @@ jobs:
         run: |
           set -euo pipefail
           python -m compileall -q ../squash-preview
+          if grep -R -nE '(accounts|fleet|organizations)\\.migrations\\.[0-9]{4}_[A-Za-z0-9_]+' ../squash-preview/*/*.py; then
+            echo "Squash candidates still import historical migration modules."
+            exit 1
+          fi
+
           cp ../squash-preview/accounts/*.py accounts/migrations/
           cp ../squash-preview/organizations/*.py organizations/migrations/
           cp ../squash-preview/fleet/*.py fleet/migrations/
@@ -133,14 +138,30 @@ jobs:
           DB_NAME=sana_squash_ci python manage.py migrate --noinput
           DB_NAME=sana_squash_ci python manage.py makemigrations --check --dry-run
 
-          # This database has every legacy migration recorded before squash
-          # files were installed. Django must recognize the replacement chain
-          # as already applied and leave its schema/data untouched.
+          # An old database must recognize the replacement migrations as
+          # already applied and must not replay schema or data operations.
           DB_NAME=sana_upgrade_ci python manage.py migrate --noinput
           DB_NAME=sana_upgrade_ci python manage.py makemigrations --check --dry-run
 
       - name: Run full Django regression suite
         run: python manage.py test --verbosity 2 --parallel 2
+
+      - name: Commit verified replacement migrations to the PR branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        working-directory: .
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sana-backend/accounts/migrations/*_squashed_*.py
+          git add sana-backend/organizations/migrations/*_squashed_*.py
+          git add sana-backend/fleet/migrations/*_squashed_*.py
+          if git diff --cached --quiet; then
+            echo "No new replacement migration files to commit."
+          else
+            git commit -m "Add self-contained optimized replacement migrations"
+            git push origin "HEAD:${{ github.head_ref }}"
+          fi
 
       - name: Upload generated squash candidates
         if: always()
