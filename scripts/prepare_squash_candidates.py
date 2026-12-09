@@ -198,11 +198,17 @@ def remove_unused_create_delete_model_pairs(source: str, candidate: Path) -> str
     remove_ranges: list[tuple[int, int]] = []
     for model_name, create_indexes in creates.items():
         delete_indexes = deletes.get(model_name, [])
-        if len(create_indexes) != 1 or len(delete_indexes) != 1:
+        if not delete_indexes:
             continue
+        if len(create_indexes) != 1 or len(delete_indexes) != 1:
+            raise RuntimeError(
+                f"{candidate.name}: ambiguous CreateModel/DeleteModel history for {model_name}"
+            )
         create_index, delete_index = create_indexes[0], delete_indexes[0]
         if create_index >= delete_index:
-            continue
+            raise RuntimeError(
+                f"{candidate.name}: DeleteModel for {model_name} precedes its CreateModel"
+            )
 
         model_token = model_name.lower()
         intermediate = operations[create_index + 1:delete_index]
@@ -211,7 +217,10 @@ def remove_unused_create_delete_model_pairs(source: str, candidate: Path) -> str
             for operation in intermediate
         )
         if referenced:
-            continue
+            raise RuntimeError(
+                f"{candidate.name}: temporary table {model_name} is used before deletion; "
+                "its data migration needs an explicit fresh-install/legacy-upgrade design"
+            )
 
         for operation in (operations[create_index], operations[delete_index]):
             remove_ranges.append((operation.lineno - 1, operation.end_lineno))
