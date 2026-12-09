@@ -16,6 +16,7 @@ import { usersAPI } from '../api/services/fleet';
 import { organizationsAPI, branchesAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
 import { fetchAllPages } from '../utils/fetchAllPages';
+import { getApiErrorMessages } from '../utils/apiErrorMessage';
 
 const roleMap = {
   site_admin:     { label: 'ادمین کل سایت', variant: 'danger' },
@@ -515,8 +516,7 @@ export default function Users() {
                 setEditingUser(null);
                 await refetchUsers();
               } catch (error) {
-                const data = error?.response?.data;
-                setFormError(data ? Object.values(data).flat().join(' ') : 'ذخیره اطلاعات انجام نشد.');
+                setFormError(getApiErrorMessages(error).join(' '));
               }
             }}>ذخیره</Button>
           </>
