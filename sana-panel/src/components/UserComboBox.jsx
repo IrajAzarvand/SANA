@@ -309,6 +309,7 @@ export default function UserComboBox({
                   type="button"
                   role="option"
                   aria-selected={u.id === selectedUserId}
+                  data-user-combobox-option={u.username}
                   onClick={() => handleSelect(u)}
                   className={`w-full text-right p-2.5 rounded-field transition-colors flex items-center gap-3
                     ${u.id === selectedUserId ? 'bg-brand-500/10' : 'hover:bg-bg-hover'}`}
