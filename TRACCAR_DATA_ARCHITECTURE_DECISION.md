@@ -303,8 +303,10 @@
 **شواهد کد و migration:**
 
 - `sana-gps/sql/0001_traccar_authoritative_schema.sql` فقط دو جدول اختصاصی GPS یعنی `map_matched_position` و `map_matching_watchers` را ایجاد می‌کند و جدول‌های قدیمی GPS را در بازسازی کامل حذف می‌کند.
-- `sana-backend/fleet/migrations/0014_remove_duplicate_gps_storage.py` مدل‌های `GPSTelemetry` و `UnknownGPSData` را از schema Django حذف می‌کند.
-- `0003_squashed_0015_traccar_authoritative.py` برای نصب تازه schema نهایی Fleet را می‌سازد؛ migrationهای قدیمی 0005 تا 0015 در فایل‌ها حفظ شده‌اند تا دیتابیس‌های قدیمی/نیمه‌مهاجرت‌یافته بتوانند مسیر ارتقا را طی کنند.
+- در شاخه فعلی، فایل‌های `0014_remove_duplicate_gps_storage.py` و `0003_squashed_0015_traccar_authoritative.py` وجود ندارند؛ اشاره‌های قبلی به آن‌ها از تاریخچه قدیمی سند باقی مانده بود.
+- `fleet.0003_current_state` جدول `gps.current_state` را ایجاد نمی‌کند. این migration پس از `fleet.0002_initial`، مدل تخصیص راننده به خودرو و فیلدهای کاتالوگ/پروتکل Traccar را اضافه و کاتالوگ مدل‌ها را seed می‌کند؛ نام آن گمراه‌کننده است.
+- `fleet.0027_remove_legacy_gps_storage` مسیر ارتقای دیتابیس‌های موجود را پوشش می‌دهد: جدول‌های GPS قدیمی و توابع/sequence وابسته و دو جدول قدیمی `public.fleet_gpstelemetry` و `public.fleet_unknowngpsdata` را حذف می‌کند؛ دو جدول `gps.map_matched_position` و `gps.map_matching_watchers` حفظ می‌شوند.
+- `sana-gps/sql/0001_traccar_authoritative_schema.sql` همچنان schema نهایی GPS را در بازسازی کامل دیتابیس ایجاد می‌کند؛ این SQL جایگزین migration ارتقای درجا نیست.
 - تست `sana-gps/tests/test_gps_postgres_integration.py` وجود دو جدول ضروری و نبود جدول‌های بازنشسته را بررسی می‌کند.
 - `scripts/reset_sana_db.sh` عمداً دیتابیس را به‌طور کامل حذف و بازسازی می‌کند؛ این اسکریپت ابزار migration عادی نیست و نباید برای ارتقای دیتابیس دارای داده استفاده شود.
 

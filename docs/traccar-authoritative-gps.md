@@ -20,7 +20,7 @@
 - `public.fleet_unknowngpsdata`
 - Legacy event/trip/geofence GPS tables that depended on duplicate telemetry
 
-The legacy SQL files remain in the repository for historical context, but `scripts/reset_sana_db.sh` applies only the current watcher and Traccar-authoritative schema SQL. The Django migration removes the two old public telemetry models.
+The legacy SQL files remain in the repository for historical context. `scripts/reset_sana_db.sh` rebuilds the database and then applies the current Traccar-authoritative GPS schema SQL. For databases upgraded in place, `fleet.0027_remove_legacy_gps_storage` removes the obsolete GPS tables/functions and the old `public.fleet_gpstelemetry` / `public.fleet_unknowngpsdata` tables. It deliberately preserves `gps.map_matched_position` and `gps.map_matching_watchers`.
 
 ## Backend environment
 

@@ -202,9 +202,10 @@ command -v systemctl >/dev/null || die "systemctl پیدا نشد."
 # 0000_roles.sql پیش از migrationهای Django اجرا می‌شود. پس از آن فقط یک
 # schema SQL رسمی اجرا می‌شود که جدول‌های Neshan Map Matching را می‌سازد و
 # ساختارهای خام/تاریخچه GPS قدیمی را باقی نمی‌گذارد.
-# زنجیره migration فعلی fleet شامل 0001_initial، 0002_initial و
-# 0003_current_state است. نصب تازه باید همین graph واقعی را اجرا کند.
-# جدول‌های GPS خارج از migrationهای Django و با SQL رسمی پایین ساخته می‌شوند.
+# زنجیره فعلی Fleet تا 0027_remove_legacy_gps_storage ادامه دارد؛
+# وابستگی‌های Fleet و Organizations را Django از graph واقعی می‌خواند.
+# 0003_current_state نام یک migration قدیمی Fleet است و جدول gps.current_state
+# را ایجاد نمی‌کند. جدول‌های ضروری GPS با SQL رسمی پایین ساخته می‌شوند.
 SQL_FILES=(
     "0001_traccar_authoritative_schema.sql"
 )
