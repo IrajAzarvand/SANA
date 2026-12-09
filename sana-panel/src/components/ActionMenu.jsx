@@ -66,6 +66,10 @@ export default function ActionMenu({ items }) {
     <>
       <button
         ref={buttonRef}
+        type="button"
+        aria-label="نمایش عملیات"
+        aria-haspopup="menu"
+        aria-expanded={open}
         onClick={handleToggle}
         className="p-1.5 rounded-field text-text-muted hover:bg-bg-base hover:text-text-primary transition-colors"
       >
@@ -75,6 +79,8 @@ export default function ActionMenu({ items }) {
       {open && createPortal(
         <div
           ref={menuRef}
+          role="menu"
+          aria-label="عملیات"
           dir="rtl"
           style={{ position: 'fixed', top: coords.top, left: coords.left, zIndex: 99999 }}
           className="w-44 bg-bg-overlay border border-border-base rounded-field shadow-2xl overflow-hidden animate-fadeIn"
@@ -84,6 +90,8 @@ export default function ActionMenu({ items }) {
             return (
               <button
                 key={idx}
+                type="button"
+                role="menuitem"
                 onClick={() => {
                   setOpen(false);
                   item.onClick?.();
