@@ -217,9 +217,29 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             label="SANA E2E Wizard Organization — SANA-E2E-WIZARD-ORG"
         )
 
+        # Verify the backend lookup independently before exercising the visible
+        # combobox. This distinguishes an API/tenant-filter regression from a
+        # browser rendering or interaction problem.
+        access_token = page.evaluate(
+            "() => sessionStorage.getItem('sana_access_token') "
+            "|| localStorage.getItem('sana_access_token')"
+        )
+        self.assertTrue(access_token, "Site-admin access token is missing")
+        users_response = page.request.get(
+            "http://127.0.0.1:8000/api/users/?account_type=organization",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        self.assertEqual(users_response.status, 200, users_response.text())
+        users_payload = users_response.json()
+        users = users_payload if isinstance(users_payload, list) else users_payload.get("results", [])
+        self.assertTrue(
+            any(user.get("username") == "e2e-wizard-main-user" for user in users),
+            f"Expected wizard manager missing from organization user API: {users_payload}",
+        )
+
         user_input = page.get_by_placeholder("تایپ کنید یا انتخاب کنید...")
         user_input.fill("e2e-wizard-main-user")
-        user_option = page.locator("button").filter(
+        user_option = page.get_by_role("option").filter(
             has_text="e2e-wizard-main-user"
         ).last
         user_option.wait_for(state="visible", timeout=10000)
