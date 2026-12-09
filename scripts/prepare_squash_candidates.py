@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Make Django-generated squash candidates importable and remove dead model DDL."""
+"""Make Django squash candidates self-contained and eliminate dead model DDL.
+
+Django's squashmigrations command can retain imports of historical migration
+modules for RunPython callables.  Those imports make a supposedly consolidated
+migration depend on the very files it is intended to replace.  This script
+copies the referenced migration support code into the candidate, then removes
+CreateModel/DeleteModel pairs that have no intervening use.
+"""
 
 from __future__ import annotations
 
@@ -7,36 +14,123 @@ import ast
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1] / "squash-preview"
-REFERENCE = re.compile(
-    r"(?P<module>(?:accounts|fleet|organizations)\.migrations\.\d{4}_[A-Za-z0-9_]+)\.(?P<callable>[A-Za-z_][A-Za-z0-9_]*)"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+ROOT = REPO_ROOT / "squash-preview"
+BACKEND = REPO_ROOT / "sana-backend"
+MODULE_PATTERN = re.compile(
+    r"(?P<module>(?:accounts|fleet|organizations)\.migrations\.\d{4}_[A-Za-z0-9_]+)"
+    r"\.(?P<callable>[A-Za-z_][A-Za-z0-9_]*)"
+)
+MODULE_NAME_PATTERN = re.compile(
+    r"((?:accounts|fleet|organizations)\.migrations\.\d{4}_[A-Za-z0-9_]+)"
 )
 
 
-def remove_operation(source: str, operation: str, model_name: str) -> str:
-    pattern = re.compile(
-        rf"(?m)^        migrations\.{operation}\(\n"
-        rf"(?:(?!^        \),).)*?name=['\"]{re.escape(model_name)}['\"]"
-        rf"(?:(?!^        \),).)*?^        \),\n",
-        re.DOTALL,
+class RenameNames(ast.NodeTransformer):
+    def __init__(self, names: dict[str, str]) -> None:
+        self.names = names
+
+    def visit_Name(self, node: ast.Name) -> ast.AST:
+        if node.id in self.names:
+            node.id = self.names[node.id]
+        return node
+
+
+def inline_historical_callables(source: str, candidate: Path) -> str:
+    module_names = sorted(set(MODULE_NAME_PATTERN.findall(source)))
+    if not module_names:
+        return source
+
+    inserted_imports: list[str] = []
+    inserted_nodes: list[str] = []
+    module_callable_names: dict[tuple[str, str], str] = {}
+    seen_imports: set[str] = set()
+    imported_aliases: dict[str, str] = {}
+
+    for module_name in module_names:
+        relative = Path(*module_name.split(".")).with_suffix(".py")
+        migration_path = BACKEND / relative
+        if not migration_path.is_file():
+            raise RuntimeError(
+                f"{candidate.name}: referenced historical migration is missing: "
+                f"{migration_path}"
+            )
+
+        tree = ast.parse(migration_path.read_text(encoding="utf-8"), filename=str(migration_path))
+        module_prefix = "_squashed_" + module_name.rsplit(".", 1)[-1]
+        rename_map: dict[str, str] = {}
+
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name != "Migration":
+                rename_map[node.name] = f"{module_prefix}_{node.name}"
+            elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                for target in targets:
+                    if isinstance(target, ast.Name):
+                        rename_map[target.id] = f"{module_prefix}_{target.id}"
+
+        for node in tree.body:
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                rendered = ast.unparse(node)
+                aliases = node.names
+                for item in aliases:
+                    bound_name = item.asname or (
+                        item.name.split(".")[0] if isinstance(node, ast.Import) else item.name
+                    )
+                    previous = imported_aliases.get(bound_name)
+                    if previous is not None and previous != rendered:
+                        raise RuntimeError(
+                            f"{candidate.name}: conflicting historical import alias "
+                            f"{bound_name!r}: {previous!r} vs {rendered!r}"
+                        )
+                    imported_aliases[bound_name] = rendered
+                if rendered not in seen_imports:
+                    seen_imports.add(rendered)
+                    inserted_imports.append(rendered)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name != "Migration":
+                copied = RenameNames(rename_map).visit(ast.fix_missing_locations(node))
+                inserted_nodes.append(ast.unparse(copied))
+            elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                if any(isinstance(target, ast.Name) and target.id in rename_map for target in targets):
+                    copied = RenameNames(rename_map).visit(ast.fix_missing_locations(node))
+                    inserted_nodes.append(ast.unparse(copied))
+
+        for match in MODULE_PATTERN.finditer(source):
+            if match.group("module") == module_name:
+                old_callable = match.group("callable")
+                if old_callable not in rename_map:
+                    raise RuntimeError(
+                        f"{candidate.name}: {module_name} has no top-level callable "
+                        f"{old_callable!r}"
+                    )
+                module_callable_names[(module_name, old_callable)] = rename_map[old_callable]
+
+    for (module_name, old_callable), new_callable in module_callable_names.items():
+        source = source.replace(f"{module_name}.{old_callable}", new_callable)
+
+    source = MODULE_PATTERN.sub(
+        lambda match: module_callable_names[(match.group("module"), match.group("callable"))],
+        source,
     )
-    updated, count = pattern.subn("", source)
-    if count != 1:
-        raise RuntimeError(
-            f"Expected exactly one {operation} for {model_name}; found {count}"
-        )
-    return updated
+
+    header = "\n".join(inserted_imports + ([""] if inserted_imports else []) + inserted_nodes)
+    if header:
+        source = header + "\n\n" + source
+
+    if MODULE_NAME_PATTERN.search(source):
+        raise RuntimeError(f"{candidate.name}: historical migration module reference remains")
+    return source
 
 
 def fold_rename_indexes_into_create_models(source: str) -> str:
-    """Fold retained RenameIndex operations into the preceding CreateModel."""
+    """Fold retained RenameIndex operations into the CreateModel definition."""
     pattern = re.compile(
         r"(?m)^        migrations\.RenameIndex\(\n"
         r"(?:(?!^        \),).)*?^        \),\n",
         re.DOTALL,
     )
-    blocks = list(pattern.finditer(source))
-    for block in reversed(blocks):
+    for block in reversed(list(pattern.finditer(source))):
         operation = block.group(0)
         old_match = re.search(r"old_name=['\"]([^'\"]+)['\"]", operation)
         new_match = re.search(r"new_name=['\"]([^'\"]+)['\"]", operation)
@@ -44,50 +138,103 @@ def fold_rename_indexes_into_create_models(source: str) -> str:
             raise RuntimeError(f"Could not parse RenameIndex operation: {operation}")
         old_name, new_name = old_match.group(1), new_match.group(1)
         if source.count(old_name) < 2:
-            raise RuntimeError(
-                f"Expected old index {old_name!r} in CreateModel and RenameIndex"
-            )
+            raise RuntimeError(f"Expected old index {old_name!r} in CreateModel and RenameIndex")
         source = source[:block.start()] + source[block.end():]
         source = source.replace(old_name, new_name)
     if "migrations.RenameIndex(" in source:
         raise RuntimeError("Unfolded RenameIndex operation remains in squash file")
     return source
-def main() -> None:
-    for path in sorted(ROOT.glob("*/*.py")):
-        source = path.read_text(encoding="utf-8")
-        modules = sorted(set(REFERENCE.findall(source)))
-        module_names = sorted(
-            set(re.findall(
-                r"((?:accounts|fleet|organizations)\.migrations\.\d{4}_[A-Za-z0-9_]+)",
-                source,
-            ))
+
+
+def remove_unused_create_delete_model_pairs(source: str, candidate: Path) -> str:
+    """Remove a table's CreateModel/DeleteModel pair only when it is unused."""
+    tree = ast.parse(source, filename=str(candidate))
+    operations = None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef) and node.name == "Migration":
+            for child in node.body:
+                if isinstance(child, ast.Assign) and any(
+                    isinstance(target, ast.Name) and target.id == "operations"
+                    for target in child.targets
+                ):
+                    if isinstance(child.value, (ast.List, ast.Tuple)):
+                        operations = child.value.elts
+                    break
+    if operations is None:
+        raise RuntimeError(f"{candidate.name}: cannot locate Migration.operations")
+
+    creates: dict[str, list[int]] = {}
+    deletes: dict[str, list[int]] = {}
+    for index, operation in enumerate(operations):
+        if not isinstance(operation, ast.Call) or not isinstance(operation.func, ast.Attribute):
+            continue
+        if not isinstance(operation.func.value, ast.Name) or operation.func.value.id != "migrations":
+            continue
+        if operation.func.attr not in {"CreateModel", "DeleteModel"}:
+            continue
+        model_name = next(
+            (
+                keyword.value.value
+                for keyword in operation.keywords
+                if keyword.arg == "name" and isinstance(keyword.value, ast.Constant)
+                and isinstance(keyword.value.value, str)
+            ),
+            None,
         )
-        aliases = {
-            module: f"_squash_source_{index}"
-            for index, module in enumerate(module_names, start=1)
-        }
-        for module, alias in aliases.items():
-            source = source.replace(
-                module + ".",
-                alias + ".",
-            )
-        if aliases:
-            imports = [
-                "import importlib as _squash_importlib",
-                *[
-                    f"{alias} = _squash_importlib.import_module({module!r})"
-                    for module, alias in aliases.items()
-                ],
-                "",
-            ]
-            source = "\n".join(imports) + source
+        if model_name is None:
+            continue
+        target = creates if operation.func.attr == "CreateModel" else deletes
+        target.setdefault(model_name.lower(), []).append(index)
 
+    lines = source.splitlines(keepends=True)
+    remove_ranges: list[tuple[int, int]] = []
+    for model_name, create_indexes in creates.items():
+        delete_indexes = deletes.get(model_name, [])
+        if len(create_indexes) != 1 or len(delete_indexes) != 1:
+            continue
+        create_index, delete_index = create_indexes[0], delete_indexes[0]
+        if create_index >= delete_index:
+            continue
+
+        model_token = model_name.lower()
+        intermediate = operations[create_index + 1:delete_index]
+        referenced = any(
+            model_token in ast.unparse(operation).lower()
+            for operation in intermediate
+        )
+        if referenced:
+            continue
+
+        for operation in (operations[create_index], operations[delete_index]):
+            remove_ranges.append((operation.lineno - 1, operation.end_lineno))
+
+    for start, end in sorted(remove_ranges, reverse=True):
+        del lines[start:end]
+
+    result = "".join(lines)
+    remaining = ast.parse(result, filename=str(candidate))
+    for node in ast.walk(remaining):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if isinstance(node.func.value, ast.Name) and node.func.value.id == "migrations":
+                if node.func.attr == "RenameIndex":
+                    raise RuntimeError(f"{candidate.name}: RenameIndex was not folded")
+    return result
+
+
+def main() -> None:
+    candidates = sorted(ROOT.glob("*/*_squashed_*.py"))
+    if not candidates:
+        raise RuntimeError(f"No squash candidates found under {ROOT}")
+
+    for path in candidates:
+        source = path.read_text(encoding="utf-8")
+        source = inline_historical_callables(source, path)
         source = fold_rename_indexes_into_create_models(source)
+        source = remove_unused_create_delete_model_pairs(source, path)
 
-        if path.parent.name == "accounts":
-            source = remove_operation(source, "CreateModel", "NotificationReadState")
-            source = remove_operation(source, "DeleteModel", "NotificationReadState")
-
+        # The optimized migration must not import or reference historical files.
+        if MODULE_NAME_PATTERN.search(source):
+            raise RuntimeError(f"{path.name}: old migration dependency remains")
         ast.parse(source, filename=str(path))
         path.write_text(source, encoding="utf-8")
 
