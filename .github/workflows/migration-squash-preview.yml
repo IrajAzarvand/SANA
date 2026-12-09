@@ -146,6 +146,10 @@ jobs:
       - name: Run full Django regression suite
         run: python manage.py test --verbosity 2 --parallel 2
 
+      - name: Remove generated Python bytecode from the preview
+        if: always()
+        run: find ../squash-preview -type d -name __pycache__ -prune -exec rm -rf {} +
+
       - name: Commit verified replacement migrations to the PR branch
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         working-directory: .
