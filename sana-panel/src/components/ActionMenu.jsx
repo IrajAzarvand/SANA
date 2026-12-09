@@ -92,6 +92,7 @@ export default function ActionMenu({ items }) {
                 key={idx}
                 type="button"
                 role="menuitem"
+                aria-label={item.label}
                 onClick={() => {
                   setOpen(false);
                   item.onClick?.();
