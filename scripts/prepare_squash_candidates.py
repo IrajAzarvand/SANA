@@ -37,6 +37,14 @@ class RenameNames(ast.NodeTransformer):
 
 
 def inline_historical_callables(source: str, candidate: Path) -> str:
+    # Remove Django's generated reminder block; it lists historical modules in
+    # comments even after the corresponding data operations have been pruned.
+    source = re.sub(
+        r"(?m)^# Functions from the following migrations need manual copying\\.\\n"
+        r"(?:^#.*\\n)*",
+        "",
+        source,
+    )
     module_names = sorted(set(MODULE_NAME_PATTERN.findall(source)))
     if not module_names:
         return source
