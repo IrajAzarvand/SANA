@@ -79,8 +79,10 @@ jobs:
           set -euo pipefail
           mkdir -p ../squash-preview/accounts ../squash-preview/organizations ../squash-preview/fleet
 
-          # Preserve the cross-app dependency boundaries.
-          python manage.py squashmigrations accounts 0001 0012 --noinput
+          # Keep accounts.0001 as a boundary: organizations.0001 depends on
+          # fleet.0001, while later accounts migrations depend on organizations.
+          # Squashing accounts.0001 into the later chain creates a graph cycle.
+          python manage.py squashmigrations accounts 0002 0012 --noinput
           cp accounts/migrations/*_squashed_*.py ../squash-preview/accounts/
           rm -f accounts/migrations/*_squashed_*.py
 
@@ -101,7 +103,10 @@ jobs:
           rm -f fleet/migrations/*_squashed_*.py
 
           python manage.py showmigrations --plan > ../squash-preview/current-migration-plan.txt
-          printf '%s\n'             'Squash boundaries: accounts 0001..0012; organizations 0001..0003 and 0004..0006; fleet 0002..0022 and 0023..0026.'             'Boundary migrations retained: fleet.0001_initial and organizations.0007_contract_history_protect.'             > ../squash-preview/segmentation-notes.txt
+          printf '%s\n' \
+            'Squash boundaries: accounts 0002..0012; organizations 0001..0003 and 0004..0006; fleet 0002..0022 and 0023..0026.' \
+            'Boundary migrations retained: accounts.0001_initial, fleet.0001_initial and organizations.0007_contract_history_protect.' \
+            > ../squash-preview/segmentation-notes.txt
           python ../scripts/prepare_squash_candidates.py
           git status --short
 
