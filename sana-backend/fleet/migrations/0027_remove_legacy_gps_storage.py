@@ -6,7 +6,7 @@ from django.db import migrations
 #
 # This migration is intentionally irreversible: legacy telemetry/history is
 # obsolete and must not be recreated by reversing the schema cleanup.
-LEGACY_GPS_CLEANUP_SQL = r"""
+LEGACY_GPS_SCHEMA_CLEANUP_SQL = r"""
 DO $$
 DECLARE
     legacy_table TEXT;
@@ -44,10 +44,6 @@ BEGIN
 END;
 $$;
 
--- These Django telemetry models are not part of the current model state.
--- Drop their physical tables on databases upgraded from the older schema.
-DROP TABLE IF EXISTS public.fleet_gpstelemetry;
-DROP TABLE IF EXISTS public.fleet_unknowngpsdata;
 """
 
 
@@ -58,5 +54,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunSQL(LEGACY_GPS_CLEANUP_SQL),
+        migrations.RunSQL(LEGACY_GPS_SCHEMA_CLEANUP_SQL),
+        migrations.RunSQL("DROP TABLE IF EXISTS public.fleet_gpstelemetry"),
+        migrations.RunSQL("DROP TABLE IF EXISTS public.fleet_unknowngpsdata"),
     ]
