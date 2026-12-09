@@ -41,8 +41,8 @@ BEGIN
         DROP FUNCTION IF EXISTS gps.prevent_trip_number_change() CASCADE;
         DROP SEQUENCE IF EXISTS gps.trip_number_seq CASCADE;
     END IF;
-END
-$$;
+END;
+$;
 
 -- These Django telemetry models are not part of the current model state.
 -- Drop their physical tables on databases upgraded from the older schema.
