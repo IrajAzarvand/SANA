@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreVertical } from 'lucide-react';
 
@@ -8,7 +8,7 @@ export default function ActionMenu({ items }) {
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
 
-  const updateMenuPosition = () => {
+  const updateMenuPosition = useCallback(() => {
     if (!buttonRef.current) return;
     const rect = buttonRef.current.getBoundingClientRect();
     if (rect.bottom < 0 || rect.top > window.innerHeight) {
@@ -25,7 +25,7 @@ export default function ActionMenu({ items }) {
       top = rect.top - menuHeight - 4;
     }
     setCoords({ top, left });
-  };
+  }, [items?.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -54,7 +54,7 @@ export default function ActionMenu({ items }) {
       window.removeEventListener('scroll', handleScroll, true);
       window.removeEventListener('resize', handleResize);
     };
-  }, [open]);
+  }, [open, updateMenuPosition]);
 
   if (!items?.length) return null;
 
