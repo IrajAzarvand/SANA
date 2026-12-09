@@ -247,9 +247,9 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         if loading_message.count():
             loading_message.wait_for(state="hidden", timeout=10000)
         user_input.fill("e2e-wizard-main-user")
-        user_option = user_listbox.locator('[role="option"]').filter(
-            has_text="e2e-wizard-main-user"
-        ).last
+        user_option = user_listbox.locator(
+            '[data-user-combobox-option="e2e-wizard-main-user"]'
+        )
         try:
             user_option.wait_for(state="visible", timeout=10000)
         except Exception as exc:
