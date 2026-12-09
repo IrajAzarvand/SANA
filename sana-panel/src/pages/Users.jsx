@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useRef } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { Search, Plus, Users as UsersIcon, Pencil, UserX, ChevronDown, ChevronLeft, Building2 } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import Card from '../components/Card';
@@ -35,8 +35,7 @@ export default function Users() {
   const [formError, setFormError] = useState('');
   const emptyForm = { username: '', password: '', first_name: '', last_name: '', email: '', mobile: '', role: 'branch_manager', account_type: 'organization', organization: '', branch: '' };
   const [form, setForm] = useState(emptyForm);
-  const [usernameCheck, setUsernameCheck] = useState({ status: 'idle' });
-  const usernameInputRef = useRef('');
+  const [usernameCheck, setUsernameCheck] = useState({ status: 'idle', username: '' });
 
   const { user: currentUser, isSiteAdmin, isMainUser } = useAuth();
   const canManageUsers = isSiteAdmin || isMainUser;
@@ -152,7 +151,7 @@ export default function Users() {
         items.push({
           label: 'ویرایش',
           icon: Pencil,
-          onClick: () => { setEditingUser(user); setForm({ ...emptyForm, ...user, password: '', organization: user.organization || '', branch: user.branch || '' }); setFormError(''); setUsernameCheck({ status: 'idle' }); usernameInputRef.current = ''; setModalOpen(true); },
+          onClick: () => { setEditingUser(user); setForm({ ...emptyForm, ...user, password: '', organization: user.organization || '', branch: user.branch || '' }); setFormError(''); setUsernameCheck({ status: 'idle', username: '' }); setModalOpen(true); },
         });
       }
       if (user.id === currentUser?.id) return items;
@@ -215,7 +214,7 @@ export default function Users() {
       <PageHeader
         title={isSiteAdmin ? 'همه کاربران' : 'کاربران سازمان'}
         subtitle={isSiteAdmin ? 'مدیریت کاربران به تفکیک شرکت' : 'مدیریت کاربران سازمان شما'}
-        actions={canManageUsers ? <Button icon={Plus} onClick={() => { setEditingUser(null); setForm(emptyForm); setFormError(''); setUsernameCheck({ status: 'idle' }); usernameInputRef.current = ''; setModalOpen(true); }}>افزودن کاربر</Button> : null}
+        actions={canManageUsers ? <Button icon={Plus} onClick={() => { setEditingUser(null); setForm(emptyForm); setFormError(''); setUsernameCheck({ status: 'idle', username: '' }); setModalOpen(true); }}>افزودن کاربر</Button> : null}
       />
 
       {(organizationsError || branchesError) && (
@@ -536,26 +535,25 @@ export default function Users() {
                   value={form.username}
                   onChange={(e) => {
                     const value = e.target.value;
-                    usernameInputRef.current = value.trim();
-                    setUsernameCheck({ status: 'idle' });
+                    setUsernameCheck({ status: 'idle', username: value.trim() });
                     setForm((f) => ({ ...f, username: value }));
                   }}
                   onBlur={async () => {
                     const username = form.username.trim();
                     if (!isSiteAdmin || !username) {
-                      setUsernameCheck({ status: 'idle' });
+                      setUsernameCheck({ status: 'idle', username });
                       return;
                     }
-                    setUsernameCheck({ status: 'checking' });
+                    setUsernameCheck({ status: 'checking', username });
                     try {
                       const result = await usersAPI.checkUsername(username);
-                      if (usernameInputRef.current === username) {
-                        setUsernameCheck({ status: result.available ? 'available' : 'taken' });
-                      }
+                      setUsernameCheck((current) => current.username === username
+                        ? { status: result.available ? 'available' : 'taken', username }
+                        : current);
                     } catch {
-                      if (usernameInputRef.current === username) {
-                        setUsernameCheck({ status: 'error' });
-                      }
+                      setUsernameCheck((current) => current.username === username
+                        ? { status: 'error', username }
+                        : current);
                     }
                   }}
                   error={usernameCheck.status === 'taken' ? 'این نام کاربری قبلاً ثبت شده است.' : undefined}
