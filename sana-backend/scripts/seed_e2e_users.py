@@ -46,7 +46,7 @@ User.objects.create_user(
 User.objects.create_user(
     username="e2e-wizard-main-user", password=E2E_PASSWORD,
     role="main_user", account_type="organization", organization=wizard_organization,
-    first_name="E2E", last_name="Wizard Company Manager",
+    first_name="E2E", last_name="Wizard Company Manager", mobile="09120000103",
 )
 User.objects.create_user(
     username="e2e-branch-manager", password=E2E_PASSWORD,
