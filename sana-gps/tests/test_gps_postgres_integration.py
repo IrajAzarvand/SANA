@@ -53,7 +53,7 @@ def test_postgres_schema_keeps_only_matched_positions_and_map_watchers():
 def test_legacy_gps_migration_cleanup_drops_old_objects_and_preserves_active_tables():
     """Exercise the exact SQL embedded in fleet.0027 against PostgreSQL."""
     assert DSN
-    from importlib.util import module_from_spec, spec_from_file_location
+    import ast
     from pathlib import Path
 
     migration_path = (
@@ -63,10 +63,17 @@ def test_legacy_gps_migration_cleanup_drops_old_objects_and_preserves_active_tab
         / "migrations"
         / "0027_remove_legacy_gps_storage.py"
     )
-    spec = spec_from_file_location("fleet_0027_legacy_gps_cleanup", migration_path)
-    assert spec and spec.loader
-    migration = module_from_spec(spec)
-    spec.loader.exec_module(migration)
+    migration_ast = ast.parse(migration_path.read_text(encoding="utf-8"))
+    cleanup_assignment = next(
+        node for node in migration_ast.body
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Name)
+            and target.id == "LEGACY_GPS_SCHEMA_CLEANUP_SQL"
+            for target in node.targets
+        )
+    )
+    cleanup_sql = ast.literal_eval(cleanup_assignment.value)
 
     legacy_tables = [
         "vehicle_geofence_state",
@@ -108,7 +115,7 @@ def test_legacy_gps_migration_cleanup_drops_old_objects_and_preserves_active_tab
         connection.execute("CREATE TABLE IF NOT EXISTS public.fleet_gpstelemetry (id BIGINT PRIMARY KEY)")
         connection.execute("CREATE TABLE IF NOT EXISTS public.fleet_unknowngpsdata (id BIGINT PRIMARY KEY)")
 
-        connection.execute(migration.LEGACY_GPS_SCHEMA_CLEANUP_SQL)
+        connection.execute(cleanup_sql)
         connection.execute("DROP TABLE IF EXISTS public.fleet_gpstelemetry")
         connection.execute("DROP TABLE IF EXISTS public.fleet_unknowngpsdata")
 
