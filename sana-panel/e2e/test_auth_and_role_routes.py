@@ -485,12 +485,27 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 if item["contract_number"] == "SANA-E2E-ORG-CONTRACT"
             )
 
+            # Use the seeded installment's actual due date instead of the
+            # runner's system date. CI runs in UTC while Django uses the
+            # project's local timezone, so date.today() can be one day behind
+            # the fixture and leave the automatic allocation legitimately empty.
+            detail_response = api.get(f"subscriptions/{subscription['id']}/")
+            self.assertEqual(detail_response.status, 200, detail_response.text())
+            active_plan = detail_response.json().get("installment_plan")
+            self.assertIsNotNone(active_plan, "E2E organization contract must have an active installment plan")
+            due_installments = [
+                item for item in active_plan.get("installments", [])
+                if item.get("status") == "active"
+            ]
+            self.assertTrue(due_installments, "E2E organization contract must have an active installment")
+            payment_date = min(item["due_date"] for item in due_installments)
+
             payment_response = api.post(
                 "subscription-payments/",
                 data={
                     "subscription": subscription["id"],
                     "amount": 500000,
-                    "payment_date": (date.today() - timedelta(days=1)).isoformat(),
+                    "payment_date": payment_date,
                     "description": "E2E installment receipt",
                     "allocation_mode": "automatic",
                 },
