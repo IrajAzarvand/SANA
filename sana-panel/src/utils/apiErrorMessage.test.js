@@ -45,6 +45,24 @@ test('extracts field validation messages from the standardized error envelope', 
   assert.equal(getApiErrorMessage(error), 'نشانی ایمیل معتبر نیست.');
 });
 
+test('does not display validation metadata alongside duplicate username errors', () => {
+  const error = {
+    response: {
+      status: 400,
+      data: {
+        error_code: 'validation_error',
+        error_message: 'داده‌های ارسال‌شده معتبر نیست.',
+        username: ['کاربر با این نام کاربری از قبل موجود است.'],
+      },
+    },
+  };
+
+  assert.deepEqual(getApiErrorMessages(error), [
+    'username: کاربر با این نام کاربری از قبل موجود است.',
+  ]);
+  assert.doesNotMatch(getApiErrorMessages(error).join(' '), /validation_error|داده‌های ارسال‌شده معتبر نیست/);
+});
+
 test('supports legacy DRF field dictionaries and nested detail objects', () => {
   assert.equal(
     getApiErrorMessage({ response: { status: 400, data: { mobile: ['شماره همراه نامعتبر است.'] } } }),
