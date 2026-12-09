@@ -104,9 +104,9 @@ jobs:
           rm -f fleet/migrations/*_squashed_*.py
 
           python manage.py showmigrations --plan > ../squash-preview/current-migration-plan.txt
-          printf '%s\\n' \\
-            'Squash boundaries: accounts 0002..0012; organizations 0001..0003 and 0004..0006; fleet 0002..0022 and 0023..0026.' \\
-            'Boundary migrations retained: accounts.0001_initial, fleet.0001_initial and organizations.0007_contract_history_protect.' \\
+          printf '%s\n' \
+            'Squash boundaries: accounts 0002..0012; organizations 0001..0003 and 0004..0006; fleet 0002..0022 and 0023..0026.' \
+            'Boundary migrations retained: accounts.0001_initial, fleet.0001_initial and organizations.0007_contract_history_protect.' \
             > ../squash-preview/segmentation-notes.txt
           python ../scripts/prepare_squash_candidates.py
           git status --short
@@ -124,7 +124,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m compileall -q ../squash-preview
-          if grep -R -nE '(accounts|fleet|organizations)\\.migrations\\.[0-9]{4}_[A-Za-z0-9_]+' ../squash-preview/*/*.py; then
+          if grep -R -nE '(accounts|fleet|organizations)\.migrations\.[0-9]{4}_[A-Za-z0-9_]+' ../squash-preview/*/*.py; then
             echo "Squash candidates still import historical migration modules."
             exit 1
           fi
