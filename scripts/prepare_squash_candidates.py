@@ -78,13 +78,20 @@ def inline_historical_callables(source: str, candidate: Path) -> str:
                         item.name.split(".")[0] if isinstance(node, ast.Import) else item.name
                     )
                     previous = imported_aliases.get(bound_name)
-                    import_root = item.name.split(".")[0] if isinstance(node, ast.Import) and item.asname is None else rendered
+                    if isinstance(node, ast.Import) and item.asname is None:
+                        import_root = f"import:{item.name.split('.')[0]}"
+                    elif isinstance(node, ast.ImportFrom):
+                        import_root = f"from:{node.module}:{node.level}"
+                    else:
+                        import_root = rendered
                     if previous is not None and previous != (rendered, import_root):
                         previous_rendered, previous_root = previous
                         compatible_namespace_imports = (
-                            isinstance(node, ast.Import)
-                            and item.asname is None
-                            and previous_root == import_root == bound_name
+                            previous_root == import_root
+                            and (
+                                (isinstance(node, ast.Import) and item.asname is None)
+                                or isinstance(node, ast.ImportFrom)
+                            )
                         )
                         if not compatible_namespace_imports:
                             raise RuntimeError(
