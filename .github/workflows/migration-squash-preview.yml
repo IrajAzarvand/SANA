@@ -72,25 +72,44 @@ jobs:
           python manage.py migrate --noinput
           python manage.py makemigrations --check --dry-run
 
-      - name: Generate optimized squash candidates without changing tracked migrations
+      - name: Generate dependency-safe squash candidates without changing tracked migrations
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p ../squash-preview/accounts ../squash-preview/organizations ../squash-preview/fleet
 
+          # Keep the cross-app dependency boundaries intact:
+          # fleet.0001 -> organizations.0001..0003 -> fleet.0002..0022
+          # -> organizations.0004..0006 -> fleet.0023..0026 -> organizations.0007.
           python manage.py squashmigrations accounts 0001 0012 --noinput
           cp accounts/migrations/*_squashed_*.py ../squash-preview/accounts/
           rm -f accounts/migrations/*_squashed_*.py
 
-          python manage.py squashmigrations organizations 0001 0007 --noinput
+          python manage.py squashmigrations organizations 0001 0003 --noinput
           cp organizations/migrations/*_squashed_*.py ../squash-preview/organizations/
           rm -f organizations/migrations/*_squashed_*.py
 
-          python manage.py squashmigrations fleet 0001 0026 --noinput
+          python manage.py squashmigrations fleet 0002 0022 --noinput
+          cp fleet/migrations/*_squashed_*.py ../squash-preview/fleet/
+          rm -f fleet/migrations/*_squashed_*.py
+
+          python manage.py squashmigrations organizations 0004 0006 --noinput
+          cp organizations/migrations/*_squashed_*.py ../squash-preview/organizations/
+          rm -f organizations/migrations/*_squashed_*.py
+
+          python manage.py squashmigrations fleet 0023 0026 --noinput
           cp fleet/migrations/*_squashed_*.py ../squash-preview/fleet/
           rm -f fleet/migrations/*_squashed_*.py
 
           python manage.py showmigrations --plan > ../squash-preview/current-migration-plan.txt
+          printf '%s\n' \
+            'Squash boundaries generated from the current cross-app dependency graph:' \
+            'accounts: 0001..0012' \
+            'organizations: 0001..0003 and 0004..0006' \
+            'fleet: 0002..0022 and 0023..0026' \
+            'Retained boundary migrations: fleet.0001_initial and organizations.0007_contract_history_protect' \
+            'Generated RunPython callables require manual localization before any squash file is activated.' \
+            > ../squash-preview/segmentation-notes.txt
           git status --short
 
       - name: Run full Django regression suite
