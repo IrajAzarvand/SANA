@@ -238,11 +238,26 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         )
 
         user_input = page.get_by_placeholder("تایپ کنید یا انتخاب کنید...")
+        # Open the list explicitly and wait for its asynchronous data load before
+        # typing. This separates focus/open races from filtering and selection.
+        user_input.click()
+        user_listbox = page.locator('[role="listbox"][aria-label="پیشنهادهای کاربران"]')
+        user_listbox.wait_for(state="visible", timeout=5000)
+        loading_message = user_listbox.get_by_text("در حال بارگذاری...", exact=True)
+        if loading_message.count():
+            loading_message.wait_for(state="hidden", timeout=10000)
         user_input.fill("e2e-wizard-main-user")
-        user_option = page.get_by_role("option").filter(
+        user_option = user_listbox.locator('[role="option"]').filter(
             has_text="e2e-wizard-main-user"
         ).last
-        user_option.wait_for(state="visible", timeout=10000)
+        try:
+            user_option.wait_for(state="visible", timeout=10000)
+        except Exception as exc:
+            self.fail(
+                "Wizard user option did not render after the users API preflight "
+                f"succeeded. Listbox text: {user_listbox.inner_text()!r}. "
+                f"Input value: {user_input.input_value()!r}. Error: {exc}"
+            )
         user_option.click()
 
         page.get_by_role("button", name="مرحله بعد", exact=True).click()
