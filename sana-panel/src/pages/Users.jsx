@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useRef } from 'react';
 import { Search, Plus, Users as UsersIcon, Pencil, UserX, ChevronDown, ChevronLeft, Building2 } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import Card from '../components/Card';
@@ -35,6 +35,8 @@ export default function Users() {
   const [formError, setFormError] = useState('');
   const emptyForm = { username: '', password: '', first_name: '', last_name: '', email: '', mobile: '', role: 'branch_manager', account_type: 'organization', organization: '', branch: '' };
   const [form, setForm] = useState(emptyForm);
+  const [usernameCheck, setUsernameCheck] = useState({ status: 'idle' });
+  const usernameInputRef = useRef('');
 
   const { user: currentUser, isSiteAdmin, isMainUser } = useAuth();
   const canManageUsers = isSiteAdmin || isMainUser;
@@ -150,7 +152,7 @@ export default function Users() {
         items.push({
           label: 'ویرایش',
           icon: Pencil,
-          onClick: () => { setEditingUser(user); setForm({ ...emptyForm, ...user, password: '', organization: user.organization || '', branch: user.branch || '' }); setFormError(''); setModalOpen(true); },
+          onClick: () => { setEditingUser(user); setForm({ ...emptyForm, ...user, password: '', organization: user.organization || '', branch: user.branch || '' }); setFormError(''); setUsernameCheck({ status: 'idle' }); usernameInputRef.current = ''; setModalOpen(true); },
         });
       }
       if (user.id === currentUser?.id) return items;
@@ -213,7 +215,7 @@ export default function Users() {
       <PageHeader
         title={isSiteAdmin ? 'همه کاربران' : 'کاربران سازمان'}
         subtitle={isSiteAdmin ? 'مدیریت کاربران به تفکیک شرکت' : 'مدیریت کاربران سازمان شما'}
-        actions={canManageUsers ? <Button icon={Plus} onClick={() => { setEditingUser(null); setForm(emptyForm); setFormError(''); setModalOpen(true); }}>افزودن کاربر</Button> : null}
+        actions={canManageUsers ? <Button icon={Plus} onClick={() => { setEditingUser(null); setForm(emptyForm); setFormError(''); setUsernameCheck({ status: 'idle' }); usernameInputRef.current = ''; setModalOpen(true); }}>افزودن کاربر</Button> : null}
       />
 
       {(organizationsError || branchesError) && (
@@ -528,7 +530,41 @@ export default function Users() {
           {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
           {!editingUser && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Input label="نام کاربری" value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} required />
+              <div>
+                <Input
+                  label="نام کاربری"
+                  value={form.username}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    usernameInputRef.current = value.trim();
+                    setUsernameCheck({ status: 'idle' });
+                    setForm((f) => ({ ...f, username: value }));
+                  }}
+                  onBlur={async () => {
+                    const username = form.username.trim();
+                    if (!isSiteAdmin || !username) {
+                      setUsernameCheck({ status: 'idle' });
+                      return;
+                    }
+                    setUsernameCheck({ status: 'checking' });
+                    try {
+                      const result = await usersAPI.checkUsername(username);
+                      if (usernameInputRef.current === username) {
+                        setUsernameCheck({ status: result.available ? 'available' : 'taken' });
+                      }
+                    } catch {
+                      if (usernameInputRef.current === username) {
+                        setUsernameCheck({ status: 'error' });
+                      }
+                    }
+                  }}
+                  error={usernameCheck.status === 'taken' ? 'این نام کاربری قبلاً ثبت شده است.' : undefined}
+                  required
+                />
+                {usernameCheck.status === 'checking' && <p className="mt-1.5 text-xs text-text-muted">در حال بررسی نام کاربری...</p>}
+                {usernameCheck.status === 'available' && <p className="mt-1.5 text-xs text-success">این نام کاربری قابل استفاده است.</p>}
+                {usernameCheck.status === 'error' && <p className="mt-1.5 text-xs text-text-muted">بررسی نام کاربری انجام نشد؛ هنگام ذخیره دوباره اعتبارسنجی می‌شود.</p>}
+              </div>
               <Input type="password" label="رمز عبور" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} required />
             </div>
           )}
