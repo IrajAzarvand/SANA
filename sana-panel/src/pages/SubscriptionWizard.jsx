@@ -337,7 +337,9 @@ export default function SubscriptionWizard() {
           organization_address: form.organization_address,
         } : {}),
         username: form.username,
-        password: form.password,
+        // Existing accounts do not need a password. Omitting the field is
+        // important because the API CharField rejects an explicitly blank value.
+        ...(!form.existing_user_id ? { password: form.password } : {}),
         first_name: form.first_name,
         last_name: form.last_name,
         mobile: form.mobile,
