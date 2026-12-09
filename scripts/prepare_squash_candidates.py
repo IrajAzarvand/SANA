@@ -364,6 +364,7 @@ def remove_legacy_only_fields(source: str, candidate: Path) -> str:
     # Guard the intended final schema: these obsolete fields must not be
     # created, altered, or dropped by a clean-install replacement migration.
     check = ast.parse(result, filename=str(candidate))
+    final_returned_adds = 0
     for node in ast.walk(check):
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
             continue
@@ -373,12 +374,21 @@ def remove_legacy_only_fields(source: str, candidate: Path) -> str:
         model_value, field_value = kwargs.get("model_name"), kwargs.get("name")
         model_name = model_value.value.lower() if isinstance(model_value, ast.Constant) and isinstance(model_value.value, str) else None
         field_name = field_value.value if isinstance(field_value, ast.Constant) and isinstance(field_value.value, str) else None
-        if (model_name, field_name) in obsolete_create_fields or (
-            model_name, field_name
-        ) == ("devicereplacementrelation", "returned_at"):
+        if (model_name, field_name) in obsolete_create_fields:
             raise RuntimeError(
                 f"{candidate.name}: obsolete field lifecycle remains for {model_name}.{field_name}"
             )
+        if (model_name, field_name) == ("devicereplacementrelation", "returned_at"):
+            if node.func.attr != "AddField":
+                raise RuntimeError(
+                    f"{candidate.name}: obsolete returned_at removal/alteration remains"
+                )
+            final_returned_adds += 1
+    if final_returned_adds != 1:
+        raise RuntimeError(
+            f"{candidate.name}: expected exactly one final returned_at AddField, "
+            f"found {final_returned_adds}"
+        )
     return result
 
 
