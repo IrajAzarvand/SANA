@@ -149,8 +149,8 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
 
         page.on("dialog", accept_archive_dialog)
         try:
-            active_row.locator("button").last.click()
-            action_menu = page.locator('div.w-44[style*="position: fixed"]')
+            active_row.get_by_role("button", name="نمایش عملیات").click()
+            action_menu = page.get_by_role("menu", name="عملیات")
             action_menu.wait_for(state="visible", timeout=5000)
             self.assertIn("بایگانی دستگاه", action_menu.inner_text())
             archive_action = action_menu.get_by_role("menuitem", name="بایگانی دستگاه", exact=True)
