@@ -349,9 +349,12 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.get_by_role(
             "heading", name=displayed_contract_number, exact=True
         ).wait_for(state="visible", timeout=10000)
-        page.get_by_text("860000000000103", exact=True).wait_for(
-            state="visible", timeout=10000
-        )
+        # The IMEI is intentionally shown in both the device table and the
+        # device summary. Assert the table cell explicitly to avoid a
+        # page-wide text locator matching both representations.
+        page.get_by_role(
+            "cell", name="860000000000103", exact=True
+        ).wait_for(state="visible", timeout=10000)
 
     def select_branch_in_dialog(self, page, dialog, select_index, branch_name):
         page.wait_for_function(
