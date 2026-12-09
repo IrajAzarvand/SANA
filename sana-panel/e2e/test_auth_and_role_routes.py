@@ -201,6 +201,9 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         self.assertEqual(interval.input_value(), "15")
 
     def exercise_subscription_wizard(self, page):
+        # The wizard starts on customer-type step; organization selection is
+        # rendered only after advancing to the customer-information step.
+        page.get_by_role("button", name="مرحله بعد", exact=True).click()
         page.wait_for_function(
             """() => Array.from(document.querySelectorAll("select")).some(
                 (select) => Array.from(select.options).some(
