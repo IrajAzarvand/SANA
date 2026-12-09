@@ -221,6 +221,10 @@ export default function UserComboBox({
           onChange={handleInputChange}
           onFocus={openSuggestions}
           placeholder={placeholder}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open}
+          aria-controls="user-combobox-options"
           className={`w-full bg-bg-base border rounded-field
                      pr-11 pl-10 py-2.5 text-sm
                      text-text-primary placeholder:text-text-muted
@@ -269,6 +273,9 @@ export default function UserComboBox({
 
       {open && (
         <div
+          id="user-combobox-options"
+          role="listbox"
+          aria-label="پیشنهادهای کاربران"
           className="absolute z-[9999] mt-2 bg-bg-elevated border border-border-base rounded-card shadow-2xl max-h-64 overflow-y-auto"
           style={{ top: '100%', right: 0, left: 0 }}
         >
@@ -300,6 +307,9 @@ export default function UserComboBox({
                 <button
                   key={u.id}
                   type="button"
+                  role="option"
+                  aria-selected={u.id === selectedUserId}
+                  data-user-combobox-option={u.username}
                   onClick={() => handleSelect(u)}
                   className={`w-full text-right p-2.5 rounded-field transition-colors flex items-center gap-3
                     ${u.id === selectedUserId ? 'bg-brand-500/10' : 'hover:bg-bg-hover'}`}

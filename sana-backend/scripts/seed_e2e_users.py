@@ -28,6 +28,10 @@ branch = Branch.objects.create(
     name="SANA E2E Branch",
     code="SANA-E2E-BRANCH",
 )
+wizard_organization = Organization.objects.create(
+    name="SANA E2E Wizard Organization",
+    code="SANA-E2E-WIZARD-ORG",
+)
 
 site_admin = User.objects.create_user(
     username="e2e-site-admin", password=E2E_PASSWORD,
@@ -38,6 +42,11 @@ User.objects.create_user(
     username="e2e-main-user", password=E2E_PASSWORD,
     role="main_user", account_type="organization", organization=organization,
     first_name="E2E", last_name="Company Manager",
+)
+User.objects.create_user(
+    username="e2e-wizard-main-user", password=E2E_PASSWORD,
+    role="main_user", account_type="organization", organization=wizard_organization,
+    first_name="E2E", last_name="Wizard Company Manager", mobile="09120000103",
 )
 User.objects.create_user(
     username="e2e-branch-manager", password=E2E_PASSWORD,
@@ -78,6 +87,12 @@ contract_device = Device.objects.create(
 Device.objects.create(
     imei="860000000000102",
     organization=organization,
+    management_status="warehouse",
+)
+# A separate warehouse unit is reserved for the real UI contract-wizard flow.
+Device.objects.create(
+    imei="860000000000103",
+    organization=wizard_organization,
     management_status="warehouse",
 )
 SubscriptionDevice.objects.create(
