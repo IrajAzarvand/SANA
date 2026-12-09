@@ -29,24 +29,17 @@ def remove_operation(source: str, operation: str, model_name: str) -> str:
 
 
 def fold_rename_indexes_into_create_models(source: str) -> str:
-    """Keep the final index names in CreateModel instead of replaying renames.
-
-    Django's squash optimizer can retain RenameIndex after folding the
-    original AddIndex into CreateModel. On a fresh database this leaves a
-    rename operation targeting an index that was optimized out of the
-    physical operation sequence. Folding the target name into CreateModel
-    preserves the final schema and avoids that invalid intermediate rename.
-    """
+    """Fold retained RenameIndex operations into the preceding CreateModel."""
     pattern = re.compile(
-        r"(?m)^        migrations\\.RenameIndex\\(\\n"
-        r"(?:(?!^        \\),).)*?^        \\),\\n",
+        r"(?m)^        migrations\.RenameIndex\(\n"
+        r"(?:(?!^        \),).)*?^        \),\n",
         re.DOTALL,
     )
     blocks = list(pattern.finditer(source))
     for block in reversed(blocks):
         operation = block.group(0)
-        old_match = re.search(r"old_name=['\\\"]([^'\\\"]+)['\\\"]", operation)
-        new_match = re.search(r"new_name=['\\\"]([^'\\\"]+)['\\\"]", operation)
+        old_match = re.search(r"old_name=['\"]([^'\"]+)['\"]", operation)
+        new_match = re.search(r"new_name=['\"]([^'\"]+)['\"]", operation)
         if not old_match or not new_match:
             raise RuntimeError(f"Could not parse RenameIndex operation: {operation}")
         old_name, new_name = old_match.group(1), new_match.group(1)
@@ -59,8 +52,6 @@ def fold_rename_indexes_into_create_models(source: str) -> str:
     if "migrations.RenameIndex(" in source:
         raise RuntimeError("Unfolded RenameIndex operation remains in squash file")
     return source
-
-
 def main() -> None:
     for path in sorted(ROOT.glob("*/*.py")):
         source = path.read_text(encoding="utf-8")
