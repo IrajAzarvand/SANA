@@ -238,6 +238,135 @@ def remove_unused_create_delete_model_pairs(source: str, candidate: Path) -> str
     return result
 
 
+
+def remove_legacy_only_fields(source: str, candidate: Path) -> str:
+    """Keep obsolete columns out of fresh installs while retaining legacy files.
+
+    Existing databases that completed the old chain are recognized through the
+    replacement metadata. Databases that have not completed it continue using
+    the untouched legacy migrations. These operations only preserve values in
+    columns that are deliberately absent from the final model state.
+    """
+    if candidate.parent.name != "fleet":
+        return source
+
+    tree = ast.parse(source, filename=str(candidate))
+    operations = None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef) and node.name == "Migration":
+            for child in node.body:
+                if isinstance(child, ast.Assign) and any(
+                    isinstance(target, ast.Name) and target.id == "operations"
+                    for target in child.targets
+                ):
+                    if isinstance(child.value, (ast.List, ast.Tuple)):
+                        operations = child.value.elts
+                    break
+    if operations is None:
+        raise RuntimeError(f"{candidate.name}: cannot locate Migration.operations")
+
+    remove_ranges: list[tuple[int, int]] = []
+    obsolete_create_fields = {
+        ("deviceoperation", "replacement_method"),
+        ("deviceoperation", "outcome_action"),
+    }
+
+    # These fields were only temporary historical storage. Their values were
+    # copied into descriptions by old migrations; that transformation has
+    # already run on databases whose legacy chain is fully applied.
+    for operation in operations:
+        if not isinstance(operation, ast.Call) or not isinstance(operation.func, ast.Attribute):
+            continue
+        op_name = operation.func.attr
+        kwargs = {item.arg: item.value for item in operation.keywords}
+        model_value = kwargs.get("model_name")
+        field_value = kwargs.get("name")
+        model_name = model_value.value.lower() if isinstance(model_value, ast.Constant) and isinstance(model_value.value, str) else None
+        field_name = field_value.value if isinstance(field_value, ast.Constant) and isinstance(field_value.value, str) else None
+
+        if op_name == "CreateModel":
+            create_name = kwargs.get("name")
+            create_model = create_name.value.lower() if isinstance(create_name, ast.Constant) and isinstance(create_name.value, str) else None
+            fields_node = kwargs.get("fields")
+            if create_model and isinstance(fields_node, (ast.List, ast.Tuple)):
+                for field_node in fields_node.elts:
+                    if not isinstance(field_node, ast.Tuple) or not field_node.elts:
+                        continue
+                    field_key = field_node.elts[0]
+                    if isinstance(field_key, ast.Constant) and (create_model, field_key.value) in obsolete_create_fields:
+                        remove_ranges.append((field_node.lineno - 1, field_node.end_lineno))
+
+        if op_name == "RemoveField" and (model_name, field_name) in obsolete_create_fields:
+            remove_ranges.append((operation.lineno - 1, operation.end_lineno))
+
+        if op_name == "RunPython":
+            code = kwargs.get("code") or (operation.args[0] if operation.args else None)
+            callable_name = code.attr if isinstance(code, ast.Attribute) else None
+            if callable_name == "preserve_legacy_operation_metadata":
+                remove_ranges.append((operation.lineno - 1, operation.end_lineno))
+
+    # returned_at was introduced, removed, and later reintroduced with the
+    # final return-tracking semantics. Drop only the obsolete first lifecycle.
+    returned_adds: list[int] = []
+    returned_removes: list[int] = []
+    preserve_return_indexes: list[int] = []
+    for index, operation in enumerate(operations):
+        if not isinstance(operation, ast.Call) or not isinstance(operation.func, ast.Attribute):
+            continue
+        kwargs = {item.arg: item.value for item in operation.keywords}
+        model_value, field_value = kwargs.get("model_name"), kwargs.get("name")
+        model_name = model_value.value.lower() if isinstance(model_value, ast.Constant) and isinstance(model_value.value, str) else None
+        field_name = field_value.value if isinstance(field_value, ast.Constant) and isinstance(field_value.value, str) else None
+        if (model_name, field_name) == ("devicereplacementrelation", "returned_at"):
+            if operation.func.attr == "AddField":
+                returned_adds.append(index)
+            elif operation.func.attr == "RemoveField":
+                returned_removes.append(index)
+        if operation.func.attr == "RunPython":
+            code = kwargs.get("code") or (operation.args[0] if operation.args else None)
+            if isinstance(code, ast.Attribute) and code.attr == "preserve_legacy_return_timestamp":
+                preserve_return_indexes.append(index)
+
+    if returned_removes:
+        if len(returned_removes) != 1:
+            raise RuntimeError(f"{candidate.name}: expected one obsolete returned_at removal")
+        remove_index = returned_removes[0]
+        earlier = [index for index in returned_adds if index < remove_index]
+        later = [index for index in returned_adds if index > remove_index]
+        if len(earlier) != 1 or not later or len(preserve_return_indexes) != 1:
+            raise RuntimeError(
+                f"{candidate.name}: cannot safely isolate the obsolete returned_at lifecycle"
+            )
+        for index in [earlier[0], remove_index, *preserve_return_indexes]:
+            operation = operations[index]
+            remove_ranges.append((operation.lineno - 1, operation.end_lineno))
+
+    lines = source.splitlines(keepends=True)
+    for start, end in sorted(set(remove_ranges), reverse=True):
+        del lines[start:end]
+    result = "".join(lines)
+
+    # Guard the intended final schema: these obsolete fields must not be
+    # created, altered, or dropped by a clean-install replacement migration.
+    check = ast.parse(result, filename=str(candidate))
+    for node in ast.walk(check):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        if node.func.attr not in {"AddField", "RemoveField", "AlterField"}:
+            continue
+        kwargs = {item.arg: item.value for item in node.keywords}
+        model_value, field_value = kwargs.get("model_name"), kwargs.get("name")
+        model_name = model_value.value.lower() if isinstance(model_value, ast.Constant) and isinstance(model_value.value, str) else None
+        field_name = field_value.value if isinstance(field_value, ast.Constant) and isinstance(field_value.value, str) else None
+        if (model_name, field_name) in obsolete_create_fields or (
+            model_name, field_name
+        ) == ("devicereplacementrelation", "returned_at"):
+            raise RuntimeError(
+                f"{candidate.name}: obsolete field lifecycle remains for {model_name}.{field_name}"
+            )
+    return result
+
+
 def main() -> None:
     candidates = sorted(ROOT.glob("*/*_squashed_*.py"))
     if not candidates:
@@ -245,6 +374,7 @@ def main() -> None:
 
     for path in candidates:
         source = path.read_text(encoding="utf-8")
+        source = remove_legacy_only_fields(source, path)
         source = inline_historical_callables(source, path)
         source = fold_rename_indexes_into_create_models(source)
         source = remove_unused_create_delete_model_pairs(source, path)
