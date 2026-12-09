@@ -4,16 +4,21 @@ import {
 } from 'lucide-react';
 
 export function buildSidebarMenu(role, unreadCount = 0) {
+  // Keep navigation grouped by workflow: overview, fleet, organization,
+  // then reporting and system utilities. Role-specific visibility is unchanged.
   const adminMenu = [
     { path: '/panel/dashboard', icon: LayoutDashboard, label: 'داشبورد' },
     { path: '/panel/map', icon: MapIcon, label: 'نقشه زنده' },
+
     { path: '/panel/vehicles', icon: Truck, label: 'خودروها' },
     { path: '/panel/drivers', icon: Users, label: 'رانندگان' },
     { path: '/panel/devices', icon: Cpu, label: 'همه دستگاه‌ها' },
+
+    { path: '/panel/companies', icon: Building2, label: 'شرکت‌ها' },
     { path: '/panel/branches', icon: Building2, label: 'شعبه‌ها' },
     { path: '/panel/users', icon: Shield, label: 'کاربران' },
-    { path: '/panel/companies', icon: Building2, label: 'شرکت‌ها' },
     { path: '/panel/subscriptions', icon: FileText, label: 'قراردادها' },
+
     {
       id: 'reports',
       icon: BarChart3,
@@ -30,12 +35,15 @@ export function buildSidebarMenu(role, unreadCount = 0) {
   const companyMenu = [
     { path: '/panel/dashboard', icon: LayoutDashboard, label: 'داشبورد' },
     { path: '/panel/map', icon: MapIcon, label: 'نقشه زنده' },
+
     { path: '/panel/vehicles', icon: Truck, label: 'خودروها' },
     { path: '/panel/drivers', icon: Users, label: 'رانندگان' },
     { path: '/panel/devices', icon: Cpu, label: 'دستگاه‌ها' },
-    { path: '/panel/subscriptions', icon: FileText, label: 'قرارداد' },
+
     { path: '/panel/branches', icon: Building2, label: 'شعبه‌ها' },
     { path: '/panel/users', icon: Shield, label: 'کاربران' },
+    { path: '/panel/subscriptions', icon: FileText, label: 'قرارداد' },
+
     {
       id: 'reports',
       icon: BarChart3,
@@ -49,9 +57,11 @@ export function buildSidebarMenu(role, unreadCount = 0) {
   const branchManagerMenu = [
     { path: '/panel/dashboard', icon: LayoutDashboard, label: 'داشبورد' },
     { path: '/panel/map', icon: MapIcon, label: 'نقشه زنده' },
+
     { path: '/panel/vehicles', icon: Truck, label: 'خودروهای شعبه' },
     { path: '/panel/drivers', icon: Users, label: 'رانندگان شعبه' },
     { path: '/panel/devices', icon: Cpu, label: 'دستگاه‌های شعبه' },
+
     {
       id: 'reports',
       icon: BarChart3,
@@ -65,9 +75,11 @@ export function buildSidebarMenu(role, unreadCount = 0) {
   const personalMenu = [
     { path: '/panel/dashboard', icon: LayoutDashboard, label: 'داشبورد' },
     { path: '/panel/map', icon: MapIcon, label: 'نقشه' },
+
     { path: '/panel/vehicles', icon: Truck, label: 'خودروهای من' },
     { path: '/panel/devices', icon: Cpu, label: 'دستگاه‌های من' },
     { path: '/panel/subscriptions', icon: FileText, label: 'قرارداد' },
+
     {
       id: 'reports',
       icon: BarChart3,
