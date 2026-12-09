@@ -8,6 +8,25 @@ export default function ActionMenu({ items }) {
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
 
+  const updateMenuPosition = () => {
+    if (!buttonRef.current) return;
+    const rect = buttonRef.current.getBoundingClientRect();
+    if (rect.bottom < 0 || rect.top > window.innerHeight) {
+      setOpen(false);
+      return;
+    }
+
+    const menuWidth = 176;
+    const menuHeight = items.length * 36 + 8;
+    let left = rect.left + rect.width / 2 - menuWidth / 2;
+    left = Math.max(8, Math.min(left, window.innerWidth - menuWidth - 8));
+    let top = rect.bottom + 4;
+    if (top + menuHeight > window.innerHeight - 8) {
+      top = rect.top - menuHeight - 4;
+    }
+    setCoords({ top, left });
+  };
+
   useEffect(() => {
     if (!open) return;
 
@@ -20,8 +39,11 @@ export default function ActionMenu({ items }) {
       }
     };
 
-    const handleScroll = () => setOpen(false);
-    const handleResize = () => setOpen(false);
+    // Keep the portal anchored while the page scrolls. Closing immediately on
+    // every scroll can detach a menu while a real pointer/automation click is
+    // bringing its item into view.
+    const handleScroll = () => updateMenuPosition();
+    const handleResize = () => updateMenuPosition();
 
     document.addEventListener('mousedown', handleClickOutside);
     window.addEventListener('scroll', handleScroll, true);
@@ -37,28 +59,7 @@ export default function ActionMenu({ items }) {
   if (!items?.length) return null;
 
   const handleToggle = () => {
-    if (!open && buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect();
-      const menuWidth = 176; // w-44 = 176px
-      const menuHeight = items.length * 36 + 8;
-
-      // محاسبه موقعیت
-      let left = rect.left + rect.width / 2 - menuWidth / 2;
-
-      // اگه منو از سمت راست صفحه بیرون بزنه
-      if (left < 8) left = 8;
-      if (left + menuWidth > window.innerWidth - 8) {
-        left = window.innerWidth - menuWidth - 8;
-      }
-
-      // اگه فضای پایین کافی نیست، به بالا باز کن
-      let top = rect.bottom + 4;
-      if (top + menuHeight > window.innerHeight - 8) {
-        top = rect.top - menuHeight - 4;
-      }
-
-      setCoords({ top, left });
-    }
+    if (!open) updateMenuPosition();
     setOpen(!open);
   };
 
