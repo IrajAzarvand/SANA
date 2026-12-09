@@ -41,6 +41,7 @@ jobs:
       DB_PASSWORD: postgres
       DB_HOST: 127.0.0.1
       DB_PORT: "5432"
+      PGPASSWORD: postgres
       TRACCAR_API_URL: http://127.0.0.1:8082/api
       TRACCAR_API_USERNAME: ci
       TRACCAR_API_PASSWORD: ci
