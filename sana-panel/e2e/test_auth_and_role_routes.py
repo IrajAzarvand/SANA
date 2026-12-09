@@ -319,7 +319,24 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.get_by_role("button", name="مرحله بعد", exact=True).click()
         page.get_by_role("button", name="مرحله بعد", exact=True).click()
 
-        page.get_by_role("button", name="ثبت قرارداد", exact=True).click()
+        with page.expect_response(
+            lambda response: response.request.method == "POST"
+            and response.url.endswith("/api/subscriptions/")
+        ) as create_response_info:
+            page.get_by_role("button", name="ثبت قرارداد", exact=True).click()
+        create_response = create_response_info.value
+        request_payload = create_response.request.post_data_json
+        self.assertNotIn(
+            "password", request_payload,
+            "The wizard must not send a blank password when an existing user is selected",
+        )
+        self.assertEqual(
+            create_response.status,
+            201,
+            "Subscription wizard API rejected the submitted contract: "
+            f"{create_response.text()}. Visible UI errors: "
+            f"{page.locator('.text-danger').all_inner_texts()!r}",
+        )
         page.wait_for_function(
             """() => /^\\/panel\\/subscriptions\\/\\d+$/.test(window.location.pathname)""",
             timeout=20000,
