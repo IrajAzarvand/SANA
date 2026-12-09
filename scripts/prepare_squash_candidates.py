@@ -47,8 +47,8 @@ def fold_rename_indexes_into_create_models(source: str) -> str:
             raise RuntimeError(
                 f"Expected old index {old_name!r} in CreateModel and RenameIndex"
             )
-        source = source.replace(old_name, new_name)
         source = source[:block.start()] + source[block.end():]
+        source = source.replace(old_name, new_name)
     if "migrations.RenameIndex(" in source:
         raise RuntimeError("Unfolded RenameIndex operation remains in squash file")
     return source
