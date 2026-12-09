@@ -25,7 +25,7 @@ export default function ActionMenu({ items }) {
       top = rect.top - menuHeight - 4;
     }
     setCoords({ top, left });
-  }, [items?.length]);
+  }, [items]);
 
   useEffect(() => {
     if (!open) return;
