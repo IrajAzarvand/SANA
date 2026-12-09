@@ -317,7 +317,7 @@ def remove_legacy_only_fields(source: str, candidate: Path) -> str:
         if op_name == "RunPython":
             code = kwargs.get("code") or (operation.args[0] if operation.args else None)
             callable_name = code.attr if isinstance(code, ast.Attribute) else None
-            if callable_name == "preserve_legacy_operation_metadata":
+            if callable_name and callable_name.endswith("preserve_legacy_operation_metadata"):
                 remove_ranges.append((operation.lineno - 1, operation.end_lineno))
 
     # returned_at was introduced, removed, and later reintroduced with the
@@ -339,7 +339,7 @@ def remove_legacy_only_fields(source: str, candidate: Path) -> str:
                 returned_removes.append(index)
         if operation.func.attr == "RunPython":
             code = kwargs.get("code") or (operation.args[0] if operation.args else None)
-            if isinstance(code, ast.Attribute) and code.attr == "preserve_legacy_return_timestamp":
+            if isinstance(code, ast.Attribute) and code.attr.endswith("preserve_legacy_return_timestamp"):
                 preserve_return_indexes.append(index)
 
     if returned_removes:
@@ -399,8 +399,8 @@ def main() -> None:
 
     for path in candidates:
         source = path.read_text(encoding="utf-8")
-        source = remove_legacy_only_fields(source, path)
         source = inline_historical_callables(source, path)
+        source = remove_legacy_only_fields(source, path)
         source = fold_rename_indexes_into_create_models(source)
         source = remove_unused_create_delete_model_pairs(source, path)
 
