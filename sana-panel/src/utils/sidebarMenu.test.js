@@ -9,6 +9,10 @@ function getAllPaths(items) {
   ].filter(Boolean));
 }
 
+function getTopLevelPaths(role) {
+  return buildSidebarMenu(role).map((item) => item.path || item.id);
+}
+
 test('only site admins see the live logs sidebar entry', () => {
   const adminPaths = getAllPaths(buildSidebarMenu('site_admin'));
   const mainUserPaths = getAllPaths(buildSidebarMenu('main_user'));
@@ -40,6 +44,31 @@ test('personal users only see personal customer navigation', () => {
   assert.ok(!personalPaths.includes('/panel/drivers'));
   assert.ok(!personalPaths.includes('/panel/branches'));
   assert.ok(!personalPaths.includes('/panel/users'));
+});
+
+test('sidebar items are ordered by workflow for every role', () => {
+  assert.deepEqual(getTopLevelPaths('site_admin'), [
+    '/panel/dashboard', '/panel/map',
+    '/panel/vehicles', '/panel/drivers', '/panel/devices',
+    '/panel/companies', '/panel/branches', '/panel/users', '/panel/subscriptions',
+    'reports', '/panel/alerts', '/panel/settings',
+  ]);
+  assert.deepEqual(getTopLevelPaths('main_user'), [
+    '/panel/dashboard', '/panel/map',
+    '/panel/vehicles', '/panel/drivers', '/panel/devices',
+    '/panel/branches', '/panel/users', '/panel/subscriptions',
+    'reports', '/panel/alerts', '/panel/settings',
+  ]);
+  assert.deepEqual(getTopLevelPaths('branch_manager'), [
+    '/panel/dashboard', '/panel/map',
+    '/panel/vehicles', '/panel/drivers', '/panel/devices',
+    'reports', '/panel/alerts', '/panel/settings',
+  ]);
+  assert.deepEqual(getTopLevelPaths('personal_user'), [
+    '/panel/dashboard', '/panel/map',
+    '/panel/vehicles', '/panel/devices', '/panel/subscriptions',
+    'reports', '/panel/alerts', '/panel/settings',
+  ]);
 });
 
 test('unread notification count remains attached to each role menu', () => {
