@@ -346,9 +346,9 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         displayed_contract_number = contract_number.translate(
             str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
         )
-        page.get_by_text(displayed_contract_number, exact=True).wait_for(
-            state="visible", timeout=10000
-        )
+        page.get_by_role(
+            "heading", name=displayed_contract_number, exact=True
+        ).wait_for(state="visible", timeout=10000)
         page.get_by_text("860000000000103", exact=True).wait_for(
             state="visible", timeout=10000
         )
