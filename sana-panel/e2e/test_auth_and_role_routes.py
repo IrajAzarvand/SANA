@@ -261,6 +261,17 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         user_option.click()
 
         page.get_by_role("button", name="مرحله بعد", exact=True).click()
+        contract_step_heading = page.get_by_role("heading", name="اطلاعات قرارداد", exact=True)
+        try:
+            contract_step_heading.wait_for(state="visible", timeout=10000)
+        except Exception as exc:
+            visible_headings = page.locator("h1, h2, h3, h4").all_inner_texts()
+            visible_errors = page.locator(".text-danger").all_inner_texts()
+            self.fail(
+                "Wizard did not advance from customer information to contract details. "
+                f"Visible headings: {visible_headings!r}. "
+                f"Visible validation errors: {visible_errors!r}. Error: {exc}"
+            )
         contract_input = page.locator('input[placeholder="در حال بارگذاری..."]')
         page.wait_for_function(
             """() => {
