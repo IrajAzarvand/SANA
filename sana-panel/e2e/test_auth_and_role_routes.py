@@ -342,7 +342,11 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             timeout=20000,
         )
         self.assertTrue(contract_number)
-        page.get_by_text(contract_number, exact=True).wait_for(
+        # The panel intentionally renders contract numbers with Persian digits.
+        displayed_contract_number = contract_number.translate(
+            str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+        )
+        page.get_by_text(displayed_contract_number, exact=True).wait_for(
             state="visible", timeout=10000
         )
         page.get_by_text("860000000000103", exact=True).wait_for(
