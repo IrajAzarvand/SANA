@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "sana-backend/**/migrations/**"
+      - "scripts/prepare_squash_candidates.py"
       - ".github/workflows/migration-squash-preview.yml"
   workflow_dispatch:
 
@@ -72,15 +73,13 @@ jobs:
           python manage.py migrate --noinput
           python manage.py makemigrations --check --dry-run
 
-      - name: Generate dependency-safe squash candidates without changing tracked migrations
+      - name: Generate dependency-safe squash candidates
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p ../squash-preview/accounts ../squash-preview/organizations ../squash-preview/fleet
 
-          # Keep the cross-app dependency boundaries intact:
-          # fleet.0001 -> organizations.0001..0003 -> fleet.0002..0022
-          # -> organizations.0004..0006 -> fleet.0023..0026 -> organizations.0007.
+          # Preserve the cross-app dependency boundaries.
           python manage.py squashmigrations accounts 0001 0012 --noinput
           cp accounts/migrations/*_squashed_*.py ../squash-preview/accounts/
           rm -f accounts/migrations/*_squashed_*.py
@@ -102,15 +101,23 @@ jobs:
           rm -f fleet/migrations/*_squashed_*.py
 
           python manage.py showmigrations --plan > ../squash-preview/current-migration-plan.txt
-          printf '%s\n' \
-            'Squash boundaries generated from the current cross-app dependency graph:' \
-            'accounts: 0001..0012' \
-            'organizations: 0001..0003 and 0004..0006' \
-            'fleet: 0002..0022 and 0023..0026' \
-            'Retained boundary migrations: fleet.0001_initial and organizations.0007_contract_history_protect' \
-            'Generated RunPython callables require manual localization before any squash file is activated.' \
-            > ../squash-preview/segmentation-notes.txt
+          printf '%s\n'             'Squash boundaries: accounts 0001..0012; organizations 0001..0003 and 0004..0006; fleet 0002..0022 and 0023..0026.'             'Boundary migrations retained: fleet.0001_initial and organizations.0007_contract_history_protect.'             > ../squash-preview/segmentation-notes.txt
+          python ../scripts/prepare_squash_candidates.py
           git status --short
+
+      - name: Validate squash Python syntax and activate candidates on a separate clean database
+        run: |
+          set -euo pipefail
+          python -m compileall -q ../squash-preview
+          cp ../squash-preview/accounts/*.py accounts/migrations/
+          cp ../squash-preview/organizations/*.py organizations/migrations/
+          cp ../squash-preview/fleet/*.py fleet/migrations/
+          createdb -h 127.0.0.1 -U postgres sana_squash_ci
+          psql -h 127.0.0.1 -U postgres -d sana_squash_ci -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+          DB_NAME=sana_squash_ci python manage.py migrate --noinput
+          DB_NAME=sana_squash_ci python manage.py makemigrations --check --dry-run
+        env:
+          PGPASSWORD: postgres
 
       - name: Run full Django regression suite
         run: python manage.py test --verbosity 2 --parallel 2
