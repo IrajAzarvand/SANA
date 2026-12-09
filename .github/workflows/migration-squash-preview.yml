@@ -110,19 +110,33 @@ jobs:
           python ../scripts/prepare_squash_candidates.py
           git status --short
 
-      - name: Validate squash Python syntax and activate candidates on a separate clean database
+      - name: Prepare an existing-schema upgrade database using the legacy graph
+        run: |
+          set -euo pipefail
+          createdb -h 127.0.0.1 -U postgres sana_upgrade_ci
+          psql -h 127.0.0.1 -U postgres -d sana_upgrade_ci -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+          DB_NAME=sana_upgrade_ci python manage.py migrate --noinput
+        env:
+          PGPASSWORD: postgres
+
+      - name: Validate squash candidates on clean install and existing-schema upgrade
         run: |
           set -euo pipefail
           python -m compileall -q ../squash-preview
           cp ../squash-preview/accounts/*.py accounts/migrations/
           cp ../squash-preview/organizations/*.py organizations/migrations/
           cp ../squash-preview/fleet/*.py fleet/migrations/
+
           createdb -h 127.0.0.1 -U postgres sana_squash_ci
           psql -h 127.0.0.1 -U postgres -d sana_squash_ci -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS postgis;"
           DB_NAME=sana_squash_ci python manage.py migrate --noinput
           DB_NAME=sana_squash_ci python manage.py makemigrations --check --dry-run
-        env:
-          PGPASSWORD: postgres
+
+          # This database has every legacy migration recorded before squash
+          # files were installed. Django must recognize the replacement chain
+          # as already applied and leave its schema/data untouched.
+          DB_NAME=sana_upgrade_ci python manage.py migrate --noinput
+          DB_NAME=sana_upgrade_ci python manage.py makemigrations --check --dry-run
 
       - name: Run full Django regression suite
         run: python manage.py test --verbosity 2 --parallel 2
