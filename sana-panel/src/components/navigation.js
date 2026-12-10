@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Map as MapIcon, Truck, Users, Cpu, BarChart3,
-  AlertTriangle, Settings, ChevronDown, Building2, Shield, Globe, FileText,
+  AlertTriangle, Settings, Building2, Shield, FileText,
 } from 'lucide-react';
 
 export function getSidebarMenu(role, unreadCount = 0) {
