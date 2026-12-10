@@ -8,7 +8,7 @@ def validate_assignment_integrity(apps, schema_editor):
     db = schema_editor.connection.alias
     duplicate_drivers = Assignment.objects.using(db).filter(ended_at__isnull=True).values('driver_id').annotate(total=Count('id')).filter(total__gt=1).count()
     duplicate_vehicles = Assignment.objects.using(db).filter(ended_at__isnull=True).values('vehicle_id').annotate(total=Count('id')).filter(total__gt=1).count()
-    branch_mismatches = Assignment.objects.using(db).filter(
+    branch_mismatches = Assignment.objects.using(db).filter(ended_at__isnull=True).filter(
         Q(driver__branch__isnull=True, vehicle__branch__isnull=False)
         | Q(driver__branch__isnull=False, vehicle__branch__isnull=True)
         | (Q(driver__branch__isnull=False, vehicle__branch__isnull=False) & ~Q(driver__branch_id=F('vehicle__branch_id')))
@@ -42,4 +42,8 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(model_name='drivervehicleassignment', constraint=models.CheckConstraint(condition=models.Q(ended_at__isnull=True) | models.Q(ended_at__gt=F('started_at')), name='driver_assignment_valid_dates')),
         migrations.AddConstraint(model_name='drivervehicleassignment', constraint=models.UniqueConstraint(condition=models.Q(ended_at__isnull=True), fields=('driver',), name='driver_one_open_assignment')),
         migrations.AddConstraint(model_name='drivervehicleassignment', constraint=models.UniqueConstraint(condition=models.Q(ended_at__isnull=True), fields=('vehicle',), name='vehicle_one_open_assignment')),
+        migrations.AlterField(
+            model_name='deviceoperation', name='operation_type',
+            field=models.CharField(choices=[('return_for_repair', 'بازگشت برای تعمیر'), ('temporary_replacement', 'جایگزینی موقت'), ('permanent_replacement', 'تعویض دائمی'), ('lost', 'گم‌شدن'), ('transfer_customer', 'انتقال به مشتری دیگر'), ('retire', 'خروج از چرخه استفاده'), ('dispose', 'امحاء')], max_length=40, verbose_name='نوع عملیات'),
+        ),
     ]
