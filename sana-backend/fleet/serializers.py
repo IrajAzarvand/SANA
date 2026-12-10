@@ -411,8 +411,7 @@ class VehicleSerializer(serializers.ModelSerializer):
                         'برای انتقال، ابتدا تخصیص را پایان دهید یا گزینه آزادسازی و انتقال را تأیید کنید.'
                     )
                 })
-            target_branch_id = branch.pk if branch is not None else None
-            if self.instance.devices.exclude(branch_id=target_branch_id).exists():
+            if branch is not None and self.instance.devices.exclude(branch_id=branch.pk).exists():
                 raise serializers.ValidationError({
                     'branch': 'ابتدا دستگاه‌های متصل را از مسیر رسمی چرخه عمر به شعبه مقصد منتقل یا از خودرو جدا کنید.'
                 })
