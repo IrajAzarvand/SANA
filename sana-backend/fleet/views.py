@@ -2161,9 +2161,10 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def perform_update(self, serializer):
+        # Keep the same global lock order as create: driver, then vehicle, then assignment.
+        driver = Driver.objects.select_for_update().get(pk=serializer.instance.driver_id)
+        vehicle = Vehicle.objects.select_for_update().get(pk=serializer.instance.vehicle_id)
         assignment = DriverVehicleAssignment.objects.select_for_update().get(pk=serializer.instance.pk)
-        Driver.objects.select_for_update().get(pk=assignment.driver_id)
-        Vehicle.objects.select_for_update().get(pk=assignment.vehicle_id)
         start = assignment.started_at
         end = serializer.validated_data.get('ended_at', assignment.ended_at)
         conflicts = DriverVehicleAssignment.objects.filter(Q(driver_id=assignment.driver_id) | Q(vehicle_id=assignment.vehicle_id)).exclude(pk=assignment.pk)
