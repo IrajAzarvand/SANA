@@ -304,14 +304,14 @@ function DevicesTab() {
 
   const handleDelete = async (device) => {
     if (!window.confirm(
-      `هشدار: حذف دائمی دستگاه با IMEI ${device.imei} تمام سوابق و رویدادهای مرتبط را از دیتابیس حذف می‌کند. این کار قابل بازگشت نیست. ادامه می‌دهید؟`
+      `دستگاه با IMEI ${device.imei} بایگانی می‌شود. اگر در حال استفاده باشد، ابتدا از چرخه استفاده خارج و اتصال فعال آن خاتمه داده می‌شود. سوابق قرارداد، مالکیت و رویدادها حفظ می‌شوند. ادامه می‌دهید؟`
     )) return;
 
     const confirmedImei = window.prompt(
-      `برای تأیید نهایی، IMEI دستگاه را دقیقاً وارد کنید:\n${device.imei}`
+      `برای تأیید بایگانی، IMEI دستگاه را دقیقاً وارد کنید:\n${device.imei}`
     );
     if (confirmedImei === null || confirmedImei.trim() !== device.imei) {
-      alert('IMEI واردشده مطابقت ندارد؛ حذف انجام نشد.');
+      alert('IMEI واردشده مطابقت ندارد؛ بایگانی انجام نشد.');
       return;
     }
 
@@ -319,9 +319,9 @@ function DevicesTab() {
       await devicesAPI.delete(device.id, confirmedImei.trim());
       await refetch();
     } catch (err) {
-      console.error('Error deleting device:', err);
+      console.error('Error archiving device:', err);
       const detail = err.response?.data?.detail;
-      alert(detail || 'خطا در حذف دستگاه؛ برای تشخیص، پاسخ درخواست DELETE را در Network بررسی کنید.');
+      alert(detail || 'خطا در بایگانی دستگاه؛ برای تشخیص، پاسخ درخواست DELETE را در Network بررسی کنید.');
     }
   };
 
@@ -350,7 +350,7 @@ function DevicesTab() {
         onClick: () => handleEdit(device),
       });
       items.push({
-        label: 'حذف',
+        label: 'بایگانی',
         icon: Trash2,
         variant: 'danger',
         onClick: () => handleDelete(device),
