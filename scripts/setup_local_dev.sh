@@ -12,12 +12,12 @@ DB_NAME="sana_db"
 DB_USER="sana_user"
 DB_PASSWORD="sana_password_123"
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 BACKEND="$ROOT/sana-backend"
 GPS="$ROOT/sana-gps"
 PANEL="$ROOT/sana-panel"
-TRACCAR_ROOT="\${TRACCAR_ROOT:-$(cd -- "$ROOT/.." && pwd)/traccar}"
+TRACCAR_ROOT="${TRACCAR_ROOT:-$(cd -- "$ROOT/.." && pwd)/traccar}"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 step() {
@@ -36,7 +36,7 @@ command -v sudo >/dev/null 2>&1 || die "sudo نصب نیست."
 
 if [[ -r /etc/os-release ]]; then
     . /etc/os-release
-    [[ "$ID" == "ubuntu" || "\${ID_LIKE:-}" == *debian* ]] || die "فقط Ubuntu/Debian پشتیبانی می‌شود."
+    [[ "$ID" == "ubuntu" || "${ID_LIKE:-}" == *debian* ]] || die "فقط Ubuntu/Debian پشتیبانی می‌شود."
 else
     die "تشخیص سیستم‌عامل ممکن نیست."
 fi
@@ -77,7 +77,9 @@ if [[ ! -x "$PYTHON_BIN" ]] || ! "$PYTHON_BIN" -c 'import ssl, sqlite3, venv' >/
     (
         cd "$BUILD_DIR/Python-$PYTHON_VERSION"
         ./configure --prefix="$PYTHON_PREFIX" --with-ensurepip=install
-        make -j"$(nproc)"
+        JOBS="$(nproc)"
+        (( JOBS > 4 )) && JOBS=4
+        make -j"$JOBS"
         sudo make altinstall
     )
 fi
