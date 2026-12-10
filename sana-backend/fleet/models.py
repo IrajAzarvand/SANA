@@ -317,11 +317,6 @@ class DeviceOwnershipHistory(models.Model):
             ),
         ]
 
-    def save(self, *args, **kwargs):
-        if self._state.adding and self.branch_id is None:
-            self.branch_id = self.driver.branch_id
-        super().save(*args, **kwargs)
-
     def clean(self):
         from django.core.exceptions import ValidationError
         if bool(self.organization_id) == bool(self.owner_user_id):
@@ -631,6 +626,11 @@ class DriverVehicleAssignment(models.Model):
             models.UniqueConstraint(fields=['driver'], condition=models.Q(ended_at__isnull=True), name='driver_one_open_assignment'),
             models.UniqueConstraint(fields=['vehicle'], condition=models.Q(ended_at__isnull=True), name='vehicle_one_open_assignment'),
         ]
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.branch_id is None:
+            self.branch_id = self.driver.branch_id
+        super().save(*args, **kwargs)
 
     def clean(self):
         from django.core.exceptions import ValidationError
