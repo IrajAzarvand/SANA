@@ -754,6 +754,11 @@ class PanelNotificationTests(TestCase):
             original_set_password(user, raw_password)
             user.date_joined -= timedelta(seconds=2)
 
+        slow_hash_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Slow Hash Notification Branch',
+            code='NOTIF-SLOW-HASH',
+        )
         with patch.object(User, 'set_password', slow_set_password):
             created_user = User.objects.create_user(
                 username='notifications-slow-hash-created',
@@ -761,7 +766,7 @@ class PanelNotificationTests(TestCase):
                 account_type='organization',
                 role='branch_manager',
                 organization=self.organization,
-                branch=self.branch,
+                branch=slow_hash_branch,
             )
 
         self.client.force_authenticate(user=self.main_user)
