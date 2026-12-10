@@ -123,7 +123,17 @@ function normalizeList(payload) {
 async function getAllPages(path) {
   let url = path;
   const items = [];
+  const visited = new Set();
+  let pageCount = 0;
   while (url) {
+    if (visited.has(url)) {
+      throw new Error('صفحه‌بندی فهرست دستگاه‌ها تکراری است؛ دریافت متوقف شد.');
+    }
+    if (pageCount >= 200) {
+      throw new Error('فهرست بیش از حد بزرگ است؛ لطفاً با پشتیبانی تماس بگیرید.');
+    }
+    visited.add(url);
+    pageCount += 1;
     const { data } = await apiClient.get(url);
     items.push(...normalizeList(data));
     url = !Array.isArray(data) ? data?.next || null : null;
@@ -157,11 +167,14 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
   const searchInputRef = useRef(null);
   const dateSelectionTouchedRef = useRef(false);
   const historyRequestIdRef = useRef(0);
+  const historyAbortControllerRef = useRef(null);
   const isPlaying = playing && pointIndex < points.length - 1;
   const progress = points.length > 1 ? (pointIndex / (points.length - 1)) * 100 : 0;
 
   const resetReportState = () => {
     historyRequestIdRef.current += 1;
+    historyAbortControllerRef.current?.abort();
+    historyAbortControllerRef.current = null;
     dateSelectionTouchedRef.current = false;
     setMetadata(null);
     setFrom('');
@@ -179,7 +192,20 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
 
   useEffect(() => () => {
     historyRequestIdRef.current += 1;
+    historyAbortControllerRef.current?.abort();
   }, []);
+
+  const invalidateHistoryRequest = () => {
+    historyRequestIdRef.current += 1;
+    historyAbortControllerRef.current?.abort();
+    historyAbortControllerRef.current = null;
+    setLoadingHistory(false);
+    setPlaying(false);
+    setPoints([]);
+    setPointIndex(0);
+    setHasUnmatchedCoordinates(false);
+    setNotice('');
+  };
 
   useEffect(() => {
     if (!activeAttributeTooltip) return undefined;
@@ -221,12 +247,24 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     return () => { active = false; };
   }, []);
 
+  const assignmentsByPlate = useMemo(() => {
+    const grouped = new Map();
+    assignments.forEach((assignment) => {
+      const plate = assignment.vehicle_plate || '';
+      if (!plate) return;
+      if (!grouped.has(plate)) grouped.set(plate, []);
+      grouped.get(plate).push(assignment);
+    });
+    return grouped;
+  }, [assignments]);
+
   const searchableDevices = useMemo(() => devices.map((device) => {
     const plate = device.vehicle_plate || '';
-    const matchingAssignments = assignments.filter((assignment) => assignment.vehicle_plate === plate && plate);
-    const driverNames = matchingAssignments.map((assignment) => assignment.driver_name || '').filter(Boolean);
+    const driverNames = (assignmentsByPlate.get(plate) || [])
+      .map((assignment) => assignment.driver_name || '')
+      .filter(Boolean);
     return { ...device, driverNames, searchText: [device.imei, device.sim_number, plate, device.customer_name, ...driverNames].join(' ').toLocaleLowerCase() };
-  }), [devices, assignments]);
+  }), [devices, assignmentsByPlate]);
 
   const filteredDevices = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
@@ -297,6 +335,9 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       setError('زمان شروع باید قبل از زمان پایان باشد.');
       return;
     }
+    historyAbortControllerRef.current?.abort();
+    const abortController = new AbortController();
+    historyAbortControllerRef.current = abortController;
     const requestId = ++historyRequestIdRef.current;
     setLoadingHistory(true);
     setPlaying(false);
@@ -320,6 +361,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
         const { data } = await apiClient.get('/devices/report-history/', {
           params,
           timeout: 60000,
+          signal: abortController.signal,
         });
         if (requestId !== historyRequestIdRef.current) return;
         const pagePoints = (data.points || []).filter((point) => {
@@ -334,22 +376,30 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
             || isValidPair(point.latitude, point.longitude);
         });
         pagePoints.forEach((point) => pointsById.set(String(point.id), point));
-        const visiblePoints = sortReportHistoryPoints([...pointsById.values()]);
-        setPoints(visiblePoints);
-        setHasUnmatchedCoordinates(visiblePoints.some((point) =>
-          point.matched_latitude == null || point.matched_longitude == null
-        ));
+        if (pointsById.size > 100000) {
+          throw new Error('بازه انتخابی برای بازپخش بسیار بزرگ است؛ لطفاً بازه زمانی کوتاه‌تری انتخاب کنید.');
+        }
         cursor = data.next_cursor || null;
         rememberReportHistoryCursor(cursor, seenCursors);
         page += 1;
-        if (page > 200) throw new Error('بازه انتخابی بیش از حد بزرگ است؛ بازه کوتاه‌تری انتخاب کنید.');
+        if (page >= 20 && cursor) {
+          throw new Error('بازه انتخابی برای بازپخش بسیار بزرگ است؛ لطفاً بازه زمانی کوتاه‌تری انتخاب کنید.');
+        }
       } while (cursor);
+      const visiblePoints = sortReportHistoryPoints([...pointsById.values()]);
+      setPoints(visiblePoints);
+      setHasUnmatchedCoordinates(visiblePoints.some((point) =>
+        point.matched_latitude == null || point.matched_longitude == null
+      ));
       if (pointsById.size === 0) setNotice('در این بازه نقطه مکانی معتبر ثبت نشده است.');
     } catch (err) {
       if (requestId === historyRequestIdRef.current) {
         setError(getApiErrorMessage(err));
       }
     } finally {
+      if (historyAbortControllerRef.current === abortController) {
+        historyAbortControllerRef.current = null;
+      }
       if (requestId === historyRequestIdRef.current) setLoadingHistory(false);
     }
   }, [deviceId, from, to]);
@@ -494,6 +544,9 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       device_time: currentPoint.device_time,
       last_seen: currentPoint.server_received_at,
       attributes: currentPoint.attributes && typeof currentPoint.attributes === 'object' ? currentPoint.attributes : {},
+      // The playback point has already passed backend coordinate/fix validation.
+      // Leaflet providers require this explicit flag before rendering a marker.
+      has_position: true,
       position_is_current: Boolean(currentPoint.gps_valid),
       position_is_matched: currentPoint.matched_latitude != null && currentPoint.matched_longitude != null,
       status: isReportPointMoving(currentPoint) ? 'moving' : 'stopped',
@@ -581,6 +634,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
             <JalaliDatePicker
               value={from ? `${datePart(from)}T12:00:00` : ''}
               onChange={(value) => {
+                invalidateHistoryRequest();
                 dateSelectionTouchedRef.current = true;
                 setError('');
                 setFrom(composeDateTime(value, fromTime));
@@ -588,6 +642,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
               showTime
               timeValue={fromTime}
               onTimeChange={(value) => {
+                invalidateHistoryRequest();
                 dateSelectionTouchedRef.current = true;
                 setError('');
                 setFromTime(value);
@@ -607,6 +662,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
             <JalaliDatePicker
               value={to ? `${datePart(to)}T12:00:00` : ''}
               onChange={(value) => {
+                invalidateHistoryRequest();
                 dateSelectionTouchedRef.current = true;
                 setError('');
                 setTo(composeDateTime(value, toTime));
@@ -614,6 +670,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
               showTime
               timeValue={toTime}
               onTimeChange={(value) => {
+                invalidateHistoryRequest();
                 dateSelectionTouchedRef.current = true;
                 setError('');
                 setToTime(value);

@@ -71,27 +71,32 @@ def _request_matched_points(
     return matched
 
 
-def has_active_map_matching_viewers(pool: DatabaseConnectionPool) -> bool:
-    """Neshan matching is enabled only while a map viewer heartbeat is current."""
+def active_map_matching_device_ids(pool: DatabaseConnectionPool) -> set[int]:
+    """Return only non-archived SANA device IDs authorized by live map sessions."""
     with pool.connection() as connection:
-        row = connection.execute(
+        rows = connection.execute(
             """
             WITH expired AS (
                 DELETE FROM gps.map_matching_watchers
                 WHERE expires_at <= CURRENT_TIMESTAMP
                 RETURNING session_id
             )
-            SELECT EXISTS (
-                SELECT 1 FROM gps.map_matching_watchers
-                WHERE expires_at > CURRENT_TIMESTAMP
-            )
+            SELECT DISTINCT authorized.device_id
+            FROM gps.map_matching_watchers AS watcher
+            CROSS JOIN LATERAL unnest(watcher.device_ids) AS authorized(device_id)
+            INNER JOIN public.fleet_device AS device
+                ON device.id = authorized.device_id
+            WHERE watcher.expires_at > CURRENT_TIMESTAMP
+              AND device.is_archived = FALSE
             """
-        ).fetchone()
-    return bool(row and row[0])
+        ).fetchall()
+    return {int(row[0]) for row in rows if row and row[0] is not None}
 
 
 def _parse_position_time(position: dict) -> datetime | None:
-    for key in ("serverTime", "fixTime", "deviceTime"):
+    # The persisted field is device_time: prefer the GPS fix clock, not the
+    # server receipt clock. Receipt time remains available separately in Traccar.
+    for key in ("fixTime", "deviceTime", "serverTime"):
         value = position.get(key)
         if not isinstance(value, str) or not value:
             continue
@@ -109,11 +114,22 @@ def process_pending_map_matches(
     pool: DatabaseConnectionPool,
     api_key: str,
     traccar_client: TraccarClient,
+    device_ids: set[int] | list[int] | tuple[int, ...] | None = None,
 ) -> int:
-    """Fetch raw points from Traccar and persist only Neshan's snapped coordinates."""
+    """Fetch only currently authorized devices and persist Neshan's snapped coordinates."""
+    allowed_ids = sorted({int(value) for value in (device_ids or []) if int(value) > 0})
+    if not allowed_ids:
+        return 0
     with pool.connection() as connection:
         devices = connection.execute(
-            "SELECT id, imei FROM public.fleet_device WHERE imei IS NOT NULL AND btrim(imei) <> ''"
+            """
+            SELECT id, imei FROM public.fleet_device
+            WHERE id = ANY(%s)
+              AND is_archived = FALSE
+              AND imei IS NOT NULL
+              AND btrim(imei) <> ''
+            """,
+            (allowed_ids,),
         ).fetchall()
     if not devices:
         return 0
@@ -133,6 +149,7 @@ def process_pending_map_matches(
         if traccar_device_id is None:
             continue
         try:
+            # Traccar 6.16.0 /positions accepts one deviceId per request.
             positions = traccar_client.list_positions(
                 traccar_device_id,
                 start.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
@@ -156,7 +173,6 @@ def process_pending_map_matches(
                 continue
             valid.append((position_id, device_time, coordinate[0], coordinate[1]))
         valid.sort(key=lambda point: (point[1], point[0]))
-        valid = valid[-_MAX_POINTS_PER_REQUEST:]
         if len(valid) < 2:
             continue
 
@@ -167,38 +183,74 @@ def process_pending_map_matches(
                 (position_ids,),
             ).fetchall()
         matched_ids = {int(row[0]) for row in rows}
-        if all(point[0] in matched_ids for point in valid):
+        unmatched_indices = [
+            index for index, point in enumerate(valid)
+            if point[0] not in matched_ids
+        ]
+        if not unmatched_indices:
             continue
 
-        request_points = [(point[0], point[2], point[3]) for point in valid]
-        try:
-            matches = _request_matched_points(api_key, request_points)
-        except Exception:
-            _LOGGER.exception("Neshan map matching failed for SANA device_id=%s", sana_device_id)
-            continue
-        if not matches:
-            continue
+        # Avoid resending the full rolling three-minute window on every poll.
+        # Keep the latest matched point before the first new point as an anchor,
+        # plus every point through the newest unmatched point so the route remains
+        # continuous when already-matched points occur between new positions.
+        first_new = unmatched_indices[0]
+        last_new = unmatched_indices[-1]
+        request_start = first_new
+        request_end = last_new
+        if first_new == last_new:
+            if first_new > 0 and valid[first_new - 1][0] in matched_ids:
+                request_start = first_new - 1
+            elif last_new + 1 < len(valid) and valid[last_new + 1][0] in matched_ids:
+                request_end = last_new + 1
+            else:
+                continue
+        request_indices = list(range(request_start, request_end + 1))
 
-        with pool.connection() as connection:
-            with connection.transaction():
-                for index, (latitude, longitude) in matches.items():
-                    position_id, device_time, _, _ = valid[index]
-                    if position_id in matched_ids:
-                        continue
-                    connection.execute(
-                        """
-                        INSERT INTO gps.map_matched_position
-                            (traccar_position_id, traccar_device_id, device_id, device_time,
-                             matched_latitude, matched_longitude, matched_geom, match_provider, matched_at)
-                        VALUES (%s, %s, %s, %s, %s, %s,
-                                ST_SetSRID(ST_MakePoint(%s::double precision, %s::double precision), 4326),
-                                'neshan', CURRENT_TIMESTAMP)
-                        ON CONFLICT (traccar_position_id) DO NOTHING
-                        """,
-                        (position_id, traccar_device_id, sana_device_id, device_time,
-                         latitude, longitude, longitude, latitude),
-                    )
-                    saved += 1
+        request_metadata = [valid[index] for index in request_indices]
+        # Neshan accepts at most 100 points per path. Process the entire pending
+        # route in overlapping chunks so high-frequency devices do not silently
+        # lose older unmatched points from the rolling time window.
+        chunk_start = 0
+        while chunk_start < len(request_metadata):
+            slice_start = 0 if chunk_start == 0 else chunk_start - 1
+            slice_end = min(slice_start + _MAX_POINTS_PER_REQUEST, len(request_metadata))
+            chunk_metadata = request_metadata[slice_start:slice_end]
+            if len(chunk_metadata) < 2:
+                break
+            chunk_points = [
+                (point[0], point[2], point[3]) for point in chunk_metadata
+            ]
+            try:
+                matches = _request_matched_points(api_key, chunk_points)
+            except Exception:
+                _LOGGER.exception("Neshan map matching failed for SANA device_id=%s", sana_device_id)
+                break
+
+            if matches:
+                with pool.connection() as connection:
+                    with connection.transaction():
+                        for index, (latitude, longitude) in matches.items():
+                            position_id, device_time, _, _ = chunk_metadata[index]
+                            if position_id in matched_ids:
+                                continue
+                            connection.execute(
+                                """
+                                INSERT INTO gps.map_matched_position
+                                    (traccar_position_id, traccar_device_id, device_id, device_time,
+                                     matched_latitude, matched_longitude, matched_geom, match_provider, matched_at)
+                                VALUES (%s, %s, %s, %s, %s, %s,
+                                        ST_SetSRID(ST_MakePoint(%s::double precision, %s::double precision), 4326),
+                                        'neshan', CURRENT_TIMESTAMP)
+                                ON CONFLICT (traccar_position_id) DO NOTHING
+                                """,
+                                (position_id, traccar_device_id, sana_device_id, device_time,
+                                 latitude, longitude, longitude, latitude),
+                            )
+                            matched_ids.add(position_id)
+                            saved += 1
+
+            chunk_start = slice_end
 
     if saved:
         _LOGGER.info("Saved %d Traccar-linked Neshan map match(es)", saved)
@@ -224,12 +276,18 @@ async def run_map_matching_worker(
         started = time.monotonic()
         work_task = None
         try:
-            active = await asyncio.to_thread(has_active_map_matching_viewers, pool)
-            if not active:
-                _LOGGER.debug("Skipping Traccar/Neshan polling: no active map viewers")
+            authorized_device_ids = await asyncio.to_thread(active_map_matching_device_ids, pool)
+            if not authorized_device_ids:
+                _LOGGER.debug("Skipping Traccar/Neshan polling: no active authorized map devices")
             else:
                 work_task = asyncio.create_task(
-                    asyncio.to_thread(process_pending_map_matches, pool, api_key, traccar_client),
+                    asyncio.to_thread(
+                        process_pending_map_matches,
+                        pool,
+                        api_key,
+                        traccar_client,
+                        authorized_device_ids,
+                    ),
                     name="sana-neshan-map-matching-scan",
                 )
                 await asyncio.shield(work_task)

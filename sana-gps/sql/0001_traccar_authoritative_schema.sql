@@ -51,9 +51,12 @@ CREATE INDEX IF NOT EXISTS ix_map_matched_device_matched_at
 CREATE TABLE IF NOT EXISTS gps.map_matching_watchers (
     session_id TEXT PRIMARY KEY,
     user_id BIGINT NOT NULL,
+    device_ids BIGINT[] NOT NULL DEFAULT '{}',
     expires_at TIMESTAMPTZ NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE gps.map_matching_watchers
+    ADD COLUMN IF NOT EXISTS device_ids BIGINT[] NOT NULL DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS gps_map_matching_watchers_expires_idx
     ON gps.map_matching_watchers(expires_at);
 GRANT SELECT, INSERT, UPDATE, DELETE ON gps.map_matching_watchers TO sana_user;

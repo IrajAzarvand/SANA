@@ -95,7 +95,7 @@ def test_legacy_gps_migration_cleanup_drops_old_objects_and_preserves_active_tab
         )
         connection.execute(
             "CREATE TABLE IF NOT EXISTS gps.map_matching_watchers "
-            "(session_id TEXT PRIMARY KEY)"
+            "(session_id TEXT PRIMARY KEY, device_ids BIGINT[] NOT NULL DEFAULT '{}')"
         )
         for table in legacy_tables:
             connection.execute(f'CREATE TABLE IF NOT EXISTS gps."{table}" (id BIGINT PRIMARY KEY)')
@@ -125,6 +125,16 @@ def test_legacy_gps_migration_cleanup_drops_old_objects_and_preserves_active_tab
         )
         for table in expected_to_remain:
             assert connection.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0]
+
+        watcher_scope_column = connection.execute(
+            """
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'gps'
+              AND table_name = 'map_matching_watchers'
+              AND column_name = 'device_ids'
+            """
+        ).fetchone()
+        assert watcher_scope_column is not None
 
         for table in [*(f"gps.{name}" for name in legacy_tables),
                       "public.fleet_gpstelemetry", "public.fleet_unknowngpsdata"]:

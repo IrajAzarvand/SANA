@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from urllib.error import HTTPError, URLError
 from unittest.mock import MagicMock, patch
 
+from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -62,10 +63,10 @@ class TraccarConnectionStatusTests(SimpleTestCase):
             "offline",
         )
 
-    def test_traccar_offline_without_position_is_unknown(self):
+    def test_traccar_offline_without_position_is_offline(self):
         self.assertEqual(
             traccar_connection_status({"status": "offline"}, None, self.now, False),
-            "unknown",
+            "offline",
         )
 
     def test_missing_server_time_is_unknown_and_never_uses_device_clock(self):
@@ -739,6 +740,16 @@ class TraccarHistoryIntegrityTests(SimpleTestCase):
             normalize_traccar_history_positions(positions, self.start, self.end),
             [],
         )
+
+    def test_history_rejects_traccar_invalid_fix_even_with_numeric_coordinates(self):
+        positions = [
+            self.position(1, "2026-11-01T10:00:00Z", valid=False),
+            self.position(2, "2026-11-01T10:01:00Z", valid=True),
+        ]
+
+        result = normalize_traccar_history_positions(positions, self.start, self.end)
+
+        self.assertEqual([row[1] for row in result], [2])
 
     def test_history_keeps_valid_fix_time_when_server_time_is_missing(self):
         positions = [
@@ -2142,6 +2153,12 @@ class PersonalLifecycleEventAccessTests(TestCase):
 
 
 class LiveMapDeviceCoverageTests(SimpleTestCase):
+    def setUp(self):
+        cache.delete('sana:traccar:live-snapshot:v1')
+
+    def tearDown(self):
+        cache.delete('sana:traccar:live-snapshot:v1')
+
     @patch("fleet.views.traccar_current_positions", return_value=[])
     @patch(
         "fleet.views.traccar_devices",
@@ -2166,13 +2183,14 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
             pk=2, imei="352016703005869", vehicle_id=None, vehicle=None
         )
         queryset = MagicMock()
-        queryset.select_related.return_value = [first, second]
+        queryset.filter.return_value.select_related.return_value = [first, second]
 
         view = DeviceViewSet()
         view.get_queryset = MagicMock(return_value=queryset)
         view.filter_queryset = MagicMock(return_value=queryset)
 
         response = view.map_positions(SimpleNamespace())
+        queryset.filter.assert_called_once_with(is_archived=False)
 
         self.assertEqual(len(response.data), 2)
         self.assertEqual(
@@ -2188,19 +2206,63 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
         self.assertTrue(all(item["has_position"] is False for item in response.data))
 
 
-    def test_site_admin_live_map_excludes_archived_devices(self):
-        queryset = MagicMock()
-        queryset.filter.return_value.select_related.return_value = []
+    def test_map_reports_traccar_offline_status_without_a_valid_position(self):
+        now = parse_datetime("2026-12-03T12:00:00Z")
+        status = traccar_connection_status(
+            {"status": "offline"},
+            None,
+            now,
+            False,
+        )
+        self.assertEqual(status, "offline")
 
+    def test_map_reuses_short_lived_traccar_snapshot_across_viewers(self):
+        device = SimpleNamespace(
+            pk=1, imei="352016703005868", vehicle_id=None, vehicle=None
+        )
+        queryset = MagicMock()
+        queryset.filter.return_value.select_related.return_value = [device]
         view = DeviceViewSet()
         view.get_queryset = MagicMock(return_value=queryset)
         view.filter_queryset = MagicMock(return_value=queryset)
         request = SimpleNamespace(user=SimpleNamespace(is_site_admin=True))
 
-        response = view.map_positions(request)
+        with (
+            patch("fleet.views.traccar_devices", return_value=[{
+                "id": 17,
+                "uniqueId": "352016703005868",
+                "status": "online",
+            }]) as devices_mock,
+            patch("fleet.views.traccar_current_positions", return_value=[]) as positions_mock,
+        ):
+            first_response = view.map_positions(request)
+            second_response = view.map_positions(request)
 
-        self.assertEqual(response.data, [])
-        queryset.filter.assert_called_once_with(is_archived=False)
+        self.assertEqual(len(first_response.data), 1)
+        self.assertEqual(len(second_response.data), 1)
+        devices_mock.assert_called_once()
+        positions_mock.assert_called_once()
+
+    def test_live_map_excludes_archived_devices_for_all_four_roles(self):
+        for role in ('site_admin', 'main_user', 'branch_manager', 'personal_user'):
+            with self.subTest(role=role):
+                queryset = MagicMock()
+                queryset.filter.return_value.select_related.return_value = []
+
+                view = DeviceViewSet()
+                view.get_queryset = MagicMock(return_value=queryset)
+                view.filter_queryset = MagicMock(return_value=queryset)
+                user = SimpleNamespace(
+                    is_site_admin=role == 'site_admin',
+                    is_main_user=role == 'main_user',
+                    is_branch_manager=role == 'branch_manager',
+                    is_personal_user=role == 'personal_user',
+                )
+
+                response = view.map_positions(SimpleNamespace(user=user))
+
+                self.assertEqual(response.data, [])
+                queryset.filter.assert_called_once_with(is_archived=False)
 
 
     @patch(
@@ -2224,7 +2286,7 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
             pk=1, imei="352016703005868", vehicle_id=None, vehicle=None
         )
         queryset = MagicMock()
-        queryset.select_related.return_value = [device]
+        queryset.filter.return_value.select_related.return_value = [device]
         view = DeviceViewSet()
         view.get_queryset = MagicMock(return_value=queryset)
         view.filter_queryset = MagicMock(return_value=queryset)
@@ -2290,7 +2352,7 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
             pk=2, imei="352016703005869", vehicle_id=None, vehicle=None
         )
         queryset = MagicMock()
-        queryset.select_related.return_value = [device]
+        queryset.filter.return_value.select_related.return_value = [device]
         view = DeviceViewSet()
         view.get_queryset = MagicMock(return_value=queryset)
         view.filter_queryset = MagicMock(return_value=queryset)

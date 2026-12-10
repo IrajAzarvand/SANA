@@ -398,8 +398,17 @@ with connection.cursor() as cursor:
     matched_table, watchers_table, legacy_current_state = cursor.fetchone()
     assert matched_table is not None, "gps.map_matched_position is missing"
     assert watchers_table is not None, "gps.map_matching_watchers is missing"
+    cursor.execute(
+        """
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'gps'
+          AND table_name = 'map_matching_watchers'
+          AND column_name = 'device_ids'
+        """
+    )
+    assert cursor.fetchone() is not None, "gps.map_matching_watchers.device_ids is missing"
     assert legacy_current_state is None, "Legacy gps.current_state must not exist"
-    print("GPS schema: map-matched tables exist; legacy current_state is absent.")
+    print("GPS schema: map-matched tables and watcher device scope exist; legacy current_state is absent.")
 
 print("✅ Database connection, Django migrations, PostGIS, Traccar credentials and GPS schema passed.")
 '

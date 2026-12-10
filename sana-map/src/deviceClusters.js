@@ -67,17 +67,32 @@ export function getDeviceClusters(map, positions = [], followPosition = false) {
     if (rootA !== rootB) parent[rootB] = rootA;
   };
 
-  for (let i = 0; i < projected.length; i += 1) {
-    for (let j = i + 1; j < projected.length; j += 1) {
-      const a = projected[i];
-      const b = projected[j];
+  // Spatial hashing avoids comparing every device with every other device.
+  // Only points in the same or adjacent grid cells can be within cluster radius.
+  const buckets = new Map();
+  for (let index = 0; index < projected.length; index += 1) {
+    const item = projected[index];
+    if (item.id === followedId) continue;
 
-      if (a.id === followedId || b.id === followedId) continue;
+    const cellX = Math.floor(item.x / CLUSTER_RADIUS);
+    const cellY = Math.floor(item.y / CLUSTER_RADIUS);
 
-      if (Math.hypot(a.x - b.x, a.y - b.y) <= CLUSTER_RADIUS) {
-        union(i, j);
+    for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
+      for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
+        const key = `${cellX + offsetX}:${cellY + offsetY}`;
+        const candidates = buckets.get(key) || [];
+        candidates.forEach((candidateIndex) => {
+          const candidate = projected[candidateIndex];
+          if (Math.hypot(item.x - candidate.x, item.y - candidate.y) <= CLUSTER_RADIUS) {
+            union(index, candidateIndex);
+          }
+        });
       }
     }
+
+    const ownKey = `${cellX}:${cellY}`;
+    if (!buckets.has(ownKey)) buckets.set(ownKey, []);
+    buckets.get(ownKey).push(index);
   }
 
   const groups = new Map();

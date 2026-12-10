@@ -83,6 +83,10 @@ export default function Map() {
   }, []);
 
   useEffect(() => {
+    // Neshan road matching is a paid/limited enrichment. An OpenStreetMap
+    // viewer must not activate the Neshan polling worker.
+    if (mapProvider !== MAP_PROVIDERS.NESHAN_LEAFLET) return undefined;
+
     const sessionId = window.crypto?.randomUUID
       ? window.crypto.randomUUID()
       : `map-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -101,19 +105,23 @@ export default function Map() {
         active: false,
       }).catch(() => {});
     };
-  }, []);
+  }, [mapProvider]);
 
   useEffect(() => {
     let active = true;
     let timer = null;
     let inFlight = false;
+    let controller = null;
 
     const refreshPositions = async () => {
       if (inFlight) return;
       inFlight = true;
+      controller = new AbortController();
       setRefreshing(true);
       try {
-        const response = await apiClient.get('/devices/map-positions/');
+        const response = await apiClient.get('/devices/map-positions/', {
+          signal: controller.signal,
+        });
         const data = response.data;
         const items = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
         if (active) {
@@ -140,6 +148,7 @@ export default function Map() {
     return () => {
       active = false;
       if (timer) window.clearTimeout(timer);
+      controller?.abort();
     };
   }, [refreshIntervalSeconds, refreshKey]);
 

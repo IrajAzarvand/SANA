@@ -111,12 +111,18 @@ def traccar_position_protocol(position):
 
 
 def traccar_connection_status(traccar_device, position, now, has_position):
-    """Classify connection independently from SANA management status.
+    """Classify Traccar connectivity separately from GPS-fix availability.
 
-    A device without a position or a server receipt timestamp is unknown.
-    Only a known position can establish offline status.
+    An explicit Traccar offline state is authoritative even when no fix exists.
+    An online device without a valid position remains unknown until it sends one.
     """
-    if not traccar_device or not position or not has_position:
+    if not traccar_device:
+        return 'unknown'
+
+    traccar_status = str(traccar_device.get('status') or '').strip().lower()
+    if traccar_status == 'offline':
+        return 'offline'
+    if not position or not has_position:
         return 'unknown'
 
     received_at = traccar_position_timestamp(position)
@@ -128,9 +134,9 @@ def traccar_connection_status(traccar_device, position, now, has_position):
     age_seconds = (now - received_at).total_seconds()
     if age_seconds < 0:
         return 'unknown'
-    if age_seconds > 300 or str(traccar_device.get('status') or '').lower() == 'offline':
+    if age_seconds > 300:
         return 'offline'
-    if str(traccar_device.get('status') or '').lower() != 'online':
+    if traccar_status != 'online':
         return 'unknown'
 
     attributes = position.get('attributes') if isinstance(position.get('attributes'), dict) else {}
@@ -150,6 +156,20 @@ def _validated_traccar_device_id(raw_value):
     if isinstance(raw_value, bool) or device_id <= 0 or str(device_id) != str(raw_value):
         raise TraccarAPIError("Traccar returned an invalid device ID")
     return device_id
+
+
+def traccar_live_snapshot():
+    """Share a very short-lived Traccar snapshot across concurrent map viewers."""
+    cache_key = 'sana:traccar:live-snapshot:v1'
+    snapshot = cache.get(cache_key)
+    if snapshot is not None:
+        return snapshot
+
+    snapshot = (traccar_devices(), traccar_current_positions())
+    # Map polling is configurable down to five seconds; a three-second cache
+    # deduplicates bursts from multiple viewers without making positions stale.
+    cache.set(cache_key, snapshot, timeout=3)
+    return snapshot
 
 
 def traccar_history_device_id(imei):
@@ -209,7 +229,10 @@ def normalize_traccar_history_positions(positions, range_start, range_end, curso
         except (KeyError, TypeError, ValueError, OverflowError):
             continue
 
-        if point_time is None:
+        if point_time is None or item.get('valid') is False:
+            # Traccar may retain invalid fixes with numeric coordinates. They
+            # are useful for diagnostics upstream, but must never become route
+            # geometry or a playback marker in SANA.
             continue
         if timezone.is_naive(point_time):
             point_time = timezone.make_aware(point_time)
@@ -1761,25 +1784,43 @@ class DeviceViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'شناسه نشست نقشه نامعتبر است.'}, status=400)
         if not isinstance(active, bool):
             return Response({'detail': 'مقدار active باید بولی باشد.'}, status=400)
-        if active and not authorized_devices_for_user(request.user).exists():
-            return Response(
-                {'detail': 'برای فعال‌سازی تطبیق نقشه، دست‌کم یک دستگاه مجاز باید در دسترس باشد.'},
-                status=403,
-            )
+        authorized_device_ids = []
+        if active:
+            authorized_device_ids = sorted(set(
+                authorized_devices_for_user(request.user)
+                .filter(is_archived=False)
+                .values_list('pk', flat=True)
+            ))
+            if not authorized_device_ids:
+                # Access may have been revoked since the previous heartbeat.
+                # Remove this session immediately instead of waiting for TTL.
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        DELETE FROM gps.map_matching_watchers
+                        WHERE session_id = %s AND user_id = %s
+                        """,
+                        [session_id, request.user.pk],
+                    )
+                return Response(
+                    {'detail': 'برای فعال‌سازی تطبیق نقشه، دست‌کم یک دستگاه مجاز باید در دسترس باشد.'},
+                    status=403,
+                )
 
         with connection.cursor() as cursor:
             if active:
                 cursor.execute(
                     """
                     INSERT INTO gps.map_matching_watchers AS watcher
-                        (session_id, user_id, expires_at, updated_at)
-                    VALUES (%s, %s, CURRENT_TIMESTAMP + INTERVAL '45 seconds', CURRENT_TIMESTAMP)
+                        (session_id, user_id, device_ids, expires_at, updated_at)
+                    VALUES (%s, %s, %s::bigint[], CURRENT_TIMESTAMP + INTERVAL '45 seconds', CURRENT_TIMESTAMP)
                     ON CONFLICT (session_id) DO UPDATE
-                    SET expires_at = EXCLUDED.expires_at,
+                    SET device_ids = EXCLUDED.device_ids,
+                        expires_at = EXCLUDED.expires_at,
                         updated_at = CURRENT_TIMESTAMP
                     WHERE watcher.user_id = EXCLUDED.user_id
                     """,
-                    [session_id, request.user.pk],
+                    [session_id, request.user.pk, authorized_device_ids],
                 )
                 if cursor.rowcount == 0:
                     return Response(
@@ -1797,19 +1838,16 @@ class DeviceViewSet(viewsets.ModelViewSet):
     def map_positions(self, request):
         """Return one live-map record for every device the current user may access."""
         queryset = self.filter_queryset(self.get_queryset())
-        # Archived devices are excluded from live operations for every role,
-        # including site administrators. They remain available in the archive
-        # views and historical records.
-        if getattr(getattr(request, 'user', None), 'is_site_admin', False):
-            queryset = queryset.filter(is_archived=False)
+        # Archived devices are excluded from live operations for every role.
+        # They remain available in archive views and historical reports.
+        queryset = queryset.filter(is_archived=False)
         devices = list(queryset.select_related('vehicle'))
         if not devices:
             return Response([])
 
         sana_by_imei = {str(device.imei).strip(): device for device in devices}
         try:
-            traccar_devices_list = traccar_devices()
-            traccar_positions = traccar_current_positions()
+            traccar_devices_list, traccar_positions = traccar_live_snapshot()
         except TraccarAPIError:
             return Response(
                 {'detail': 'دریافت موقعیت زنده از Traccar موقتاً ممکن نیست.'},
