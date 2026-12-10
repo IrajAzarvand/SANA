@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from fleet.models import Device, DeviceLifecycleEvent, DeviceOperation, Driver, DriverVehicleAssignment, Vehicle
+from fleet.models import Device, DeviceLifecycleEvent, DeviceOperation, DeviceReplacementRelation, Driver, DriverVehicleAssignment, Vehicle
 from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
 
 
@@ -139,6 +139,34 @@ class FleetAssignmentIntegrityTests(TestCase):
         self.assertTrue(DeviceOperation.objects.filter(device=device, operation_type='retire').exists())
         self.assertTrue(DeviceLifecycleEvent.objects.filter(device=device, event_type='retired').exists())
         self.assertTrue(Device.objects.filter(pk=device.pk).exists())
+
+
+    def test_device_archive_is_blocked_while_replacement_relation_is_open(self):
+        admin = User.objects.create_user(
+            username='fleet-integrity-replacement-admin', password='test-password',
+            account_type='admin', role='site_admin', is_staff=True, is_superuser=True,
+        )
+        source = Device.objects.create(
+            imei='860000000009996', organization=self.org,
+            management_status='in_repair',
+        )
+        loaner = Device.objects.create(
+            imei='860000000009997', organization=self.org,
+            management_status='installed',
+        )
+        DeviceReplacementRelation.objects.create(
+            source_device=source, replacement_device=loaner,
+            replacement_type='temporary_repair',
+        )
+        self.client.force_authenticate(admin)
+        response = self.client.delete(
+            f'/api/devices/{source.pk}/',
+            {'confirm_imei': source.imei},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+        source.refresh_from_db()
+        self.assertFalse(source.is_archived)
 
     def test_archiving_vehicle_is_blocked_while_a_device_is_attached(self):
         Device.objects.create(imei='860000000009992', organization=self.org, branch=self.branch_a, vehicle=self.vehicle, management_status='installed')
