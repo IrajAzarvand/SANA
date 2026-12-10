@@ -188,7 +188,7 @@ backend_existing = read_env(backend)
 # contain production credentials. Local Traccar credentials can be configured
 # after the local Traccar server is provisioned.
 update_env(backend, {
-    "SECRET_KEY": backend_existing.get("SECRET_KEY") or secrets.token_urlsafe(64),
+    "SECRET_KEY": secrets.token_urlsafe(64),
     "DEBUG": "True",
     "ALLOWED_HOSTS": "localhost,127.0.0.1",
     "DB_NAME": db_name, "DB_USER": db_user, "DB_PASSWORD": db_password,
@@ -202,6 +202,7 @@ update_env(backend, {
     "CSRF_COOKIE_SECURE": "False",
 })
 update_env(gps, {
+    "NESHAN_MAP_MATCHING_API_KEY": "",
     "SANA_GPS_DB_HOST": "127.0.0.1",
     "SANA_GPS_DB_PORT": "5432",
     "SANA_GPS_DB_NAME": db_name,
@@ -212,7 +213,7 @@ update_env(gps, {
     "SANA_GPS_TRACCAR_API_PASSWORD": "",
 })
 update_env(panel, {"VITE_API_URL": "http://127.0.0.1:8000/api"})
-print("Local env files updated; existing Traccar credentials were intentionally not copied.")
+print("Local env files updated; production secrets and Traccar credentials were not reused.")
 PY
 
 step "ایجاد schema پایه، Migrationهای Django و schema نهایی GPS"
