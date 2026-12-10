@@ -274,6 +274,11 @@ class DriverVehicleAssignmentReadScopeTests(TestCase):
             name='Assignment Other Branch',
             code='ASSIGN-OTHER',
         )
+        external_branch = Branch.objects.create(
+            organization=other_organization,
+            name='External Assignment Branch',
+            code='ASSIGN-EXT',
+        )
         manager = User.objects.create_user(
             username='assignment_scope_manager',
             password='test-password',
@@ -301,6 +306,7 @@ class DriverVehicleAssignmentReadScopeTests(TestCase):
             last_name='Driver',
             mobile='09120000002',
             organization=other_organization,
+            branch=external_branch,
         )
         own_vehicle = Vehicle.objects.create(
             plate='11الف111',
@@ -315,6 +321,7 @@ class DriverVehicleAssignmentReadScopeTests(TestCase):
         external_vehicle = Vehicle.objects.create(
             plate='33ج333',
             organization=other_organization,
+            branch=external_branch,
         )
         now = timezone.now()
         visible = DriverVehicleAssignment.objects.create(
