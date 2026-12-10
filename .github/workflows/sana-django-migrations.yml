@@ -13,6 +13,7 @@ on:
     paths:
       - "sana-backend/**"
       - "scripts/reset_sana_db.sh"
+      - "scripts/setup_local_dev.sh"
       - ".github/workflows/sana-django-migrations.yml"
   schedule:
     - cron: "0 21 * * *"
