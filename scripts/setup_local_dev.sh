@@ -268,7 +268,7 @@ fi
 echo
 echo "============================================================"
 echo "✅ آماده‌سازی پایه محیط توسعه SANA تمام شد."
-echo "Backend: cd \"$BACKEND\" && set -a && . ./.env && set +a && ./venv/bin/python manage.py runserver 127.0.0.1:8000"
+echo "Backend: cd \"$BACKEND\" && ./venv/bin/python manage.py runserver 127.0.0.1:8000"
 echo "GPS: cd \"$GPS\" && set -a && . ./.env && set +a && ./venv/bin/python -m app.main"
 echo "Panel: cd \"$PANEL\" && npm run dev -- --host 127.0.0.1"
 echo "Database: $DB_NAME @ 127.0.0.1:5432"
