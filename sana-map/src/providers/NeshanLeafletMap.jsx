@@ -8,48 +8,80 @@ const SDK_STYLE_ID = 'sana-neshan-leaflet-style';
 const SDK_BASE = 'https://static.neshan.org/sdk/leaflet/v1.9.4/neshan-sdk/v1.0.8';
 const SDK_LOADED_FLAG = '__SANA_NESHAN_LEAFLET_SDK_LOADED__';
 
-function loadNeshanSdk() {
-  if (window[SDK_LOADED_FLAG] && window.L?.Map) return Promise.resolve(window.L);
+const SDK_STYLE_LOADED_FLAG = '__SANA_NESHAN_LEAFLET_STYLE_LOADED__';
+const SDK_SCRIPT_LOADED_FLAG = '__SANA_NESHAN_LEAFLET_SCRIPT_LOADED__';
+let sdkLoadPromise = null;
 
-  const existing = document.getElementById(SDK_SCRIPT_ID);
-  if (existing) {
-    return new Promise((resolve, reject) => {
-      existing.addEventListener('load', () => {
+function loadNeshanSdk() {
+  if (
+    window[SDK_LOADED_FLAG]
+    && window[SDK_STYLE_LOADED_FLAG]
+    && window.L?.Map
+  ) {
+    return Promise.resolve(window.L);
+  }
+  if (sdkLoadPromise) return sdkLoadPromise;
+
+  let link = null;
+  let script = null;
+  const stylePromise = window[SDK_STYLE_LOADED_FLAG]
+    ? Promise.resolve()
+    : new Promise((resolve, reject) => {
+      const staleStyle = document.getElementById(SDK_STYLE_ID);
+      if (staleStyle) staleStyle.remove();
+
+      link = document.createElement('link');
+      link.id = SDK_STYLE_ID;
+      link.rel = 'stylesheet';
+      link.href = `${SDK_BASE}/index.css`;
+      link.onload = () => {
+        window[SDK_STYLE_LOADED_FLAG] = true;
+        resolve();
+      };
+      link.onerror = () => reject(new Error('بارگذاری سبک نقشه نشان ناموفق بود.'));
+      document.head.appendChild(link);
+    });
+
+  const scriptPromise = window[SDK_SCRIPT_LOADED_FLAG] && window.L?.Map
+    ? Promise.resolve(window.L)
+    : new Promise((resolve, reject) => {
+      // A script that previously fired "error" must not be reused: its load/error
+      // event has already happened, so listeners attached later would wait forever.
+      const staleScript = document.getElementById(SDK_SCRIPT_ID);
+      if (staleScript) staleScript.remove();
+
+      script = document.createElement('script');
+      script.id = SDK_SCRIPT_ID;
+      script.src = `${SDK_BASE}/index.js`;
+      script.async = true;
+      script.onload = () => {
         if (window.L?.Map) {
-          window[SDK_LOADED_FLAG] = true;
+          window[SDK_SCRIPT_LOADED_FLAG] = true;
           resolve(window.L);
         } else {
           reject(new Error('SDK نشان بارگذاری شد اما Leaflet در دسترس نیست.'));
         }
-      }, { once: true });
-      existing.addEventListener('error', () => reject(new Error('بارگذاری SDK نقشه نشان ناموفق بود.')), { once: true });
+      };
+      script.onerror = () => reject(new Error('بارگذاری SDK نقشه نشان ناموفق بود.'));
+      document.head.appendChild(script);
     });
-  }
 
-  if (!document.getElementById(SDK_STYLE_ID)) {
-    const link = document.createElement('link');
-    link.id = SDK_STYLE_ID;
-    link.rel = 'stylesheet';
-    link.href = `${SDK_BASE}/index.css`;
-    document.head.appendChild(link);
-  }
+  sdkLoadPromise = Promise.all([stylePromise, scriptPromise])
+    .then(([, L]) => {
+      window[SDK_LOADED_FLAG] = true;
+      window[SDK_STYLE_LOADED_FLAG] = true;
+      return L;
+    })
+    .catch((error) => {
+      if (!window[SDK_SCRIPT_LOADED_FLAG]) script?.remove();
+      link?.remove();
+      window[SDK_LOADED_FLAG] = false;
+      window[SDK_STYLE_LOADED_FLAG] = false;
+      sdkLoadPromise = null;
+      throw error;
+    });
 
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.id = SDK_SCRIPT_ID;
-    script.src = `${SDK_BASE}/index.js`;
-    script.async = true;
-    script.onload = () => {
-      if (window.L?.Map) {
-        window[SDK_LOADED_FLAG] = true;
-        resolve(window.L);
-      } else {
-        reject(new Error('SDK نشان بارگذاری شد اما Leaflet در دسترس نیست.'));
-      }
-    };
-    script.onerror = () => reject(new Error('بارگذاری SDK نقشه نشان ناموفق بود.'));
-    document.head.appendChild(script);
-  });
+  return sdkLoadPromise;
 }
 
 function escapeHtml(value) {
@@ -148,6 +180,7 @@ export default function NeshanLeafletMap({ positions, onSelectDevice, followPosi
   const lastFollowKeyRef = useRef(null);
   const [loadError, setLoadError] = useState('');
   const [mapReady, setMapReady] = useState(false);
+  const [sdkAttempt, setSdkAttempt] = useState(0);
 
   useEffect(() => {
     positionsRef.current = positions;
@@ -220,7 +253,7 @@ export default function NeshanLeafletMap({ positions, onSelectDevice, followPosi
       hasFitBoundsRef.current = false;
       lastFollowKeyRef.current = null;
     };
-  }, [onSelectDevice]);
+  }, [onSelectDevice, sdkAttempt]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -277,6 +310,16 @@ export default function NeshanLeafletMap({ positions, onSelectDevice, followPosi
           <div className="max-w-lg">
             <div className="mb-2 text-sm font-semibold text-text-primary">نقشه در دسترس نیست</div>
             <p className="text-sm text-text-secondary">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setLoadError('');
+                setSdkAttempt((attempt) => attempt + 1);
+              }}
+              className="mt-4 rounded-lg border border-border-base bg-bg-base px-4 py-2 text-xs font-medium text-text-primary transition hover:bg-bg-elevated"
+            >
+              تلاش مجدد برای بارگذاری نقشه
+            </button>
           </div>
         </div>
       )}

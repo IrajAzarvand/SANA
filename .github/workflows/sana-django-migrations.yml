@@ -21,6 +21,11 @@ permissions:
   contents: read
   pull-requests: read
 
+# A newer commit on the same PR supersedes its older test run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   classify:
     runs-on: ubuntu-24.04
@@ -65,7 +70,7 @@ jobs:
         run: |
           if [[ "$EVENT_NAME" != "pull_request" || "$FULL" == "true" ]] ||
              [[ "$DASHBOARD" != "true" && "$OPS" != "true" && "$DECODER" != "true" ]]; then
-            echo 'shards=[0,1]' >> "$GITHUB_OUTPUT"
+            echo 'shards=[0,1,2,3,4,5,6,7]' >> "$GITHUB_OUTPUT"
             echo 'full=true' >> "$GITHUB_OUTPUT"
           else
             echo 'shards=[0]' >> "$GITHUB_OUTPUT"
@@ -76,9 +81,10 @@ jobs:
     needs: classify
     name: Django test shard ${{ matrix.shard }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
         shard: ${{ fromJSON(needs.classify.outputs.shards) }}
     services:
@@ -148,8 +154,8 @@ jobs:
         run: >-
           python scripts/run_django_test_shard.py
           --shard-index ${{ matrix.shard }}
-          --shard-count 2
-          --parallel 2
+          --shard-count 8
+          --parallel 1
 
       - name: Run targeted Django tests and shared contract regression
         if: needs.classify.outputs.full != 'true' && matrix.shard == 0

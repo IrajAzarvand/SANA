@@ -84,9 +84,14 @@ class MapMatchingWatcherAccessTests(TestCase):
         )
         force_authenticate(request, user=user)
 
+        cursor = MagicMock()
+        cursor_context = MagicMock()
+        cursor_context.__enter__.return_value = cursor
+        cursor_context.__exit__.return_value = False
+
         with (
             patch('fleet.views.authorized_devices_for_user', return_value=Device.objects.none()) as authorized_scope,
-            patch('fleet.views.connection.cursor') as cursor,
+            patch('fleet.views.connection.cursor', return_value=cursor_context),
         ):
             response = DeviceViewSet.as_view(
                 {'post': 'map_matching_activity'}
@@ -95,7 +100,7 @@ class MapMatchingWatcherAccessTests(TestCase):
         self.assertEqual(response.status_code, 403)
         authorized_scope.assert_called_once()
         self.assertEqual(authorized_scope.call_args.args[0].pk, user.pk)
-        cursor.assert_not_called()
+        self.assertIn('DELETE FROM gps.map_matching_watchers', cursor.execute.call_args.args[0])
 
     def test_user_can_stop_own_watcher_after_access_has_been_revoked(self):
         user = User.objects.create_user(
@@ -123,3 +128,53 @@ class MapMatchingWatcherAccessTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn('DELETE FROM gps.map_matching_watchers', cursor.execute.call_args.args[0])
+
+    def test_watcher_persists_exact_authorized_non_archived_device_ids(self):
+        user = User.objects.create_user(
+            username='map-watcher-device-scope',
+            password='test-password',
+            account_type='personal',
+            role='personal_user',
+        )
+        today = timezone.localdate()
+        device = Device.objects.create(
+            imei='860000000009982',
+            owner_user=user,
+            current_holder_user=user,
+        )
+        contract = Subscription.objects.create(
+            contract_number='MAP-WATCHER-DEVICE-SCOPE-CONTRACT',
+            customer_type='personal',
+            user=user,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=contract,
+            device=device,
+            start_date=contract.start_date,
+            end_date=contract.end_date,
+        )
+        request = APIRequestFactory().post(
+            '/api/devices/map-matching-activity/',
+            {'session_id': 'authorized-device-session', 'active': True},
+            format='json',
+        )
+        force_authenticate(request, user=user)
+
+        cursor = MagicMock()
+        cursor.rowcount = 1
+        cursor_context = MagicMock()
+        cursor_context.__enter__.return_value = cursor
+        cursor_context.__exit__.return_value = False
+
+        with patch('fleet.views.connection.cursor', return_value=cursor_context):
+            response = DeviceViewSet.as_view(
+                {'post': 'map_matching_activity'}
+            )(request)
+
+        self.assertEqual(response.status_code, 200)
+        sql, params = cursor.execute.call_args.args
+        self.assertIn('device_ids', sql)
+        self.assertEqual(params, ['authorized-device-session', user.pk, [device.pk]])
