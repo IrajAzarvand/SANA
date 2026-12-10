@@ -317,6 +317,11 @@ class DeviceOwnershipHistory(models.Model):
             ),
         ]
 
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.branch_id is None:
+            self.branch_id = self.driver.branch_id
+        super().save(*args, **kwargs)
+
     def clean(self):
         from django.core.exceptions import ValidationError
         if bool(self.organization_id) == bool(self.owner_user_id):
@@ -601,6 +606,13 @@ class DriverVehicleAssignment(models.Model):
         on_delete=models.CASCADE,
         related_name='driver_assignments',
         verbose_name='خودرو',
+    )
+    branch = models.ForeignKey(
+        'organizations.Branch',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='driver_vehicle_assignments',
+        verbose_name='شعبه در زمان تخصیص',
     )
     started_at = models.DateTimeField(verbose_name='شروع تخصیص')
     ended_at = models.DateTimeField(null=True, blank=True, verbose_name='پایان تخصیص')
