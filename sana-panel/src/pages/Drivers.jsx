@@ -235,13 +235,14 @@ export default function Drivers() {
   };
 
   const handleDelete = async (id) => {
-    if (!confirm('آیا از حذف این راننده اطمینان دارید؟')) return;
+    if (!confirm('راننده بایگانی شود؟ سوابق تخصیص او حفظ و تخصیص فعال خاتمه داده می‌شود.')) return;
     try {
       await driversAPI.delete(id);
       refetch();
     } catch (err) {
-      console.error('Error deleting driver:', err);
-      alert('خطا در حذف راننده');
+      console.error('Error archiving driver:', err);
+      const detail = err.response?.data?.detail;
+      alert(detail || 'خطا در بایگانی راننده');
     }
   };
 
@@ -260,7 +261,7 @@ export default function Drivers() {
         onClick: () => handleOpenAssignment(driver),
       });
       items.push({
-        label: 'حذف',
+        label: 'بایگانی',
         icon: Trash2,
         variant: 'danger',
         onClick: () => handleDelete(driver.id),
