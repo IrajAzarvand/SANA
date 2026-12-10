@@ -13,7 +13,7 @@ import ErrorState from '../components/ErrorState';
 import JalaliDatePicker from '../components/JalaliDatePicker';
 import { useAuth } from '../context/AuthContext';
 import { driversAPI, vehiclesAPI, driverVehicleAssignmentsAPI } from '../api/services/fleet';
-import { branchesAPI } from '../api/services/organizations';
+import { branchesAPI, organizationsAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
 import { toJalali } from '../utils/dateUtils';
 
@@ -50,7 +50,7 @@ export default function Drivers() {
     first_name: '', last_name: '', national_id: '', mobile: '',
     personnel_code: '', position: 'driver',
     license_number: '', license_type: '', license_expiry: '',
-    branch: '',
+    branch: '', organization: '',
   });
 
   const { isSiteAdmin, isBranchManager, isMainUser } = useAuth();
@@ -59,6 +59,12 @@ export default function Drivers() {
     const result = await driversAPI.list();
     return Array.isArray(result) ? result : result.results || [];
   }, []);
+
+  const fetchOrganizations = useCallback(async () => {
+    const result = await organizationsAPI.list();
+    return Array.isArray(result) ? result : result.results || [];
+  }, []);
+  const { data: organizations } = useApi(fetchOrganizations, []);
 
   const fetchBranches = useCallback(async () => {
     try {
@@ -92,9 +98,14 @@ export default function Drivers() {
     });
   }, [drivers, search, filterBranch, filterPosition]);
 
+  const organizationOptions = useMemo(() => (
+    (organizations || []).filter((org) => org.status === 'active').map((org) => ({ value: org.id, label: org.name }))
+  ), [organizations]);
   const branchOptions = useMemo(() => {
-    return (branches || []).map((b) => ({ value: b.id, label: b.name }));
-  }, [branches]);
+    return (branches || [])
+      .filter((b) => !isSiteAdmin || !form.organization || Number(b.organization) === Number(form.organization))
+      .map((b) => ({ value: b.id, label: b.name }));
+  }, [branches, isSiteAdmin, form.organization]);
 
   // اگه Branch Manager بود، شعبه‌اش رو پیش‌فرض کن
   useEffect(() => {
@@ -123,6 +134,7 @@ export default function Drivers() {
         license_type: form.license_type,
         license_expiry: form.license_expiry || null,
         branch: form.branch || null,
+        ...(isSiteAdmin ? { organization: Number(form.organization) } : {}),
       };
 
       if (editingDriver) {
@@ -169,6 +181,7 @@ export default function Drivers() {
       license_type: driver.license_type || '',
       license_expiry: driver.license_expiry || '',
       branch: driver.branch || '',
+      organization: driver.organization || '',
     });
     setModalOpen(true);
   };
@@ -614,7 +627,17 @@ export default function Drivers() {
                   onChange={(e) => setForm({ ...form, position: e.target.value })}
                   options={positions}
                 />
-                {isMainUser && (
+                {isSiteAdmin && (
+                  <Select
+                    label="شرکت"
+                    placeholder="ابتدا شرکت را انتخاب کنید..."
+                    value={form.organization}
+                    onChange={(e) => setForm({ ...form, organization: e.target.value, branch: '' })}
+                    options={organizationOptions}
+                    required
+                  />
+                )}
+                {(isMainUser || isSiteAdmin) && (
                   <Select
                     label="شعبه (اختیاری)"
                     placeholder="انتخاب کنید..."
