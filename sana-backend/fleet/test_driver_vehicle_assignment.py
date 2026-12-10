@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from fleet.models import Driver, DriverVehicleAssignment, Vehicle
+from fleet.models import Device, Driver, DriverVehicleAssignment, Vehicle
 from organizations.models import Branch, Organization
 
 
@@ -655,3 +655,24 @@ class DriverVehicleAssignmentApiTests(TestCase):
 
         self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(DriverVehicleAssignment.objects.exists())
+
+    def test_vehicle_transfer_is_blocked_while_attached_device_is_in_old_branch(self):
+        device = Device.objects.create(
+            imei='359710000000099',
+            vehicle=self.vehicle,
+            branch=self.branch,
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/vehicles/{self.vehicle.pk}/',
+            {'branch': self.other_branch.pk},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('branch', response.data)
+        self.vehicle.refresh_from_db()
+        device.refresh_from_db()
+        self.assertEqual(self.vehicle.branch_id, self.branch.pk)
+        self.assertEqual(device.branch_id, self.branch.pk)
