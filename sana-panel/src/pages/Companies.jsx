@@ -72,6 +72,11 @@ export default function Companies() {
     phone: '', email: '', address: '', status: 'active',
   });
   const [saving, setSaving] = useState(false);
+  const [branchFormOpen, setBranchFormOpen] = useState(false);
+  const [branchSaving, setBranchSaving] = useState(false);
+  const [branchForm, setBranchForm] = useState({
+    name: '', code: '', phone: '', address: '',
+  });
 
   const { isSiteAdmin } = useAuth();
 
@@ -233,6 +238,36 @@ export default function Companies() {
     Object.keys(organizationSectionLoaders).forEach((section) => {
       loadOrganizationSection(org, section, requestId);
     });
+  };
+
+  const handleCreateBranch = async (event) => {
+    event.preventDefault();
+    if (!detailOrganization || !isSiteAdmin) return;
+
+    setBranchSaving(true);
+    try {
+      await branchesAPI.create({
+        ...branchForm,
+        organization: detailOrganization.id,
+        status: 'active',
+      });
+      setBranchForm({ name: '', code: '', phone: '', address: '' });
+      setBranchFormOpen(false);
+      const requestId = detailRequestIdRef.current;
+      await Promise.all([
+        loadOrganizationCore(detailOrganization, requestId),
+        loadOrganizationSection(detailOrganization, 'branches', requestId),
+      ]);
+    } catch (err) {
+      console.error('Error creating organization branch:', err);
+      const data = err.response?.data;
+      const message = data
+        ? Object.entries(data).map(([key, value]) => `${key}: ${Array.isArray(value) ? value[0] : value}`).join('\\n')
+        : 'ثبت شعبه ناموفق بود. لطفاً دوباره تلاش کنید.';
+      alert(message);
+    } finally {
+      setBranchSaving(false);
+    }
   };
 
   const closeOrganizationDetails = () => {
@@ -484,8 +519,32 @@ export default function Companies() {
               {detailSectionLoading.subscriptions || detailErrors.subscriptions ? renderSectionFallback('subscriptions') : detailSubscriptions.length ? <ul className="space-y-1">{detailSubscriptions.map((subscription) => <li key={subscription.id} className="flex flex-wrap justify-between gap-2 border-b last:border-0 border-border-base py-2"><span>{subscription.contract_number}</span><span className="text-text-muted">{subscription.status} · {subscription.end_date || '—'}</span></li>)}</ul> : <p className="text-text-muted">قراردادی ثبت نشده است.</p>}
             </div>
             <div className="rounded-lg border border-border-base p-3">
-              <h4 className="font-medium mb-2">شعب شرکت ({detailOrganization.branches_count ?? detailBranches.length}) — نمایش {detailBranches.length} مورد</h4>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <h4 className="font-medium">شعب شرکت ({detailOrganization.branches_count ?? detailBranches.length}) — نمایش {detailBranches.length} مورد</h4>
+                {isSiteAdmin && detailOrganization.status === 'active' && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setBranchFormOpen((open) => !open)}
+                  >
+                    <Plus size={14} />
+                    افزودن شعبه
+                  </Button>
+                )}
+              </div>
               {detailSectionLoading.branches || detailErrors.branches ? renderSectionFallback('branches') : detailBranches.length ? <ul className="space-y-1">{detailBranches.map((branch) => <li key={branch.id} className="flex justify-between gap-2 border-b last:border-0 border-border-base py-1"><span>{branch.name}</span><span className="text-text-muted">{branch.code}</span></li>)}</ul> : <p className="text-text-muted">شعبه‌ای ثبت نشده است.</p>}
+              {branchFormOpen && isSiteAdmin && detailOrganization.status === 'active' && (
+                <form onSubmit={handleCreateBranch} className="mt-4 space-y-3 border-t border-border-base pt-4">
+                  <Input label="نام شعبه" value={branchForm.name} onChange={(event) => setBranchForm((current) => ({ ...current, name: event.target.value }))} required />
+                  <Input label="کد شعبه" value={branchForm.code} onChange={(event) => setBranchForm((current) => ({ ...current, code: event.target.value }))} required />
+                  <Input label="تلفن" value={branchForm.phone} onChange={(event) => setBranchForm((current) => ({ ...current, phone: event.target.value }))} />
+                  <Input label="آدرس" value={branchForm.address} onChange={(event) => setBranchForm((current) => ({ ...current, address: event.target.value }))} />
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="secondary" disabled={branchSaving} onClick={() => setBranchFormOpen(false)}>انصراف</Button>
+                    <Button type="submit" disabled={branchSaving}>{branchSaving ? 'در حال ثبت...' : 'ثبت شعبه'}</Button>
+                  </div>
+                </form>
+              )}
             </div>
             <p className="text-xs text-text-muted">آرشیو شرکت هیچ سابقه‌ای را حذف نمی‌کند؛ برای بازگشت شرکت به چرخه فعال، مدیر سایت می‌تواند آن را از بایگانی بازیابی کند.</p>
           </div>
