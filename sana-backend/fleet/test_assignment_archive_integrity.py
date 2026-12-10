@@ -75,6 +75,7 @@ class FleetAssignmentIntegrityTests(TestCase):
         self.driver.refresh_from_db()
         self.assertIsNotNone(assignment.ended_at)
         self.assertEqual(self.driver.branch_id, self.branch_b.pk)
+        self.assertEqual(assignment.branch_id, self.branch_a.pk)
         self.assertEqual(DriverVehicleAssignment.objects.count(), 1)
 
     def test_vehicle_branch_transfer_is_blocked_until_attached_device_moves(self):
