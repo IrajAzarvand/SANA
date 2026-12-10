@@ -240,6 +240,7 @@ def allocate_payment(payment, mode='automatic', allocations=None, allocation_typ
 def revise_installment_plan(subscription, data, created_by=None):
     """Create a new schedule version containing only the unpaid/revised contract balance."""
     from django.db.models import Sum
+    from .models import SubscriptionPayment
 
     with transaction.atomic():
         locked_subscription = subscription.__class__.objects.select_for_update().get(pk=subscription.pk)
@@ -248,9 +249,24 @@ def revise_installment_plan(subscription, data, created_by=None):
             status='active',
         ).first()
 
-        applied_total = SubscriptionPaymentAllocation.objects.filter(
-            payment__subscription=locked_subscription,
-        ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+        # Lock every receipt before reading its remaining balance. All official
+        # allocation paths lock the receipt first, so this serializes credit
+        # consumption with concurrent payment allocation requests.
+        locked_payments = list(
+            SubscriptionPayment.objects.select_for_update()
+            .filter(subscription=locked_subscription)
+            .order_by('pk')
+        )
+        applied_total = Decimal('0')
+        unallocated_receipts = []
+        for payment in locked_payments:
+            allocated = payment.allocations.aggregate(total=Sum('amount'))['total'] or Decimal('0')
+            if allocated > Decimal(payment.amount):
+                raise ValidationError('مجموع تخصیص‌های یک دریافتی از مبلغ آن بیشتر است')
+            applied_total += allocated
+            available_credit = Decimal(payment.amount) - allocated
+            if available_credit > 0:
+                unallocated_receipts.append((payment, available_credit))
 
         requested_price = data.get('contract_price')
         price_changed = requested_price not in (None, '')
@@ -290,6 +306,28 @@ def revise_installment_plan(subscription, data, created_by=None):
         elif price_changed:
             default_first_due = None
 
+        # Apply existing unallocated receipts to the remaining contract debt
+        # exactly once. The immutable contract_advance allocations consume
+        # this credit, preventing a later schedule revision from subtracting
+        # the same customer credit a second time.
+        credit_to_apply = min(
+            max(outstanding, Decimal('0')),
+            sum((balance for _, balance in unallocated_receipts), Decimal('0')),
+        )
+        remaining_credit_to_apply = credit_to_apply
+        for payment, available_credit in unallocated_receipts:
+            if remaining_credit_to_apply <= 0:
+                break
+            amount = min(available_credit, remaining_credit_to_apply)
+            SubscriptionPaymentAllocation.objects.create(
+                payment=payment,
+                installment=None,
+                allocation_type='contract_advance',
+                amount=amount,
+            )
+            remaining_credit_to_apply -= amount
+        outstanding -= credit_to_apply
+
         if outstanding <= 0:
             if price_changed and current_plan:
                 current_plan.status = 'superseded'
@@ -297,6 +335,11 @@ def revise_installment_plan(subscription, data, created_by=None):
                 current_plan.installments.filter(status='active').update(status='superseded')
                 return None
             if price_changed and not current_plan:
+                return None
+            if credit_to_apply > 0 and current_plan:
+                current_plan.status = 'superseded'
+                current_plan.save(update_fields=['status'])
+                current_plan.installments.filter(status='active').update(status='superseded')
                 return None
             raise ValidationError({'installment_plan': 'مانده قابل تقسیطی برای ایجاد برنامه جدید وجود ندارد'})
 
