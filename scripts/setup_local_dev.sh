@@ -243,7 +243,7 @@ step "نصب وابستگی‌های پنل و بررسی Build"
 
 step "ساخت Traccar 6.16.0 از سورس محلی، اگر موجود باشد"
 if [[ -d "$TRACCAR_ROOT" && -x "$TRACCAR_ROOT/gradlew" ]]; then
-    if grep -Rqs '6.16.0' "$TRACCAR_ROOT/build.gradle" "$TRACCAR_ROOT/build.gradle.kts" 2>/dev/null; then
+    if [[ -f "$TRACCAR_ROOT/build.gradle" ]] && grep -qs '6.16.0' "$TRACCAR_ROOT/build.gradle"; then
         (
             cd "$TRACCAR_ROOT"
             export JAVA_HOME="/usr/lib/jvm/java-21-openjdk-amd64"
