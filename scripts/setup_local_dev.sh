@@ -85,10 +85,18 @@ fi
 "$PYTHON_BIN" -m pip --version
 
 step "بررسی Node.js"
-command -v node >/dev/null 2>&1 || die "Node.js نصب نیست؛ Node.js 22.x را نصب کن."
-command -v npm >/dev/null 2>&1 || die "npm نصب نیست."
+NODE_MAJOR="0"
+if command -v node >/dev/null 2>&1; then
+    NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
+fi
+if [[ "$NODE_MAJOR" != "22" ]]; then
+    echo "Node.js 22.x پیدا نشد؛ نصب نسخه 22 از مخزن رسمی NodeSource..."
+    curl --fail --location --retry 3 https://deb.nodesource.com/setup_22.x | sudo -E bash -
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs
+fi
+command -v npm >/dev/null 2>&1 || die "npm پس از نصب Node.js در دسترس نیست."
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-[[ "$NODE_MAJOR" == "22" ]] || die "Node.js باید 22.x باشد؛ نسخه فعلی: $(node --version)"
+[[ "$NODE_MAJOR" == "22" ]] || die "نصب Node.js 22.x موفق نبود؛ نسخه فعلی: $(node --version)"
 echo "Node: $(node --version) | npm: $(npm --version)"
 
 step "راه‌اندازی PostgreSQL محلی و ایجاد نقش sana_user"
@@ -140,13 +148,22 @@ prepare_venv "$GPS/venv"
 "$GPS/venv/bin/python" -m pip check
 
 step "ساخت فایل‌های محیطی محلی (حفظ سایر کلیدهای موجود)"
-"$PYTHON_BIN" - "$BACKEND/.env" "$GPS/.env" "$DB_NAME" "$DB_USER" "$DB_PASSWORD" <<'PY'
+"$PYTHON_BIN" - "$BACKEND/.env" "$GPS/.env" "$PANEL/.env.development" "$DB_NAME" "$DB_USER" "$DB_PASSWORD" <<'PY'
 from pathlib import Path
 import secrets
 import sys
 
-backend_path, gps_path, db_name, db_user, db_password = sys.argv[1:]
-backend, gps = Path(backend_path), Path(gps_path)
+backend_path, gps_path, panel_path, db_name, db_user, db_password = sys.argv[1:]
+backend, gps, panel = Path(backend_path), Path(gps_path), Path(panel_path)
+
+def read_env(path):
+    result = {}
+    if path.exists():
+        for line in path.read_text().splitlines():
+            key, sep, value = line.partition("=")
+            if sep:
+                result[key.strip()] = value.strip().strip('"').strip("'")
+    return result
 
 def update_env(path, values):
     lines = path.read_text().splitlines() if path.exists() else []
@@ -159,21 +176,20 @@ def update_env(path, values):
     path.write_text("\n".join(kept).rstrip() + "\n")
     path.chmod(0o600)
 
-existing = {}
-if backend.exists():
-    for line in backend.read_text().splitlines():
-        key, sep, value = line.partition("=")
-        if sep:
-            existing[key.strip()] = value.strip().strip('"').strip("'")
+backend_existing, gps_existing = read_env(backend), read_env(gps)
+traccar_user = backend_existing.get("TRACCAR_API_USERNAME") or gps_existing.get("SANA_GPS_TRACCAR_API_USERNAME", "")
+traccar_password = backend_existing.get("TRACCAR_API_PASSWORD") or gps_existing.get("SANA_GPS_TRACCAR_API_PASSWORD", "")
 
 update_env(backend, {
-    "SECRET_KEY": existing.get("SECRET_KEY") or secrets.token_urlsafe(64),
+    "SECRET_KEY": backend_existing.get("SECRET_KEY") or secrets.token_urlsafe(64),
     "DEBUG": "True",
     "ALLOWED_HOSTS": "localhost,127.0.0.1",
     "DB_NAME": db_name, "DB_USER": db_user, "DB_PASSWORD": db_password,
     "DB_HOST": "127.0.0.1", "DB_PORT": "5432",
     "CORS_ALLOWED_ORIGINS": "http://localhost:5173,http://127.0.0.1:5173",
     "TRACCAR_API_URL": "http://127.0.0.1:8082/api",
+    "TRACCAR_API_USERNAME": traccar_user,
+    "TRACCAR_API_PASSWORD": traccar_password,
     "SECURE_SSL_REDIRECT": "False",
     "SESSION_COOKIE_SECURE": "False",
     "CSRF_COOKIE_SECURE": "False",
@@ -185,7 +201,10 @@ update_env(gps, {
     "SANA_GPS_DB_USER": db_user,
     "SANA_GPS_DB_PASSWORD": db_password,
     "SANA_GPS_TRACCAR_API_URL": "http://127.0.0.1:8082/api",
+    "SANA_GPS_TRACCAR_API_USERNAME": traccar_user,
+    "SANA_GPS_TRACCAR_API_PASSWORD": traccar_password,
 })
+update_env(panel, {"VITE_API_URL": "http://127.0.0.1:8000/api"})
 print("Local env files updated; secret values were not printed.")
 PY
 
