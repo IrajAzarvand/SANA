@@ -163,6 +163,27 @@ export default function Vehicles() {
       }
 
       if (editingVehicle) {
+        if (String(form.branch || '') !== String(editingVehicle.branch || '')) {
+          let activeAssignments;
+          try {
+            activeAssignments = await fetchAllPages(
+              driverVehicleAssignmentsAPI.list,
+              { vehicle: editingVehicle.id, active: 'true' },
+            );
+          } catch {
+            alert('بررسی وضعیت تخصیص خودرو ناموفق بود؛ برای جلوگیری از انتقال ناایمن، عملیات انجام نشد.');
+            return;
+          }
+          if (activeAssignments.length > 0) {
+            const assignment = activeAssignments[0];
+            const approved = confirm(
+              `این خودرو هنوز به راننده «${assignment.driver_name || 'نامشخص'}» تخصیص دارد.\n` +
+              'با تأیید، تخصیص فعلی با حفظ سابقه پایان می‌یابد و خودرو به شعبه مقصد منتقل می‌شود. ادامه می‌دهید؟',
+            );
+            if (!approved) return;
+            payload.release_active_assignment = true;
+          }
+        }
         await vehiclesAPI.update(editingVehicle.id, payload);
       } else {
         await vehiclesAPI.create(payload);
