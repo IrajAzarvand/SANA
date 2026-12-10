@@ -143,13 +143,14 @@ export default function Vehicles() {
   };
 
   const handleDelete = async (id) => {
-    if (!confirm('آیا از حذف این خودرو اطمینان دارید؟')) return;
+    if (!confirm('خودرو بایگانی شود؟ سوابق آن حفظ می‌شود و تا زمان بازیابی در فهرست عادی نمایش داده نخواهد شد.')) return;
     try {
       await vehiclesAPI.delete(id);
       refetch();
     } catch (err) {
-      console.error('Error deleting vehicle:', err);
-      alert('خطا در حذف خودرو');
+      console.error('Error archiving vehicle:', err);
+      const detail = err.response?.data?.detail;
+      alert(detail || 'خطا در بایگانی خودرو');
     }
   };
 
@@ -164,10 +165,10 @@ export default function Vehicles() {
       });
     }
 
-    // حذف برای شرکت و شعبه هم مجاز (چون خودشون خودرو رو خریدن)
+    // بایگانی برای مدیر شرکت و ادمین سایت مجاز است.
     if (isSiteAdmin || isMainUser) {
       items.push({
-        label: 'حذف',
+        label: 'بایگانی',
         icon: Trash2,
         variant: 'danger',
         onClick: () => handleDelete(vehicle.id),
