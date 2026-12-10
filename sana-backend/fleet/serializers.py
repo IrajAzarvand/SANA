@@ -1115,18 +1115,19 @@ class DriverVehicleAssignmentSerializer(serializers.ModelSerializer):
     vehicle_plate = serializers.CharField(source='vehicle.plate', read_only=True)
     driver_branch_name = serializers.CharField(source='driver.branch.name', read_only=True)
     vehicle_branch_name = serializers.CharField(source='vehicle.branch.name', read_only=True)
+    assignment_branch_name = serializers.CharField(source='branch.name', read_only=True, allow_null=True)
 
     class Meta:
         model = DriverVehicleAssignment
         fields = [
             'id', 'driver', 'driver_name',
             'vehicle', 'vehicle_plate',
-            'driver_branch_name', 'vehicle_branch_name',
+            'driver_branch_name', 'vehicle_branch_name', 'assignment_branch_name',
             'started_at', 'ended_at', 'created_at',
         ]
         read_only_fields = [
             'id', 'driver_name', 'vehicle_plate',
-            'driver_branch_name', 'vehicle_branch_name', 'created_at',
+            'driver_branch_name', 'vehicle_branch_name', 'assignment_branch_name', 'created_at',
         ]
 
     def get_driver_name(self, obj):
