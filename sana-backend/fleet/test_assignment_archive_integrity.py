@@ -1,0 +1,85 @@
+from datetime import timedelta
+
+from django.db import IntegrityError, transaction
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from accounts.models import User
+from fleet.models import Device, Driver, DriverVehicleAssignment, Vehicle
+from organizations.models import Branch, Organization
+
+
+class FleetAssignmentIntegrityTests(TestCase):
+    def setUp(self):
+        self.org = Organization.objects.create(name='Fleet Integrity Org', code='FLEET-INT-ORG')
+        self.branch_a = Branch.objects.create(organization=self.org, name='Branch A', code='FLEET-INT-A')
+        self.branch_b = Branch.objects.create(organization=self.org, name='Branch B', code='FLEET-INT-B')
+        self.driver = Driver.objects.create(organization=self.org, branch=self.branch_a, first_name='Test', last_name='Driver', mobile='09121110001')
+        self.vehicle = Vehicle.objects.create(organization=self.org, branch=self.branch_a, plate='11الف111')
+        self.vehicle_2 = Vehicle.objects.create(organization=self.org, branch=self.branch_a, plate='22ب222')
+        self.main_user = User.objects.create_user(username='fleet-integrity-main', password='test-password', account_type='organization', role='main_user', organization=self.org)
+        self.client = APIClient()
+        self.client.force_authenticate(self.main_user)
+
+    def assignment(self, *, driver=None, vehicle=None, started_at=None, ended_at=None):
+        return DriverVehicleAssignment(driver=driver or self.driver, vehicle=vehicle or self.vehicle, started_at=started_at or timezone.now() - timedelta(hours=1), ended_at=ended_at)
+
+    def test_driver_and_vehicle_must_have_exactly_the_same_branch(self):
+        self.driver.branch = None
+        self.driver.save(update_fields=['branch'])
+        with self.assertRaises(DjangoValidationError):
+            self.assignment().full_clean()
+
+    def test_one_driver_cannot_have_two_open_assignments(self):
+        self.assignment().save()
+        with self.assertRaises(DjangoValidationError):
+            self.assignment(vehicle=self.vehicle_2).full_clean()
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                DriverVehicleAssignment.objects.create(driver=self.driver, vehicle=self.vehicle_2, started_at=timezone.now() - timedelta(minutes=10))
+
+    def test_one_vehicle_cannot_have_two_open_drivers(self):
+        self.assignment().save()
+        other = Driver.objects.create(organization=self.org, branch=self.branch_a, first_name='Other', last_name='Driver', mobile='09121110002')
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                DriverVehicleAssignment.objects.create(driver=other, vehicle=self.vehicle, started_at=timezone.now() - timedelta(minutes=5))
+
+    def test_driver_branch_transfer_closes_assignment_and_preserves_history(self):
+        assignment = self.assignment()
+        assignment.save()
+        response = self.client.patch(f'/api/drivers/{self.driver.pk}/', {'branch': self.branch_b.pk}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        assignment.refresh_from_db()
+        self.driver.refresh_from_db()
+        self.assertIsNotNone(assignment.ended_at)
+        self.assertEqual(self.driver.branch_id, self.branch_b.pk)
+        self.assertEqual(DriverVehicleAssignment.objects.count(), 1)
+
+    def test_vehicle_branch_transfer_is_blocked_until_attached_device_moves(self):
+        Device.objects.create(imei='860000000009991', organization=self.org, branch=self.branch_a, vehicle=self.vehicle, management_status='installed')
+        response = self.client.patch(f'/api/vehicles/{self.vehicle.pk}/', {'branch': self.branch_b.pk}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.branch_id, self.branch_a.pk)
+
+    def test_archiving_driver_closes_assignment_without_deleting_it(self):
+        assignment = self.assignment()
+        assignment.save()
+        response = self.client.delete(f'/api/drivers/{self.driver.pk}/')
+        self.assertEqual(response.status_code, 204, response.data)
+        self.driver.refresh_from_db()
+        assignment.refresh_from_db()
+        self.assertTrue(self.driver.is_archived)
+        self.assertIsNotNone(assignment.ended_at)
+        self.assertEqual(DriverVehicleAssignment.objects.count(), 1)
+        self.assertFalse(Driver.objects.filter(pk=self.driver.pk).exists())
+
+    def test_archiving_vehicle_is_blocked_while_a_device_is_attached(self):
+        Device.objects.create(imei='860000000009992', organization=self.org, branch=self.branch_a, vehicle=self.vehicle, management_status='installed')
+        response = self.client.delete(f'/api/vehicles/{self.vehicle.pk}/')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.vehicle.refresh_from_db()
+        self.assertFalse(self.vehicle.is_archived)

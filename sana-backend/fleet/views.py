@@ -11,6 +11,7 @@ from django.db.models.functions import Concat, Lower
 from rest_framework import viewsets, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.throttling import ScopedRateThrottle
 
@@ -167,6 +168,8 @@ class VehicleViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         qs = Vehicle.objects.select_related('vehicle_type', 'organization', 'branch', 'owner_user')
+        if not (user.is_site_admin and self.request.query_params.get('include_archived') == 'true'):
+            qs = qs.filter(is_archived=False)
 
         if user.is_site_admin:
             pass
@@ -200,7 +203,52 @@ class VehicleViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action in ['create', 'update', 'partial_update', 'destroy']:
             return [IsMainUserOrSiteAdmin()]
+        if self.action == 'restore':
+            return [IsSiteAdmin()]
         return super().get_permissions()
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        vehicle = Vehicle.objects.select_for_update().get(pk=serializer.instance.pk)
+        target_branch = serializer.validated_data.get('branch', vehicle.branch)
+        target_branch_id = target_branch.pk if target_branch else None
+        if target_branch_id != vehicle.branch_id:
+            if target_branch and target_branch.organization_id != vehicle.organization_id:
+                raise ValidationError({'branch': 'شعبه مقصد متعلق به سازمان خودرو نیست.'})
+            attached_devices = Device.objects.select_for_update().filter(vehicle=vehicle)
+            if attached_devices.exclude(branch_id=target_branch_id).exists():
+                raise ValidationError({'branch': 'ابتدا دستگاه GPS متصل را از طریق عملیات رسمی به شعبه مقصد منتقل کنید؛ سپس خودرو را منتقل کنید.'})
+            now = timezone.now()
+            active = DriverVehicleAssignment.objects.select_for_update().filter(vehicle=vehicle, ended_at__isnull=True)
+            if active.filter(started_at__gt=now).exists():
+                raise ValidationError({'branch': 'برای انتقال خودرو ابتدا تخصیص زمان‌بندی‌شده راننده را تعیین تکلیف کنید.'})
+            active.update(ended_at=now)
+        serializer.save()
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        vehicle = Vehicle.objects.select_for_update().get(pk=instance.pk)
+        if Device.objects.filter(vehicle=vehicle).exists():
+            raise ValidationError('ابتدا دستگاه GPS متصل را از خودرو جدا یا به خودروی دیگری منتقل کنید؛ سپس خودرو را بایگانی کنید.')
+        now = timezone.now()
+        active = DriverVehicleAssignment.objects.select_for_update().filter(vehicle=vehicle, ended_at__isnull=True)
+        if active.filter(started_at__gt=now).exists():
+            raise ValidationError('خودرو دارای تخصیص راننده زمان‌بندی‌شده است؛ ابتدا آن را تعیین تکلیف کنید.')
+        active.update(ended_at=now)
+        vehicle.is_archived = True
+        vehicle.archived_at = now
+        vehicle.archived_by = self.request.user
+        vehicle.save(update_fields=['is_archived', 'archived_at', 'archived_by', 'updated_at'])
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def restore(self, request, pk=None):
+        vehicle = Vehicle.objects.select_for_update().get(pk=pk)
+        vehicle.is_archived = False
+        vehicle.archived_at = None
+        vehicle.archived_by = None
+        vehicle.save(update_fields=['is_archived', 'archived_at', 'archived_by', 'updated_at'])
+        return Response(self.get_serializer(vehicle).data)
 
 
 class DeviceModelViewSet(viewsets.ReadOnlyModelViewSet):
@@ -271,6 +319,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
             'device_model', 'organization', 'branch', 'vehicle', 'owner_user',
             'current_holder_organization', 'current_holder_user',
         )
+        if not (user.is_site_admin and self.request.query_params.get('include_archived') == 'true'):
+            qs = qs.filter(is_archived=False)
 
         if not user.is_site_admin and user.organization_id and user.organization.status == 'archived':
             return qs.none()
@@ -1920,28 +1970,40 @@ class DeviceViewSet(viewsets.ModelViewSet):
         }, status=201)
 
     def get_permissions(self):
-        if self.action in ['create', 'update', 'partial_update', 'destroy']:
+        if self.action in ['create', 'update', 'partial_update', 'destroy', 'restore']:
             return [IsSiteAdmin()]
         return super().get_permissions()
 
     def destroy(self, request, *args, **kwargs):
-        """Permanently delete a device after explicit IMEI confirmation."""
+        """Archive the device without deleting contract or lifecycle history."""
         instance = self.get_object()
-        confirmed_imei = request.data.get('confirm_imei')
-        if confirmed_imei != instance.imei:
-            return Response(
-                {'detail': 'برای حذف دستگاه، IMEI را دقیقاً در confirm_imei ارسال کن.'},
-                status=400,
-            )
+        if request.data.get('confirm_imei') != instance.imei:
+            return Response({'detail': 'برای بایگانی دستگاه، IMEI را دقیقاً در confirm_imei ارسال کنید.'}, status=400)
         with transaction.atomic():
-            # GPS raw telemetry is owned by Traccar; SANA has no GPS purge function.
-            # Remove operations referencing this device before deleting the fleet record.
-            DeviceOperation.objects.filter(
-                Q(device=instance) | Q(replacement_device=instance)
-            ).delete()
-            instance.delete()
-
+            device = Device.objects.select_for_update().get(pk=instance.pk)
+            if not device.is_archived:
+                if device.active_subscription_link or device.management_status not in {'warehouse', 'unusable', 'disposed'}:
+                    from .device_operations import execute_device_operation
+                    execute_device_operation(
+                        device=device, operation_type='retire', performed_by=request.user,
+                        reason='other', description='دستگاه پیش از بایگانی از چرخه استفاده خارج شد.',
+                    )
+                    device.refresh_from_db()
+                device.is_archived = True
+                device.archived_at = timezone.now()
+                device.archived_by = request.user
+                device.save(update_fields=['is_archived', 'archived_at', 'archived_by', 'updated_at'])
         return Response(status=204)
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def restore(self, request, pk=None):
+        device = Device.objects.select_for_update().get(pk=pk)
+        device.is_archived = False
+        device.archived_at = None
+        device.archived_by = None
+        device.save(update_fields=['is_archived', 'archived_at', 'archived_by', 'updated_at'])
+        return Response(self.get_serializer(device).data)
 
 
 class DriverViewSet(viewsets.ModelViewSet):
@@ -1955,11 +2017,15 @@ class DriverViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action in ['create', 'update', 'partial_update', 'destroy']:
             return [IsMainUserOrSiteAdmin()]
+        if self.action == 'restore':
+            return [IsSiteAdmin()]
         return super().get_permissions()
 
     def get_queryset(self):
         user = self.request.user
         qs = Driver.objects.select_related('organization', 'branch')
+        if not (user.is_site_admin and self.request.query_params.get('include_archived') == 'true'):
+            qs = qs.filter(is_archived=False)
 
         if user.is_site_admin:
             pass
@@ -1984,9 +2050,46 @@ class DriverViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         user = self.request.user
         if not user.is_site_admin and user.organization and user.organization.status == 'archived':
-            from rest_framework.exceptions import ValidationError
             raise ValidationError('شرکت بایگانی شده و امکان ثبت راننده جدید ندارد.')
         serializer.save()
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        driver = Driver.objects.select_for_update().get(pk=serializer.instance.pk)
+        target_branch = serializer.validated_data.get('branch', driver.branch)
+        target_branch_id = target_branch.pk if target_branch else None
+        if target_branch_id != driver.branch_id:
+            if target_branch and target_branch.organization_id != driver.organization_id:
+                raise ValidationError({'branch': 'شعبه مقصد متعلق به سازمان راننده نیست.'})
+            now = timezone.now()
+            active = DriverVehicleAssignment.objects.select_for_update().filter(driver=driver, ended_at__isnull=True)
+            if active.filter(started_at__gt=now).exists():
+                raise ValidationError({'branch': 'راننده دارای تخصیص زمان‌بندی‌شده است؛ ابتدا آن را تعیین تکلیف کنید.'})
+            active.update(ended_at=now)
+        serializer.save()
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        driver = Driver.objects.select_for_update().get(pk=instance.pk)
+        now = timezone.now()
+        active = DriverVehicleAssignment.objects.select_for_update().filter(driver=driver, ended_at__isnull=True)
+        if active.filter(started_at__gt=now).exists():
+            raise ValidationError('راننده دارای تخصیص زمان‌بندی‌شده است؛ ابتدا آن را تعیین تکلیف کنید.')
+        active.update(ended_at=now)
+        driver.is_archived = True
+        driver.archived_at = now
+        driver.archived_by = self.request.user
+        driver.save(update_fields=['is_archived', 'archived_at', 'archived_by', 'updated_at'])
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def restore(self, request, pk=None):
+        driver = Driver.objects.select_for_update().get(pk=pk)
+        driver.is_archived = False
+        driver.archived_at = None
+        driver.archived_by = None
+        driver.save(update_fields=['is_archived', 'archived_at', 'archived_by', 'updated_at'])
+        return Response(self.get_serializer(driver).data)
 
 class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
     """تاریخچه و مدیریت تخصیص راننده به خودرو."""
@@ -2038,16 +2141,47 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
         return super().get_permissions()
 
 
+    @transaction.atomic
     def perform_create(self, serializer):
-        driver = serializer.validated_data.get('driver')
-        vehicle = serializer.validated_data.get('vehicle')
-        if not self.request.user.is_site_admin and (
-            (driver and driver.organization.status == 'archived')
-            or (vehicle and vehicle.organization_id and vehicle.organization.status == 'archived')
-        ):
-            from rest_framework.exceptions import ValidationError
+        driver = Driver.objects.select_for_update().get(pk=serializer.validated_data['driver'].pk)
+        vehicle = Vehicle.objects.select_for_update().get(pk=serializer.validated_data['vehicle'].pk)
+        if driver.is_archived or vehicle.is_archived:
+            raise ValidationError('راننده یا خودرو بایگانی شده و امکان تخصیص ندارد.')
+        if driver.branch_id != vehicle.branch_id:
+            raise ValidationError({'vehicle': 'راننده و خودرو باید دقیقاً در یک شعبه باشند.'})
+        if not self.request.user.is_site_admin and (driver.organization.status == 'archived' or (vehicle.organization_id and vehicle.organization.status == 'archived')):
             raise ValidationError('شرکت بایگانی شده و امکان ثبت تخصیص جدید ندارد.')
+        start = serializer.validated_data['started_at']
+        end = serializer.validated_data.get('ended_at')
+        conflicts = DriverVehicleAssignment.objects.filter(Q(driver=driver) | Q(vehicle=vehicle))
+        conflicts = conflicts.filter(started_at__lt=end).filter(Q(ended_at__isnull=True) | Q(ended_at__gt=start)) if end else conflicts.filter(Q(ended_at__isnull=True) | Q(ended_at__gt=start))
+        if conflicts.exists():
+            raise ValidationError('راننده یا خودرو در این بازه زمانی به تخصیص دیگری متصل است.')
         serializer.save()
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        assignment = DriverVehicleAssignment.objects.select_for_update().get(pk=serializer.instance.pk)
+        Driver.objects.select_for_update().get(pk=assignment.driver_id)
+        Vehicle.objects.select_for_update().get(pk=assignment.vehicle_id)
+        start = assignment.started_at
+        end = serializer.validated_data.get('ended_at', assignment.ended_at)
+        conflicts = DriverVehicleAssignment.objects.filter(Q(driver_id=assignment.driver_id) | Q(vehicle_id=assignment.vehicle_id)).exclude(pk=assignment.pk)
+        conflicts = conflicts.filter(started_at__lt=end).filter(Q(ended_at__isnull=True) | Q(ended_at__gt=start)) if end else conflicts.filter(Q(ended_at__isnull=True) | Q(ended_at__gt=start))
+        if conflicts.exists():
+            raise ValidationError('راننده یا خودرو در این بازه زمانی به تخصیص دیگری متصل است.')
+        serializer.save()
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        assignment = DriverVehicleAssignment.objects.select_for_update().get(pk=instance.pk)
+        if assignment.ended_at is not None:
+            return
+        now = timezone.now()
+        if assignment.started_at > now:
+            raise ValidationError('تخصیص هنوز شروع نشده است؛ آن را از مسیر لغو تخصیص زمان‌بندی‌شده تعیین تکلیف کنید.')
+        assignment.ended_at = now
+        assignment.save(update_fields=['ended_at'])
 
 class DeviceLifecycleEventViewSet(viewsets.ModelViewSet):
     """تاریخچه داخلی چرخه عمر دستگاه؛ فقط برای ادمین سایت."""

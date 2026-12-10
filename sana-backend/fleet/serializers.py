@@ -222,6 +222,13 @@ class VehicleTypeSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         request = self.context.get('request')
         user = request.user if request else None
+        organization = attrs.get('organization', getattr(self.instance, 'organization', None))
+        branch = attrs.get('branch', getattr(self.instance, 'branch', None))
+        owner = attrs.get('owner_user', getattr(self.instance, 'owner_user', None))
+        if branch and organization and branch.organization_id != organization.pk:
+            raise serializers.ValidationError({'branch': 'شعبه باید متعلق به سازمان مالک خودرو باشد.'})
+        if branch and owner:
+            raise serializers.ValidationError({'branch': 'خودروی شخصی نمی‌تواند به شعبه سازمانی متصل باشد.'})
         if user and user.is_main_user:
             organization = attrs.get('organization', getattr(self.instance, 'organization', None))
             if organization and organization.pk != user.organization_id:
@@ -250,10 +257,10 @@ class VehicleSerializer(serializers.ModelSerializer):
             'organization', 'organization_name',
             'owner_user', 'owner_name',
             'branch', 'branch_name',
-            'device_imei',
+            'device_imei', 'is_archived', 'archived_at',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'is_archived', 'archived_at', 'created_at', 'updated_at']
         extra_kwargs = {
             'organization': {'required': False, 'allow_null': True},
             'owner_user': {'required': False, 'allow_null': True},
@@ -396,10 +403,10 @@ class DeviceSerializer(serializers.ModelSerializer):
             'sim_number',
             'management_status',
             'data_active',
-            'installed_at',
+            'installed_at', 'is_archived', 'archived_at',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at', 'protocol']
+        read_only_fields = ['id', 'is_archived', 'archived_at', 'created_at', 'updated_at', 'protocol']
         extra_kwargs = {
             'organization': {'required': False, 'allow_null': True},
             'owner_user': {'required': False, 'allow_null': True},
@@ -1035,10 +1042,10 @@ class DriverSerializer(serializers.ModelSerializer):
             'personnel_code', 'position',
             'license_number', 'license_type', 'license_expiry',
             'organization', 'organization_name',
-            'branch', 'branch_name',
+            'branch', 'branch_name', 'is_archived', 'archived_at',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'organization', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'organization', 'is_archived', 'archived_at', 'created_at', 'updated_at']
         extra_kwargs = {
             'organization': {'required': False, 'allow_null': True},
         }
@@ -1058,6 +1065,9 @@ class DriverSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('حساب شما به سازمان معتبری متصل نیست.')
 
         branch = attrs.get('branch', getattr(self.instance, 'branch', None))
+        organization = attrs.get('organization', getattr(self.instance, 'organization', None))
+        if branch and organization and branch.organization_id != organization.pk:
+            raise serializers.ValidationError({'branch': 'شعبه باید متعلق به سازمان راننده باشد.'})
         if user.is_branch_manager:
             if not user.branch_id:
                 raise serializers.ValidationError('حساب مدیر شعبه به شعبه معتبری متصل نیست.')
@@ -1125,13 +1135,17 @@ class DriverVehicleAssignmentSerializer(serializers.ModelSerializer):
             if user.is_branch_manager and vehicle.branch_id and vehicle.branch_id != user.branch_id:
                 raise serializers.ValidationError({'vehicle': 'شما فقط می‌توانید خودروهای شعبه خود را مدیریت کنید.'})
 
-        if driver.branch_id and vehicle.branch_id and driver.branch_id != vehicle.branch_id:
-            raise serializers.ValidationError({'vehicle': 'شعبه راننده و خودرو باید یکسان باشد.'})
+        if driver.branch_id != vehicle.branch_id:
+            raise serializers.ValidationError({'vehicle': 'راننده و خودرو باید دقیقاً در یک شعبه باشند؛ هر دو باید بدون شعبه یا در یک شعبه باشند.'})
+        if driver.is_archived or vehicle.is_archived:
+            raise serializers.ValidationError({'driver': 'راننده یا خودرو بایگانی شده و امکان تخصیص ندارد.'})
+        if self.instance and (driver.pk != self.instance.driver_id or vehicle.pk != self.instance.vehicle_id or started_at != self.instance.started_at):
+            raise serializers.ValidationError('برای تغییر راننده یا خودرو، تخصیص قبلی را خاتمه دهید و تخصیص جدید ثبت کنید.')
 
         if ended_at and ended_at <= started_at:
             raise serializers.ValidationError({'ended_at': 'پایان تخصیص باید بعد از شروع تخصیص باشد.'})
 
-        overlap = DriverVehicleAssignment.objects.filter(vehicle=vehicle)
+        overlap = DriverVehicleAssignment.objects.filter(Q(driver=driver) | Q(vehicle=vehicle))
         if ended_at:
             overlap = overlap.filter(
                 started_at__lt=ended_at,
@@ -1145,7 +1159,7 @@ class DriverVehicleAssignmentSerializer(serializers.ModelSerializer):
         if self.instance:
             overlap = overlap.exclude(pk=self.instance.pk)
         if overlap.exists():
-            raise serializers.ValidationError({'vehicle': 'این بازه زمانی با تخصیص دیگری به این خودرو تداخل دارد.'})
+            raise serializers.ValidationError({'vehicle': 'راننده یا خودرو در این بازه زمانی به تخصیص دیگری متصل است.'})
 
         return attrs
 

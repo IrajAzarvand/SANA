@@ -50,6 +50,10 @@ class Vehicle(models.Model):
         verbose_name='شعبه'
     )
 
+    is_archived = models.BooleanField(default=False, db_index=True, verbose_name='بایگانی شده')
+    archived_at = models.DateTimeField(null=True, blank=True, verbose_name='تاریخ بایگانی')
+    archived_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='archived_vehicles', verbose_name='بایگانی‌کننده')
+
     # اطلاعات خودرو
     plate = models.CharField(max_length=20, verbose_name='پلاک')
     vehicle_type = models.ForeignKey(
@@ -194,6 +198,9 @@ class Device(models.Model):
     )
 
     installed_at = models.DateField(null=True, blank=True, verbose_name='تاریخ نصب')
+    is_archived = models.BooleanField(default=False, db_index=True, verbose_name='بایگانی شده')
+    archived_at = models.DateTimeField(null=True, blank=True, verbose_name='تاریخ بایگانی')
+    archived_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='archived_devices', verbose_name='بایگانی‌کننده')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -549,6 +556,10 @@ class Driver(models.Model):
         verbose_name='شعبه'
     )
 
+    is_archived = models.BooleanField(default=False, db_index=True, verbose_name='بایگانی شده')
+    archived_at = models.DateTimeField(null=True, blank=True, verbose_name='تاریخ بایگانی')
+    archived_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='archived_drivers', verbose_name='بایگانی‌کننده')
+
     # اطلاعات هویتی
     first_name = models.CharField(max_length=100, verbose_name='نام')
     last_name = models.CharField(max_length=100, verbose_name='نام خانوادگی')
@@ -602,6 +613,11 @@ class DriverVehicleAssignment(models.Model):
             models.Index(fields=['driver', 'started_at', 'ended_at']),
             models.Index(fields=['vehicle', 'started_at', 'ended_at']),
         ]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(ended_at__isnull=True) | models.Q(ended_at__gt=models.F('started_at')), name='driver_assignment_valid_dates'),
+            models.UniqueConstraint(fields=['driver'], condition=models.Q(ended_at__isnull=True), name='driver_one_open_assignment'),
+            models.UniqueConstraint(fields=['vehicle'], condition=models.Q(ended_at__isnull=True), name='vehicle_one_open_assignment'),
+        ]
 
     def clean(self):
         from django.core.exceptions import ValidationError
@@ -612,11 +628,11 @@ class DriverVehicleAssignment(models.Model):
         if self.driver.organization_id != self.vehicle.organization_id:
             raise ValidationError({'vehicle': 'راننده و خودرو باید متعلق به یک سازمان باشند.'})
 
-        if self.driver.branch_id and self.vehicle.branch_id and self.driver.branch_id != self.vehicle.branch_id:
-            raise ValidationError({'vehicle': 'شعبه راننده و خودرو باید یکسان باشد.'})
+        if self.driver.branch_id != self.vehicle.branch_id:
+            raise ValidationError({'vehicle': 'راننده و خودرو باید دقیقاً در یک شعبه باشند؛ هر دو باید بدون شعبه یا در یک شعبه باشند.'})
 
         overlap = DriverVehicleAssignment.objects.filter(
-            vehicle=self.vehicle,
+            models.Q(driver=self.driver) | models.Q(vehicle=self.vehicle),
         ).exclude(pk=self.pk)
 
         if self.ended_at:
@@ -630,7 +646,7 @@ class DriverVehicleAssignment(models.Model):
                 models.Q(ended_at__isnull=True) | models.Q(ended_at__gt=self.started_at)
             )
         if overlap.exists():
-            raise ValidationError({'vehicle': 'این بازه زمانی با تخصیص دیگری به این خودرو تداخل دارد.'})
+            raise ValidationError({'vehicle': 'راننده یا خودرو در این بازه زمانی به تخصیص دیگری متصل است.'})
 
     def __str__(self):
         return f'{self.driver} → {self.vehicle}'

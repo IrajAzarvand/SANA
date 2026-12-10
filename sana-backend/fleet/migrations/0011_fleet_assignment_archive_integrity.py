@@ -1,0 +1,41 @@
+from django.conf import settings
+from django.db import migrations, models
+from django.db.models import Count, F
+
+
+def validate_assignment_integrity(apps, schema_editor):
+    Assignment = apps.get_model('fleet', 'DriverVehicleAssignment')
+    db = schema_editor.connection.alias
+    duplicate_drivers = Assignment.objects.using(db).filter(ended_at__isnull=True).values('driver_id').annotate(total=Count('id')).filter(total__gt=1).count()
+    duplicate_vehicles = Assignment.objects.using(db).filter(ended_at__isnull=True).values('vehicle_id').annotate(total=Count('id')).filter(total__gt=1).count()
+    branch_mismatches = Assignment.objects.using(db).exclude(driver__branch_id=F('vehicle__branch_id')).count()
+    if duplicate_drivers or duplicate_vehicles or branch_mismatches:
+        raise RuntimeError(
+            'Fleet assignment integrity migration blocked: '
+            f'{duplicate_drivers} drivers and {duplicate_vehicles} vehicles have multiple open assignments; '
+            f'{branch_mismatches} assignments have different driver/vehicle branches. '
+            'Resolve these records and retry; no history is changed automatically.'
+        )
+
+
+class Migration(migrations.Migration):
+    dependencies = [
+        ('fleet', '0010_device_replacement_returned_at'),
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+    ]
+
+    operations = [
+        migrations.AddField(model_name='vehicle', name='is_archived', field=models.BooleanField(db_index=True, default=False, verbose_name='بایگانی شده')),
+        migrations.AddField(model_name='vehicle', name='archived_at', field=models.DateTimeField(blank=True, null=True, verbose_name='تاریخ بایگانی')),
+        migrations.AddField(model_name='vehicle', name='archived_by', field=models.ForeignKey(blank=True, null=True, on_delete=models.SET_NULL, related_name='archived_vehicles', to=settings.AUTH_USER_MODEL, verbose_name='بایگانی‌کننده')),
+        migrations.AddField(model_name='driver', name='is_archived', field=models.BooleanField(db_index=True, default=False, verbose_name='بایگانی شده')),
+        migrations.AddField(model_name='driver', name='archived_at', field=models.DateTimeField(blank=True, null=True, verbose_name='تاریخ بایگانی')),
+        migrations.AddField(model_name='driver', name='archived_by', field=models.ForeignKey(blank=True, null=True, on_delete=models.SET_NULL, related_name='archived_drivers', to=settings.AUTH_USER_MODEL, verbose_name='بایگانی‌کننده')),
+        migrations.AddField(model_name='device', name='is_archived', field=models.BooleanField(db_index=True, default=False, verbose_name='بایگانی شده')),
+        migrations.AddField(model_name='device', name='archived_at', field=models.DateTimeField(blank=True, null=True, verbose_name='تاریخ بایگانی')),
+        migrations.AddField(model_name='device', name='archived_by', field=models.ForeignKey(blank=True, null=True, on_delete=models.SET_NULL, related_name='archived_devices', to=settings.AUTH_USER_MODEL, verbose_name='بایگانی‌کننده')),
+        migrations.RunPython(validate_assignment_integrity, migrations.RunPython.noop),
+        migrations.AddConstraint(model_name='driv ervehicleassignment'.replace(' ', ''), constraint=models.CheckConstraint(condition=models.Q(ended_at__isnull=True) | models.Q(ended_at__gt=F('started_at')), name='driver_assignment_valid_dates')),
+        migrations.AddConstraint(model_name='drivervehicleassignment', constraint=models.UniqueConstraint(condition=models.Q(ended_at__isnull=True), fields=('driver',), name='driver_one_open_assignment')),
+        migrations.AddConstraint(model_name='drivervehicleassignment', constraint=models.UniqueConstraint(condition=models.Q(ended_at__isnull=True), fields=('vehicle',), name='vehicle_one_open_assignment')),
+    ]
