@@ -2685,8 +2685,8 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
                 vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
                 if vehicle.is_archived:
                     raise ValidationError({'vehicle': 'خودروی بایگانی‌شده قابل تخصیص راننده نیست.'})
-            if driver.branch_id != vehicle.branch_id:
-                raise ValidationError({'vehicle': 'راننده و خودرو باید دقیقاً متعلق به یک شعبه باشند.'})
+            if not driver.branch_id or not vehicle.branch_id or driver.branch_id != vehicle.branch_id:
+                raise ValidationError({'vehicle': 'ابتدا راننده و خودرو را به یک شعبه فعال مشترک متصل کنید؛ تخصیص بدون شعبه مشترک مجاز نیست.'})
             self._validate_assignment_conflicts(
                 driver, vehicle,
                 serializer.validated_data['started_at'],
