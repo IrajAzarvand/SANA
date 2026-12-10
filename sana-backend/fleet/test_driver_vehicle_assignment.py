@@ -676,3 +676,32 @@ class DriverVehicleAssignmentApiTests(TestCase):
         device.refresh_from_db()
         self.assertEqual(self.vehicle.branch_id, self.branch.pk)
         self.assertEqual(device.branch_id, self.branch.pk)
+
+    def test_legacy_branchless_active_assignment_can_still_be_closed(self):
+        branchless_driver = Driver.objects.create(
+            organization=self.organization,
+            first_name='راننده',
+            last_name='قدیمی',
+            mobile='09120000329',
+        )
+        branchless_vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            plate='۳۳الف۳۳۳',
+        )
+        assignment = DriverVehicleAssignment.objects.create(
+            driver=branchless_driver,
+            vehicle=branchless_vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+        ended_at = timezone.now()
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/driver-vehicle-assignments/{assignment.pk}/',
+            {'ended_at': ended_at.isoformat()},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.ended_at, ended_at)
