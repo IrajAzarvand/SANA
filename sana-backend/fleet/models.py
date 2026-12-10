@@ -597,19 +597,19 @@ class DriverVehicleAssignment(models.Model):
 
     driver = models.ForeignKey(
         Driver,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='vehicle_assignments',
         verbose_name='راننده',
     )
     vehicle = models.ForeignKey(
         Vehicle,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='driver_assignments',
         verbose_name='خودرو',
     )
     branch = models.ForeignKey(
         'organizations.Branch',
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='driver_vehicle_assignments',
         verbose_name='شعبه در زمان تخصیص',
