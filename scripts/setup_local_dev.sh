@@ -284,6 +284,7 @@ echo "Backend: cd \"$BACKEND\" && ./venv/bin/python manage.py runserver 127.0.0.
 echo "GPS: cd \"$GPS\" && set -a && . ./.env && set +a && ./venv/bin/python -m app.main"
 echo "Panel: cd \"$PANEL\" && npm run dev -- --host 127.0.0.1"
 echo "Database: $DB_NAME @ 127.0.0.1:5432"
+echo "Django tests: cd \"$BACKEND\" && ./venv/bin/python manage.py test --settings=sana_core.test_settings"
 echo "No systemd application services were created, stopped, or restarted."
 echo "The two production scripts were not modified."
 echo "Development DB password is intentionally fixed in this local-only script; never use it in production."
