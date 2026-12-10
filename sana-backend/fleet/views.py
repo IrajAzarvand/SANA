@@ -491,10 +491,9 @@ class VehicleViewSet(viewsets.ModelViewSet):
                         'branch': 'این خودرو هنوز راننده فعال دارد؛ ابتدا تخصیص راننده را پایان دهید یا آزادسازی و انتقال را تأیید کنید.'
                     })
                 _close_active_driver_vehicle_assignments(active_assignments)
-            target_branch_id = target_branch.pk if target_branch is not None else None
-            if branch_changed and Device.objects.filter(vehicle_id=vehicle_id).exclude(
-                branch_id=target_branch_id
-            ).exists():
+            if branch_changed and target_branch is not None and Device.objects.filter(
+                vehicle_id=vehicle_id
+            ).exclude(branch_id=target_branch.pk).exists():
                 raise ValidationError({
                     'branch': 'ابتدا دستگاه‌های متصل را از مسیر رسمی چرخه عمر به شعبه مقصد منتقل یا از خودرو جدا کنید.'
                 })
