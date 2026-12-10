@@ -955,6 +955,10 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                     raise serializers.ValidationError({
                         'organization_id': 'سازمان انتخاب‌شده یافت نشد'
                     })
+                if selected_organization.status != 'active':
+                    raise serializers.ValidationError({
+                        'organization_id': 'برای ثبت قرارداد جدید، شرکت باید در وضعیت فعال باشد'
+                    })
                 if not data.get('organization_name', selected_organization.name).strip():
                     raise serializers.ValidationError({
                         'organization_name': 'نام سازمان الزامی است'
@@ -1159,6 +1163,10 @@ class SubscriptionWizardSerializer(serializers.Serializer):
             if customer_type == 'organization':
                 if organization_id:
                     organization = Organization.objects.select_for_update().get(id=organization_id)
+                    if organization.status != 'active':
+                        raise serializers.ValidationError({
+                            'organization_id': 'برای ثبت قرارداد جدید، شرکت باید در وضعیت فعال باشد'
+                        })
                     # Selecting an existing organization for a new contract
                     # must never mutate its shared profile. Profile edits belong
                     # to the dedicated organization settings workflow.
