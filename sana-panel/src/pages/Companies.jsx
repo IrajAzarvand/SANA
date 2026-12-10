@@ -264,7 +264,7 @@ export default function Companies() {
       console.error('Error creating organization branch:', err);
       const data = err.response?.data;
       const message = data
-        ? Object.entries(data).map(([key, value]) => `${key}: ${Array.isArray(value) ? value[0] : value}`).join('\\n')
+        ? Object.entries(data).map(([key, value]) => `${key}: ${Array.isArray(value) ? value[0] : value}`).join('\n')
         : 'ثبت شعبه ناموفق بود. لطفاً دوباره تلاش کنید.';
       alert(message);
     } finally {
