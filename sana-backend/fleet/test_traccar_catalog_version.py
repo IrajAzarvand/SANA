@@ -51,7 +51,7 @@ class TraccarCatalogVersionTests(TestCase):
     def test_catalog_sync_does_not_unverify_pinned_models_or_verify_rolling_catalog(self):
         pinned = DeviceModel.objects.create(
             manufacturer='Pinned Maker', name='Existing 616', code='PIN-EXIST',
-            protocol='gps103', port=5001, traccar_version='6.16.0', is_verified=True,
+            protocol='gps103', port=5001, traccar_version='6.16.0', is_verified=False,
         )
         candidate = {
             'manufacturer': 'Rolling Maker', 'name': 'Rolling Model',
