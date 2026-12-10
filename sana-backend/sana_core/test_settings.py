@@ -18,3 +18,8 @@ SECURE_SSL_REDIRECT = False
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.MD5PasswordHasher",
 ]
+
+
+# PostGIS is installed once by a privileged setup step into this template.
+# Django clones it for each test run; the application role remains NOSUPERUSER.
+DATABASES["default"].setdefault("TEST", {})["TEMPLATE"] = "sana_test_template"
