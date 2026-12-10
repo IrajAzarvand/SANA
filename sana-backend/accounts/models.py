@@ -33,6 +33,9 @@ class UserManager(BaseUserManager):
         extra_fields['is_superuser'] = is_site_admin
         user = self.model(username=username, **extra_fields)
         user.set_password(password)
+        # date_joined is initialized before password hashing. Align it with
+        # the actual insert so slow hashing cannot look like a later profile edit.
+        user.date_joined = timezone.now()
         user.save(using=self._db)
         return user
 

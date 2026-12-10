@@ -140,6 +140,9 @@ class UserCreateSerializer(serializers.ModelSerializer):
         password = validated_data.pop('password')
         user = User(**validated_data)
         user.set_password(password)
+        # Align the creation timestamp after password hashing; otherwise slow
+        # hashing can make a new account appear to have been edited.
+        user.date_joined = timezone.now()
         # Keep Django admin access aligned when a site administrator is created.
         user.is_staff = user.role == 'site_admin'
         user.is_superuser = user.role == 'site_admin'
