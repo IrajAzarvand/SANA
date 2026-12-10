@@ -289,6 +289,19 @@ class DriverVehicleAssignmentReadScopeTests(TestCase):
             organization=organization,
             branch=branch,
         )
+        other_branch_driver = Driver.objects.create(
+            first_name='Other Branch',
+            last_name='Driver',
+            mobile='09120000001',
+            organization=organization,
+            branch=other_branch,
+        )
+        external_driver = Driver.objects.create(
+            first_name='External',
+            last_name='Driver',
+            mobile='09120000002',
+            organization=other_organization,
+        )
         own_vehicle = Vehicle.objects.create(
             plate='11الف111',
             organization=organization,
@@ -310,12 +323,12 @@ class DriverVehicleAssignmentReadScopeTests(TestCase):
             started_at=now - timedelta(days=2),
         )
         hidden_branch = DriverVehicleAssignment.objects.create(
-            driver=driver,
+            driver=other_branch_driver,
             vehicle=other_branch_vehicle,
             started_at=now - timedelta(days=1),
         )
         hidden_external = DriverVehicleAssignment.objects.create(
-            driver=driver,
+            driver=external_driver,
             vehicle=external_vehicle,
             started_at=now,
         )
