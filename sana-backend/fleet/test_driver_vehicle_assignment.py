@@ -1,5 +1,7 @@
 from datetime import timedelta
 
+from django.db import IntegrityError, transaction
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import TestCase
 from django.utils.dateparse import parse_datetime
@@ -236,6 +238,48 @@ class DriverVehicleAssignmentApiTests(TestCase):
 
         self.assertEqual(response.status_code, 400, response.data)
         self.assertEqual(DriverVehicleAssignment.objects.count(), 1)
+
+    def test_database_rejects_a_second_open_assignment_for_one_driver(self):
+        other_vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=self.branch,
+            plate='۲۸الف۳۲۸',
+        )
+        DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                DriverVehicleAssignment.objects.create(
+                    driver=self.driver,
+                    vehicle=other_vehicle,
+                    started_at=timezone.now() - timedelta(hours=1),
+                )
+
+    def test_database_rejects_a_second_open_assignment_for_one_vehicle(self):
+        other_driver = Driver.objects.create(
+            organization=self.organization,
+            branch=self.branch,
+            first_name='راننده دوم',
+            last_name='آزمایشی',
+            mobile='09120000326',
+        )
+        DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                DriverVehicleAssignment.objects.create(
+                    driver=other_driver,
+                    vehicle=self.vehicle,
+                    started_at=timezone.now() - timedelta(hours=1),
+                )
 
     def test_driver_cannot_have_overlapping_assignments_to_different_vehicles(self):
         other_vehicle = Vehicle.objects.create(
