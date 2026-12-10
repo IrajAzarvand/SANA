@@ -1466,8 +1466,8 @@ class DriverVehicleAssignmentSerializer(serializers.ModelSerializer):
             if user.is_branch_manager and vehicle.branch_id and vehicle.branch_id != user.branch_id:
                 raise serializers.ValidationError({'vehicle': 'شما فقط می‌توانید خودروهای شعبه خود را مدیریت کنید.'})
 
-        if driver.branch_id != vehicle.branch_id:
-            raise serializers.ValidationError({'vehicle': 'راننده و خودرو باید دقیقاً متعلق به یک شعبه باشند.'})
+        if not driver.branch_id or not vehicle.branch_id or driver.branch_id != vehicle.branch_id:
+            raise serializers.ValidationError({'vehicle': 'ابتدا راننده و خودرو را به یک شعبه فعال مشترک متصل کنید؛ تخصیص بدون شعبه مشترک مجاز نیست.'})
 
         if ended_at and ended_at <= started_at:
             raise serializers.ValidationError({'ended_at': 'پایان تخصیص باید بعد از شروع تخصیص باشد.'})
