@@ -26,6 +26,25 @@ class FleetAssignmentIntegrityTests(TestCase):
     def assignment(self, *, driver=None, vehicle=None, started_at=None, ended_at=None):
         return DriverVehicleAssignment(driver=driver or self.driver, vehicle=vehicle or self.vehicle, started_at=started_at or timezone.now() - timedelta(hours=1), ended_at=ended_at)
 
+
+    def test_site_admin_can_create_driver_for_selected_active_organization(self):
+        admin = User.objects.create_user(
+            username='fleet-integrity-site-admin', password='test-password',
+            account_type='admin', role='site_admin', is_staff=True, is_superuser=True,
+        )
+        self.client.force_authenticate(admin)
+        response = self.client.post('/api/drivers/', {
+            'organization': self.org.pk,
+            'branch': self.branch_a.pk,
+            'first_name': 'Admin',
+            'last_name': 'Created',
+            'mobile': '09121110003',
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        created = Driver.objects.get(pk=response.data['id'])
+        self.assertEqual(created.organization_id, self.org.pk)
+        self.assertEqual(created.branch_id, self.branch_a.pk)
+
     def test_driver_and_vehicle_must_have_exactly_the_same_branch(self):
         self.driver.branch = None
         self.driver.save(update_fields=['branch'])
