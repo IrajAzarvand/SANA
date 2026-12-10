@@ -1,8 +1,9 @@
-"""Settings for running Django tests independently of production HTTPS policy.
+"""Settings for isolated Django tests with least-privilege PostgreSQL access.
 
-Load this module with --settings=sana_core.test_settings when running
-tests in an environment whose production environment file enables HTTPS
-redirects. Production settings remain unchanged.
+Run tests with --settings=sana_core.test_settings. The local bootstrap and CI
+workflow provision the PostGIS-enabled sana_test_template database first.
+This lets Django clone a test database that already contains PostGIS, avoiding
+CREATE EXTENSION privileges for the normal application database role.
 """
 
 from .settings import *  # noqa: F403,F401
@@ -18,3 +19,7 @@ SECURE_SSL_REDIRECT = False
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.MD5PasswordHasher",
 ]
+
+# PostGIS is installed once by a privileged setup step into this template.
+# Django clones it for each test run; the application role remains NOSUPERUSER.
+DATABASES["default"].setdefault("TEST", {})["TEMPLATE"] = "sana_test_template"
