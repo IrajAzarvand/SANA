@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { ChevronDown, Building2, Globe } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getSidebarMenu } from './navigation';
 
