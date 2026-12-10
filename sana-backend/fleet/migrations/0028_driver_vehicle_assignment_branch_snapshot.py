@@ -35,14 +35,20 @@ def validate_assignment_integrity(apps, schema_editor):
         )
         .count()
     )
+    invalid_dates = (
+        Assignment.objects.using(db)
+        .filter(ended_at__isnull=False, ended_at__lte=F('started_at'))
+        .count()
+    )
 
-    if duplicate_drivers or duplicate_vehicles or branch_mismatches:
+    if duplicate_drivers or duplicate_vehicles or branch_mismatches or invalid_dates:
         raise RuntimeError(
             'Cannot add fleet assignment integrity constraints: '
             f'{duplicate_drivers} drivers and {duplicate_vehicles} vehicles have '
             f'multiple open assignments; {branch_mismatches} open assignments '
-            'have inconsistent branches. No assignment history was modified. '
-            'Resolve the listed records explicitly, then retry the migration.'
+            f'have inconsistent branches; {invalid_dates} assignments have invalid dates. '
+            'No assignment history was modified. Resolve the listed records explicitly, '
+            'then retry the migration.'
         )
 
 
