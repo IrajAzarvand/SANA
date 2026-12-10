@@ -402,6 +402,7 @@ class DeviceOperation(models.Model):
         ('permanent_replacement', 'تعویض دائمی'),
         ('lost', 'گم‌شدن'),
         ('transfer_customer', 'انتقال به مشتری دیگر'),
+        ('retire', 'خروج از چرخه استفاده'),
         ('dispose', 'امحاء'),
     ]
 
@@ -628,7 +629,7 @@ class DriverVehicleAssignment(models.Model):
         if self.driver.organization_id != self.vehicle.organization_id:
             raise ValidationError({'vehicle': 'راننده و خودرو باید متعلق به یک سازمان باشند.'})
 
-        if self.driver.branch_id != self.vehicle.branch_id:
+        if self._state.adding and self.driver.branch_id != self.vehicle.branch_id:
             raise ValidationError({'vehicle': 'راننده و خودرو باید دقیقاً در یک شعبه باشند؛ هر دو باید بدون شعبه یا در یک شعبه باشند.'})
 
         overlap = DriverVehicleAssignment.objects.filter(
