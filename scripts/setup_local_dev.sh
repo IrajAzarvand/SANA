@@ -182,10 +182,11 @@ def update_env(path, values):
     path.write_text("\n".join(kept).rstrip() + "\n")
     path.chmod(0o600)
 
-backend_existing, gps_existing = read_env(backend), read_env(gps)
-traccar_user = backend_existing.get("TRACCAR_API_USERNAME") or gps_existing.get("SANA_GPS_TRACCAR_API_USERNAME", "")
-traccar_password = backend_existing.get("TRACCAR_API_PASSWORD") or gps_existing.get("SANA_GPS_TRACCAR_API_PASSWORD", "")
+backend_existing = read_env(backend)
 
+# Never copy Traccar credentials from an existing environment file: it may
+# contain production credentials. Local Traccar credentials can be configured
+# after the local Traccar server is provisioned.
 update_env(backend, {
     "SECRET_KEY": backend_existing.get("SECRET_KEY") or secrets.token_urlsafe(64),
     "DEBUG": "True",
@@ -194,8 +195,8 @@ update_env(backend, {
     "DB_HOST": "127.0.0.1", "DB_PORT": "5432",
     "CORS_ALLOWED_ORIGINS": "http://localhost:5173,http://127.0.0.1:5173",
     "TRACCAR_API_URL": "http://127.0.0.1:8082/api",
-    "TRACCAR_API_USERNAME": traccar_user,
-    "TRACCAR_API_PASSWORD": traccar_password,
+    "TRACCAR_API_USERNAME": "",
+    "TRACCAR_API_PASSWORD": "",
     "SECURE_SSL_REDIRECT": "False",
     "SESSION_COOKIE_SECURE": "False",
     "CSRF_COOKIE_SECURE": "False",
@@ -207,11 +208,11 @@ update_env(gps, {
     "SANA_GPS_DB_USER": db_user,
     "SANA_GPS_DB_PASSWORD": db_password,
     "SANA_GPS_TRACCAR_API_URL": "http://127.0.0.1:8082/api",
-    "SANA_GPS_TRACCAR_API_USERNAME": traccar_user,
-    "SANA_GPS_TRACCAR_API_PASSWORD": traccar_password,
+    "SANA_GPS_TRACCAR_API_USERNAME": "",
+    "SANA_GPS_TRACCAR_API_PASSWORD": "",
 })
 update_env(panel, {"VITE_API_URL": "http://127.0.0.1:8000/api"})
-print("Local env files updated; secret values were not printed.")
+print("Local env files updated; existing Traccar credentials were intentionally not copied.")
 PY
 
 step "ایجاد schema پایه، Migrationهای Django و schema نهایی GPS"
