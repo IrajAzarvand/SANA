@@ -22,6 +22,15 @@ def validate_assignment_integrity(apps, schema_editor):
         )
 
 
+def backfill_assignment_branches(apps, schema_editor):
+    Assignment = apps.get_model('fleet', 'DriverVehicleAssignment')
+    db = schema_editor.connection.alias
+    rows = Assignment.objects.using(db).select_related('driver', 'vehicle').iterator()
+    for row in rows:
+        if row.driver.branch_id == row.vehicle.branch_id:
+            Assignment.objects.using(db).filter(pk=row.pk).update(branch_id=row.driver.branch_id)
+
+
 class Migration(migrations.Migration):
     dependencies = [
         ('fleet', '0010_device_replacement_returned_at'),
@@ -39,18 +48,19 @@ class Migration(migrations.Migration):
         migrations.AddField(model_name='device', name='archived_at', field=models.DateTimeField(blank=True, null=True, verbose_name='تاریخ بایگانی')),
         migrations.AddField(model_name='device', name='archived_by', field=models.ForeignKey(blank=True, null=True, on_delete=models.SET_NULL, related_name='archived_devices', to=settings.AUTH_USER_MODEL, verbose_name='بایگانی‌کننده')),
         migrations.RunPython(validate_assignment_integrity, migrations.RunPython.noop),
+        migrations.AlterField(
+            model_name='drivervehicleassignment', name='driver',
+            field=models.ForeignKey(on_delete=models.PROTECT, related_name='vehicle_assignments', to='fleet.driver', verbose_name='راننده'),
+        ),
+        migrations.AlterField(
+            model_name='drivervehicleassignment', name='vehicle',
+            field=models.ForeignKey(on_delete=models.PROTECT, related_name='driver_assignments', to='fleet.vehicle', verbose_name='خودرو'),
+        ),
         migrations.AddField(
             model_name='drivervehicleassignment', name='branch',
-            field=models.ForeignKey(blank=True, null=True, on_delete=models.SET_NULL, related_name='driver_vehicle_assignments', to='organizations.branch', verbose_name='شعبه در زمان تخصیص'),
+            field=models.ForeignKey(blank=True, null=True, on_delete=models.PROTECT, related_name='driver_vehicle_assignments', to='organizations.branch', verbose_name='شعبه در زمان تخصیص'),
         ),
-        migrations.RunPython(
-            code=lambda apps, schema_editor: [
-                apps.get_model('fleet', 'DriverVehicleAssignment').objects.using(schema_editor.connection.alias).filter(pk=row.pk).update(branch_id=row.driver.branch_id)
-                for row in apps.get_model('fleet', 'DriverVehicleAssignment').objects.using(schema_editor.connection.alias).select_related('driver', 'vehicle').iterator()
-                if row.driver.branch_id == row.vehicle.branch_id
-            ],
-            reverse_code=migrations.RunPython.noop,
-        ),
+        migrations.RunPython(backfill_assignment_branches, migrations.RunPython.noop),
         migrations.AddConstraint(model_name='drivervehicleassignment', constraint=models.CheckConstraint(condition=models.Q(ended_at__isnull=True) | models.Q(ended_at__gt=F('started_at')), name='driver_assignment_valid_dates')),
         migrations.AddConstraint(model_name='drivervehicleassignment', constraint=models.UniqueConstraint(condition=models.Q(ended_at__isnull=True), fields=('driver',), name='driver_one_open_assignment')),
         migrations.AddConstraint(model_name='drivervehicleassignment', constraint=models.UniqueConstraint(condition=models.Q(ended_at__isnull=True), fields=('vehicle',), name='vehicle_one_open_assignment')),
