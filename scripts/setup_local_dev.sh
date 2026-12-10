@@ -120,6 +120,16 @@ END
 ALTER ROLE $DB_USER WITH LOGIN NOSUPERUSER CREATEDB NOCREATEROLE INHERIT PASSWORD '$DB_PASSWORD';
 SQL
 
+# Django's PostGIS backend runs CREATE EXTENSION while creating its test DB.
+# Seed a reusable template as postgres so the application role never needs
+# SUPERUSER. The test settings point Django at this template.
+sudo -u postgres dropdb --if-exists sana_test_template
+sudo -u postgres createdb --template=template0 --owner=postgres sana_test_template
+sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d sana_test_template \
+    -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d postgres \
+    -c "ALTER DATABASE sana_test_template IS_TEMPLATE true; GRANT CONNECT ON DATABASE sana_test_template TO $DB_USER;"
+
 sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d postgres <<SQL
 SELECT pg_terminate_backend(pid)
 FROM pg_stat_activity
