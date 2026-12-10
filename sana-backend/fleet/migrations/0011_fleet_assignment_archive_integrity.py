@@ -25,7 +25,7 @@ def validate_assignment_integrity(apps, schema_editor):
 def backfill_assignment_branches(apps, schema_editor):
     Assignment = apps.get_model('fleet', 'DriverVehicleAssignment')
     db = schema_editor.connection.alias
-    rows = Assignment.objects.using(db).select_related('driver', 'vehicle').iterator()
+    rows = Assignment.objects.using(db).filter(ended_at__isnull=True).select_related('driver', 'vehicle').iterator()
     for row in rows:
         if row.driver.branch_id == row.vehicle.branch_id:
             Assignment.objects.using(db).filter(pk=row.pk).update(branch_id=row.driver.branch_id)
