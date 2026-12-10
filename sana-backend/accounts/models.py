@@ -44,6 +44,9 @@ class UserManager(BaseUserManager.from_queryset(UserQuerySet)):
         extra_fields['is_superuser'] = is_site_admin
         user = self.model(username=username, **extra_fields)
         user.set_password(password)
+        # Password hashing may take long enough to make a new account appear
+        # edited; establish the creation timestamp after hashing completes.
+        user.date_joined = timezone.now()
         user.save(using=self._db)
         return user
 
