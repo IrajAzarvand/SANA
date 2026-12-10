@@ -291,7 +291,7 @@ class VehicleSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'branch': 'شعبه باید متعلق به سازمان مالک خودرو باشد.'})
         if branch and owner:
             raise serializers.ValidationError({'branch': 'خودروی شخصی نمی‌تواند به شعبه سازمانی متصل باشد.'})
-        if self.instance and 'organization' in attrs and organization.pk != self.instance.organization_id:
+        if self.instance and 'organization' in attrs and getattr(organization, 'pk', None) != self.instance.organization_id:
             raise serializers.ValidationError({'organization': 'تغییر سازمان خودرو از ویرایش عادی مجاز نیست.'})
         if self.instance and 'owner_user' in attrs and getattr(owner, 'pk', None) != self.instance.owner_user_id:
             raise serializers.ValidationError({'owner_user': 'تغییر مالک خودرو از ویرایش عادی مجاز نیست.'})
