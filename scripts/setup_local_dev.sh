@@ -60,8 +60,12 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
     libffi-dev liblzma-dev tk-dev libncurses-dev libgdbm-dev libnss3-dev \
     libpq-dev uuid-dev xz-utils \
     libgdal-dev libgeos-dev libproj-dev gdal-bin \
-    postgresql postgresql-contrib postgis postgresql-postgis postgresql-postgis-scripts \
+    postgresql postgresql-contrib postgis \
     openjdk-21-jdk
+PG_MAJOR="$(pg_config --version | awk '{print $2}' | cut -d. -f1)"
+[[ "$PG_MAJOR" =~ ^[0-9]+$ ]] || die "تشخیص نسخه PostgreSQL ناموفق بود."
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+    "postgresql-$PG_MAJOR-postgis-3" "postgresql-$PG_MAJOR-postgis-3-scripts"
 
 step "نصب Python $PYTHON_VERSION در /opt (بدون تغییر Python سیستم)"
 PYTHON_BIN="$PYTHON_PREFIX/bin/python3.12"
@@ -214,9 +218,7 @@ step "ایجاد schema پایه، Migrationهای Django و schema نهایی G
 sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d "$DB_NAME" < "$GPS/sql/0000_roles.sql"
 (
     cd "$BACKEND"
-    set -a
-    . ./.env
-    set +a
+    # python-decouple reads the local .env from this directory.
     ./venv/bin/python manage.py migrate --noinput
     ./venv/bin/python manage.py check
     ./venv/bin/python manage.py makemigrations --check --dry-run
@@ -259,9 +261,6 @@ read -r -p "الان حساب مدیر Django ساخته شود؟ [y/N]: " CREAT
 if [[ "$CREATE_ADMIN" =~ ^[Yy]$ ]]; then
     (
         cd "$BACKEND"
-        set -a
-        . ./.env
-        set +a
         ./venv/bin/python manage.py createsuperuser
     )
 fi
