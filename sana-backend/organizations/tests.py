@@ -248,6 +248,22 @@ class SubscriptionWizardOrganizationSelectionTests(TestCase):
         self.assertIsNone(self.device.branch_id)
         self.assertIsNone(access.branch_id)
 
+    def test_archived_organization_cannot_be_selected_for_new_contract(self):
+        self.organization.status = 'archived'
+        self.organization.save(update_fields=['status'])
+
+        serializer = SubscriptionWizardSerializer(data=self._payload())
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('organization_id', serializer.errors)
+
+    def test_suspended_organization_cannot_be_selected_for_new_contract(self):
+        self.organization.status = 'suspended'
+        self.organization.save(update_fields=['status'])
+
+        serializer = SubscriptionWizardSerializer(data=self._payload())
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('organization_id', serializer.errors)
+
     def test_existing_organization_requires_a_non_empty_name(self):
         serializer = SubscriptionWizardSerializer(
             data=self._payload(organization_name='   ')
@@ -678,6 +694,69 @@ class SubscriptionInstallmentLedgerTests(TestCase):
         self.assertEqual(old_plan.installments.count(), 2)
         self.assertEqual(new_plan.installments.count(), 4)
 
+
+    def test_schedule_revision_consumes_unallocated_customer_credit_only_once(self):
+        self.subscription.start_date = '2026-01-01'
+        self.subscription.save(update_fields=['start_date'])
+        self._plan(installment_count=2)
+        receipt = SubscriptionPayment.objects.create(
+            subscription=self.subscription,
+            amount=70,
+            received_at='2026-01-15',
+        )
+        allocate_payment(receipt)
+
+        revised = revise_installment_plan(
+            self.subscription,
+            {
+                'installment_count': 1,
+                'interval_months': 1,
+                'calculation_mode': 'equal',
+                'surplus_policy': 'credit',
+            },
+        )
+        self.assertEqual(revised.scheduled_amount, 30)
+        allocation = receipt.allocations.get()
+        self.assertEqual(allocation.allocation_type, 'contract_advance')
+        self.assertIsNone(allocation.installment_id)
+        self.assertEqual(allocation.amount, 70)
+
+        revised_again = revise_installment_plan(
+            self.subscription,
+            {
+                'installment_count': 1,
+                'interval_months': 1,
+                'calculation_mode': 'equal',
+                'surplus_policy': 'credit',
+            },
+        )
+        self.assertEqual(revised_again.scheduled_amount, 30)
+        self.assertEqual(receipt.allocations.count(), 1)
+
+    def test_contract_price_change_also_applies_unallocated_customer_credit(self):
+        self.subscription.start_date = '2026-01-01'
+        self.subscription.save(update_fields=['start_date'])
+        self._plan(installment_count=2)
+        receipt = SubscriptionPayment.objects.create(
+            subscription=self.subscription,
+            amount=20,
+            received_at='2026-01-15',
+        )
+        allocate_payment(receipt)
+
+        revised = revise_installment_plan(
+            self.subscription,
+            {
+                'contract_price': 120,
+                'installment_count': 2,
+                'interval_months': 1,
+                'calculation_mode': 'equal',
+                'surplus_policy': 'credit',
+            },
+        )
+        self.assertEqual(revised.scheduled_amount, 100)
+        self.assertEqual(receipt.allocations.get().allocation_type, 'contract_advance')
+        self.assertEqual(receipt.allocations.get().amount, 20)
 
     def test_contract_price_change_rebalances_only_the_unpaid_schedule(self):
         old_plan = self._plan(installment_count=2)
@@ -1753,6 +1832,49 @@ class SubscriptionActivationLifecycleTests(TestCase):
             end_date=self.today + timedelta(days=end_offset),
             status=status,
         )
+
+    def test_renew_reactivates_expired_contract_and_records_status_transition(self):
+        contract = self.make_contract('RENEW-EXPIRED', 'expired', end_offset=-1)
+        new_end_date = self.today + timedelta(days=90)
+
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/renew/',
+            {'new_end_date': new_end_date.isoformat()},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        contract.refresh_from_db()
+        operation = contract.operations.get(operation_type='renew')
+        self.assertEqual(contract.status, 'active')
+        self.assertEqual(contract.end_date, new_end_date)
+        self.assertEqual(contract.computed_status, 'active')
+        self.assertEqual(operation.old_status, 'expired')
+        self.assertEqual(operation.new_status, 'active')
+
+    def test_cancelled_contract_cannot_be_renewed(self):
+        contract = self.make_contract('RENEW-CANCELLED', 'cancelled', end_offset=-1)
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/renew/',
+            {'new_end_date': (self.today + timedelta(days=90)).isoformat()},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 409)
+        contract.refresh_from_db()
+        self.assertEqual(contract.status, 'cancelled')
+        self.assertEqual(contract.operations.count(), 0)
+
+    def test_suspended_contract_cannot_be_renewed(self):
+        contract = self.make_contract('RENEW-SUSPENDED', 'suspended', end_offset=-1)
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/renew/',
+            {'new_end_date': (self.today + timedelta(days=90)).isoformat()},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 409)
+        contract.refresh_from_db()
+        self.assertEqual(contract.status, 'suspended')
+        self.assertEqual(contract.operations.count(), 0)
 
     def test_cancelled_contract_cannot_be_reactivated(self):
         contract = self.make_contract('ACTIVATE-CANCELLED', 'cancelled')
