@@ -609,6 +609,42 @@ class PanelNotificationTests(TestCase):
             for item_id in notification_ids
         ))
 
+    def test_slow_password_hash_does_not_create_a_false_user_updated_notification_via_api(self):
+        original_set_password = User.set_password
+
+        def slow_set_password(user, raw_password):
+            original_set_password(user, raw_password)
+            # Simulate the creation timestamp aging while the password hash is computed.
+            user.date_joined -= timedelta(seconds=2)
+
+        self.client.force_authenticate(user=self.admin)
+        with patch.object(User, 'set_password', slow_set_password):
+            response = self.client.post(
+                '/api/users/',
+                {
+                    'username': 'notifications-api-slow-hash-created',
+                    'password': 'Strong-Test-Password-456!',
+                    'account_type': 'personal',
+                    'role': 'personal_user',
+                },
+                format='json',
+            )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        created_user_id = response.data['id']
+
+        notification_response = self.client.get('/api/users/notifications/')
+
+        self.assertEqual(notification_response.status_code, 200)
+        notification_ids = [
+            item['id'] for item in notification_response.data['results']
+        ]
+        self.assertIn(f'user-created:{created_user_id}', notification_ids)
+        self.assertFalse(any(
+            item_id.startswith(f'user-updated:{created_user_id}:')
+            for item_id in notification_ids
+        ))
+
     def test_branch_manager_does_not_receive_device_events_without_active_access(self):
         from fleet.models import Device, DeviceLifecycleEvent, DeviceOperation
 
