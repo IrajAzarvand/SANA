@@ -97,14 +97,21 @@ class DriverVehicleAssignmentApiTests(TestCase):
         self.assertIsNone(assignment.ended_at)
 
     def test_site_admin_can_assign_driver_across_organizations(self):
+        foreign_branch = Branch.objects.create(
+            organization=self.other_organization,
+            name='شعبه سازمان دوم',
+            code='DRV-ASG-FOREIGN-BR',
+        )
         foreign_driver = Driver.objects.create(
             organization=self.other_organization,
+            branch=foreign_branch,
             first_name='راننده',
             last_name='سازمان دوم',
             mobile='09120000322',
         )
         foreign_vehicle = Vehicle.objects.create(
             organization=self.other_organization,
+            branch=foreign_branch,
             plate='۲۲ب۳۲۲',
         )
         self.client.force_authenticate(user=self.site_admin)
@@ -623,3 +630,28 @@ class DriverVehicleAssignmentApiTests(TestCase):
         self.assertIsNotNone(assignment.ended_at)
         self.assertEqual(self.vehicle.branch_id, self.other_branch.pk)
         self.assertTrue(DriverVehicleAssignment.objects.filter(pk=assignment.pk).exists())
+
+    def test_assignment_rejects_two_branchless_entities(self):
+        branchless_driver = Driver.objects.create(
+            organization=self.organization,
+            first_name='راننده',
+            last_name='بدون شعبه',
+            mobile='09120000328',
+        )
+        branchless_vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            plate='۳۲الف۳۳۲',
+        )
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(
+                driver=branchless_driver.pk,
+                vehicle=branchless_vehicle.pk,
+            ),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(DriverVehicleAssignment.objects.exists())
