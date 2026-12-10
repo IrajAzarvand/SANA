@@ -1448,6 +1448,11 @@ class DriverVehicleAssignmentSerializer(serializers.ModelSerializer):
                     {'ended_at': 'زمان پایان تخصیص ثبت‌شده قابل تغییر یا بازگشایی نیست.'}
                 )
 
+        if self.instance is None and ended_at is not None:
+            raise serializers.ValidationError({
+                'ended_at': 'تخصیص جدید باید بدون زمان پایان ثبت شود؛ برای پایان آن، سابقه فعال را خاتمه دهید.'
+            })
+
         if not driver or not vehicle:
             raise serializers.ValidationError('راننده و خودرو الزامی هستند.')
         if driver.is_archived:
