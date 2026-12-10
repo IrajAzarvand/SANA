@@ -183,6 +183,7 @@ class Command(BaseCommand):
         with transaction.atomic():
             # The public website is not version-pinned. Keep explicitly verified
             # 6.16.0 models selectable and hide only the rolling current catalog.
+            DeviceModel.objects.filter(traccar_version=TRACCAR_COMPATIBLE_VERSION).update(is_verified=True)
             DeviceModel.objects.filter(traccar_version=CATALOG_VERSION).update(is_verified=False)
 
             for item in catalog:
