@@ -2095,7 +2095,7 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
     """تاریخچه و مدیریت تخصیص راننده به خودرو."""
     queryset = DriverVehicleAssignment.objects.select_related(
         'driver', 'driver__organization', 'driver__branch',
-        'vehicle', 'vehicle__organization', 'vehicle__branch',
+        'vehicle', 'vehicle__organization', 'vehicle__branch', 'branch',
     ).all()
     serializer_class = DriverVehicleAssignmentSerializer
     permission_classes = [IsAuthenticated]
@@ -2114,10 +2114,9 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
             ).exclude(driver__organization__status='archived')
         elif user.is_branch_manager and user.branch_id:
             qs = qs.filter(
-                driver__branch__organization_id=user.branch.organization_id,
-                driver__branch_id=user.branch_id,
+                driver__organization_id=user.branch.organization_id,
                 vehicle__organization_id=user.branch.organization_id,
-                vehicle__branch_id=user.branch_id,
+                branch_id=user.branch_id,
             ).exclude(driver__organization__status='archived')
         else:
             qs = qs.none()
