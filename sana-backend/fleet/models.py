@@ -430,13 +430,6 @@ class DeviceOwnershipHistory(ArchiveOnlyModel):
             )
             super().save(*args, **kwargs)
 
-    def save(self, *args, **kwargs):
-        # Capture the branch at assignment time. Once saved, this snapshot is
-        # deliberately immutable when the driver or vehicle later moves.
-        if self._state.adding and self.branch_id is None and self.driver_id:
-            self.branch_id = Driver.objects.only('branch_id').get(pk=self.driver_id).branch_id
-        super().save(*args, **kwargs)
-
     def clean(self):
         from django.core.exceptions import ValidationError
         if bool(self.organization_id) == bool(self.owner_user_id):
@@ -792,6 +785,13 @@ class DriverVehicleAssignment(ArchiveOnlyModel):
                 name='vehicle_one_open_assignment',
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        # Capture the branch at assignment time. Once saved, this snapshot is
+        # deliberately immutable when the driver or vehicle later moves.
+        if self._state.adding and self.branch_id is None and self.driver_id:
+            self.branch_id = Driver.objects.only('branch_id').get(pk=self.driver_id).branch_id
+        super().save(*args, **kwargs)
 
     def clean(self):
         from django.core.exceptions import ValidationError
