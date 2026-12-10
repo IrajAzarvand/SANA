@@ -284,6 +284,17 @@ class VehicleSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         request = self.context.get('request')
         user = request.user if request else None
+        organization = attrs.get('organization', getattr(self.instance, 'organization', None))
+        branch = attrs.get('branch', getattr(self.instance, 'branch', None))
+        owner = attrs.get('owner_user', getattr(self.instance, 'owner_user', None))
+        if branch and organization and branch.organization_id != organization.pk:
+            raise serializers.ValidationError({'branch': 'شعبه باید متعلق به سازمان مالک خودرو باشد.'})
+        if branch and owner:
+            raise serializers.ValidationError({'branch': 'خودروی شخصی نمی‌تواند به شعبه سازمانی متصل باشد.'})
+        if self.instance and 'organization' in attrs and organization.pk != self.instance.organization_id:
+            raise serializers.ValidationError({'organization': 'تغییر سازمان خودرو از ویرایش عادی مجاز نیست.'})
+        if self.instance and 'owner_user' in attrs and getattr(owner, 'pk', None) != self.instance.owner_user_id:
+            raise serializers.ValidationError({'owner_user': 'تغییر مالک خودرو از ویرایش عادی مجاز نیست.'})
         if user and user.is_main_user:
             organization = attrs.get('organization', getattr(self.instance, 'organization', None))
             branch = attrs.get('branch', getattr(self.instance, 'branch', None))
