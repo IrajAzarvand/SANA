@@ -75,6 +75,9 @@ class Vehicle(models.Model):
         return self.plate
 
 
+TRACCAR_COMPATIBLE_VERSION = '6.16.0'
+
+
 class DeviceModel(models.Model):
     """کاتالوگ ثابت مدل‌های GPS سازگار با نسخه مشخص Traccar."""
 
@@ -85,7 +88,7 @@ class DeviceModel(models.Model):
     # پورت پیش‌فرضی که Traccar برای پروتکل این مدل معرفی کرده است؛
     # ممکن است در تنظیمات نصب واقعی سرور تغییر داده شده باشد.
     port = models.PositiveIntegerField(null=True, blank=True, verbose_name='پورت پیش‌فرض Traccar')
-    traccar_version = models.CharField(max_length=20, default='6.16.0', verbose_name='نسخه Traccar')
+    traccar_version = models.CharField(max_length=20, default=TRACCAR_COMPATIBLE_VERSION, verbose_name='نسخه Traccar')
     source_url = models.URLField(max_length=300, blank=True, default='', verbose_name='منبع')
     is_verified = models.BooleanField(default=False, verbose_name='پشتیبانی نسخه تأیید شده')
     created_at = models.DateTimeField(auto_now_add=True)

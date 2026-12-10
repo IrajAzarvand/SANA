@@ -3,7 +3,7 @@ from django.db.models import Q
 from django.utils import timezone
 from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user
 from organizations.models import SubscriptionDevice
-from .models import VehicleType, Vehicle, DeviceModel, Device, Driver, DriverVehicleAssignment, DeviceLifecycleEvent, DeviceReplacementRelation, DeviceOperation, DeviceCustomerAccessPeriod
+from .models import VehicleType, Vehicle, DeviceModel, Device, Driver, DriverVehicleAssignment, DeviceLifecycleEvent, DeviceReplacementRelation, DeviceOperation, DeviceCustomerAccessPeriod, TRACCAR_COMPATIBLE_VERSION
 
 
 
@@ -365,9 +365,9 @@ class DeviceModelSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'created_at']
 class DeviceSerializer(serializers.ModelSerializer):
     def validate_device_model(self, value):
-        if value and not value.is_verified:
+        if value and (not value.is_verified or value.traccar_version != TRACCAR_COMPATIBLE_VERSION):
             raise serializers.ValidationError(
-                'مدل انتخاب‌شده در فهرست رسمی فعلی Traccar فعال نیست.'
+                f'این مدل برای نسخه Traccar {TRACCAR_COMPATIBLE_VERSION} تأیید نشده است.'
             )
         return value
 

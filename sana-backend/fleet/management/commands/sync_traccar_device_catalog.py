@@ -7,7 +7,7 @@ import re
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from fleet.models import DeviceModel
+from fleet.models import DeviceModel, TRACCAR_COMPATIBLE_VERSION
 
 
 SOURCE_URL = "https://www.traccar.org/devices/"
@@ -135,7 +135,7 @@ def fetch_catalog():
             ).strip("-")[:50] or "traccar-device",
             "source_url": SOURCE_URL,
             "traccar_version": CATALOG_VERSION,
-            "is_verified": True,
+            "is_verified": False,
         }
         existing = catalog.get(key)
         # If the same label appears as a generic clone and with a concrete
@@ -155,8 +155,8 @@ def fetch_catalog():
 
 class Command(BaseCommand):
     help = (
-        "Replace the selectable SANA device-model catalog with the full device "
-        "table published on the official Traccar website."
+        "Import the current public Traccar device list as unverified candidates. "
+        "Only explicitly version-pinned models for the installed Traccar release remain selectable."
     )
 
     def add_arguments(self, parser):
@@ -181,9 +181,9 @@ class Command(BaseCommand):
         created = 0
         updated = 0
         with transaction.atomic():
-            # Hide the old curated list from the picker first. Keep its rows in
-            # place so existing Device foreign keys and historical data survive.
-            DeviceModel.objects.update(is_verified=False)
+            # The public website is not version-pinned. Keep explicitly verified
+            # 6.16.0 models selectable and hide only the rolling current catalog.
+            DeviceModel.objects.filter(traccar_version=CATALOG_VERSION).update(is_verified=False)
 
             for item in catalog:
                 _, was_created = DeviceModel.objects.update_or_create(
@@ -195,7 +195,7 @@ class Command(BaseCommand):
                         "protocol": item["protocol"],
                         "port": item["port"],
                         "source_url": item["source_url"],
-                        "is_verified": True,
+                        "is_verified": False,
                     },
                 )
                 if was_created:
@@ -209,6 +209,6 @@ class Command(BaseCommand):
             f"{created} created, {updated} updated."
         ))
         self.stdout.write(
-            "Note: this is the current public website list, not a version-pinned "
-            "guarantee that every entry is supported by the installed Traccar 6.16.0."
+            f"Note: current public-list entries remain unverified. Only models explicitly "
+            f"verified for Traccar {TRACCAR_COMPATIBLE_VERSION} are available in the picker."
         )

@@ -15,7 +15,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.throttling import ScopedRateThrottle
 
-from .models import VehicleType, Vehicle, DeviceModel, Device, Driver, DeviceLifecycleEvent, DeviceReplacementRelation, DeviceOperation, DeviceCustomerAccessPeriod, DeviceAlertState, PersonalAlertPreference, DriverVehicleAssignment
+from .models import VehicleType, Vehicle, DeviceModel, Device, Driver, DeviceLifecycleEvent, DeviceReplacementRelation, DeviceOperation, DeviceCustomerAccessPeriod, DeviceAlertState, PersonalAlertPreference, DriverVehicleAssignment, TRACCAR_COMPATIBLE_VERSION
 from .serializers import (
     VehicleTypeSerializer,
     VehicleSerializer,
@@ -257,7 +257,10 @@ class DeviceModelViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         authorized_devices = authorized_devices_for_user(self.request.user)
-        return DeviceModel.objects.filter(is_verified=True).annotate(
+        return DeviceModel.objects.filter(
+            is_verified=True,
+            traccar_version=TRACCAR_COMPATIBLE_VERSION,
+        ).annotate(
             devices_count=Count(
                 'devices',
                 filter=Q(devices__in=authorized_devices),
