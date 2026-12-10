@@ -164,7 +164,7 @@ export default function Drivers() {
       first_name: '', last_name: '', national_id: '', mobile: '',
       personnel_code: '', position: 'driver',
       license_number: '', license_type: '', license_expiry: '',
-      branch: isBranchManager && branches?.[0]?.id || '',
+      branch: isBranchManager && branches?.[0]?.id || '', organization: '',
     });
   };
 
@@ -644,6 +644,7 @@ export default function Drivers() {
                     value={form.branch}
                     onChange={(e) => setForm({ ...form, branch: e.target.value })}
                     options={branchOptions}
+                    disabled={isSiteAdmin && !form.organization}
                   />
                 )}
               </div>
