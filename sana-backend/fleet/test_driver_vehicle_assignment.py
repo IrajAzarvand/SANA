@@ -221,6 +221,20 @@ class DriverVehicleAssignmentApiTests(TestCase):
         self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(DriverVehicleAssignment.objects.exists())
 
+    def test_new_assignment_cannot_be_created_with_an_ended_at_timestamp(self):
+        self.client.force_authenticate(user=self.main_user)
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(
+                ended_at=(timezone.now() + timedelta(hours=1)).isoformat(),
+            ),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('ended_at', response.data)
+        self.assertFalse(DriverVehicleAssignment.objects.exists())
+
     def test_assignment_rejects_overlapping_period_for_same_vehicle(self):
         started_at = timezone.now() - timedelta(hours=2)
         DriverVehicleAssignment.objects.create(
