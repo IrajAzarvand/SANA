@@ -130,6 +130,19 @@ SQL
 PGPASSWORD="$DB_PASSWORD" psql -X -h 127.0.0.1 -p 5432 -U "$DB_USER" -d "$DB_NAME" \
     -v ON_ERROR_STOP=1 -c "SELECT current_database(), current_user;" >/dev/null
 
+step "آماده‌سازی قالب PostGIS برای دیتابیس‌های تست Django"
+sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d postgres <<'SQL'
+SELECT pg_terminate_backend(pid)
+FROM pg_stat_activity
+WHERE datname = 'sana_test_template' AND pid <> pg_backend_pid();
+SQL
+sudo -u postgres dropdb --if-exists sana_test_template
+sudo -u postgres createdb --template=template0 --owner=postgres sana_test_template
+sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d sana_test_template \
+    -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d postgres \
+    -c "ALTER DATABASE sana_test_template IS_TEMPLATE true; GRANT CONNECT ON DATABASE sana_test_template TO $DB_USER;"
+
 step "ساخت یا ترمیم محیط‌های مجازی Python"
 prepare_venv() {
     local venv_dir="$1"
@@ -274,6 +287,7 @@ echo "Backend: cd \"$BACKEND\" && ./venv/bin/python manage.py runserver 127.0.0.
 echo "GPS: cd \"$GPS\" && set -a && . ./.env && set +a && ./venv/bin/python -m app.main"
 echo "Panel: cd \"$PANEL\" && npm run dev -- --host 127.0.0.1"
 echo "Database: $DB_NAME @ 127.0.0.1:5432"
+echo "Django tests: cd \"$BACKEND\" && ./venv/bin/python manage.py test --settings=sana_core.test_settings"
 echo "No systemd application services were created, stopped, or restarted."
 echo "The two production scripts were not modified."
 echo "Development DB password is intentionally fixed in this local-only script; never use it in production."
