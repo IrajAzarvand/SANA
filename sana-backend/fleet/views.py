@@ -480,18 +480,19 @@ class VehicleViewSet(viewsets.ModelViewSet):
             release_active_assignment = serializer.validated_data.pop(
                 'release_active_assignment', False
             )
+            target_branch = serializer.validated_data.get('branch', vehicle.branch)
+            branch_changed = target_branch != vehicle.branch
             active_assignments = DriverVehicleAssignment.objects.filter(
                 vehicle_id=vehicle_id, ended_at__isnull=True
             )
-            if active_assignments.exists():
+            if branch_changed and active_assignments.exists():
                 if not release_active_assignment:
                     raise ValidationError({
                         'branch': 'این خودرو هنوز راننده فعال دارد؛ ابتدا تخصیص راننده را پایان دهید یا آزادسازی و انتقال را تأیید کنید.'
                     })
                 _close_active_driver_vehicle_assignments(active_assignments)
-            target_branch = serializer.validated_data.get('branch', vehicle.branch)
             target_branch_id = target_branch.pk if target_branch is not None else None
-            if Device.objects.filter(vehicle_id=vehicle_id).exclude(
+            if branch_changed and Device.objects.filter(vehicle_id=vehicle_id).exclude(
                 branch_id=target_branch_id
             ).exists():
                 raise ValidationError({
@@ -2528,10 +2529,12 @@ class DriverViewSet(viewsets.ModelViewSet):
             release_active_assignment = serializer.validated_data.pop(
                 'release_active_assignment', False
             )
+            target_branch = serializer.validated_data.get('branch', driver.branch)
+            branch_changed = target_branch != driver.branch
             active_assignments = DriverVehicleAssignment.objects.filter(
                 driver_id=driver.pk, ended_at__isnull=True
             )
-            if active_assignments.exists():
+            if branch_changed and active_assignments.exists():
                 if not release_active_assignment:
                     assignment = active_assignments.select_related('vehicle').first()
                     raise ValidationError({
