@@ -438,6 +438,7 @@ class VehicleSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
+        validated_data.pop('release_active_assignment', None)
         request = self.context.get('request')
         if request:
             user = request.user
@@ -1394,6 +1395,7 @@ class DriverSerializer(serializers.ModelSerializer):
             })
 
     def create(self, validated_data):
+        validated_data.pop('release_active_assignment', None)
         # organization رو از کاربر جاری پر کن
         request = self.context.get('request')
         if request and not request.user.is_site_admin and request.user.organization_id:
