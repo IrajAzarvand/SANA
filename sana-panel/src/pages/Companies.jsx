@@ -223,6 +223,8 @@ export default function Companies() {
   };
 
   const handleViewOrganization = (org) => {
+    setBranchFormOpen(false);
+    setBranchForm({ name: '', code: '', phone: '', address: '' });
     const requestId = detailRequestIdRef.current + 1;
     detailRequestIdRef.current = requestId;
     setDetailOrganization(org);
@@ -271,6 +273,8 @@ export default function Companies() {
   };
 
   const closeOrganizationDetails = () => {
+    setBranchFormOpen(false);
+    setBranchForm({ name: '', code: '', phone: '', address: '' });
     detailRequestIdRef.current += 1;
     setDetailOrganization(null);
     setDetailOrganizationError(null);
