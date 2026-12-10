@@ -772,8 +772,14 @@ class DriverVehicleAssignment(ArchiveOnlyModel):
         if self.driver.organization_id != self.vehicle.organization_id:
             raise ValidationError({'vehicle': 'راننده و خودرو باید متعلق به یک سازمان باشند.'})
 
-        if self.driver.branch_id and self.vehicle.branch_id and self.driver.branch_id != self.vehicle.branch_id:
-            raise ValidationError({'vehicle': 'شعبه راننده و خودرو باید یکسان باشد.'})
+        # Only an open assignment must match the entities' current branches.
+        # Closed rows remain valid historical records after either entity moves.
+        if self.ended_at is None and (
+            not self.driver.branch_id
+            or not self.vehicle.branch_id
+            or self.driver.branch_id != self.vehicle.branch_id
+        ):
+            raise ValidationError({'vehicle': 'راننده و خودرو باید دقیقاً متعلق به یک شعبه فعال مشترک باشند.'})
 
         overlap = DriverVehicleAssignment.objects.exclude(pk=self.pk)
         if self.ended_at:

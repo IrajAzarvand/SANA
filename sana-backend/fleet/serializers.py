@@ -253,6 +253,7 @@ class VehicleSerializer(serializers.ModelSerializer):
     branch_name = serializers.CharField(source='branch.name', read_only=True)
     owner_name = serializers.CharField(source='owner_user.full_name', read_only=True)
     device_imei = serializers.SerializerMethodField()
+    release_active_assignment = serializers.BooleanField(write_only=True, required=False)
 
     class Meta:
         model = Vehicle
@@ -262,7 +263,7 @@ class VehicleSerializer(serializers.ModelSerializer):
             'organization', 'organization_name',
             'owner_user', 'owner_name',
             'branch', 'branch_name',
-            'device_imei',
+            'device_imei', 'release_active_assignment',
             'is_archived', 'archived_at', 'archived_by', 'restored_at', 'restored_by',
             'created_at', 'updated_at',
         ]
@@ -375,10 +376,7 @@ class VehicleSerializer(serializers.ModelSerializer):
                     'organization': 'خودرو فقط می‌تواند به شرکت فعال متصل شود.'
                 })
 
-            branch_changed = (
-                self.instance is None
-                or (branch is not None and branch.pk != self.instance.branch_id)
-            )
+            branch_changed = self.instance is None or branch != self.instance.branch
             if branch is not None and branch_changed:
                 if branch.status != 'active':
                     raise serializers.ValidationError({
@@ -401,11 +399,21 @@ class VehicleSerializer(serializers.ModelSerializer):
             elif organization is not None:
                 attrs['organization'] = organization
 
-        # A branched vehicle must remain aligned with every attached device.
-        if self.instance is not None and branch is not None:
-            if self.instance.devices.exclude(branch_id=branch.pk).exists():
+        branch_changed = self.instance is not None and branch != self.instance.branch
+        if branch_changed:
+            active_assignment = self.instance.driver_assignments.filter(
+                ended_at__isnull=True
+            ).select_related('driver').first()
+            if active_assignment and not attrs.get('release_active_assignment', False):
                 raise serializers.ValidationError({
-                    'branch': 'شعبه خودرو باید با شعبه تمام دستگاه‌های متصل یکسان باشد.'
+                    'branch': (
+                        f"این خودرو هنوز به راننده «{active_assignment.driver}» تخصیص دارد. "
+                        'برای انتقال، ابتدا تخصیص را پایان دهید یا گزینه آزادسازی و انتقال را تأیید کنید.'
+                    )
+                })
+            if branch is not None and self.instance.devices.exclude(branch_id=branch.pk).exists():
+                raise serializers.ValidationError({
+                    'branch': 'ابتدا دستگاه‌های متصل را از مسیر رسمی چرخه عمر به شعبه مقصد منتقل یا از خودرو جدا کنید.'
                 })
         effective_organization = attrs.get(
             'organization', getattr(self.instance, 'organization', None)
@@ -429,6 +437,7 @@ class VehicleSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
+        validated_data.pop('release_active_assignment', None)
         request = self.context.get('request')
         if request:
             user = request.user
@@ -1234,6 +1243,7 @@ class DeviceListSerializer(serializers.ModelSerializer):
         return 'replaced_by' if direction == 'source' else 'replacement_for'
 
 class DriverSerializer(serializers.ModelSerializer):
+    release_active_assignment = serializers.BooleanField(write_only=True, required=False)
     national_id = serializers.CharField(required=False, allow_blank=True, max_length=10)
     mobile = serializers.CharField(max_length=11)
     # CharField keeps unchanged legacy values readable/editable without allowing new ones.
@@ -1259,7 +1269,7 @@ class DriverSerializer(serializers.ModelSerializer):
             'personnel_code', 'position',
             'license_number', 'license_type', 'license_expiry',
             'organization', 'organization_name',
-            'branch', 'branch_name',
+            'branch', 'branch_name', 'release_active_assignment',
             'is_archived', 'archived_at',
             'created_at', 'updated_at',
         ]
@@ -1322,13 +1332,12 @@ class DriverSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     'branch': 'شعبه انتخاب‌شده متعلق به شرکت انتخاب‌شده نیست.'
                 })
-            branch_changed = bool(
-                branch and (not self.instance or branch.pk != self.instance.branch_id)
-            )
-            if branch_changed and branch.status != 'active':
+            branch_changed = self.instance is None or branch != self.instance.branch
+            if branch_changed and branch is not None and branch.status != 'active':
                 raise serializers.ValidationError({
                     'branch': 'راننده فقط به شعبه فعال قابل اتصال است.'
                 })
+            self._validate_active_assignment_transfer(branch, attrs)
             return attrs
 
         if not (user.is_main_user or user.is_branch_manager):
@@ -1357,21 +1366,35 @@ class DriverSerializer(serializers.ModelSerializer):
 
         organization = user.organization
         creating = self.instance is None
-        branch_changed = bool(
-            branch and (creating or branch.pk != getattr(self.instance, 'branch_id', None))
-        )
+        branch_changed = creating or branch != getattr(self.instance, 'branch', None)
         if creating and organization.status != 'active':
             raise serializers.ValidationError({
                 'organization': 'ثبت راننده فقط برای شرکت فعال امکان‌پذیر است.'
             })
-        if branch_changed and branch.status != 'active':
+        if branch_changed and branch is not None and branch.status != 'active':
             raise serializers.ValidationError({
                 'branch': 'راننده فقط به شعبه فعال قابل اتصال است.'
             })
 
+        self._validate_active_assignment_transfer(branch, attrs)
         return attrs
 
+    def _validate_active_assignment_transfer(self, branch, attrs):
+        if self.instance is None or branch == self.instance.branch:
+            return
+        active_assignment = self.instance.vehicle_assignments.filter(
+            ended_at__isnull=True
+        ).select_related('vehicle').first()
+        if active_assignment and not attrs.get('release_active_assignment', False):
+            raise serializers.ValidationError({
+                'branch': (
+                    f"این راننده هنوز به خودروی «{active_assignment.vehicle.plate}» تخصیص دارد. "
+                    'برای انتقال، ابتدا تخصیص را پایان دهید یا گزینه آزادسازی و انتقال را تأیید کنید.'
+                )
+            })
+
     def create(self, validated_data):
+        validated_data.pop('release_active_assignment', None)
         # organization رو از کاربر جاری پر کن
         request = self.context.get('request')
         if request and not request.user.is_site_admin and request.user.organization_id:
@@ -1442,8 +1465,14 @@ class DriverVehicleAssignmentSerializer(serializers.ModelSerializer):
             if user.is_branch_manager and vehicle.branch_id and vehicle.branch_id != user.branch_id:
                 raise serializers.ValidationError({'vehicle': 'شما فقط می‌توانید خودروهای شعبه خود را مدیریت کنید.'})
 
-        if driver.branch_id and vehicle.branch_id and driver.branch_id != vehicle.branch_id:
-            raise serializers.ValidationError({'vehicle': 'شعبه راننده و خودرو باید یکسان باشد.'})
+        # Enforce the shared-branch rule for new assignments. Existing legacy
+        # rows must remain closable even if their historical branch data is incomplete.
+        if self.instance is None and (
+            not driver.branch_id
+            or not vehicle.branch_id
+            or driver.branch_id != vehicle.branch_id
+        ):
+            raise serializers.ValidationError({'vehicle': 'ابتدا راننده و خودرو را به یک شعبه فعال مشترک متصل کنید؛ تخصیص بدون شعبه مشترک مجاز نیست.'})
 
         if ended_at and ended_at <= started_at:
             raise serializers.ValidationError({'ended_at': 'پایان تخصیص باید بعد از شروع تخصیص باشد.'})

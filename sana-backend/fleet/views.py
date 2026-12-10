@@ -312,6 +312,18 @@ class VehicleTypeViewSet(viewsets.ModelViewSet):
         return Response(self.get_serializer(vehicle_type).data)
 
 
+def _close_active_driver_vehicle_assignments(assignments):
+    """Close active links before a branch transfer while preserving their history."""
+    ended_at = timezone.now()
+    for assignment in assignments.select_for_update().order_by('pk'):
+        if ended_at <= assignment.started_at:
+            raise ValidationError({
+                'branch': 'تخصیص دارای زمان شروع آینده است؛ انتقال تا زمان شروع آن امکان‌پذیر نیست.'
+            })
+        assignment.ended_at = ended_at
+        assignment.save(update_fields=['ended_at'])
+
+
 class VehicleViewSet(viewsets.ModelViewSet):
     queryset = Vehicle.objects.select_related('vehicle_type', 'organization', 'branch', 'owner_user').all()
     permission_classes = [IsAuthenticated]
@@ -444,9 +456,8 @@ class VehicleViewSet(viewsets.ModelViewSet):
         return Response({'detail': 'خودرو با موفقیت از بایگانی خارج شد.', 'id': vehicle.pk})
 
     def perform_update(self, serializer):
-        # Keep vehicle-branch changes serialized with device operations. Lock
-        # attached devices first, then the vehicle, matching the shared
-        # device -> vehicle lock order used by assignment/transfer flows.
+        # Lock devices, then assigned drivers, then the vehicle. This preserves
+        # the lock order used by device operations and assignment creation.
         with transaction.atomic():
             vehicle_id = serializer.instance.pk
             list(
@@ -455,14 +466,36 @@ class VehicleViewSet(viewsets.ModelViewSet):
                 .order_by('pk')
                 .values_list('pk', flat=True)
             )
+            active_driver_ids = list(
+                DriverVehicleAssignment.objects.filter(
+                    vehicle_id=vehicle_id, ended_at__isnull=True
+                ).order_by('driver_id').values_list('driver_id', flat=True)
+            )
+            list(
+                Driver.objects.select_for_update()
+                .filter(pk__in=active_driver_ids).order_by('pk')
+                .values_list('pk', flat=True)
+            )
             vehicle = Vehicle.objects.select_for_update().get(pk=vehicle_id)
+            release_active_assignment = serializer.validated_data.pop(
+                'release_active_assignment', False
+            )
             target_branch = serializer.validated_data.get('branch', vehicle.branch)
-            attached_devices = Device.objects.filter(vehicle_id=vehicle_id)
-            if target_branch is not None and attached_devices.exclude(
-                branch_id=target_branch.pk
-            ).exists():
+            branch_changed = target_branch != vehicle.branch
+            active_assignments = DriverVehicleAssignment.objects.filter(
+                vehicle_id=vehicle_id, ended_at__isnull=True
+            )
+            if branch_changed and active_assignments.exists():
+                if not release_active_assignment:
+                    raise ValidationError({
+                        'branch': 'این خودرو هنوز راننده فعال دارد؛ ابتدا تخصیص راننده را پایان دهید یا آزادسازی و انتقال را تأیید کنید.'
+                    })
+                _close_active_driver_vehicle_assignments(active_assignments)
+            if branch_changed and target_branch is not None and Device.objects.filter(
+                vehicle_id=vehicle_id
+            ).exclude(branch_id=target_branch.pk).exists():
                 raise ValidationError({
-                    'branch': 'شعبه خودرو باید با شعبه تمام دستگاه‌های متصل یکسان باشد.'
+                    'branch': 'ابتدا دستگاه‌های متصل را از مسیر رسمی چرخه عمر به شعبه مقصد منتقل یا از خودرو جدا کنید.'
                 })
             serializer.instance = vehicle
             serializer.save()
@@ -2489,6 +2522,27 @@ class DriverViewSet(viewsets.ModelViewSet):
             })
         serializer.save()
 
+    def perform_update(self, serializer):
+        with transaction.atomic():
+            driver = Driver.objects.select_for_update().get(pk=serializer.instance.pk)
+            release_active_assignment = serializer.validated_data.pop(
+                'release_active_assignment', False
+            )
+            target_branch = serializer.validated_data.get('branch', driver.branch)
+            branch_changed = target_branch != driver.branch
+            active_assignments = DriverVehicleAssignment.objects.filter(
+                driver_id=driver.pk, ended_at__isnull=True
+            )
+            if branch_changed and active_assignments.exists():
+                if not release_active_assignment:
+                    assignment = active_assignments.select_related('vehicle').first()
+                    raise ValidationError({
+                        'branch': f'این راننده هنوز به خودروی «{assignment.vehicle.plate}» تخصیص دارد؛ ابتدا تخصیص را پایان دهید یا آزادسازی و انتقال را تأیید کنید.'
+                    })
+                _close_active_driver_vehicle_assignments(active_assignments)
+            serializer.instance = driver
+            serializer.save()
+
     def destroy(self, request, *args, **kwargs):
         return Response({'detail': 'حذف دائمی راننده مجاز نیست؛ از عملیات بایگانی استفاده کنید.'}, status=405)
 
@@ -2623,13 +2677,15 @@ class DriverVehicleAssignmentViewSet(viewsets.ModelViewSet):
             raise ValidationError('شرکت بایگانی شده و امکان ثبت تخصیص جدید ندارد.')
         with transaction.atomic():
             if driver is not None:
-                locked_driver = Driver.objects.select_for_update().get(pk=driver.pk)
-                if locked_driver.is_archived:
+                driver = Driver.objects.select_for_update().get(pk=driver.pk)
+                if driver.is_archived:
                     raise ValidationError({'driver': 'راننده بایگانی‌شده قابل تخصیص نیست.'})
             if vehicle is not None:
-                locked_vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
-                if locked_vehicle.is_archived:
+                vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
+                if vehicle.is_archived:
                     raise ValidationError({'vehicle': 'خودروی بایگانی‌شده قابل تخصیص راننده نیست.'})
+            if not driver.branch_id or not vehicle.branch_id or driver.branch_id != vehicle.branch_id:
+                raise ValidationError({'vehicle': 'ابتدا راننده و خودرو را به یک شعبه فعال مشترک متصل کنید؛ تخصیص بدون شعبه مشترک مجاز نیست.'})
             self._validate_assignment_conflicts(
                 driver, vehicle,
                 serializer.validated_data['started_at'],
