@@ -6,6 +6,7 @@ on:
       - "sana-backend/**"
       - "scripts/reset_sana_db.sh"
       - "scripts/deploy_sana.sh"
+      - "scripts/setup_local_dev.sh"
       - ".github/workflows/sana-django-migrations.yml"
   push:
     branches: [main]
@@ -110,6 +111,7 @@ jobs:
       TRACCAR_API_URL: http://127.0.0.1:8082/api
       TRACCAR_API_USERNAME: ci
       TRACCAR_API_PASSWORD: ci
+      DJANGO_SETTINGS_MODULE: sana_core.test_settings
     steps:
       - uses: actions/checkout@v4
 
@@ -137,6 +139,24 @@ jobs:
         env:
           PGPASSWORD: postgres
 
+      - name: Prepare least-privilege test role and PostGIS template
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          DO $role$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sana_user') THEN
+              CREATE ROLE sana_user LOGIN NOSUPERUSER CREATEDB NOCREATEROLE INHERIT PASSWORD 'sana_ci_password';
+            END IF;
+          END
+          $role$;
+          ALTER ROLE sana_user WITH LOGIN NOSUPERUSER CREATEDB NOCREATEROLE INHERIT PASSWORD 'sana_ci_password';
+          SQL
+          createdb -h 127.0.0.1 -U postgres --template=template0 --owner=postgres sana_test_template
+          psql -h 127.0.0.1 -U postgres -d sana_test_template -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "ALTER DATABASE sana_test_template IS_TEMPLATE true; GRANT CONNECT ON DATABASE sana_test_template TO sana_user;"
+        env:
+          PGPASSWORD: postgres
+
       - name: Apply migrations to a clean database
         run: python manage.py migrate --noinput
 
@@ -150,6 +170,9 @@ jobs:
           --shard-index ${{ matrix.shard }}
           --shard-count 2
           --parallel 2
+        env:
+          DB_USER: sana_user
+          DB_PASSWORD: sana_ci_password
 
       - name: Run targeted Django tests and shared contract regression
         if: needs.classify.outputs.full != 'true' && matrix.shard == 0
@@ -158,6 +181,8 @@ jobs:
           DASHBOARD_CHANGED: ${{ needs.classify.outputs.dashboard }}
           OPS_CHANGED: ${{ needs.classify.outputs.ops }}
           DECODER_CHANGED: ${{ needs.classify.outputs.decoder }}
+          DB_USER: sana_user
+          DB_PASSWORD: sana_ci_password
         run: |
           set -euo pipefail
           ran_targeted=false
