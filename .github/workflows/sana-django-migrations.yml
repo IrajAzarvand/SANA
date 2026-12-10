@@ -198,7 +198,7 @@ jobs:
             for f in /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.events; do
               if [[ -r "$f" ]]; then echo "### $f"; cat "$f"; fi
             done
-          } > "$log"
+          } | tee "$log"
 
           (
             while true; do
@@ -219,7 +219,7 @@ jobs:
                 ps -eo pid,ppid,stat,%cpu,%mem,rss,etime,comm --sort=-rss | head -n 20 || true
                 echo "[disk]"
                 df -h /
-              } >> "$log" 2>&1
+              } 2>&1 | tee -a "$log"
               sleep 5
             done
           ) &
@@ -238,7 +238,7 @@ jobs:
               free -h
               echo "[final_disk]"
               df -h /
-            } >> "$log" 2>&1
+            } 2>&1 | tee -a "$log"
           }
           trap cleanup EXIT
 
