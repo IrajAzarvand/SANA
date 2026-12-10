@@ -237,14 +237,11 @@ export default function Companies() {
       await Promise.all([
         loadOrganizationCore(detailOrganization, requestId),
         loadOrganizationSection(detailOrganization, 'branches', requestId),
+        refetch(),
       ]);
     } catch (err) {
       console.error('Error creating organization branch:', err);
-      const data = err.response?.data;
-      const message = data
-        ? Object.entries(data).map(([key, value]) => `${key}: ${Array.isArray(value) ? value[0] : value}`).join('\n')
-        : 'ثبت شعبه ناموفق بود. لطفاً دوباره تلاش کنید.';
-      alert(message);
+      alert(getApiErrorMessages(err).join('\n') || 'ثبت شعبه ناموفق بود. لطفاً دوباره تلاش کنید.');
     } finally {
       setBranchSaving(false);
     }
