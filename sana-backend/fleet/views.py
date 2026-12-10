@@ -1984,8 +1984,13 @@ class DeviceViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'برای بایگانی دستگاه، IMEI را دقیقاً در confirm_imei ارسال کنید.'}, status=400)
         with transaction.atomic():
             device = Device.objects.select_for_update().get(pk=instance.pk)
+            if DeviceReplacementRelation.objects.filter(
+                Q(source_device=device) | Q(replacement_device=device),
+                returned_at__isnull=True,
+            ).exists():
+                raise ValidationError('ابتدا رابطه جایگزینی باز را تعیین تکلیف کنید؛ سپس دستگاه را بایگانی کنید.')
             if not device.is_archived:
-                if device.active_subscription_link or device.management_status not in {'warehouse', 'unusable', 'disposed'}:
+                if device.active_subscription_link or device.vehicle_id or device.management_status not in {'warehouse', 'unusable', 'disposed'}:
                     from .device_operations import execute_device_operation
                     execute_device_operation(
                         device=device, operation_type='retire', performed_by=request.user,
