@@ -1045,7 +1045,7 @@ class DriverSerializer(serializers.ModelSerializer):
             'branch', 'branch_name', 'is_archived', 'archived_at',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'organization', 'is_archived', 'archived_at', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'is_archived', 'archived_at', 'created_at', 'updated_at']
         extra_kwargs = {
             'organization': {'required': False, 'allow_null': True},
         }
@@ -1056,38 +1056,46 @@ class DriverSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         request = self.context.get('request')
         user = request.user if request else None
-        if not user or user.is_site_admin:
+        organization = attrs.get('organization', getattr(self.instance, 'organization', None))
+        branch = attrs.get('branch', getattr(self.instance, 'branch', None))
+
+        if not user:
+            return attrs
+
+        if user.is_site_admin:
+            if self.instance and organization and organization.pk != self.instance.organization_id:
+                raise serializers.ValidationError({'organization': 'تغییر سازمان راننده از ویرایش عادی مجاز نیست.'})
+            if not self.instance and not organization:
+                raise serializers.ValidationError({'organization': 'برای ثبت راننده، انتخاب سازمان الزامی است.'})
+            if organization and organization.status != 'active' and not self.instance:
+                raise serializers.ValidationError({'organization': 'ثبت راننده برای سازمان غیرفعال یا بایگانی‌شده مجاز نیست.'})
+            if branch and organization and branch.organization_id != organization.pk:
+                raise serializers.ValidationError({'branch': 'شعبه باید متعلق به سازمان انتخاب‌شده باشد.'})
             return attrs
 
         if not (user.is_main_user or user.is_branch_manager):
             raise serializers.ValidationError('اجازه مدیریت رانندگان را ندارید.')
         if not user.organization_id:
             raise serializers.ValidationError('حساب شما به سازمان معتبری متصل نیست.')
+        if user.organization.status != 'active' and not self.instance:
+            raise serializers.ValidationError({'organization': 'ثبت راننده برای سازمان غیرفعال یا بایگانی‌شده مجاز نیست.'})
 
-        branch = attrs.get('branch', getattr(self.instance, 'branch', None))
-        organization = attrs.get('organization', getattr(self.instance, 'organization', None))
-        if branch and organization and branch.organization_id != organization.pk:
+        if organization and organization.pk != user.organization_id:
+            raise serializers.ValidationError({'organization': 'راننده باید متعلق به سازمان خودتان باشد.'})
+        attrs['organization'] = user.organization
+        if branch and branch.organization_id != user.organization_id:
             raise serializers.ValidationError({'branch': 'شعبه باید متعلق به سازمان راننده باشد.'})
         if user.is_branch_manager:
             if not user.branch_id:
                 raise serializers.ValidationError('حساب مدیر شعبه به شعبه معتبری متصل نیست.')
             if branch and branch.pk != user.branch_id:
-                raise serializers.ValidationError({
-                    'branch': 'شما فقط می‌توانید رانندگان شعبه خود را مدیریت کنید.'
-                })
-            # A branch manager cannot move a driver out of, or into, another branch.
+                raise serializers.ValidationError({'branch': 'شما فقط می‌توانید رانندگان شعبه خود را مدیریت کنید.'})
             attrs['branch'] = user.branch
-        elif branch and branch.organization_id != user.organization_id:
-            raise serializers.ValidationError({
-                'branch': 'شعبه انتخاب‌شده متعلق به سازمان شما نیست.'
-            })
-
         return attrs
 
     def create(self, validated_data):
-        # organization رو از کاربر جاری پر کن
         request = self.context.get('request')
-        if request and request.user.organization_id:
+        if request and not request.user.is_site_admin and request.user.organization_id:
             validated_data['organization_id'] = request.user.organization_id
         return super().create(validated_data)
 
