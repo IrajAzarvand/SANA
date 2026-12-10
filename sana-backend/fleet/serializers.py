@@ -225,6 +225,8 @@ class VehicleTypeSerializer(serializers.ModelSerializer):
         organization = attrs.get('organization', getattr(self.instance, 'organization', None))
         branch = attrs.get('branch', getattr(self.instance, 'branch', None))
         owner = attrs.get('owner_user', getattr(self.instance, 'owner_user', None))
+        if branch and not organization:
+            raise serializers.ValidationError({'branch': 'خودروی دارای شعبه باید مالک سازمانی داشته باشد.'})
         if branch and organization and branch.organization_id != organization.pk:
             raise serializers.ValidationError({'branch': 'شعبه باید متعلق به سازمان مالک خودرو باشد.'})
         if branch and owner:
