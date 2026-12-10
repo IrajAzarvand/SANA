@@ -54,6 +54,18 @@ test('sidebar menu paths remain aligned with route access by role', () => {
   assert.ok(!menuPaths('personal_user').includes('/panel/drivers'));
 });
 
+test('no role receives a sidebar link to a route it cannot access', () => {
+  for (const role of roles) {
+    for (const path of menuPaths(role)) {
+      const allowedRoles = PANEL_ROUTE_ACCESS[path];
+      if (allowedRoles) {
+        assert.equal(canAccessRole(role, allowedRoles), true,
+          `sidebar exposes forbidden route ${path} to ${role}`);
+      }
+    }
+  }
+});
+
 test('unrestricted authenticated panel routes remain available to all roles', () => {
   for (const role of roles) {
     assert.equal(canAccessRole(role), true);
