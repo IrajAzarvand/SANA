@@ -337,6 +337,37 @@ class DriverVehicleAssignmentApiTests(TestCase):
         self.assertNotIn(other_assignment.pk, ids)
 
 
+    def test_branch_manager_keeps_history_after_driver_moves_to_another_branch(self):
+        assignment = DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+
+        self.client.force_authenticate(user=self.main_user)
+        transfer = self.client.patch(
+            f'/api/drivers/{self.driver.pk}/',
+            {
+                'branch': self.other_branch.pk,
+                'release_active_assignment': True,
+            },
+            format='json',
+        )
+        self.assertEqual(transfer.status_code, 200, transfer.data)
+
+        assignment.refresh_from_db()
+        self.assertIsNotNone(assignment.ended_at)
+        self.assertEqual(assignment.branch_id, self.branch.pk)
+
+        self.client.force_authenticate(user=self.branch_manager)
+        response = self.client.get('/api/driver-vehicle-assignments/')
+        self.assertEqual(response.status_code, 200, response.data)
+        results = response.data.get('results', response.data)
+        item = next((row for row in results if row['id'] == assignment.pk), None)
+        self.assertIsNotNone(item)
+        self.assertEqual(item['branch'], self.branch.pk)
+        self.assertEqual(item['branch_name'], self.branch.name)
+
     def test_assignment_history_includes_vehicle_and_full_datetime_fields(self):
         started_at = (timezone.now() - timedelta(days=2, hours=3)).replace(microsecond=0)
         ended_at = (timezone.now() - timedelta(days=1, hours=2)).replace(microsecond=0)
