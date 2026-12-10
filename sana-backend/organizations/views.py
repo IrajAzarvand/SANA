@@ -508,6 +508,14 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 raise serializers.ValidationError({
                     'new_end_date': 'تاریخ پایان جدید باید بعد از تاریخ پایان فعلی و در آینده باشد'
                 })
+            if subscription.status in ['cancelled', 'suspended']:
+                return Response(
+                    {'detail': 'قرارداد لغوشده یا تعلیق‌شده از مسیر تمدید قابل فعال‌سازی نیست.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            old_status = subscription.status
+            new_status = 'active' if old_status == 'expired' else old_status
             operation = SubscriptionOperation.objects.create(
                 subscription=subscription,
                 operation_type='renew',
@@ -516,8 +524,8 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 new_start_date=subscription.start_date,
                 old_end_date=subscription.end_date,
                 new_end_date=new_end_date,
-                old_status=subscription.status,
-                new_status=subscription.status,
+                old_status=old_status,
+                new_status=new_status,
                 notes=notes,
             )
 
@@ -529,7 +537,8 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             ).exclude(id__in=remove_ids).update(end_date=new_end_date)
 
             subscription.end_date = new_end_date
-            subscription.save(update_fields=['end_date', 'updated_at'])
+            subscription.status = new_status
+            subscription.save(update_fields=['end_date', 'status', 'updated_at'])
 
             # دستگاه‌های جدید
             for item in add_devices:
