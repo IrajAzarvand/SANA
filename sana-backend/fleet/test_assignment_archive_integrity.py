@@ -75,7 +75,10 @@ class FleetAssignmentIntegrityTests(TestCase):
         self.assertTrue(self.driver.is_archived)
         self.assertIsNotNone(assignment.ended_at)
         self.assertEqual(DriverVehicleAssignment.objects.count(), 1)
-        self.assertFalse(Driver.objects.filter(pk=self.driver.pk).exists())
+        self.assertTrue(Driver.objects.filter(pk=self.driver.pk).exists())
+        self.assertFalse(Driver.objects.filter(pk=self.driver.pk, is_archived=False).exists())
+        listed = self.client.get('/api/drivers/')
+        self.assertEqual(listed.status_code, 200)
 
     def test_archiving_vehicle_is_blocked_while_a_device_is_attached(self):
         Device.objects.create(imei='860000000009992', organization=self.org, branch=self.branch_a, vehicle=self.vehicle, management_status='installed')
