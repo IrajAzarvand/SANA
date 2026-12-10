@@ -7,8 +7,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from fleet.models import Device, Driver, DriverVehicleAssignment, Vehicle
-from organizations.models import Branch, Organization
+from fleet.models import Device, DeviceLifecycleEvent, DeviceOperation, Driver, DriverVehicleAssignment, Vehicle
+from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
 
 
 class FleetAssignmentIntegrityTests(TestCase):
@@ -99,6 +99,46 @@ class FleetAssignmentIntegrityTests(TestCase):
         self.assertFalse(Driver.objects.filter(pk=self.driver.pk, is_archived=False).exists())
         listed = self.client.get('/api/drivers/')
         self.assertEqual(listed.status_code, 200)
+
+
+    def test_archiving_installed_device_preserves_history_and_closes_contract(self):
+        admin = User.objects.create_user(
+            username='fleet-integrity-device-admin', password='test-password',
+            account_type='admin', role='site_admin', is_staff=True, is_superuser=True,
+        )
+        today = timezone.localdate()
+        subscription = Subscription.objects.create(
+            contract_number='FLEET-ARCHIVE-DEVICE-CONTRACT',
+            customer_type='organization', organization=self.org,
+            start_date=today - timedelta(days=1), end_date=today + timedelta(days=30),
+            status='active',
+        )
+        device = Device.objects.create(
+            imei='860000000009993', organization=self.org,
+            current_holder_organization=self.org, branch=self.branch_a,
+            management_status='installed',
+        )
+        link = SubscriptionDevice.objects.create(
+            subscription=subscription, device=device,
+            start_date=subscription.start_date, end_date=subscription.end_date,
+        )
+        self.client.force_authenticate(admin)
+        response = self.client.delete(
+            f'/api/devices/{device.pk}/',
+            {'confirm_imei': device.imei},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 204, response.data)
+        device.refresh_from_db()
+        link.refresh_from_db()
+        self.assertTrue(device.is_archived)
+        self.assertEqual(device.management_status, 'unusable')
+        self.assertIsNone(device.branch_id)
+        self.assertIsNone(device.vehicle_id)
+        self.assertIsNotNone(link.unassigned_at)
+        self.assertTrue(DeviceOperation.objects.filter(device=device, operation_type='retire').exists())
+        self.assertTrue(DeviceLifecycleEvent.objects.filter(device=device, event_type='retired').exists())
+        self.assertTrue(Device.objects.filter(pk=device.pk).exists())
 
     def test_archiving_vehicle_is_blocked_while_a_device_is_attached(self):
         Device.objects.create(imei='860000000009992', organization=self.org, branch=self.branch_a, vehicle=self.vehicle, management_status='installed')
