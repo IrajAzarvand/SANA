@@ -4,6 +4,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 const Login = lazy(() => import('./pages/Login'));
 import PanelLayout from './layouts/PanelLayout';
 import ProtectedRoute from './components/auth/ProtectedRoute';
+import { PANEL_ROUTE_ACCESS } from './auth/roleAccess';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Map = lazy(() => import('./pages/Map'));
 const Vehicles = lazy(() => import('./pages/Vehicles'));
@@ -42,7 +43,7 @@ export default function App() {
             <Route path="reports"   element={<Reports />} />
             <Route path="reports/trips" element={<DeviceTripReport />} />
             <Route path="reports/live-logs" element={
-              <ProtectedRoute allowRoles={['site_admin']}>
+              <ProtectedRoute allowRoles={PANEL_ROUTE_ACCESS['/panel/reports/live-logs']}>
                 <LiveLogs />
               </ProtectedRoute>
             } />
@@ -51,54 +52,54 @@ export default function App() {
 
             {/* خودروها */}
             <Route path="vehicles" element={
-              <ProtectedRoute allowRoles={['main_user', 'branch_manager']}>
+              <ProtectedRoute allowRoles={PANEL_ROUTE_ACCESS['/panel/vehicles']}>
                 <Vehicles />
               </ProtectedRoute>
             } />
 
             {/* رانندگان */}
             <Route path="drivers" element={
-              <ProtectedRoute allowRoles={['main_user', 'branch_manager']}>
+              <ProtectedRoute allowRoles={PANEL_ROUTE_ACCESS['/panel/drivers']}>
                 <Drivers />
               </ProtectedRoute>
             } />
 
             {/* قراردادها */}
             <Route path="subscriptions" element={
-              <ProtectedRoute allowRoles={['site_admin', 'main_user', 'personal_user']}>
+              <ProtectedRoute allowRoles={PANEL_ROUTE_ACCESS['/panel/subscriptions']}>
                 <Subscriptions />
               </ProtectedRoute>
             } />
 
             <Route path="subscriptions/new" element={
-              <ProtectedRoute allowRoles={['site_admin']}>
+              <ProtectedRoute allowRoles={PANEL_ROUTE_ACCESS['/panel/subscriptions/new']}>
                 <SubscriptionWizard />
               </ProtectedRoute>
             } />
 
             <Route path="subscriptions/:id" element={
-              <ProtectedRoute allowRoles={['site_admin', 'main_user', 'personal_user']}>
+              <ProtectedRoute allowRoles={PANEL_ROUTE_ACCESS['/panel/subscriptions']}>
                 <SubscriptionDetail />
               </ProtectedRoute>
             } />
 
             {/* شرکت‌ها */}
             <Route path="companies" element={
-              <ProtectedRoute allowRoles={['site_admin']}>
+              <ProtectedRoute allowRoles={PANEL_ROUTE_ACCESS['/panel/companies']}>
                 <Companies />
               </ProtectedRoute>
             } />
 
             {/* کاربران */}
             <Route path="users" element={
-              <ProtectedRoute allowRoles={['site_admin', 'main_user']}>
+              <ProtectedRoute allowRoles={PANEL_ROUTE_ACCESS['/panel/users']}>
                 <Users />
               </ProtectedRoute>
             } />
 
             {/* شعبه‌ها */}
             <Route path="branches" element={
-              <ProtectedRoute allowRoles={['site_admin', 'main_user']}>
+              <ProtectedRoute allowRoles={PANEL_ROUTE_ACCESS['/panel/branches']}>
                 <Branches />
               </ProtectedRoute>
             } />
