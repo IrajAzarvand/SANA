@@ -376,10 +376,7 @@ class VehicleSerializer(serializers.ModelSerializer):
                     'organization': 'خودرو فقط می‌تواند به شرکت فعال متصل شود.'
                 })
 
-            branch_changed = (
-                self.instance is None
-                or (branch is not None and branch.pk != self.instance.branch_id)
-            )
+            branch_changed = self.instance is None or branch != self.instance.branch
             if branch is not None and branch_changed:
                 if branch.status != 'active':
                     raise serializers.ValidationError({
@@ -1335,10 +1332,8 @@ class DriverSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     'branch': 'شعبه انتخاب‌شده متعلق به شرکت انتخاب‌شده نیست.'
                 })
-            branch_changed = bool(
-                branch and (not self.instance or branch.pk != self.instance.branch_id)
-            )
-            if branch_changed and branch.status != 'active':
+            branch_changed = self.instance is None or branch != self.instance.branch
+            if branch_changed and branch is not None and branch.status != 'active':
                 raise serializers.ValidationError({
                     'branch': 'راننده فقط به شعبه فعال قابل اتصال است.'
                 })
@@ -1371,14 +1366,12 @@ class DriverSerializer(serializers.ModelSerializer):
 
         organization = user.organization
         creating = self.instance is None
-        branch_changed = bool(
-            branch and (creating or branch.pk != getattr(self.instance, 'branch_id', None))
-        )
+        branch_changed = creating or branch != getattr(self.instance, 'branch', None)
         if creating and organization.status != 'active':
             raise serializers.ValidationError({
                 'organization': 'ثبت راننده فقط برای شرکت فعال امکان‌پذیر است.'
             })
-        if branch_changed and branch.status != 'active':
+        if branch_changed and branch is not None and branch.status != 'active':
             raise serializers.ValidationError({
                 'branch': 'راننده فقط به شعبه فعال قابل اتصال است.'
             })
