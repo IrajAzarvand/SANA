@@ -631,7 +631,9 @@ class PanelNotificationTests(TestCase):
             )
 
         self.assertEqual(response.status_code, 201, response.data)
-        created_user_id = response.data['id']
+        created_user_id = User.objects.get(
+            username='notifications-api-slow-hash-created'
+        ).pk
 
         notification_response = self.client.get('/api/users/notifications/')
 
