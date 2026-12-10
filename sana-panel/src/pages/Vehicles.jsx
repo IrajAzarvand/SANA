@@ -656,8 +656,8 @@ export default function Vehicles() {
                       </div>
                     </div>
                     <div>
-                      <div className="text-text-muted">شعبه راننده</div>
-                      <div className="mt-1 text-text-secondary">{assignment.driver_branch_name || '—'}</div>
+                      <div className="text-text-muted">شعبه در زمان تخصیص</div>
+                      <div className="mt-1 text-text-secondary">{assignment.branch_name || '—'}</div>
                     </div>
                   </div>
                 </div>

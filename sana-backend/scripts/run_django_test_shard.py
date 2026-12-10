@@ -15,7 +15,7 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "sana_core.settings")
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "sana_core.test_settings")
 
 import django
 from django.test.runner import DiscoverRunner, partition_suite_by_case

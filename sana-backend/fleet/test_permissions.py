@@ -274,6 +274,11 @@ class DriverVehicleAssignmentReadScopeTests(TestCase):
             name='Assignment Other Branch',
             code='ASSIGN-OTHER',
         )
+        external_branch = Branch.objects.create(
+            organization=other_organization,
+            name='External Assignment Branch',
+            code='ASSIGN-EXT',
+        )
         manager = User.objects.create_user(
             username='assignment_scope_manager',
             password='test-password',
@@ -289,6 +294,20 @@ class DriverVehicleAssignmentReadScopeTests(TestCase):
             organization=organization,
             branch=branch,
         )
+        other_branch_driver = Driver.objects.create(
+            first_name='Other Branch',
+            last_name='Driver',
+            mobile='09120000001',
+            organization=organization,
+            branch=other_branch,
+        )
+        external_driver = Driver.objects.create(
+            first_name='External',
+            last_name='Driver',
+            mobile='09120000002',
+            organization=other_organization,
+            branch=external_branch,
+        )
         own_vehicle = Vehicle.objects.create(
             plate='11الف111',
             organization=organization,
@@ -302,6 +321,7 @@ class DriverVehicleAssignmentReadScopeTests(TestCase):
         external_vehicle = Vehicle.objects.create(
             plate='33ج333',
             organization=other_organization,
+            branch=external_branch,
         )
         now = timezone.now()
         visible = DriverVehicleAssignment.objects.create(
@@ -310,12 +330,12 @@ class DriverVehicleAssignmentReadScopeTests(TestCase):
             started_at=now - timedelta(days=2),
         )
         hidden_branch = DriverVehicleAssignment.objects.create(
-            driver=driver,
+            driver=other_branch_driver,
             vehicle=other_branch_vehicle,
             started_at=now - timedelta(days=1),
         )
         hidden_external = DriverVehicleAssignment.objects.create(
-            driver=driver,
+            driver=external_driver,
             vehicle=external_vehicle,
             started_at=now,
         )

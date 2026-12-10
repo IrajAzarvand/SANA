@@ -1,5 +1,7 @@
 from datetime import timedelta
 
+from django.db import IntegrityError, transaction
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import TestCase
 from django.utils.dateparse import parse_datetime
@@ -219,6 +221,20 @@ class DriverVehicleAssignmentApiTests(TestCase):
         self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(DriverVehicleAssignment.objects.exists())
 
+    def test_new_assignment_cannot_be_created_with_an_ended_at_timestamp(self):
+        self.client.force_authenticate(user=self.main_user)
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(
+                ended_at=(timezone.now() + timedelta(hours=1)).isoformat(),
+            ),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('ended_at', response.data)
+        self.assertFalse(DriverVehicleAssignment.objects.exists())
+
     def test_assignment_rejects_overlapping_period_for_same_vehicle(self):
         started_at = timezone.now() - timedelta(hours=2)
         DriverVehicleAssignment.objects.create(
@@ -236,6 +252,48 @@ class DriverVehicleAssignmentApiTests(TestCase):
 
         self.assertEqual(response.status_code, 400, response.data)
         self.assertEqual(DriverVehicleAssignment.objects.count(), 1)
+
+    def test_database_rejects_a_second_open_assignment_for_one_driver(self):
+        other_vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            branch=self.branch,
+            plate='۲۸الف۳۲۸',
+        )
+        DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                DriverVehicleAssignment.objects.create(
+                    driver=self.driver,
+                    vehicle=other_vehicle,
+                    started_at=timezone.now() - timedelta(hours=1),
+                )
+
+    def test_database_rejects_a_second_open_assignment_for_one_vehicle(self):
+        other_driver = Driver.objects.create(
+            organization=self.organization,
+            branch=self.branch,
+            first_name='راننده دوم',
+            last_name='آزمایشی',
+            mobile='09120000326',
+        )
+        DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                DriverVehicleAssignment.objects.create(
+                    driver=other_driver,
+                    vehicle=self.vehicle,
+                    started_at=timezone.now() - timedelta(hours=1),
+                )
 
     def test_driver_cannot_have_overlapping_assignments_to_different_vehicles(self):
         other_vehicle = Vehicle.objects.create(
@@ -336,6 +394,37 @@ class DriverVehicleAssignmentApiTests(TestCase):
         self.assertIn(own_assignment.pk, ids)
         self.assertNotIn(other_assignment.pk, ids)
 
+
+    def test_branch_manager_keeps_history_after_driver_moves_to_another_branch(self):
+        assignment = DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+
+        self.client.force_authenticate(user=self.main_user)
+        transfer = self.client.patch(
+            f'/api/drivers/{self.driver.pk}/',
+            {
+                'branch': self.other_branch.pk,
+                'release_active_assignment': True,
+            },
+            format='json',
+        )
+        self.assertEqual(transfer.status_code, 200, transfer.data)
+
+        assignment.refresh_from_db()
+        self.assertIsNotNone(assignment.ended_at)
+        self.assertEqual(assignment.branch_id, self.branch.pk)
+
+        self.client.force_authenticate(user=self.branch_manager)
+        response = self.client.get('/api/driver-vehicle-assignments/')
+        self.assertEqual(response.status_code, 200, response.data)
+        results = response.data.get('results', response.data)
+        item = next((row for row in results if row['id'] == assignment.pk), None)
+        self.assertIsNotNone(item)
+        self.assertEqual(item['branch'], self.branch.pk)
+        self.assertEqual(item['branch_name'], self.branch.name)
 
     def test_assignment_history_includes_vehicle_and_full_datetime_fields(self):
         started_at = (timezone.now() - timedelta(days=2, hours=3)).replace(microsecond=0)
