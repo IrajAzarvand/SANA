@@ -515,3 +515,111 @@ class DriverVehicleAssignmentApiTests(TestCase):
         assignment.refresh_from_db()
         self.assertEqual(assignment.ended_at, ended_at)
         self.assertTrue(DriverVehicleAssignment.objects.filter(pk=assignment.pk).exists())
+
+    def test_assignment_rejects_branchless_vehicle_for_branched_driver(self):
+        branchless_vehicle = Vehicle.objects.create(
+            organization=self.organization,
+            plate='۳۱الف۳۳۱',
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(vehicle=branchless_vehicle.pk),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('vehicle', response.data)
+        self.assertFalse(DriverVehicleAssignment.objects.exists())
+
+    def test_assignment_rejects_branchless_driver_for_branched_vehicle(self):
+        branchless_driver = Driver.objects.create(
+            organization=self.organization,
+            first_name='راننده',
+            last_name='بدون شعبه',
+            mobile='09120000327',
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.post(
+            '/api/driver-vehicle-assignments/',
+            self.assignment_payload(driver=branchless_driver.pk),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('vehicle', response.data)
+        self.assertFalse(DriverVehicleAssignment.objects.exists())
+
+    def test_driver_branch_transfer_requires_release_and_preserves_assignment(self):
+        assignment = DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.driver.pk}/',
+            {'branch': self.other_branch.pk},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        assignment.refresh_from_db()
+        self.driver.refresh_from_db()
+        self.assertIsNone(assignment.ended_at)
+        self.assertEqual(self.driver.branch_id, self.branch.pk)
+
+        response = self.client.patch(
+            f'/api/drivers/{self.driver.pk}/',
+            {
+                'branch': self.other_branch.pk,
+                'release_active_assignment': True,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        assignment.refresh_from_db()
+        self.driver.refresh_from_db()
+        self.assertIsNotNone(assignment.ended_at)
+        self.assertEqual(self.driver.branch_id, self.other_branch.pk)
+        self.assertTrue(DriverVehicleAssignment.objects.filter(pk=assignment.pk).exists())
+
+    def test_vehicle_branch_transfer_requires_release_and_preserves_assignment(self):
+        assignment = DriverVehicleAssignment.objects.create(
+            driver=self.driver,
+            vehicle=self.vehicle,
+            started_at=timezone.now() - timedelta(hours=2),
+        )
+        self.client.force_authenticate(user=self.main_user)
+
+        response = self.client.patch(
+            f'/api/vehicles/{self.vehicle.pk}/',
+            {'branch': self.other_branch.pk},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        assignment.refresh_from_db()
+        self.vehicle.refresh_from_db()
+        self.assertIsNone(assignment.ended_at)
+        self.assertEqual(self.vehicle.branch_id, self.branch.pk)
+
+        response = self.client.patch(
+            f'/api/vehicles/{self.vehicle.pk}/',
+            {
+                'branch': self.other_branch.pk,
+                'release_active_assignment': True,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        assignment.refresh_from_db()
+        self.vehicle.refresh_from_db()
+        self.assertIsNotNone(assignment.ended_at)
+        self.assertEqual(self.vehicle.branch_id, self.other_branch.pk)
+        self.assertTrue(DriverVehicleAssignment.objects.filter(pk=assignment.pk).exists())
