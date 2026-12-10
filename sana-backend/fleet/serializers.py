@@ -222,7 +222,7 @@ class VehicleTypeSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         request = self.context.get('request')
         user = request.user if request else None
-        organization = attrs.get('organization', getattr(self.instance, 'organization', None))
+        organization = attrs.get('organization', getattr(self.instance, 'organization', None) or (user.organization if user and user.is_main_user else None))
         branch = attrs.get('branch', getattr(self.instance, 'branch', None))
         owner = attrs.get('owner_user', getattr(self.instance, 'owner_user', None))
         if branch and not organization:
