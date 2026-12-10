@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PANEL_ROUTE_ACCESS, canAccessRole } from './roleAccess.js';
+import { PANEL_ROUTE_ACCESS, canAccessRole } from '../auth/roleAccess.js';
 import { getSidebarMenu } from './navigation.js';
 
 const roles = ['site_admin', 'main_user', 'branch_manager', 'personal_user'];
