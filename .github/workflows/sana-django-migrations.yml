@@ -50,6 +50,8 @@ jobs:
       DJANGO_SETTINGS_MODULE: sana_core.test_settings
     steps:
       - uses: actions/checkout@v4
+      - name: Validate local bootstrap shell syntax
+        run: bash -n ../scripts/setup_local_dev.sh
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
