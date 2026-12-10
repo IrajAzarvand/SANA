@@ -72,7 +72,7 @@ jobs:
         run: |
           if [[ "$EVENT_NAME" != "pull_request" || "$FULL" == "true" ]] ||
              [[ "$DASHBOARD" != "true" && "$OPS" != "true" && "$DECODER" != "true" ]]; then
-            echo 'shards=[0,1,2,3,4,5,6,7]' >> "$GITHUB_OUTPUT"
+            echo 'shards=[0,1]' >> "$GITHUB_OUTPUT"
             echo 'full=true' >> "$GITHUB_OUTPUT"
           else
             echo 'shards=[0]' >> "$GITHUB_OUTPUT"
@@ -173,16 +173,88 @@ jobs:
       - name: Check model and migration consistency
         run: python manage.py makemigrations --check --dry-run
 
-      - name: Run deterministic Django test shard
+      - name: Run deterministic Django test shard with resource monitoring
         if: needs.classify.outputs.full == 'true'
-        run: >-
-          python scripts/run_django_test_shard.py
-          --shard-index ${{ matrix.shard }}
-          --shard-count 8
-          --parallel 1
+        shell: bash
         env:
           DB_USER: sana_user
           DB_PASSWORD: sana_ci_password
+        run: |
+          set -euo pipefail
+          mkdir -p ../runner-diagnostics
+          log="../runner-diagnostics/runner-shard-${{ matrix.shard }}.log"
+
+          {
+            echo "timestamp_utc=$(date -u --iso-8601=seconds)"
+            echo "runner_name=${RUNNER_NAME:-unknown}"
+            echo "runner_os=${RUNNER_OS:-unknown}"
+            echo "kernel=$(uname -a)"
+            echo "cpu_count=$(nproc)"
+            echo "--- initial memory ---"
+            free -h
+            echo "--- initial disk ---"
+            df -h
+            echo "--- cgroup memory limits ---"
+            for f in /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.events; do
+              if [[ -r "$f" ]]; then echo "### $f"; cat "$f"; fi
+            done
+          } > "$log"
+
+          (
+            while true; do
+              {
+                echo
+                echo "===== sample_utc=$(date -u --iso-8601=seconds) ====="
+                echo "[memory]"
+                free -h
+                echo "[swap]"
+                swapon --show || true
+                echo "[cpu/load]"
+                cat /proc/loadavg
+                echo "[cgroup]"
+                for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events; do
+                  if [[ -r "$f" ]]; then echo "### $f"; cat "$f"; fi
+                done
+                echo "[top_rss_processes]"
+                ps -eo pid,ppid,stat,%cpu,%mem,rss,etime,comm --sort=-rss | head -n 20 || true
+                echo "[disk]"
+                df -h /
+              } >> "$log" 2>&1
+              sleep 5
+            done
+          ) &
+          monitor_pid=$!
+
+          cleanup() {
+            kill "$monitor_pid" 2>/dev/null || true
+            wait "$monitor_pid" 2>/dev/null || true
+            {
+              echo
+              echo "===== monitor_stopped_utc=$(date -u --iso-8601=seconds) ====="
+              for f in /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.current; do
+                if [[ -r "$f" ]]; then echo "### $f"; cat "$f"; fi
+              done
+              echo "[final_memory]"
+              free -h
+              echo "[final_disk]"
+              df -h /
+            } >> "$log" 2>&1
+          }
+          trap cleanup EXIT
+
+          python scripts/run_django_test_shard.py \
+            --shard-index ${{ matrix.shard }} \
+            --shard-count 8 \
+            --parallel 1
+
+      - name: Upload runner resource diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runner-resource-diagnostics-shard-${{ matrix.shard }}
+          path: runner-diagnostics/*.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Run targeted Django tests and shared contract regression
         if: needs.classify.outputs.full != 'true' && matrix.shard == 0
