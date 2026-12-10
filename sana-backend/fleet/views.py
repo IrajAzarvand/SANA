@@ -2049,8 +2049,8 @@ class DriverViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         user = self.request.user
-        if not user.is_site_admin and user.organization and user.organization.status == 'archived':
-            raise ValidationError('شرکت بایگانی شده و امکان ثبت راننده جدید ندارد.')
+        if not user.is_site_admin and user.organization and user.organization.status != 'active':
+            raise ValidationError('شرکت فعال نیست و امکان ثبت راننده جدید ندارد.')
         serializer.save()
 
     @transaction.atomic
