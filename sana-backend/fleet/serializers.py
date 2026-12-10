@@ -1135,9 +1135,9 @@ class DriverVehicleAssignmentSerializer(serializers.ModelSerializer):
             if user.is_branch_manager and vehicle.branch_id and vehicle.branch_id != user.branch_id:
                 raise serializers.ValidationError({'vehicle': 'شما فقط می‌توانید خودروهای شعبه خود را مدیریت کنید.'})
 
-        if driver.branch_id != vehicle.branch_id:
+        if self.instance is None and driver.branch_id != vehicle.branch_id:
             raise serializers.ValidationError({'vehicle': 'راننده و خودرو باید دقیقاً در یک شعبه باشند؛ هر دو باید بدون شعبه یا در یک شعبه باشند.'})
-        if driver.is_archived or vehicle.is_archived:
+        if self.instance is None and (driver.is_archived or vehicle.is_archived):
             raise serializers.ValidationError({'driver': 'راننده یا خودرو بایگانی شده و امکان تخصیص ندارد.'})
         if self.instance and (driver.pk != self.instance.driver_id or vehicle.pk != self.instance.vehicle_id or started_at != self.instance.started_at):
             raise serializers.ValidationError('برای تغییر راننده یا خودرو، تخصیص قبلی را خاتمه دهید و تخصیص جدید ثبت کنید.')
