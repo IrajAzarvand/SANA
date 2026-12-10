@@ -1,6 +1,7 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import SanaLogo from '../SanaLogo';
+import { canAccessRole } from '../../auth/roleAccess';
 
 export default function ProtectedRoute({ children, allowRoles = null }) {
   const { user, loading } = useAuth();
@@ -21,10 +22,7 @@ export default function ProtectedRoute({ children, allowRoles = null }) {
     return <Navigate to="/login" replace />;
   }
 
-  // ادمین کل سایت از تمام مسیرهای پنل عبور می‌کند؛
-  // allowRoles فقط محدودیت نقش‌های غیرادمین را اعمال می‌کند.
-  const isSiteAdmin = user.role === 'site_admin';
-  if (allowRoles && !isSiteAdmin && !allowRoles.includes(user.role)) {
+  if (!canAccessRole(user.role, allowRoles)) {
     return <Navigate to="/panel/dashboard" replace />;
   }
 
