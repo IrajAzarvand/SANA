@@ -430,6 +430,13 @@ class DeviceOwnershipHistory(ArchiveOnlyModel):
             )
             super().save(*args, **kwargs)
 
+    def save(self, *args, **kwargs):
+        # Capture the branch at assignment time. Once saved, this snapshot is
+        # deliberately immutable when the driver or vehicle later moves.
+        if self._state.adding and self.branch_id is None and self.driver_id:
+            self.branch_id = Driver.objects.only('branch_id').get(pk=self.driver_id).branch_id
+        super().save(*args, **kwargs)
+
     def clean(self):
         from django.core.exceptions import ValidationError
         if bool(self.organization_id) == bool(self.owner_user_id):
@@ -750,6 +757,13 @@ class DriverVehicleAssignment(ArchiveOnlyModel):
         related_name='driver_assignments',
         verbose_name='خودرو',
     )
+    branch = models.ForeignKey(
+        'organizations.Branch',
+        on_delete=models.PROTECT,
+        null=True, blank=True,
+        related_name='driver_vehicle_assignments',
+        verbose_name='شعبه در زمان تخصیص',
+    )
     started_at = models.DateTimeField(verbose_name='شروع تخصیص')
     ended_at = models.DateTimeField(null=True, blank=True, verbose_name='پایان تخصیص')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -761,6 +775,22 @@ class DriverVehicleAssignment(ArchiveOnlyModel):
         indexes = [
             models.Index(fields=['driver', 'started_at', 'ended_at']),
             models.Index(fields=['vehicle', 'started_at', 'ended_at']),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(ended_at__isnull=True) | models.Q(ended_at__gt=models.F('started_at')),
+                name='driver_assignment_valid_dates',
+            ),
+            models.UniqueConstraint(
+                fields=['driver'],
+                condition=models.Q(ended_at__isnull=True),
+                name='driver_one_open_assignment',
+            ),
+            models.UniqueConstraint(
+                fields=['vehicle'],
+                condition=models.Q(ended_at__isnull=True),
+                name='vehicle_one_open_assignment',
+            ),
         ]
 
     def clean(self):
