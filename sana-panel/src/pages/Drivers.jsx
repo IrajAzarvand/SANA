@@ -167,6 +167,27 @@ export default function Drivers() {
       if (!editingDriver && isSiteAdmin) payload.organization = Number(form.organization);
 
       if (editingDriver) {
+        if (String(form.branch || '') !== String(editingDriver.branch || '')) {
+          let activeAssignments;
+          try {
+            activeAssignments = await fetchAllPages(
+              driverVehicleAssignmentsAPI.list,
+              { driver: editingDriver.id, active: 'true' },
+            );
+          } catch {
+            alert('بررسی وضعیت تخصیص راننده ناموفق بود؛ برای جلوگیری از انتقال ناایمن، عملیات انجام نشد.');
+            return;
+          }
+          if (activeAssignments.length > 0) {
+            const assignment = activeAssignments[0];
+            const approved = confirm(
+              `این راننده هنوز به خودروی «${assignment.vehicle_plate || 'نامشخص'}» تخصیص دارد.\n` +
+              'با تأیید، تخصیص فعلی با حفظ سابقه پایان می‌یابد و راننده به شعبه مقصد منتقل می‌شود. ادامه می‌دهید؟',
+            );
+            if (!approved) return;
+            payload.release_active_assignment = true;
+          }
+        }
         await driversAPI.update(editingDriver.id, payload);
       } else {
         await driversAPI.create(payload);
@@ -611,7 +632,7 @@ export default function Drivers() {
                 options={(vehicles || [])
                   .filter((vehicle) =>
                     vehicle.organization === assignmentDriver.organization &&
-                    (!assignmentDriver.branch || !vehicle.branch || vehicle.branch === assignmentDriver.branch)
+                    vehicle.branch === assignmentDriver.branch
                   )
                   .map((vehicle) => ({
                     value: vehicle.id,
