@@ -53,7 +53,7 @@ class MapMatchingWatcherOwnershipTests(TestCase):
         cursor_context.__enter__.return_value = cursor
         cursor_context.__exit__.return_value = False
 
-        with patch('fleet.views.connection.cursor', return_value=cursor_context):
+        with patch('fleet.views.connection', new=MagicMock(cursor=MagicMock(return_value=cursor_context))):
             response = DeviceViewSet.as_view(
                 {'post': 'map_matching_activity'}
             )(request)
@@ -91,7 +91,7 @@ class MapMatchingWatcherAccessTests(TestCase):
 
         with (
             patch('fleet.views.authorized_devices_for_user', return_value=Device.objects.none()) as authorized_scope,
-            patch('fleet.views.connection.cursor', return_value=cursor_context),
+            patch('fleet.views.connection', new=MagicMock(cursor=MagicMock(return_value=cursor_context))),
         ):
             response = DeviceViewSet.as_view(
                 {'post': 'map_matching_activity'}
@@ -121,7 +121,7 @@ class MapMatchingWatcherAccessTests(TestCase):
         cursor_context.__enter__.return_value = cursor
         cursor_context.__exit__.return_value = False
 
-        with patch('fleet.views.connection.cursor', return_value=cursor_context):
+        with patch('fleet.views.connection', new=MagicMock(cursor=MagicMock(return_value=cursor_context))):
             response = DeviceViewSet.as_view(
                 {'post': 'map_matching_activity'}
             )(request)
@@ -169,7 +169,7 @@ class MapMatchingWatcherAccessTests(TestCase):
         cursor_context.__enter__.return_value = cursor
         cursor_context.__exit__.return_value = False
 
-        with patch('fleet.views.connection.cursor', return_value=cursor_context):
+        with patch('fleet.views.connection', new=MagicMock(cursor=MagicMock(return_value=cursor_context))):
             response = DeviceViewSet.as_view(
                 {'post': 'map_matching_activity'}
             )(request)
