@@ -5,14 +5,14 @@ from unittest.mock import MagicMock, patch
 from app.processing.map_matching import (
     _request_matched_points,
     _valid_coordinate,
-    has_active_map_matching_viewers,
+    active_map_matching_device_ids,
     process_pending_map_matches,
     _parse_position_time,
 )
 
 
 class MapMatchingTests(unittest.TestCase):
-    def test_map_matching_prefers_traccar_server_time(self):
+    def test_map_matching_prefers_gps_fix_time_for_device_time(self):
         from datetime import datetime, timezone
 
         parsed = _parse_position_time({
@@ -20,16 +20,16 @@ class MapMatchingTests(unittest.TestCase):
             "fixTime": "2026-10-21T06:00:00.000Z",
             "deviceTime": "2026-10-21T05:00:00.000Z",
         })
-        self.assertEqual(parsed, datetime(2026, 10, 21, 7, 5, tzinfo=timezone.utc))
+        self.assertEqual(parsed, datetime(2026, 10, 21, 6, 0, tzinfo=timezone.utc))
 
-    def test_map_matching_falls_back_when_server_time_is_missing(self):
+    def test_map_matching_falls_back_to_device_time_when_fix_time_is_missing(self):
         from datetime import datetime, timezone
 
         parsed = _parse_position_time({
-            "fixTime": "2026-10-21T06:00:00.000Z",
+            "serverTime": "2026-10-21T07:05:00.000Z",
             "deviceTime": "2026-10-21T05:00:00.000Z",
         })
-        self.assertEqual(parsed, datetime(2026, 10, 21, 6, 0, tzinfo=timezone.utc))
+        self.assertEqual(parsed, datetime(2026, 10, 21, 5, 0, tzinfo=timezone.utc))
 
     def test_rejects_invalid_coordinates(self):
         self.assertIsNone(_valid_coordinate(None, 51.4))
@@ -63,15 +63,27 @@ class MapMatchingTests(unittest.TestCase):
         self.assertEqual(request.get_header("Api-key"), "test-key")
         self.assertEqual(result, {0: (35.7, 51.4), 1: (35.701, 51.402)})
 
-    def test_active_map_viewer_enables_matching_worker(self):
+    def test_active_map_viewers_expose_only_their_non_archived_authorized_devices(self):
         pool = MagicMock()
-        pool.connection.return_value.__enter__.return_value.execute.return_value.fetchone.return_value = (True,)
-        self.assertTrue(has_active_map_matching_viewers(pool))
+        connection = pool.connection.return_value.__enter__.return_value
+        connection.execute.return_value.fetchall.return_value = [(9,), (12,), (9,)]
 
-    def test_expired_or_missing_map_viewer_disables_matching_worker(self):
+        result = active_map_matching_device_ids(pool)
+
+        self.assertEqual(result, {9, 12})
+        sql = connection.execute.call_args.args[0]
+        self.assertIn("unnest(watcher.device_ids)", sql)
+        self.assertIn("device.is_archived = FALSE", sql)
+
+    def test_map_matching_fails_closed_without_authorized_device_ids(self):
         pool = MagicMock()
-        pool.connection.return_value.__enter__.return_value.execute.return_value.fetchone.return_value = (False,)
-        self.assertFalse(has_active_map_matching_viewers(pool))
+        client = MagicMock()
+
+        saved = process_pending_map_matches(pool, "test-key", client)
+
+        self.assertEqual(saved, 0)
+        pool.connection.assert_not_called()
+        client.list_devices.assert_not_called()
 
     @patch("app.processing.map_matching.urlopen")
     def test_parses_real_neshan_location_object(self, urlopen):
@@ -146,7 +158,7 @@ class MapMatchingTests(unittest.TestCase):
             1: (35.7011, 51.4011),
         }
 
-        saved = process_pending_map_matches(pool, "test-neshan-key", client)
+        saved = process_pending_map_matches(pool, "test-neshan-key", client, device_ids={9})
 
         assert saved == 2
         insert_calls = [
@@ -162,6 +174,66 @@ class MapMatchingTests(unittest.TestCase):
         assert not any("gps.raw_packet" in sql for sql in statements)
         assert not any("gps.location_history" in sql for sql in statements)
         assert not any("gps.current_state" in sql for sql in statements)
+
+    @patch("app.processing.map_matching._request_matched_points")
+    def test_processes_more_than_one_hundred_recent_points_in_overlapping_chunks(self, request_matches):
+        from datetime import datetime, timedelta, timezone
+
+        imei = "352016703005869"
+        pool = MagicMock()
+        connection = pool.connection.return_value.__enter__.return_value
+
+        def execute(sql, params=()):
+            cursor = MagicMock()
+            if "SELECT id, imei FROM public.fleet_device" in sql:
+                cursor.fetchall.return_value = [(9, imei)]
+            elif "SELECT traccar_position_id FROM gps.map_matched_position" in sql:
+                cursor.fetchall.return_value = []
+            else:
+                cursor.fetchall.return_value = []
+            return cursor
+
+        connection.execute.side_effect = execute
+        connection.transaction.return_value.__enter__.return_value = None
+
+        start = datetime(2026, 10, 21, 7, 0, tzinfo=timezone.utc)
+        positions = [
+            {
+                "id": 1000 + index,
+                "fixTime": (start + timedelta(seconds=index)).isoformat().replace("+00:00", "Z"),
+                "latitude": 35.7 + index / 100000,
+                "longitude": 51.4 + index / 100000,
+                "valid": True,
+            }
+            for index in range(101)
+        ]
+        client = MagicMock()
+        client.list_devices.return_value = [{"id": 42, "uniqueId": imei}]
+        client.list_positions.return_value = positions
+        request_batches = []
+
+        def match_batch(_api_key, points):
+            request_batches.append(points)
+            return {
+                index: (latitude, longitude)
+                for index, (_position_id, latitude, longitude) in enumerate(points)
+            }
+
+        request_matches.side_effect = match_batch
+
+        saved = process_pending_map_matches(
+            pool, "test-neshan-key", client, device_ids={9}
+        )
+
+        self.assertEqual(saved, 101)
+        self.assertEqual([len(batch) for batch in request_batches], [100, 2])
+        self.assertEqual(request_batches[1][0], request_batches[0][-1])
+        insert_calls = [
+            call for call in connection.execute.call_args_list
+            if "INSERT INTO gps.map_matched_position" in call.args[0]
+        ]
+        self.assertEqual(len(insert_calls), 101)
+
 
 
 if __name__ == "__main__":

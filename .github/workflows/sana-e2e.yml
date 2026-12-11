@@ -122,6 +122,15 @@ jobs:
             IF to_regclass('gps.map_matching_watchers') IS NULL THEN
               RAISE EXCEPTION 'gps.map_matching_watchers was not provisioned';
             END IF;
+            IF NOT EXISTS (
+              SELECT 1
+              FROM information_schema.columns
+              WHERE table_schema = 'gps'
+                AND table_name = 'map_matching_watchers'
+                AND column_name = 'device_ids'
+            ) THEN
+              RAISE EXCEPTION 'gps.map_matching_watchers.device_ids was not provisioned';
+            END IF;
           END;
           $gps_schema$;
           SQL
