@@ -10,7 +10,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.5.0"
+readonly SCRIPT_VERSION="0.6.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -45,13 +45,14 @@ Options:
   --plan-system-update
               Simulate APT package upgrades without changing the system.
   --refresh-package-index
-              Refresh APT package indexes only; runs automatically when invoked.
-              Does not install, upgrade, or remove packages.
+              Force-refresh APT package indexes without installing/upgrading packages.
+  --ensure-package-index
+              Refresh APT indexes automatically only when missing or older than 24 hours.
   --help      Show this help.
   --version   Show the script version.
 
-Package-index refresh is the only modifying operation in this version.
-All other diagnostic and planning commands remain read-only.
+Package-index refresh commands are the only modifying operations in this version.
+--check and --plan-system-update remain read-only.
 EOF
 }
 
@@ -379,6 +380,39 @@ run_package_index_refresh() {
     log "No package upgrades, installations, removals, service restarts, or database changes were requested."
 }
 
+
+ensure_package_index_fresh() {
+    section "APT PACKAGE-INDEX FRESHNESS"
+
+    if ! command_exists apt-get; then
+        die "Automatic APT index checks currently support APT-based systems only."
+    fi
+
+    local newest_list now age
+    newest_list=""
+    if [[ -d /var/lib/apt/lists ]]; then
+        newest_list="$(find /var/lib/apt/lists -maxdepth 1 -type f -printf '%T@\\n' 2>/dev/null | sort -nr | head -n 1 || true)"
+    fi
+
+    now="$(date +%s)"
+    if [[ -n "$newest_list" ]]; then
+        age=$(( now - ${newest_list%.*} ))
+        if (( age < 0 )); then
+            age=0
+        fi
+        printf 'Newest index age  %s seconds\\n' "$age"
+        if (( age < 86400 )); then
+            log "APT package indexes are fresh (less than 24 hours old); refresh skipped."
+            return 0
+        fi
+    else
+        printf 'APT package lists  missing or empty\\n'
+    fi
+
+    log "APT package indexes are missing or at least 24 hours old; refreshing automatically."
+    run_package_index_refresh
+}
+
 run_read_only_check() {
     local os_name="unknown"
     local os_version="unknown"
@@ -488,6 +522,9 @@ main() {
             ;;
         --refresh-package-index)
             run_package_index_refresh
+            ;;
+        --ensure-package-index)
+            ensure_package_index_fresh
             ;;
         *)
             usage >&2
