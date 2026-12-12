@@ -907,7 +907,7 @@ PY
             fuser "$lock_file" >/dev/null 2>&1 && die "Package manager lock became busy ($lock_file)."
         done
         log "Installing only missing Python build prerequisites; no upgrades/removals are permitted."
-        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing_packages[@]}"
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "${missing_packages[@]}"
     else
         log "All required Python build prerequisites are already installed."
     fi
