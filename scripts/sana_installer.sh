@@ -10,7 +10,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.12.0"
+readonly SCRIPT_VERSION="0.13.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -37,6 +37,7 @@ Usage:
   $SCRIPT_NAME --check
   $SCRIPT_NAME --plan-dependencies
   $SCRIPT_NAME --plan-python-runtime
+  $SCRIPT_NAME --install-python-runtime
   $SCRIPT_NAME --plan-system-update
   $SCRIPT_NAME --refresh-package-index
   $SCRIPT_NAME --help
@@ -58,6 +59,8 @@ Options:
               Simulate installation of missing baseline dependencies; no changes are made.
   --plan-python-runtime
               Plan an isolated project Python runtime and its build prerequisites; no changes are made.
+  --install-python-runtime
+              Build, install, and verify the pinned isolated Python runtime; requires root.
   --help      Show this help.
   --version   Show the script version.
 
@@ -759,6 +762,221 @@ PY
     log "Actual source build remains disabled in this phase; pinned release metadata is validated but not yet used to download or build Python."
 }
 
+
+
+install_python_runtime() {
+    section "INSTALL ISOLATED PYTHON RUNTIME"
+    [[ "$EUID" -eq 0 ]] || die "Run this explicit installation command with sudo/root. No changes were made."
+    for tool in python3 apt-get apt-cache dpkg-query dpkg fuser stat curl sha256sum tar make flock getconf; do
+        command_exists "$tool" || die "Required installation tool '$tool' is unavailable. No changes were made."
+    done
+
+    local os_id=""
+    if [[ -r /etc/os-release ]]; then
+        # shellcheck disable=SC1091
+        . /etc/os-release
+        os_id="${ID:-}"
+    fi
+    case "$os_id" in
+        ubuntu|debian) ;;
+        *) die "Python runtime installation supports Ubuntu/Debian APT hosts only (detected: ${os_id:-unknown})." ;;
+    esac
+
+    local repo_root release_manifest metadata
+    repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    release_manifest="$repo_root/release/manifest.json"
+    [[ -s "$release_manifest" ]] || die "Versioned release metadata is missing."
+
+    if ! metadata="$(python3 - "$release_manifest" <<'PY'
+import json
+import re
+import sys
+from urllib.parse import urlparse
+try:
+    with open(sys.argv[1], encoding="utf-8") as stream:
+        data = json.load(stream)
+    if data.get("schema_version") != 1:
+        raise ValueError("unsupported schema_version")
+    runtime = data["runtime"]["python"]
+    series, version = runtime["series"], runtime["version"]
+    source = runtime["source"]
+    url, digest = source["url"], source["sha256"]
+    prefix = runtime["install_prefix"].replace("{series}", series)
+    venv = runtime["production_venv"]
+    if not re.fullmatch(r"3\.\d+", series):
+        raise ValueError("invalid Python series")
+    if not re.fullmatch(re.escape(series) + r"\.\d+", version):
+        raise ValueError("Python version does not match declared series")
+    parsed = urlparse(url)
+    expected_path = f"/ftp/python/{version}/Python-{version}.tar.xz"
+    if parsed.scheme != "https" or parsed.hostname != "www.python.org" or parsed.path != expected_path:
+        raise ValueError("source URL is not the expected official Python.org source archive")
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("invalid SHA-256 digest")
+    if prefix != f"/opt/sana/runtimes/python-{series}":
+        raise ValueError("runtime prefix is outside the supported SANA layout")
+    if venv != "/opt/sana/venvs/production":
+        raise ValueError("production venv path is outside the supported SANA layout")
+    print(series)
+    print(version)
+    print(url)
+    print(digest)
+    print(prefix)
+    print(venv)
+except Exception as exc:
+    print(f"Invalid release Python metadata: {exc}", file=sys.stderr)
+    sys.exit(1)
+PY
+)"; then
+        die "Could not read or validate release Python metadata. No changes were made."
+    fi
+
+    local metadata_fields=()
+    mapfile -t metadata_fields <<< "$metadata"
+    (( ${#metadata_fields[@]} == 6 )) || die "Release Python metadata returned an unexpected field count."
+    local python_series="${metadata_fields[0]}"
+    local python_version="${metadata_fields[1]}"
+    local source_url="${metadata_fields[2]}"
+    local source_sha256="${metadata_fields[3]}"
+    local runtime_prefix="${metadata_fields[4]}"
+    local production_venv="${metadata_fields[5]}"
+    local interpreter="python${python_series}"
+
+    printf 'Pinned Python       %s\n' "$python_version"
+    printf 'Runtime destination %s\n' "$runtime_prefix"
+    printf 'Production venv     %s\n' "$production_venv"
+
+    local deploy_series
+    deploy_series="$(grep -Eo 'python3\.[0-9]+' "$repo_root/scripts/deploy_sana.sh" | sort -Vu | tail -n 1 || true)"
+    [[ "$deploy_series" == "$interpreter" ]] ||
+        die "Release Python $python_series does not match deploy_sana.sh requirement (${deploy_series:-not detected})."
+    [[ ! -e "$runtime_prefix" && ! -L "$runtime_prefix" ]] ||
+        die "Runtime destination already exists. This command will not overwrite an existing runtime."
+
+    local lock_path="/run/lock/sana-installer-python-runtime.lock"
+    exec 9>"$lock_path"
+    flock -n 9 || die "Another SANA Python runtime installation is already running."
+
+    local lock_file
+    for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
+        fuser "$lock_file" >/dev/null 2>&1 && die "Package manager lock is busy ($lock_file). Wait and retry."
+    done
+
+    ensure_package_index_fresh
+
+    local build_packages=(
+        build-essential pkg-config libssl-dev zlib1g-dev libbz2-dev
+        libreadline-dev libsqlite3-dev libffi-dev liblzma-dev
+        libncurses-dev uuid-dev xz-utils
+    )
+    local missing_packages=() package simulation_output
+    for package in "${build_packages[@]}"; do
+        if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" != "installed" ]]; then
+            local candidate
+            candidate="$(apt-cache policy "$package" 2>/dev/null | awk '/Candidate:/ {print $2; exit}')"
+            [[ -n "$candidate" && "$candidate" != "(none)" ]] ||
+                die "No APT candidate for required build package '$package'."
+            missing_packages+=("$package")
+        fi
+    done
+
+    if (( ${#missing_packages[@]} > 0 )); then
+        section "SAFE BUILD-DEPENDENCY INSTALLATION PLAN"
+        printf 'Missing packages:\n'
+        printf '  %s\n' "${missing_packages[@]}"
+        if ! simulation_output="$(apt-get -s --no-install-recommends install "${missing_packages[@]}" 2>&1)"; then
+            printf '%s\n' "$simulation_output" | sed -E 's#https?://[^ ]+# [repository URL redacted]#g'
+            die "APT dependency simulation failed. No build dependencies were installed."
+        fi
+        if printf '%s\n' "$simulation_output" | grep -q '^Remv '; then
+            printf '%s\n' "$simulation_output" | awk '/^Remv / {print "  " $0}'
+            die "APT proposes removing installed packages. Installation is blocked."
+        fi
+        if printf '%s\n' "$simulation_output" | grep -Eq '^Inst [^ ]+ \['; then
+            printf '%s\n' "$simulation_output" | awk '/^Inst [^ ]+ \[/ {print "  " $0}'
+            die "APT proposes upgrading existing packages. Installation is blocked."
+        fi
+        printf '%s\n' "$simulation_output" | awk '/^Inst / {print "INSTALL " $2} /^[0-9]+ upgraded, / {print "SUMMARY " $0}'
+        for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
+            fuser "$lock_file" >/dev/null 2>&1 && die "Package manager lock became busy ($lock_file)."
+        done
+        log "Installing only missing Python build prerequisites; no upgrades/removals are permitted."
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing_packages[@]}"
+    else
+        log "All required Python build prerequisites are already installed."
+    fi
+
+    local sana_root="/opt/sana"
+    local runtime_parent="$sana_root/runtimes"
+    local work_parent="$sana_root/.staging"
+    [[ ! -L "$sana_root" && ! -L "$runtime_parent" && ! -L "$work_parent" ]] ||
+        die "A SANA installation/staging path is a symbolic link. Refusing to write through it."
+    install -d -o root -g root -m 0755 "$runtime_parent" "$work_parent"
+
+    local work_dir
+    work_dir="$(mktemp -d "$work_parent/python-${python_version}.XXXXXXXX")"
+    chmod 0700 "$work_dir"
+    local archive="$work_dir/Python-${python_version}.tar.xz"
+    local source_dir="$work_dir/Python-${python_version}"
+    local stage_root="$work_dir/destdir"
+    local staged_prefix="$stage_root$runtime_prefix"
+
+    log "Downloading the official Python source archive."
+    curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --output "$archive" "$source_url"
+    local actual_sha256
+    actual_sha256="$(sha256sum "$archive" | awk '{print $1}')"
+    [[ "$actual_sha256" == "$source_sha256" ]] ||
+        die "Python source SHA-256 mismatch. Archive retained at $work_dir; nothing was extracted."
+
+    log "SHA-256 verified. Extracting source archive."
+    tar -xJf "$archive" -C "$work_dir"
+    [[ -d "$source_dir" ]] || die "Expected extracted Python source directory is missing. Build workspace retained: $work_dir"
+
+    cd "$source_dir"
+    log "Configuring Python $python_version for isolated prefix $runtime_prefix."
+    ./configure --prefix="$runtime_prefix" --with-ensurepip=install
+    local jobs
+    jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null || printf '1')"
+    [[ "$jobs" =~ ^[0-9]+$ ]] || jobs=1
+    (( jobs > 2 )) && jobs=2
+    (( jobs < 1 )) && jobs=1
+    log "Compiling Python using $jobs build job(s)."
+    make -j"$jobs"
+
+    log "Installing into an isolated staging directory; final runtime path is not written yet."
+    make DESTDIR="$stage_root" altinstall
+    local staged_interpreter="$staged_prefix/bin/$interpreter"
+    [[ -x "$staged_interpreter" && -d "$staged_prefix/lib/$interpreter" ]] ||
+        die "Staged interpreter or standard library is missing. Build workspace retained: $work_dir"
+
+    [[ ! -e "$runtime_prefix" && ! -L "$runtime_prefix" ]] ||
+        die "Runtime destination appeared during build. Staged files retained at $work_dir; no overwrite attempted."
+    log "Publishing staged runtime to its permanent location."
+    mv -T "$staged_prefix" "$runtime_prefix"
+
+    local installed_interpreter="$runtime_prefix/bin/$interpreter"
+    if ! "$installed_interpreter" - <<'PY'
+import bz2, ctypes, ensurepip, lzma, readline, sqlite3, ssl, sys, venv
+if sys.version_info[:2] != (3, 12):
+    raise SystemExit(f"Unexpected Python series: {sys.version}")
+print("Python:", sys.version.split()[0])
+print("Executable:", sys.executable)
+print("OpenSSL:", ssl.OPENSSL_VERSION)
+print("SQLite:", sqlite3.sqlite_version)
+print("Core modules: OK")
+PY
+    then
+        die "Permanent runtime was published but verification failed. It remains for diagnosis and will not be used automatically."
+    fi
+    "$installed_interpreter" -m pip --version >/dev/null ||
+        die "Python runtime passed module checks but pip verification failed. Runtime retained for diagnosis."
+
+    rm -rf -- "$work_dir"
+    log "Python $python_version is installed and verified at $runtime_prefix."
+    log "Temporary source/build/staging files were removed after successful verification."
+    log "No system Python, production venv, application release, service, firewall, or database was changed."
+}
+
 prepare_system() {
     section "SYSTEM PREPARATION"
 
@@ -899,6 +1117,9 @@ main() {
             ;;
         --plan-python-runtime)
             plan_python_runtime
+            ;;
+        --install-python-runtime)
+            install_python_runtime
             ;;
         *)
             usage >&2
