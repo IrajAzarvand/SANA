@@ -767,7 +767,7 @@ PY
 install_python_runtime() {
     section "INSTALL ISOLATED PYTHON RUNTIME"
     [[ "$EUID" -eq 0 ]] || die "Run this explicit installation command with sudo/root. No changes were made."
-    for tool in python3 apt-get apt-cache dpkg-query dpkg fuser stat curl sha256sum tar make flock getconf; do
+    for tool in python3 apt-get apt-cache dpkg-query dpkg fuser stat curl sha256sum tar make flock getconf install mv mktemp chmod grep sort tail awk sed find date; do
         command_exists "$tool" || die "Required installation tool '$tool' is unavailable. No changes were made."
     done
 
@@ -853,6 +853,12 @@ PY
     [[ ! -e "$runtime_prefix" && ! -L "$runtime_prefix" ]] ||
         die "Runtime destination already exists. This command will not overwrite an existing runtime."
 
+    local sana_root="/opt/sana"
+    local runtime_parent="$sana_root/runtimes"
+    local work_parent="$sana_root/.staging"
+    [[ ! -L "$sana_root" && ! -L "$runtime_parent" && ! -L "$work_parent" ]] ||
+        die "A SANA installation/staging path is a symbolic link. Refusing to write through it."
+
     local lock_path="/run/lock/sana-installer-python-runtime.lock"
     exec 9>"$lock_path"
     flock -n 9 || die "Another SANA Python runtime installation is already running."
@@ -906,11 +912,6 @@ PY
         log "All required Python build prerequisites are already installed."
     fi
 
-    local sana_root="/opt/sana"
-    local runtime_parent="$sana_root/runtimes"
-    local work_parent="$sana_root/.staging"
-    [[ ! -L "$sana_root" && ! -L "$runtime_parent" && ! -L "$work_parent" ]] ||
-        die "A SANA installation/staging path is a symbolic link. Refusing to write through it."
     install -d -o root -g root -m 0755 "$runtime_parent" "$work_parent"
 
     local work_dir
@@ -955,10 +956,12 @@ PY
     mv -T "$staged_prefix" "$runtime_prefix"
 
     local installed_interpreter="$runtime_prefix/bin/$interpreter"
-    if ! "$installed_interpreter" - <<'PY'
+    if ! "$installed_interpreter" - "$python_series" - "$python_version" <<'PY'
 import bz2, ctypes, ensurepip, lzma, readline, sqlite3, ssl, sys, venv
-if sys.version_info[:2] != (3, 12):
-    raise SystemExit(f"Unexpected Python series: {sys.version}")
+expected_series = tuple(map(int, sys.argv[1].split(".")))
+expected_version = sys.argv[2]
+if sys.version_info[:2] != expected_series or ".".join(map(str, sys.version_info[:3])) != expected_version:
+    raise SystemExit(f"Unexpected Python version: {sys.version}; expected {expected_version}")
 print("Python:", sys.version.split()[0])
 print("Executable:", sys.executable)
 print("OpenSSL:", ssl.OPENSSL_VERSION)
