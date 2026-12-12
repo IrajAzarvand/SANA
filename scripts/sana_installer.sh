@@ -10,7 +10,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.10.0"
+readonly SCRIPT_VERSION="0.11.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -36,6 +36,7 @@ $SCRIPT_NAME v$SCRIPT_VERSION
 Usage:
   $SCRIPT_NAME --check
   $SCRIPT_NAME --plan-dependencies
+  $SCRIPT_NAME --plan-python-runtime
   $SCRIPT_NAME --plan-system-update
   $SCRIPT_NAME --refresh-package-index
   $SCRIPT_NAME --help
@@ -55,6 +56,8 @@ Options:
               Read-only audit of project manifests and required build/runtime commands.
   --plan-dependencies
               Simulate installation of missing baseline dependencies; no changes are made.
+  --plan-python-runtime
+              Plan an isolated project Python runtime and its build prerequisites; no changes are made.
   --help      Show this help.
   --version   Show the script version.
 
@@ -712,6 +715,147 @@ plan_dependencies() {
     log "This option simulates only; it does not execute installations."
 }
 
+plan_python_runtime() {
+    section "ISOLATED PROJECT PYTHON RUNTIME PLAN"
+
+    local os_id=""
+    if [[ -r /etc/os-release ]]; then
+        # shellcheck disable=SC1091
+        . /etc/os-release
+        os_id="${ID:-}"
+    fi
+    case "$os_id" in
+        ubuntu|debian) ;;
+        *) die "Python runtime planning supports Ubuntu/Debian APT hosts only (detected: ${os_id:-unknown}). No changes were made." ;;
+    esac
+
+    local repo_root deploy_script python_series
+    repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    deploy_script="$repo_root/scripts/deploy_sana.sh"
+    [[ -s "$deploy_script" ]] || die "Deployment reference script is missing: scripts/deploy_sana.sh"
+    python_series="$(grep -Eo 'python3\.[0-9]+' "$deploy_script" | sort -Vu | tail -n 1 || true)"
+    [[ "$python_series" =~ ^python3\.[0-9]+$ ]] || die "Could not determine the project's required Python series from scripts/deploy_sana.sh."
+    python_series="${python_series#python}"
+
+    printf 'Required Python    %s.x (detected from deploy_sana.sh)\n' "$python_series"
+    printf 'Runtime prefix     %s/runtimes/%s\n' "$APP_ROOT" "$python_series"
+    printf 'Production venv    %s/venvs/production\n' "$APP_ROOT"
+
+    for tool in apt-get apt-cache dpkg-query dpkg fuser stat; do
+        command_exists "$tool" || die "Required planning tool '$tool' is unavailable. No changes were made."
+    done
+
+    local lock_file
+    for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
+        fuser "$lock_file" >/dev/null 2>&1 && die "Package manager lock is busy ($lock_file). No changes were made."
+    done
+
+    [[ -d /var/lib/apt/lists ]] && find /var/lib/apt/lists -maxdepth 1 -type f -print -quit 2>/dev/null | grep -q . ||
+        die "APT indexes are missing. Run --prepare-system first; this planner will not refresh them."
+
+    local newest_index=0 index_file index_timestamp now index_age
+    while IFS= read -r -d '' index_file; do
+        index_timestamp="$(stat -c '%Y' "$index_file" 2>/dev/null || true)"
+        [[ "$index_timestamp" =~ ^[0-9]+$ ]] || continue
+        (( index_timestamp > newest_index )) && newest_index="$index_timestamp"
+    done < <(find /var/lib/apt/lists -maxdepth 1 -type f -print0 2>/dev/null)
+    now="$(date +%s)"
+    index_age=$(( now - newest_index ))
+    (( index_age < 0 )) && index_age=0
+    printf 'APT index age      %s seconds\n' "$index_age"
+    (( newest_index > 0 && index_age < 86400 )) ||
+        die "APT indexes are missing or older than 24 hours. Run --prepare-system, then retry."
+
+    local interpreter="python${python_series#3.}"
+    local full_interpreter="$APP_ROOT/runtimes/$python_series/bin/$interpreter"
+    if [[ -x "$full_interpreter" ]]; then
+        local runtime_version
+        runtime_version="$("$full_interpreter" -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || true)"
+        [[ "$runtime_version" == "$python_series".* ]] ||
+            die "An interpreter exists at the planned runtime path but does not match $python_series.x."
+        printf 'Runtime status     PRESENT (%s)\n' "$runtime_version"
+        printf 'Build prerequisites Existing runtime means no source build is needed for this host.\n'
+        log "Read-only Python runtime plan completed. No changes were made."
+        return 0
+    fi
+
+    if command_exists "$interpreter"; then
+        local system_version
+        system_version="$("$interpreter" -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || true)"
+        if [[ "$system_version" == "$python_series".* ]]; then
+            printf 'System interpreter PRESENT (%s), but it will not be used as the SANA runtime.\n' "$system_version"
+        else
+            printf 'System interpreter MISMATCH (%s); it will not be modified.\n' "${system_version:-unavailable}"
+        fi
+    else
+        printf 'System interpreter NOT FOUND; no system Python package will be installed.\n'
+    fi
+
+    section "SOURCE-BUILD PREREQUISITES"
+    printf '%s\n' "The project interpreter will be built into an isolated /opt/sana runtime prefix."
+    printf '%s\n' "The Ubuntu system Python and its default interpreter links will remain untouched."
+    printf '%s\n' "The exact Python patch release, official source URL, and SHA-256 must come from versioned SANA release metadata before an actual build is enabled."
+
+    local build_packages=(
+        build-essential
+        pkg-config
+        libssl-dev
+        zlib1g-dev
+        libbz2-dev
+        libreadline-dev
+        libsqlite3-dev
+        libffi-dev
+        liblzma-dev
+        libncursesw5-dev
+        uuid-dev
+        xz-utils
+    )
+    local missing_packages=() package candidate
+    for package in "${build_packages[@]}"; do
+        if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == "installed" ]]; then
+            printf 'PRESENT             %s\n' "$package"
+        else
+            candidate="$(apt-cache policy "$package" 2>/dev/null | awk '/Candidate:/ {print $2; exit}')"
+            [[ -n "$candidate" && "$candidate" != "(none)" ]] ||
+                die "No APT candidate is available for build prerequisite '$package'."
+            missing_packages+=("$package")
+            printf 'PLANNED             %s (candidate %s)\n' "$package" "$candidate"
+        fi
+    done
+
+    section "APT BUILD-DEPENDENCY SIMULATION"
+    if (( ${#missing_packages[@]} == 0 )); then
+        printf 'Missing packages    none\n'
+        log "All listed Python source-build prerequisites are already installed."
+    else
+        printf 'Requested packages:\n'
+        printf '  %s\n' "${missing_packages[@]}"
+        local simulation_output
+        if ! simulation_output="$(apt-get -s --no-install-recommends install "${missing_packages[@]}" 2>&1)"; then
+            printf '%s\n' "$simulation_output" | sed -E 's#https?://[^ ]+# [repository URL redacted]#g'
+            die "APT build-dependency simulation failed. No changes were made."
+        fi
+        if printf '%s\n' "$simulation_output" | grep -q '^Remv '; then
+            printf '%s\n' "$simulation_output" | awk '/^Remv / {print "  " $0}'
+            die "APT simulation proposes removing installed packages. Python runtime preparation is blocked."
+        fi
+        if printf '%s\n' "$simulation_output" | grep -Eq '^Inst [^ ]+ \['; then
+            printf '%s\n' "$simulation_output" | awk '/^Inst [^ ]+ \[/ {print "  " $0}'
+            die "APT simulation proposes upgrading already-installed packages. The planner will not perform system upgrades."
+        fi
+        printf '%s\n' "$simulation_output" | awk '
+            /^Inst / {print "INSTALL " $2}
+            /^Conf / {print "CONFIG  " $2}
+            /^[0-9]+ upgraded, / {print "SUMMARY " $0}
+        '
+    fi
+
+    section "PLAN SAFETY SUMMARY"
+    log "Read-only runtime plan completed; no packages were installed, upgraded, removed, or configured."
+    log "No system Python, interpreter symlink, application file, service, or database was changed."
+    log "Actual source build remains blocked until the release supplies a pinned Python patch version and verified SHA-256."
+}
+
 prepare_system() {
     section "SYSTEM PREPARATION"
 
@@ -849,6 +993,9 @@ main() {
             ;;
         --plan-dependencies)
             plan_dependencies
+            ;;
+        --plan-python-runtime)
+            plan_python_runtime
             ;;
         *)
             usage >&2
