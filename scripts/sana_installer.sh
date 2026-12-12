@@ -10,7 +10,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.9.0"
+readonly SCRIPT_VERSION="0.10.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -52,6 +52,8 @@ Options:
               Prepare the package manager for a future install/upgrade (refresh indexes if needed).
   --check-dependencies
               Read-only audit of project manifests and required build/runtime commands.
+  --plan-dependencies
+              Simulate installation of missing baseline dependencies; no changes are made.
   --help      Show this help.
   --version   Show the script version.
 
@@ -520,6 +522,182 @@ check_dependencies() {
     log "Java, PostgreSQL client, Nginx, and systemd are reported as production-host components, not universal workstation prerequisites."
     log "No package installation, upgrade, removal, service restart, or configuration change was performed."
 }
+
+plan_dependencies() {
+    section "DEPENDENCY INSTALLATION PLAN"
+    local os_id=""
+    if [[ -r /etc/os-release ]]; then
+        # shellcheck disable=SC1091
+        . /etc/os-release
+        os_id="\${ID:-}"
+    fi
+    case "$os_id" in
+        ubuntu|debian) ;;
+        *) die "Dependency planning supports Ubuntu/Debian APT hosts only (detected: \${os_id:-unknown}). No changes were made." ;;
+    esac
+    for tool in apt-get apt-cache dpkg-query dpkg fuser systemctl; do
+        command_exists "$tool" || die "Required planning tool '$tool' is unavailable. No changes were made."
+    done
+
+    local lock_file
+    for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
+        fuser "$lock_file" >/dev/null 2>&1 && die "Package manager lock is busy ($lock_file). No changes were made."
+    done
+
+    [[ -d /var/lib/apt/lists ]] && find /var/lib/apt/lists -maxdepth 1 -type f -print -quit 2>/dev/null | grep -q . ||
+        die "APT indexes are missing. Run --prepare-system first; this planner will not refresh them."
+    local newest_index=0 index_file index_timestamp now index_age
+    while IFS= read -r -d '' index_file; do
+        index_timestamp="$(stat -c '%Y' "$index_file" 2>/dev/null || true)"
+        [[ "$index_timestamp" =~ ^[0-9]+$ ]] || continue
+        (( index_timestamp > newest_index )) && newest_index="$index_timestamp"
+    done < <(find /var/lib/apt/lists -maxdepth 1 -type f -print0 2>/dev/null)
+    now="$(date +%s)"
+    index_age=$(( now - newest_index ))
+    (( index_age < 0 )) && index_age=0
+    printf 'APT index age      %s seconds\n' "$index_age"
+    (( newest_index > 0 && index_age < 86400 )) ||
+        die "APT indexes are missing or older than 24 hours. Run --prepare-system, then retry."
+
+    local repo_root required_file
+    repo_root="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+    for required_file in \
+        "$repo_root/sana-backend/requirements-production.lock" \
+        "$repo_root/sana-panel/package.json" \
+        "$repo_root/sana-panel/package-lock.json" \
+        "$repo_root/sana-gps/requirements.txt"; do
+        [[ -s "$required_file" ]] || die "Required project manifest is missing or empty: \${required_file#"$repo_root"/}"
+    done
+
+    local packages=() candidate
+    package_is_installed() {
+        [[ "$(dpkg-query -W -f='\${db:Status-Status}' "$1" 2>/dev/null || true)" == "installed" ]]
+    }
+    apt_candidate() {
+        apt-cache policy "$1" 2>/dev/null | awk '/Candidate:/ {print $2; exit}'
+    }
+    add_package_if_missing() {
+        local package_name="$1"
+        if package_is_installed "$package_name"; then
+            printf 'PRESENT             %s\n' "$package_name"
+        else
+            candidate="$(apt_candidate "$package_name")"
+            [[ -n "$candidate" && "$candidate" != "(none)" ]] ||
+                die "No APT candidate is available for required package '$package_name'."
+            packages+=("$package_name")
+            printf 'PLANNED             %s (candidate %s)\n' "$package_name" "$candidate"
+        fi
+    }
+
+    section "BASELINE PACKAGE INVENTORY"
+    add_package_if_missing ca-certificates
+    add_package_if_missing git
+    add_package_if_missing curl
+
+    if command_exists python3.12; then
+        local detected_python
+        detected_python="$(python3.12 -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || true)"
+        [[ "$detected_python" == 3.12.* ]] || die "python3.12 exists but is not a working Python 3.12 interpreter."
+        printf 'PRESENT             python3.12 (%s)\n' "$detected_python"
+    else
+        add_package_if_missing python3.12
+        add_package_if_missing python3.12-venv
+    fi
+    if package_is_installed python3.12 && ! package_is_installed python3.12-venv; then
+        add_package_if_missing python3.12-venv
+    fi
+
+    local node_needed=0 installed_node node_candidate candidate_node_version
+    if command_exists node; then
+        installed_node="$(node --version 2>/dev/null | sed 's/^v//' || true)"
+        if [[ "$installed_node" =~ ^([0-9]+)\.([0-9]+)\. ]]; then
+            local node_major="\${BASH_REMATCH[1]}" node_minor="\${BASH_REMATCH[2]}"
+            if (( (node_major == 20 && node_minor >= 19) || (node_major == 22 && node_minor >= 12) || node_major > 22 )); then
+                printf 'PRESENT             nodejs (%s; Vite-compatible)\n' "$installed_node"
+            else
+                node_needed=1
+                warn "Installed Node.js $installed_node does not satisfy Vite's engine requirement."
+            fi
+        else
+            die "Installed Node.js version could not be evaluated safely."
+        fi
+    else
+        node_needed=1
+    fi
+    if (( node_needed == 1 )); then
+        node_candidate="$(apt_candidate nodejs)"
+        [[ -n "$node_candidate" && "$node_candidate" != "(none)" ]] ||
+            die "No APT candidate for Node.js. A compatible source must be configured deliberately; no repository will be added automatically."
+        candidate_node_version="\${node_candidate%%-*}"
+        if [[ ! "$candidate_node_version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            die "Cannot evaluate APT Node.js candidate version '$node_candidate'."
+        fi
+        if ! { dpkg --compare-versions "$candidate_node_version" ge 22.12.0 ||
+               { dpkg --compare-versions "$candidate_node_version" ge 20.19.0 &&
+                 dpkg --compare-versions "$candidate_node_version" lt 21.0.0; }; }; then
+            die "APT Node.js candidate ($node_candidate) is outside Vite's supported range (^20.19.0 or >=22.12.0). No repository will be added automatically."
+        fi
+        packages+=(nodejs)
+        printf 'PLANNED             nodejs (candidate %s; Vite-compatible)\n' "$node_candidate"
+    fi
+
+    local installed_npm npm_candidate npm_major
+    if command_exists npm; then
+        installed_npm="$(npm --version 2>/dev/null || true)"
+        if [[ "$installed_npm" =~ ^([0-9]+)\. ]] && (( BASH_REMATCH[1] >= 9 )); then
+            printf 'PRESENT             npm (%s; package-lock v3 compatible)\n' "$installed_npm"
+        else
+            npm_candidate="$(apt_candidate npm)"
+            [[ -n "$npm_candidate" && "$npm_candidate" != "(none)" ]] || die "No APT candidate for npm."
+            packages+=(npm)
+            printf 'PLANNED             npm (candidate %s)\n' "$npm_candidate"
+        fi
+    else
+        npm_candidate="$(apt_candidate npm)"
+        [[ -n "$npm_candidate" && "$npm_candidate" != "(none)" ]] || die "No APT candidate for npm."
+        packages+=(npm)
+        printf 'PLANNED             npm (candidate %s)\n' "$npm_candidate"
+    fi
+
+    add_package_if_missing nginx
+    add_package_if_missing postgresql
+    add_package_if_missing postgresql-client
+
+    section "DEFERRED RELEASE-SPECIFIC COMPONENTS"
+    printf '%s\n' "Java/Traccar: deferred until the selected SANA release declares Traccar and Java compatibility."
+    printf '%s\n' "PostGIS extension: deferred until PostgreSQL major-version compatibility is resolved."
+    printf '%s\n' "Firewall, network configuration, and service activation are excluded from this plan."
+
+    section "APT INSTALL SIMULATION"
+    if (( \${#packages[@]} == 0 )); then
+        printf 'Missing packages    none\n'
+        log "Baseline APT dependencies are already installed."
+    else
+        printf 'Requested packages:\n'
+        printf '  %s\n' "\${packages[@]}"
+        local simulation_output
+        if ! simulation_output="$(apt-get -s --no-install-recommends install "\${packages[@]}" 2>&1)"; then
+            printf '%s\n' "$simulation_output" | sed -E 's#https?://[^ ]+# [repository URL redacted]#g'
+            die "APT dependency simulation failed. No changes were made."
+        fi
+        if printf '%s\n' "$simulation_output" | grep -q '^Remv '; then
+            printf '%s\n' "$simulation_output" | awk '/^Remv / {print "  " $0}'
+            die "APT simulation proposes removing installed packages. Automatic dependency installation is blocked."
+        fi
+        printf '%s\n' "$simulation_output" | awk '
+            /^Inst / {print "INSTALL " $2}
+            /^Conf / {print "CONFIG  " $2}
+            /^[0-9]+ upgraded, / {print "SUMMARY " $0}
+        '
+    fi
+
+    section "PLAN SAFETY SUMMARY"
+    log "Read-only dependency plan completed; no packages were installed, upgraded, removed, or configured."
+    log "Compatible installed packages are preserved; only missing baseline packages were considered."
+    log "No package source, firewall, network, service, application configuration, or database was changed."
+    log "This option simulates only; it does not execute installations."
+}
+
 prepare_system() {
     section "SYSTEM PREPARATION"
 
@@ -654,6 +832,9 @@ main() {
             ;;
         --check-dependencies)
             check_dependencies
+            ;;
+        --plan-dependencies)
+            plan_dependencies
             ;;
         *)
             usage >&2
