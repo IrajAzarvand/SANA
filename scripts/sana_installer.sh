@@ -10,7 +10,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.2.0"
+readonly SCRIPT_VERSION="0.3.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -35,16 +35,20 @@ $SCRIPT_NAME v$SCRIPT_VERSION
 
 Usage:
   $SCRIPT_NAME --check
+  $SCRIPT_NAME --plan-system-update
   $SCRIPT_NAME --help
   $SCRIPT_NAME --version
 
 Options:
   --check     Run read-only host, resources, network, package and SANA diagnostics.
+  --plan-system-update
+              Simulate APT package upgrades without changing the system.
   --help      Show this help.
   --version   Show the script version.
 
-This version is diagnostic-only. It does not install, upgrade, remove,
-migrate, restart, update package indexes, or reconfigure anything.
+This version supports read-only diagnostics and update planning only.
+It does not install, upgrade, remove, migrate, restart, update package indexes,
+or reconfigure anything.
 EOF
 }
 
@@ -274,6 +278,58 @@ show_security_state() {
     fi
 }
 
+run_system_update_plan() {
+    section "SYSTEM UPDATE PLAN"
+
+    if ! command_exists apt-get; then
+        die "This update planner currently supports APT-based systems only. No changes were made."
+    fi
+
+    if ! command_exists fuser; then
+        die "fuser is required to check package-manager locks safely. Install it separately, then retry."
+    fi
+
+    local lock_file
+    for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
+        if fuser "$lock_file" >/dev/null 2>&1; then
+            die "Package manager lock is busy ($lock_file). Wait for the active package operation to finish."
+        fi
+    done
+
+    if [[ ! -d /var/lib/apt/lists ]] || ! find /var/lib/apt/lists -maxdepth 1 -type f -print -quit 2>/dev/null | grep -q .; then
+        die "APT package lists are empty. Run the approved package-index refresh before planning updates."
+    fi
+
+    local simulation_output
+    if ! simulation_output="$(apt-get -s upgrade 2>&1)"; then
+        die "APT upgrade simulation failed. No changes were made. Details: $simulation_output"
+    fi
+
+    printf 'Operation          apt-get upgrade (simulation only)\n'
+    printf 'Package index      existing cached metadata; not refreshed\n'
+    printf 'Package changes    none (simulation)\n'
+
+    local summary
+    summary="$(printf '%s\n' "$simulation_output" | awk '/^[0-9]+ upgraded, / {print; found=1} END {if (!found) print "APT summary unavailable"}')"
+    printf 'Simulation summary %s\n' "$summary"
+
+    local package_names
+    package_names="$(printf '%s\n' "$simulation_output" | awk '/^Inst / {print "  " $2}')"
+    if [[ -n "$package_names" ]]; then
+        printf 'Planned packages:\n%s\n' "$package_names"
+    else
+        printf 'Planned packages  none reported by APT\n'
+    fi
+
+    if printf '%s\n' "$simulation_output" | grep -q 'kept back'; then
+        printf '\nPackages kept back by apt-get upgrade:\n'
+        printf '%s\n' "$simulation_output" | sed -n '/kept back/,$p' | head -n 12
+    fi
+
+    log "Read-only update plan completed. No package indexes, packages, services, or configuration were changed."
+    log "This plan uses cached APT metadata and does not authorize or execute updates."
+}
+
 run_read_only_check() {
     local os_name="unknown"
     local os_version="unknown"
@@ -377,6 +433,9 @@ main() {
             ;;
         --check)
             run_read_only_check
+            ;;
+        --plan-system-update)
+            run_system_update_plan
             ;;
         *)
             usage >&2
