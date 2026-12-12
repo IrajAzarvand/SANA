@@ -10,7 +10,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.3.0"
+readonly SCRIPT_VERSION="0.4.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -36,6 +36,7 @@ $SCRIPT_NAME v$SCRIPT_VERSION
 Usage:
   $SCRIPT_NAME --check
   $SCRIPT_NAME --plan-system-update
+  $SCRIPT_NAME --refresh-package-index
   $SCRIPT_NAME --help
   $SCRIPT_NAME --version
 
@@ -43,12 +44,14 @@ Options:
   --check     Run read-only host, resources, network, package and SANA diagnostics.
   --plan-system-update
               Simulate APT package upgrades without changing the system.
+  --refresh-package-index
+              Refresh APT package indexes only, after explicit confirmation.
+              Does not install, upgrade, or remove packages.
   --help      Show this help.
   --version   Show the script version.
 
-This version supports read-only diagnostics and update planning only.
-It does not install, upgrade, remove, migrate, restart, update package indexes,
-or reconfigure anything.
+Package-index refresh is the only modifying operation in this version.
+All other diagnostic and planning commands remain read-only.
 EOF
 }
 
@@ -330,6 +333,64 @@ run_system_update_plan() {
     log "This plan uses cached APT metadata and does not authorize or execute updates."
 }
 
+run_package_index_refresh() {
+    section "APT PACKAGE-INDEX REFRESH"
+
+    if ! command_exists apt-get; then
+        die "This operation supports APT-based systems only. No changes were made."
+    fi
+
+    if ! command_exists fuser; then
+        die "fuser is required to check package-manager locks safely. No changes were made."
+    fi
+
+    local lock_file
+    for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
+        if fuser "$lock_file" >/dev/null 2>&1; then
+            die "Package manager lock is busy ($lock_file). Wait for the active package operation to finish."
+        fi
+    done
+
+    if [[ "$EUID" -ne 0 ]] && ! command_exists sudo; then
+        die "Root privileges or sudo are required. No changes were made."
+    fi
+
+    if [[ ! -t 0 ]]; then
+        die "Interactive confirmation is required. Run this command from a terminal. No changes were made."
+    fi
+
+    printf 'This operation will run: apt-get update\n'
+    printf 'It will refresh local APT package indexes only.\n'
+    printf 'It will NOT install, upgrade, remove, or configure packages.\n'
+    printf 'It will NOT restart services or modify SANA/Traccar databases.\n'
+    printf '\n'
+
+    local confirmation
+    printf 'To continue, type exactly REFRESH: '
+    IFS= read -r confirmation
+    if [[ "$confirmation" != "REFRESH" ]]; then
+        log "Package-index refresh cancelled. No changes were made."
+        return 0
+    fi
+
+    # Recheck locks immediately before invoking APT to reduce race conditions.
+    for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
+        if fuser "$lock_file" >/dev/null 2>&1; then
+            die "Package manager lock became busy ($lock_file). Refresh was not started."
+        fi
+    done
+
+    log "Starting APT package-index refresh. No package installation or upgrade will be run."
+    if [[ "$EUID" -eq 0 ]]; then
+        apt-get update
+    else
+        sudo apt-get update
+    fi
+
+    log "APT package-index refresh command completed successfully."
+    log "No package upgrades, installations, removals, service restarts, or database changes were requested."
+}
+
 run_read_only_check() {
     local os_name="unknown"
     local os_version="unknown"
@@ -436,6 +497,9 @@ main() {
             ;;
         --plan-system-update)
             run_system_update_plan
+            ;;
+        --refresh-package-index)
+            run_package_index_refresh
             ;;
         *)
             usage >&2
