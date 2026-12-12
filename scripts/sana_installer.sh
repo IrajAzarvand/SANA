@@ -10,7 +10,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.4.0"
+readonly SCRIPT_VERSION="0.5.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -45,7 +45,7 @@ Options:
   --plan-system-update
               Simulate APT package upgrades without changing the system.
   --refresh-package-index
-              Refresh APT package indexes only, after explicit confirmation.
+              Refresh APT package indexes only; runs automatically when invoked.
               Does not install, upgrade, or remove packages.
   --help      Show this help.
   --version   Show the script version.
@@ -344,6 +344,10 @@ run_package_index_refresh() {
         die "fuser is required to check package-manager locks safely. No changes were made."
     fi
 
+    if [[ "$EUID" -ne 0 ]] && ! command_exists sudo; then
+        die "Root privileges or sudo are required. No changes were made."
+    fi
+
     local lock_file
     for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
         if fuser "$lock_file" >/dev/null 2>&1; then
@@ -351,27 +355,11 @@ run_package_index_refresh() {
         fi
     done
 
-    if [[ "$EUID" -ne 0 ]] && ! command_exists sudo; then
-        die "Root privileges or sudo are required. No changes were made."
-    fi
-
-    if [[ ! -t 0 ]]; then
-        die "Interactive confirmation is required. Run this command from a terminal. No changes were made."
-    fi
-
-    printf 'This operation will run: apt-get update\n'
-    printf 'It will refresh local APT package indexes only.\n'
-    printf 'It will NOT install, upgrade, remove, or configure packages.\n'
-    printf 'It will NOT restart services or modify SANA/Traccar databases.\n'
+    printf 'Operation          apt-get update\n'
+    printf 'Purpose            Refresh local APT package indexes only\n'
+    printf 'Package changes    none (no install/upgrade/remove/configure)\n'
+    printf 'Service/database   no service restart or database modification\n'
     printf '\n'
-
-    local confirmation
-    printf 'To continue, type exactly REFRESH: '
-    IFS= read -r confirmation
-    if [[ "$confirmation" != "REFRESH" ]]; then
-        log "Package-index refresh cancelled. No changes were made."
-        return 0
-    fi
 
     # Recheck locks immediately before invoking APT to reduce race conditions.
     for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
@@ -380,7 +368,7 @@ run_package_index_refresh() {
         fi
     done
 
-    log "Starting APT package-index refresh. No package installation or upgrade will be run."
+    log "Starting automatic APT package-index refresh. No package installation or upgrade will be run."
     if [[ "$EUID" -eq 0 ]]; then
         apt-get update
     else
