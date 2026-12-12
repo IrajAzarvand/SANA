@@ -529,11 +529,11 @@ plan_dependencies() {
     if [[ -r /etc/os-release ]]; then
         # shellcheck disable=SC1091
         . /etc/os-release
-        os_id="\${ID:-}"
+        os_id="${ID:-}"
     fi
     case "$os_id" in
         ubuntu|debian) ;;
-        *) die "Dependency planning supports Ubuntu/Debian APT hosts only (detected: \${os_id:-unknown}). No changes were made." ;;
+        *) die "Dependency planning supports Ubuntu/Debian APT hosts only (detected: ${os_id:-unknown}). No changes were made." ;;
     esac
     for tool in apt-get apt-cache dpkg-query dpkg fuser systemctl; do
         command_exists "$tool" || die "Required planning tool '$tool' is unavailable. No changes were made."
@@ -560,18 +560,18 @@ plan_dependencies() {
         die "APT indexes are missing or older than 24 hours. Run --prepare-system, then retry."
 
     local repo_root required_file
-    repo_root="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+    repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
     for required_file in \
         "$repo_root/sana-backend/requirements-production.lock" \
         "$repo_root/sana-panel/package.json" \
         "$repo_root/sana-panel/package-lock.json" \
         "$repo_root/sana-gps/requirements.txt"; do
-        [[ -s "$required_file" ]] || die "Required project manifest is missing or empty: \${required_file#"$repo_root"/}"
+        [[ -s "$required_file" ]] || die "Required project manifest is missing or empty: ${required_file#"$repo_root"/}"
     done
 
     local packages=() candidate
     package_is_installed() {
-        [[ "$(dpkg-query -W -f='\${db:Status-Status}' "$1" 2>/dev/null || true)" == "installed" ]]
+        [[ "$(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null || true)" == "installed" ]]
     }
     apt_candidate() {
         apt-cache policy "$1" 2>/dev/null | awk '/Candidate:/ {print $2; exit}'
@@ -611,7 +611,7 @@ plan_dependencies() {
     if command_exists node; then
         installed_node="$(node --version 2>/dev/null | sed 's/^v//' || true)"
         if [[ "$installed_node" =~ ^([0-9]+)\.([0-9]+)\. ]]; then
-            local node_major="\${BASH_REMATCH[1]}" node_minor="\${BASH_REMATCH[2]}"
+            local node_major="${BASH_REMATCH[1]}" node_minor="${BASH_REMATCH[2]}"
             if (( (node_major == 20 && node_minor >= 19) || (node_major == 22 && node_minor >= 12) || node_major > 22 )); then
                 printf 'PRESENT             nodejs (%s; Vite-compatible)\n' "$installed_node"
             else
@@ -628,7 +628,7 @@ plan_dependencies() {
         node_candidate="$(apt_candidate nodejs)"
         [[ -n "$node_candidate" && "$node_candidate" != "(none)" ]] ||
             die "No APT candidate for Node.js. A compatible source must be configured deliberately; no repository will be added automatically."
-        candidate_node_version="\${node_candidate%%-*}"
+        candidate_node_version="${node_candidate%%-*}"
         if [[ ! "$candidate_node_version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
             die "Cannot evaluate APT Node.js candidate version '$node_candidate'."
         fi
@@ -649,12 +649,20 @@ plan_dependencies() {
         else
             npm_candidate="$(apt_candidate npm)"
             [[ -n "$npm_candidate" && "$npm_candidate" != "(none)" ]] || die "No APT candidate for npm."
+            local candidate_npm_version="${npm_candidate%%-*}"
+            [[ "$candidate_npm_version" =~ ^[0-9]+\.[0-9]+ ]] || die "Cannot evaluate APT npm candidate version '$npm_candidate'."
+            local candidate_npm_major="${candidate_npm_version%%.*}"
+            (( candidate_npm_major >= 9 )) || die "APT npm candidate ($npm_candidate) is below the package-lock v3 baseline (>=9)."
             packages+=(npm)
             printf 'PLANNED             npm (candidate %s)\n' "$npm_candidate"
         fi
     else
         npm_candidate="$(apt_candidate npm)"
         [[ -n "$npm_candidate" && "$npm_candidate" != "(none)" ]] || die "No APT candidate for npm."
+        local candidate_npm_version="${npm_candidate%%-*}"
+        [[ "$candidate_npm_version" =~ ^[0-9]+\.[0-9]+ ]] || die "Cannot evaluate APT npm candidate version '$npm_candidate'."
+        local candidate_npm_major="${candidate_npm_version%%.*}"
+        (( candidate_npm_major >= 9 )) || die "APT npm candidate ($npm_candidate) is below the package-lock v3 baseline (>=9)."
         packages+=(npm)
         printf 'PLANNED             npm (candidate %s)\n' "$npm_candidate"
     fi
@@ -669,14 +677,14 @@ plan_dependencies() {
     printf '%s\n' "Firewall, network configuration, and service activation are excluded from this plan."
 
     section "APT INSTALL SIMULATION"
-    if (( \${#packages[@]} == 0 )); then
+    if (( ${#packages[@]} == 0 )); then
         printf 'Missing packages    none\n'
         log "Baseline APT dependencies are already installed."
     else
         printf 'Requested packages:\n'
-        printf '  %s\n' "\${packages[@]}"
+        printf '  %s\n' "${packages[@]}"
         local simulation_output
-        if ! simulation_output="$(apt-get -s --no-install-recommends install "\${packages[@]}" 2>&1)"; then
+        if ! simulation_output="$(apt-get -s --no-install-recommends install "${packages[@]}" 2>&1)"; then
             printf '%s\n' "$simulation_output" | sed -E 's#https?://[^ ]+# [repository URL redacted]#g'
             die "APT dependency simulation failed. No changes were made."
         fi
