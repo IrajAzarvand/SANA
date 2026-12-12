@@ -388,30 +388,31 @@ ensure_package_index_fresh() {
         die "Automatic APT index checks currently support APT-based systems only."
     fi
 
-    local newest_list now age
-    newest_list=""
+    local newest_list now age index_file file_timestamp
+    newest_list=0
     if [[ -d /var/lib/apt/lists ]]; then
-        newest_list="$(find /var/lib/apt/lists -maxdepth 1 -type f -printf '%T@\\n' 2>/dev/null | sort -nr | head -n 1 || true)"
+        while IFS= read -r -d '' index_file; do
+            file_timestamp="$(stat -c '%Y' "$index_file" 2>/dev/null || true)"
+            [[ "$file_timestamp" =~ ^[0-9]+$ ]] || continue
+            if (( file_timestamp > newest_list )); then
+                newest_list="$file_timestamp"
+            fi
+        done < <(find /var/lib/apt/lists -maxdepth 1 -type f -print0 2>/dev/null)
     fi
 
     now="$(date +%s)"
-    if [[ -n "$newest_list" ]]; then
-        # APT timestamps may contain fractional seconds; use the integer part.
-        newest_list="${newest_list%%.*}"
-        if [[ ! "$newest_list" =~ ^[0-9]+$ ]]; then
-            die "Could not safely determine the newest APT index timestamp."
-        fi
+    if (( newest_list > 0 )); then
         age=$(( now - newest_list ))
         if (( age < 0 )); then
             age=0
         fi
-        printf 'Newest index age  %s seconds\\n' "$age"
+        printf 'Newest index age  %s seconds\n' "$age"
         if (( age < 86400 )); then
             log "APT package indexes are fresh (less than 24 hours old); refresh skipped."
             return 0
         fi
     else
-        printf 'APT package lists  missing or empty\\n'
+        printf 'APT package lists  missing or empty\n'
     fi
 
     log "APT package indexes are missing or at least 24 hours old; refreshing automatically."
