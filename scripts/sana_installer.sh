@@ -35,6 +35,7 @@ $SCRIPT_NAME v$SCRIPT_VERSION
 
 Usage:
   $SCRIPT_NAME --check
+  $SCRIPT_NAME --plan-dependencies
   $SCRIPT_NAME --plan-system-update
   $SCRIPT_NAME --refresh-package-index
   $SCRIPT_NAME --help
@@ -628,10 +629,11 @@ plan_dependencies() {
         node_candidate="$(apt_candidate nodejs)"
         [[ -n "$node_candidate" && "$node_candidate" != "(none)" ]] ||
             die "No APT candidate for Node.js. A compatible source must be configured deliberately; no repository will be added automatically."
-        candidate_node_version="${node_candidate%%-*}"
-        if [[ ! "$candidate_node_version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+        candidate_node_version="${node_candidate#*:}"
+        if [[ ! "$candidate_node_version" =~ ^([0-9]+\.[0-9]+\.[0-9]+) ]]; then
             die "Cannot evaluate APT Node.js candidate version '$node_candidate'."
         fi
+        candidate_node_version="${BASH_REMATCH[1]}"
         if ! { dpkg --compare-versions "$candidate_node_version" ge 22.12.0 ||
                { dpkg --compare-versions "$candidate_node_version" ge 20.19.0 &&
                  dpkg --compare-versions "$candidate_node_version" lt 21.0.0; }; }; then
@@ -649,9 +651,9 @@ plan_dependencies() {
         else
             npm_candidate="$(apt_candidate npm)"
             [[ -n "$npm_candidate" && "$npm_candidate" != "(none)" ]] || die "No APT candidate for npm."
-            local candidate_npm_version="${npm_candidate%%-*}"
-            [[ "$candidate_npm_version" =~ ^[0-9]+\.[0-9]+ ]] || die "Cannot evaluate APT npm candidate version '$npm_candidate'."
-            local candidate_npm_major="${candidate_npm_version%%.*}"
+            local candidate_npm_version="${npm_candidate#*:}"
+            [[ "$candidate_npm_version" =~ ^([0-9]+)\.[0-9]+ ]] || die "Cannot evaluate APT npm candidate version '$npm_candidate'."
+            local candidate_npm_major="${BASH_REMATCH[1]}"
             (( candidate_npm_major >= 9 )) || die "APT npm candidate ($npm_candidate) is below the package-lock v3 baseline (>=9)."
             packages+=(npm)
             printf 'PLANNED             npm (candidate %s)\n' "$npm_candidate"
@@ -659,9 +661,9 @@ plan_dependencies() {
     else
         npm_candidate="$(apt_candidate npm)"
         [[ -n "$npm_candidate" && "$npm_candidate" != "(none)" ]] || die "No APT candidate for npm."
-        local candidate_npm_version="${npm_candidate%%-*}"
-        [[ "$candidate_npm_version" =~ ^[0-9]+\.[0-9]+ ]] || die "Cannot evaluate APT npm candidate version '$npm_candidate'."
-        local candidate_npm_major="${candidate_npm_version%%.*}"
+        local candidate_npm_version="${npm_candidate#*:}"
+        [[ "$candidate_npm_version" =~ ^([0-9]+)\.[0-9]+ ]] || die "Cannot evaluate APT npm candidate version '$npm_candidate'."
+        local candidate_npm_major="${BASH_REMATCH[1]}"
         (( candidate_npm_major >= 9 )) || die "APT npm candidate ($npm_candidate) is below the package-lock v3 baseline (>=9)."
         packages+=(npm)
         printf 'PLANNED             npm (candidate %s)\n' "$npm_candidate"
@@ -691,6 +693,10 @@ plan_dependencies() {
         if printf '%s\n' "$simulation_output" | grep -q '^Remv '; then
             printf '%s\n' "$simulation_output" | awk '/^Remv / {print "  " $0}'
             die "APT simulation proposes removing installed packages. Automatic dependency installation is blocked."
+        fi
+        if printf '%s\n' "$simulation_output" | grep -Eq '^Inst [^ ]+ \['; then
+            printf '%s\n' "$simulation_output" | awk '/^Inst [^ ]+ \[/ {print "  " $0}'
+            die "APT simulation proposes upgrading already-installed packages. The planner will not perform system upgrades."
         fi
         printf '%s\n' "$simulation_output" | awk '
             /^Inst / {print "INSTALL " $2}
