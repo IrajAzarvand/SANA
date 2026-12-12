@@ -766,8 +766,8 @@ plan_python_runtime() {
     (( newest_index > 0 && index_age < 86400 )) ||
         die "APT indexes are missing or older than 24 hours. Run --prepare-system, then retry."
 
-    local interpreter="python${python_series#3.}"
-    local full_interpreter="$APP_ROOT/runtimes/$python_series/bin/$interpreter"
+    local interpreter="python${python_series}"
+    local full_interpreter="$APP_ROOT/runtimes/python-$python_series/bin/$interpreter"
     if [[ -x "$full_interpreter" ]]; then
         local runtime_version
         runtime_version="$("$full_interpreter" -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || true)"
@@ -806,7 +806,7 @@ plan_python_runtime() {
         libsqlite3-dev
         libffi-dev
         liblzma-dev
-        libncursesw5-dev
+        libncurses-dev
         uuid-dev
         xz-utils
     )
