@@ -90,6 +90,17 @@ run_postgres_diagnostics() {
         return 0
     fi
 
+    # These values are interpolated into SQL identifiers/literals below.
+    # Restrict them to conventional PostgreSQL role/database names.
+    if [[ ! "$db_name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+        warn "SANA_DB_NAME contains unsupported characters; skipping database inspection."
+        return 0
+    fi
+    if [[ ! "$db_role" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+        warn "SANA_DB_USER contains unsupported characters; skipping role inspection."
+        return 0
+    fi
+
     sql="SELECT datname || E'\\t' || pg_get_userbyid(datdba) || E'\\t' || pg_size_pretty(pg_database_size(datname)) FROM pg_database WHERE datname = '$db_name';"
 
     if [[ "$EUID" -eq 0 ]]; then
