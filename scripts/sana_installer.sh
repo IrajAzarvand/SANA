@@ -156,10 +156,10 @@ run_postgres_diagnostics() {
 
 show_host_capacity() {
     section "HOST CAPACITY"
-    printf 'Hostname           %s\\n' "$(hostnamectl --static 2>/dev/null || hostname)"
-    printf 'Uptime             %s\\n' "$(uptime -p 2>/dev/null || uptime)"
+    printf 'Hostname           %s\n' "$(hostnamectl --static 2>/dev/null || hostname)"
+    printf 'Uptime             %s\n' "$(uptime -p 2>/dev/null || uptime)"
     if command_exists nproc; then
-        printf 'CPU cores          %s\\n' "$(nproc)"
+        printf 'CPU cores          %s\n' "$(nproc)"
     fi
     if command_exists free; then
         free -h | awk 'NR == 1 || NR == 2'
@@ -174,9 +174,9 @@ show_host_capacity() {
 show_network_state() {
     section "NETWORK"
     if command_exists ip; then
-        printf '%s\\n' "Network addresses:"
+        printf '%s\n' "Network addresses:"
         ip -brief address show 2>/dev/null || true
-        printf '%s\\n' "Default route:"
+        printf '%s\n' "Default route:"
         ip route show default 2>/dev/null || true
     else
         warn "ip command is unavailable; network interfaces were not inspected."
@@ -184,34 +184,34 @@ show_network_state() {
 
     if command_exists getent; then
         if getent ahosts github.com >/dev/null 2>&1; then
-            printf 'DNS github.com     available\\n'
+            printf 'DNS github.com     available\n'
         else
-            printf 'DNS github.com     unavailable\\n'
+            printf 'DNS github.com     unavailable\n'
         fi
     fi
 
     if command_exists curl; then
         if curl --connect-timeout 5 --max-time 8 -fsSI https://github.com >/dev/null 2>&1; then
-            printf 'HTTPS github.com   reachable\\n'
+            printf 'HTTPS github.com   reachable\n'
         else
-            printf 'HTTPS github.com   unavailable\\n'
+            printf 'HTTPS github.com   unavailable\n'
         fi
     else
-        printf 'HTTPS github.com   not checked (curl not installed)\\n'
+        printf 'HTTPS github.com   not checked (curl not installed)\n'
     fi
 }
 
 show_package_manager_state() {
     section "PACKAGE MANAGER"
     if command_exists apt-get; then
-        printf 'Package manager    apt/dpkg\\n'
+        printf 'Package manager    apt/dpkg\n'
         if [[ -d /var/lib/apt/lists ]]; then
             local newest_list
-            newest_list="$(find /var/lib/apt/lists -maxdepth 1 -type f -printf '%T@\\n' 2>/dev/null | sort -nr | head -n 1 || true)"
+            newest_list="$(find /var/lib/apt/lists -maxdepth 1 -type f -printf '%T@\n' 2>/dev/null | sort -nr | head -n 1 || true)"
             if [[ -n "$newest_list" ]]; then
-                printf 'APT list timestamp %s\\n' "$(date -d "@${newest_list%.*}" '+%Y-%m-%d %H:%M:%S %Z' 2>/dev/null || printf 'unknown')"
+                printf 'APT list timestamp %s\n' "$(date -d "@${newest_list%.*}" '+%Y-%m-%d %H:%M:%S %Z' 2>/dev/null || printf 'unknown')"
             else
-                printf 'APT package lists empty\\n'
+                printf 'APT package lists empty\n'
             fi
         fi
 
@@ -219,42 +219,42 @@ show_package_manager_state() {
             local lock_busy=0
             for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
                 if fuser "$lock_file" >/dev/null 2>&1; then
-                    printf 'Package lock busy  %s\\n' "$lock_file"
+                    printf 'Package lock busy  %s\n' "$lock_file"
                     lock_busy=1
                 fi
             done
             if [[ "$lock_busy" -eq 0 ]]; then
-                printf 'Package locks      no active holder detected\\n'
+                printf 'Package locks      no active holder detected\n'
             fi
         else
-            printf 'Package locks      not checked (fuser unavailable)\\n'
+            printf 'Package locks      not checked (fuser unavailable)\n'
         fi
 
         if [[ -d /var/lib/apt/lists ]] && find /var/lib/apt/lists -maxdepth 1 -type f -print -quit 2>/dev/null | grep -q .; then
             local simulated_upgrades
             simulated_upgrades="$(apt-get -s upgrade 2>/dev/null | awk '/^Inst / {count++} END {print count+0}')"
-            printf 'Upgradable packages (cached metadata) %s\\n' "$simulated_upgrades"
+            printf 'Upgradable packages (cached metadata) %s\n' "$simulated_upgrades"
         else
-            printf 'Upgradable packages not checked (APT lists are empty)\\n'
+            printf 'Upgradable packages not checked (APT lists are empty)\n'
         fi
     elif command_exists dnf; then
-        printf 'Package manager    dnf\\n'
-        printf 'Package updates    not queried in read-only check\\n'
+        printf 'Package manager    dnf\n'
+        printf 'Package updates    not queried in read-only check\n'
     elif command_exists yum; then
-        printf 'Package manager    yum\\n'
-        printf 'Package updates    not queried in read-only check\\n'
+        printf 'Package manager    yum\n'
+        printf 'Package updates    not queried in read-only check\n'
     else
-        printf 'Package manager    unsupported / not detected\\n'
+        printf 'Package manager    unsupported / not detected\n'
     fi
 
     if command_exists sudo; then
         if sudo -n true >/dev/null 2>&1; then
-            printf 'Privilege access   passwordless sudo available\\n'
+            printf 'Privilege access   passwordless sudo available\n'
         else
-            printf 'Privilege access   sudo available (may require password)\\n'
+            printf 'Privilege access   sudo available (may require password)\n'
         fi
     else
-        printf 'Privilege access   sudo not installed\\n'
+        printf 'Privilege access   sudo not installed\n'
     fi
 }
 
@@ -266,11 +266,11 @@ show_security_state() {
         if [[ -z "$ufw_state" ]] && command_exists sudo; then
             ufw_state="$(sudo -n ufw status 2>/dev/null | head -n 1 || true)"
         fi
-        printf 'UFW                %s\\n' "${ufw_state:-status unavailable without elevated privileges}"
+        printf 'UFW                %s\n' "${ufw_state:-status unavailable without elevated privileges}"
     elif command_exists firewall-cmd; then
-        printf 'firewalld          detected\\n'
+        printf 'firewalld          detected\n'
     else
-        printf 'Firewall           UFW/firewalld not detected\\n'
+        printf 'Firewall           UFW/firewalld not detected\n'
     fi
 }
 
