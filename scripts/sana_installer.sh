@@ -581,7 +581,7 @@ plan_python_runtime() {
     esac
 
     local repo_root deploy_script release_manifest python_series python_version source_url source_sha256
-    repo_root="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+    repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
     deploy_script="$repo_root/scripts/deploy_sana.sh"
     release_manifest="$repo_root/release/manifest.json"
     [[ -s "$deploy_script" ]] || die "Deployment reference script is missing: scripts/deploy_sana.sh"
@@ -627,16 +627,16 @@ PY
         die "Could not read or validate release Python metadata. No changes were made."
     fi
     mapfile -t metadata_fields <<< "$metadata"
-    (( \${#metadata_fields[@]} == 4 )) || die "Release Python metadata returned an unexpected field count."
-    python_series="\${metadata_fields[0]}"
-    python_version="\${metadata_fields[1]}"
-    source_url="\${metadata_fields[2]}"
-    source_sha256="\${metadata_fields[3]}"
+    (( ${#metadata_fields[@]} == 4 )) || die "Release Python metadata returned an unexpected field count."
+    python_series="${metadata_fields[0]}"
+    python_version="${metadata_fields[1]}"
+    source_url="${metadata_fields[2]}"
+    source_sha256="${metadata_fields[3]}"
 
     local deploy_series
     deploy_series="$(grep -Eo 'python3\.[0-9]+' "$deploy_script" | sort -Vu | tail -n 1 || true)"
     [[ "$deploy_series" == "python$python_series" ]] ||
-        die "Release metadata Python $python_series does not match deploy_sana.sh requirement (\${deploy_series:-not detected})."
+        die "Release metadata Python $python_series does not match deploy_sana.sh requirement (${deploy_series:-not detected})."
 
     printf 'Required Python    %s (from release manifest)\n' "$python_version"
     printf 'Runtime prefix     %s/runtimes/python-%s\n' "$APP_ROOT" "$python_series"
@@ -644,7 +644,7 @@ PY
     printf 'Source URL         %s\n' "$source_url"
     printf 'SHA-256            %s\n' "$source_sha256"
 
-    for tool in apt-get apt-cache dpkg-query dpkg fuser stat; do
+    for tool in python3 apt-get apt-cache dpkg-query dpkg fuser stat; do
         command_exists "$tool" || die "Required planning tool '$tool' is unavailable. No changes were made."
     done
 
