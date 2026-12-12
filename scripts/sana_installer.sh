@@ -10,7 +10,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.7.0"
+readonly SCRIPT_VERSION="0.8.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -50,6 +50,8 @@ Options:
               Refresh APT indexes automatically only when missing or older than 24 hours.
   --prepare-system
               Prepare the package manager for a future install/upgrade (refresh indexes if needed).
+  --check-dependencies
+              Read-only audit of project manifests and required build/runtime commands.
   --help      Show this help.
   --version   Show the script version.
 
@@ -422,6 +424,85 @@ ensure_package_index_fresh() {
 }
 
 
+
+check_dependencies() {
+    local repo_root python_version node_version npm_version java_version
+    local backend_lock frontend_manifest frontend_lock gps_requirements
+    repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    backend_lock="$repo_root/sana-backend/requirements-production.lock"
+    frontend_manifest="$repo_root/sana-panel/package.json"
+    frontend_lock="$repo_root/sana-panel/package-lock.json"
+    gps_requirements="$repo_root/sana-gps/requirements.txt"
+
+    section "PROJECT DEPENDENCY MANIFESTS"
+    for manifest in "$backend_lock" "$frontend_manifest" "$frontend_lock" "$gps_requirements"; do
+        if [[ -s "$manifest" ]]; then
+            printf 'PRESENT             %s\n' "${manifest#"$repo_root"/}"
+        else
+            printf 'MISSING/EMPTY       %s\n' "${manifest#"$repo_root"/}"
+        fi
+    done
+
+    section "REQUIRED TOOLCHAIN"
+    for tool in git python3.12 node npm java psql nginx systemctl curl; do
+        if command_exists "$tool"; then
+            printf 'AVAILABLE           %s\n' "$tool"
+        else
+            printf 'MISSING             %s\n' "$tool"
+        fi
+    done
+
+    section "VERSION REQUIREMENTS"
+    if command_exists python3.12; then
+        python_version="$(python3.12 -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || true)"
+        printf 'Python              %s (deployment interpreter: 3.12.x)\n' "${python_version:-version unavailable}"
+    else
+        printf 'Python              NOT SATISFIED (python3.12 missing)\n'
+    fi
+
+    if command_exists node; then
+        node_version="$(node --version 2>/dev/null | sed 's/^v//' || true)"
+        if [[ "$node_version" =~ ^([0-9]+)\. ]]; then
+            if (( BASH_REMATCH[1] >= 22 )); then
+                printf 'Node.js             %s (meets >=22)\n' "$node_version"
+            else
+                printf 'Node.js             %s (below required >=22)\n' "$node_version"
+            fi
+        else
+            printf 'Node.js             %s (version could not be evaluated)\n' "${node_version:-unknown}"
+        fi
+    else
+        printf 'Node.js             missing (required for frontend build)\n'
+    fi
+
+    if command_exists npm; then
+        npm_version="$(npm --version 2>/dev/null || true)"
+        if [[ "$npm_version" =~ ^([0-9]+)\. ]]; then
+            if (( BASH_REMATCH[1] >= 10 )); then
+                printf 'npm                 %s (meets >=10)\n' "$npm_version"
+            else
+                printf 'npm                 %s (below required >=10)\n' "$npm_version"
+            fi
+        else
+            printf 'npm                 %s (version could not be evaluated)\n' "${npm_version:-unknown}"
+        fi
+    else
+        printf 'npm                 missing (required for frontend build)\n'
+    fi
+
+    if command_exists java; then
+        java_version="$(java -version 2>&1 | head -n 1 || true)"
+        printf 'Java                %s (detected; Traccar compatibility checked separately)\n' "${java_version:-version unavailable}"
+    else
+        printf 'Java                missing (required to run Traccar)\n'
+    fi
+
+    section "AUDIT RESULT"
+    log "Read-only dependency inventory completed."
+    log "No package installation, upgrade, removal, service restart, or configuration change was performed."
+    log "This audit reports tool presence and selected version floors; it does not yet install or repair missing dependencies."
+}
+
 prepare_system() {
     section "SYSTEM PREPARATION"
 
@@ -553,6 +634,9 @@ main() {
             ;;
         --prepare-system)
             prepare_system
+            ;;
+        --check-dependencies)
+            check_dependencies
             ;;
         *)
             usage >&2
