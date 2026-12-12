@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "metadata_revision": 1,
+  "runtime": {
+    "python": {
+      "series": "3.12",
+      "version": "3.12.16",
+      "source": {
+        "url": "https://www.python.org/ftp/python/3.12.16/Python-3.12.16.tar.xz",
+        "archive": "tar.xz",
+        "sha256": "b5796915dc45ff745cfb4e990a7e7c93d6f546328a102ce31448d69ebc37575c",
+        "checksum_source": "https://www.python.org/downloads/release/python-31216/"
+      },
+      "install_prefix": "/opt/sana/runtimes/python-{series}",
+      "production_venv": "/opt/sana/venvs/production"
+    }
+  }
+}
