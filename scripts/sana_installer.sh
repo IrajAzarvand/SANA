@@ -759,7 +759,7 @@ PY
     section "PLAN SAFETY SUMMARY"
     log "Read-only runtime plan completed; no packages were installed, upgraded, removed, or configured."
     log "No system Python, interpreter symlink, application file, service, or database was changed."
-    log "Actual source build remains disabled in this phase; pinned release metadata is validated but not yet used to download or build Python."
+    log "This planning command is read-only. The separate --install-python-runtime command performs the explicit source build and installation."
 }
 
 
