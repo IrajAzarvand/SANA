@@ -956,7 +956,7 @@ PY
     mv -T "$staged_prefix" "$runtime_prefix"
 
     local installed_interpreter="$runtime_prefix/bin/$interpreter"
-    if ! "$installed_interpreter" - "$python_series" - "$python_version" <<'PY'
+    if ! "$installed_interpreter" - "$python_series" "$python_version" <<'PY'
 import bz2, ctypes, ensurepip, lzma, readline, sqlite3, ssl, sys, venv
 expected_series = tuple(map(int, sys.argv[1].split(".")))
 expected_version = sys.argv[2]
