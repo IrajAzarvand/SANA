@@ -10,7 +10,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.6.1"
+readonly SCRIPT_VERSION="0.7.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -48,10 +48,12 @@ Options:
               Force-refresh APT package indexes without installing/upgrading packages.
   --ensure-package-index
               Refresh APT indexes automatically only when missing or older than 24 hours.
+  --prepare-system
+              Prepare the package manager for a future install/upgrade (refresh indexes if needed).
   --help      Show this help.
   --version   Show the script version.
 
-Package-index refresh commands are the only modifying operations in this version.
+Package-index refresh and --prepare-system may refresh APT indexes, but never install or upgrade packages.
 --check and --plan-system-update remain read-only.
 EOF
 }
@@ -419,6 +421,23 @@ ensure_package_index_fresh() {
     run_package_index_refresh
 }
 
+
+prepare_system() {
+    section "SYSTEM PREPARATION"
+
+    if ! command_exists apt-get; then
+        die "System preparation currently supports APT-based systems only. No changes were made."
+    fi
+
+    log "Checking package-index freshness before any future installation or upgrade."
+    ensure_package_index_fresh
+
+    section "PREPARATION RESULT"
+    log "Package manager is ready for the next installer phase."
+    log "This preparation phase does not install, upgrade, remove, or configure packages."
+    log "No services, firewall rules, application files, or databases were changed."
+}
+
 run_read_only_check() {
     local os_name="unknown"
     local os_version="unknown"
@@ -531,6 +550,9 @@ main() {
             ;;
         --ensure-package-index)
             ensure_package_index_fresh
+            ;;
+        --prepare-system)
+            prepare_system
             ;;
         *)
             usage >&2
