@@ -438,18 +438,18 @@ check_dependencies() {
     section "PROJECT DEPENDENCY MANIFESTS"
     for manifest in "$backend_lock" "$frontend_manifest" "$frontend_lock" "$gps_requirements"; do
         if [[ -s "$manifest" ]]; then
-            printf 'PRESENT             %s\\n' "${manifest#"$repo_root"/}"
+            printf 'PRESENT             %s\n' "${manifest#"$repo_root"/}"
         else
-            printf 'MISSING/EMPTY       %s\\n' "${manifest#"$repo_root"/}"
+            printf 'MISSING/EMPTY       %s\n' "${manifest#"$repo_root"/}"
         fi
     done
 
     section "BUILD / SOURCE TOOLS"
     for tool in git node npm curl; do
         if command_exists "$tool"; then
-            printf 'AVAILABLE           %s\\n' "$tool"
+            printf 'AVAILABLE           %s\n' "$tool"
         else
-            printf 'MISSING             %s\\n' "$tool"
+            printf 'MISSING             %s\n' "$tool"
         fi
     done
 
@@ -457,12 +457,12 @@ check_dependencies() {
     if command_exists python3.12; then
         python_version="$(python3.12 -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || true)"
         if [[ "$python_version" == 3.12.* ]]; then
-            printf 'Python              %s (matches deployment requirement 3.12.x)\\n' "$python_version"
+            printf 'Python              %s (matches deployment requirement 3.12.x)\n' "$python_version"
         else
-            printf 'Python              python3.12 exists but returned an unexpected version: %s\\n' "${python_version:-unknown}"
+            printf 'Python              python3.12 exists but returned an unexpected version: %s\n' "${python_version:-unknown}"
         fi
     else
-        printf 'Python              NOT SATISFIED (python3.12 missing; deploy_sana.sh uses python3.12)\\n'
+        printf 'Python              NOT SATISFIED (python3.12 missing; deploy_sana.sh uses python3.12)\n'
     fi
 
     section "FRONTEND VERSION COMPATIBILITY"
@@ -472,15 +472,15 @@ check_dependencies() {
             node_major="${BASH_REMATCH[1]}"
             node_minor="${BASH_REMATCH[2]}"
             if (( node_major == 20 && node_minor >= 19 )) || (( node_major == 22 && node_minor >= 12 )) || (( node_major > 22 )); then
-                printf 'Node.js             %s (meets Vite lock requirement: ^20.19.0 or >=22.12.0)\\n' "$node_version"
+                printf 'Node.js             %s (meets Vite lock requirement: ^20.19.0 or >=22.12.0)\n' "$node_version"
             else
-                printf 'Node.js             %s (does not meet Vite lock requirement: ^20.19.0 or >=22.12.0)\\n' "$node_version"
+                printf 'Node.js             %s (does not meet Vite lock requirement: ^20.19.0 or >=22.12.0)\n' "$node_version"
             fi
         else
-            printf 'Node.js             %s (version could not be evaluated)\\n' "${node_version:-unknown}"
+            printf 'Node.js             %s (version could not be evaluated)\n' "${node_version:-unknown}"
         fi
     else
-        printf 'Node.js             missing (required for frontend build)\\n'
+        printf 'Node.js             missing (required for frontend build)\n'
     fi
 
     if command_exists npm; then
@@ -488,29 +488,29 @@ check_dependencies() {
         if [[ "$npm_version" =~ ^([0-9]+)\. ]]; then
             npm_major="${BASH_REMATCH[1]}"
             if (( npm_major >= 9 )); then
-                printf 'npm                 %s (meets package-lock v3 baseline: >=9)\\n' "$npm_version"
+                printf 'npm                 %s (meets package-lock v3 baseline: >=9)\n' "$npm_version"
             else
-                printf 'npm                 %s (below package-lock v3 baseline: >=9)\\n' "$npm_version"
+                printf 'npm                 %s (below package-lock v3 baseline: >=9)\n' "$npm_version"
             fi
         else
-            printf 'npm                 %s (version could not be evaluated)\\n' "${npm_version:-unknown}"
+            printf 'npm                 %s (version could not be evaluated)\n' "${npm_version:-unknown}"
         fi
     else
-        printf 'npm                 missing (required for frontend build)\\n'
+        printf 'npm                 missing (required for frontend build)\n'
     fi
 
     section "PRODUCTION HOST COMPONENTS"
     for tool in java psql nginx systemctl; do
         if command_exists "$tool"; then
-            printf 'AVAILABLE           %s\\n' "$tool"
+            printf 'AVAILABLE           %s\n' "$tool"
         else
-            printf 'NOT PRESENT         %s (production-host component; not needed for a frontend-only development workstation)\\n' "$tool"
+            printf 'NOT PRESENT         %s (production-host component; not needed for a frontend-only development workstation)\n' "$tool"
         fi
     done
 
     if command_exists java; then
         java_version="$(java -version 2>&1 | head -n 1 || true)"
-        printf 'Java                %s (detected; Traccar release compatibility must be checked from release metadata)\\n' "${java_version:-version unavailable}"
+        printf 'Java                %s (detected; Traccar release compatibility must be checked from release metadata)\n' "${java_version:-version unavailable}"
     fi
 
     section "AUDIT RESULT"
