@@ -10,7 +10,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.6.0"
+readonly SCRIPT_VERSION="0.6.1"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -396,7 +396,12 @@ ensure_package_index_fresh() {
 
     now="$(date +%s)"
     if [[ -n "$newest_list" ]]; then
-        age=$(( now - ${newest_list%.*} ))
+        # APT timestamps may contain fractional seconds; use the integer part.
+        newest_list="${newest_list%%.*}"
+        if [[ ! "$newest_list" =~ ^[0-9]+$ ]]; then
+            die "Could not safely determine the newest APT index timestamp."
+        fi
+        age=$(( now - newest_list ))
         if (( age < 0 )); then
             age=0
         fi
