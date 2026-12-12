@@ -738,7 +738,7 @@ plan_python_runtime() {
     python_series="${python_series#python}"
 
     printf 'Required Python    %s.x (detected from deploy_sana.sh)\n' "$python_series"
-    printf 'Runtime prefix     %s/runtimes/python-%s\\n' "$APP_ROOT" "$python_series"
+    printf 'Runtime prefix     %s/runtimes/python-%s\n' "$APP_ROOT" "$python_series"
     printf 'Production venv    %s/venvs/production\n' "$APP_ROOT"
 
     for tool in apt-get apt-cache dpkg-query dpkg fuser stat; do
