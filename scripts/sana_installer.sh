@@ -273,7 +273,8 @@ show_security_state() {
         printf 'Firewall           UFW/firewalld not detected\\n'
     fi
 }
-\nrun_read_only_check() {
+
+run_read_only_check() {
     local os_name="unknown"
     local os_version="unknown"
     local db_name="${SANA_DB_NAME:-$DEFAULT_DB_NAME}"
