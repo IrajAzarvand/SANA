@@ -10,7 +10,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.11.0"
+readonly SCRIPT_VERSION="0.12.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -580,17 +580,69 @@ plan_python_runtime() {
         *) die "Python runtime planning supports Ubuntu/Debian APT hosts only (detected: ${os_id:-unknown}). No changes were made." ;;
     esac
 
-    local repo_root deploy_script python_series
-    repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    local repo_root deploy_script release_manifest python_series python_version source_url source_sha256
+    repo_root="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
     deploy_script="$repo_root/scripts/deploy_sana.sh"
+    release_manifest="$repo_root/release/manifest.json"
     [[ -s "$deploy_script" ]] || die "Deployment reference script is missing: scripts/deploy_sana.sh"
-    python_series="$(grep -Eo 'python3\.[0-9]+' "$deploy_script" | sort -Vu | tail -n 1 || true)"
-    [[ "$python_series" =~ ^python3\.[0-9]+$ ]] || die "Could not determine the project's required Python series from scripts/deploy_sana.sh."
-    python_series="${python_series#python}"
+    [[ -s "$release_manifest" ]] || die "Versioned release metadata is missing: release/manifest.json"
 
-    printf 'Required Python    %s.x (detected from deploy_sana.sh)\n' "$python_series"
+    local metadata
+    if ! metadata="$(python3 - "$release_manifest" <<'PY'
+import json
+import re
+import sys
+from urllib.parse import urlparse
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as stream:
+        data = json.load(stream)
+    if data.get("schema_version") != 1:
+        raise ValueError("unsupported schema_version")
+    runtime = data["runtime"]["python"]
+    series = runtime["series"]
+    version = runtime["version"]
+    source = runtime["source"]
+    url = source["url"]
+    digest = source["sha256"]
+    if not re.fullmatch(r"3\.\d+", series):
+        raise ValueError("invalid Python series")
+    if not re.fullmatch(re.escape(series) + r"\.\d+", version):
+        raise ValueError("Python version does not match declared series")
+    parsed = urlparse(url)
+    expected_path = f"/ftp/python/{version}/Python-{version}.tar.xz"
+    if parsed.scheme != "https" or parsed.hostname != "www.python.org" or parsed.path != expected_path:
+        raise ValueError("source URL is not the expected official Python.org source archive")
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("invalid SHA-256 digest")
+    print(series)
+    print(version)
+    print(url)
+    print(digest)
+except Exception as exc:
+    print(f"Invalid release Python metadata: {exc}", file=sys.stderr)
+    sys.exit(1)
+PY
+)"; then
+        die "Could not read or validate release Python metadata. No changes were made."
+    fi
+    mapfile -t metadata_fields <<< "$metadata"
+    (( \${#metadata_fields[@]} == 4 )) || die "Release Python metadata returned an unexpected field count."
+    python_series="\${metadata_fields[0]}"
+    python_version="\${metadata_fields[1]}"
+    source_url="\${metadata_fields[2]}"
+    source_sha256="\${metadata_fields[3]}"
+
+    local deploy_series
+    deploy_series="$(grep -Eo 'python3\.[0-9]+' "$deploy_script" | sort -Vu | tail -n 1 || true)"
+    [[ "$deploy_series" == "python$python_series" ]] ||
+        die "Release metadata Python $python_series does not match deploy_sana.sh requirement (\${deploy_series:-not detected})."
+
+    printf 'Required Python    %s (from release manifest)\n' "$python_version"
     printf 'Runtime prefix     %s/runtimes/python-%s\n' "$APP_ROOT" "$python_series"
     printf 'Production venv    %s/venvs/production\n' "$APP_ROOT"
+    printf 'Source URL         %s\n' "$source_url"
+    printf 'SHA-256            %s\n' "$source_sha256"
 
     for tool in apt-get apt-cache dpkg-query dpkg fuser stat; do
         command_exists "$tool" || die "Required planning tool '$tool' is unavailable. No changes were made."
@@ -622,8 +674,8 @@ plan_python_runtime() {
     if [[ -x "$full_interpreter" ]]; then
         local runtime_version
         runtime_version="$("$full_interpreter" -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || true)"
-        [[ "$runtime_version" == "$python_series".* ]] ||
-            die "An interpreter exists at the planned runtime path but does not match $python_series.x."
+        [[ "$runtime_version" == "$python_version" ]] ||
+            die "An interpreter exists at the planned runtime path but does not match pinned release version $python_version."
         printf 'Runtime status     PRESENT (%s)\n' "$runtime_version"
         printf 'Build prerequisites Existing runtime means no source build is needed for this host.\n'
         log "Read-only Python runtime plan completed. No changes were made."
@@ -645,7 +697,7 @@ plan_python_runtime() {
     section "SOURCE-BUILD PREREQUISITES"
     printf '%s\n' "The project interpreter will be built into an isolated /opt/sana runtime prefix."
     printf '%s\n' "The Ubuntu system Python and its default interpreter links will remain untouched."
-    printf '%s\n' "The exact Python patch release, official source URL, and SHA-256 must come from versioned SANA release metadata before an actual build is enabled."
+    printf '%s\n' "The pinned Python patch release, official source URL, and SHA-256 were loaded and validated from release/manifest.json."
 
     local build_packages=(
         build-essential
@@ -704,7 +756,7 @@ plan_python_runtime() {
     section "PLAN SAFETY SUMMARY"
     log "Read-only runtime plan completed; no packages were installed, upgraded, removed, or configured."
     log "No system Python, interpreter symlink, application file, service, or database was changed."
-    log "Actual source build remains blocked until the release supplies a pinned Python patch version and verified SHA-256."
+    log "Actual source build remains disabled in this phase; pinned release metadata is validated but not yet used to download or build Python."
 }
 
 prepare_system() {
