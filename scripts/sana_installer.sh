@@ -113,7 +113,7 @@ run_postgres_diagnostics() {
             return 0
         fi
     elif command_exists sudo; then
-        if ! psql_output="$(sudo -n -u postgres psql -X -A -t -v ON_ERROR_STOP=1 -d postgres -c "$sql" 2>&1)"; then
+        if ! psql_output="$(sudo -u postgres psql -X -A -t -v ON_ERROR_STOP=1 -d postgres -c "$sql" 2>&1)"; then
             warn "Could not query PostgreSQL database metadata: $psql_output"
             return 0
         fi
@@ -303,6 +303,13 @@ run_read_only_check() {
     show_command_version psql psql --version
     show_command_version nginx nginx -v
     show_command_version systemctl systemctl --version
+    show_command_version curl curl --version
+    show_command_version ufw ufw --version
+
+    show_host_capacity
+    show_network_state
+    show_package_manager_state
+    show_security_state
 
     section "SANA FILESYSTEM"
     if [[ -d "$APP_ROOT" ]]; then
