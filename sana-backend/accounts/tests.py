@@ -1319,6 +1319,19 @@ class PanelNotificationTests(TestCase):
             role='main_user',
             organization=self.other_organization,
         )
+        conflicting_branch = Branch.objects.create(
+            organization=self.other_organization,
+            name='Conflicting Announcement Branch',
+            code='NOTIF-ANN-CONFLICT',
+        )
+        conflicting_manager = User.objects.create_user(
+            username='notifications-announcement-conflicting-manager',
+            password='test-password-123',
+            account_type='organization',
+            role='branch_manager',
+            organization=self.organization,
+            branch=conflicting_branch,
+        )
         self.client.force_authenticate(user=self.admin)
         organization_result = self.client.post(
             '/api/users/announcements/',
@@ -1337,6 +1350,10 @@ class PanelNotificationTests(TestCase):
         self.assertEqual(
             set(organization_states.values_list('user_id', flat=True)),
             {self.main_user.pk, self.branch_user.pk},
+        )
+        self.assertNotIn(
+            conflicting_manager.pk,
+            set(organization_states.values_list('user_id', flat=True)),
         )
 
         branch_result = self.client.post(
