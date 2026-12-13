@@ -236,6 +236,29 @@ export const deviceOperationsAPI = {
   },
 };
 
+export const announcementsAPI = {
+  list: async (params = {}) => {
+    const response = await apiClient.get('/users/announcements/', { params });
+    return response.data;
+  },
+  markRead: async (announcementId) => {
+    const response = await apiClient.post('/users/announcements/', {
+      announcement_id: announcementId,
+      status: 'read',
+    });
+    return response.data;
+  },
+  markAllRead: async () => {
+    const response = await apiClient.post('/users/announcements/', { mark_all: true });
+    return response.data;
+  },
+  publish: async (data) => {
+    const response = await apiClient.post('/users/announcements/', data);
+    invalidateNotificationCache();
+    return response.data;
+  },
+};
+
 export const panelNotificationsAPI = {
   list: async (params = {}) => {
     const response = await apiClient.get('/users/notifications/', { params });
@@ -304,7 +327,11 @@ export const notificationsAPI = {
 
     if (notificationRequest) return notificationRequest;
     if (notificationCache && Date.now() - notificationCacheAt < NOTIFICATION_CACHE_TTL_MS) {
-      if (notificationCache.businessResult.status === 'rejected' && notificationCache.gpsResult.status === 'rejected') {
+      if (
+        notificationCache.businessResult.status === 'rejected'
+        && notificationCache.gpsResult.status === 'rejected'
+        && notificationCache.announcementResult?.status === 'rejected'
+      ) {
         throw new Error('notification feeds unavailable');
       }
       return notificationCache;
@@ -313,11 +340,12 @@ export const notificationsAPI = {
     notificationCacheAt = Date.now();
     const requestGeneration = notificationCacheGeneration;
     const request = (async () => {
-      const [businessResult, gpsResult] = await Promise.allSettled([
+      const [businessResult, gpsResult, announcementResult] = await Promise.allSettled([
         panelNotificationsAPI.list(),
         alertsAPI.list(),
+        announcementsAPI.list(),
       ]);
-      const result = { businessResult, gpsResult };
+      const result = { businessResult, gpsResult, announcementResult };
       if (getAuthToken() !== token || notificationCacheGeneration !== requestGeneration) {
         // A workflow mutation or account switch raced this read. Retry so
         // callers never render the pre-mutation snapshot as the latest state.
@@ -325,7 +353,11 @@ export const notificationsAPI = {
       }
       notificationCache = result;
       notificationCacheAt = Date.now();
-      if (businessResult.status === 'rejected' && gpsResult.status === 'rejected') {
+      if (
+        businessResult.status === 'rejected'
+        && gpsResult.status === 'rejected'
+        && announcementResult.status === 'rejected'
+      ) {
         throw new Error('notification feeds unavailable');
       }
       return result;
@@ -361,6 +393,7 @@ export const notificationsAPI = {
     const request = Promise.allSettled([
       panelNotificationsAPI.list(params),
       alertsAPI.list(params),
+      announcementsAPI.list(params),
     ]).then((results) => {
       if (getAuthToken() !== token || notificationCacheGeneration !== requestGeneration) {
         // Remove only this request's entry; a newer request may already
@@ -380,12 +413,16 @@ export const notificationsAPI = {
     notificationPageRequests.set(key, request);
     return request;
   },
-  markRead: async ({ isGps, eventKey, deviceId, eventId }) => {
+  markRead: async ({ isGps, isAnnouncement, eventKey, announcementId, deviceId, eventId }) => {
     const result = isGps
       ? await alertsAPI.updateStatus({ deviceId, eventId, status: 'read' })
-      : await panelNotificationsAPI.markRead(eventKey);
+      : isAnnouncement
+        ? await announcementsAPI.markRead(announcementId)
+        : await panelNotificationsAPI.markRead(eventKey);
     if (isGps) {
       setCachedFeedRead('gpsResult', (item) => String(item.device_id) === String(deviceId) && String(item.id) === String(eventId));
+    } else if (isAnnouncement) {
+      setCachedFeedRead('announcementResult', (item) => String(item.announcement_id) === String(announcementId));
     } else {
       setCachedFeedRead('businessResult', (item) => String(item.id) === String(eventKey));
     }
@@ -410,12 +447,16 @@ export const notificationsAPI = {
     const results = await Promise.allSettled([
       panelNotificationsAPI.markAllRead(),
       alertsAPI.markAllRead(),
+      announcementsAPI.markAllRead(),
     ]);
     if (results[0].status === 'fulfilled') {
       setCachedFeedRead('businessResult', () => true);
     }
     if (results[1].status === 'fulfilled') {
       setCachedFeedRead('gpsResult', () => true);
+    }
+    if (results[2].status === 'fulfilled') {
+      setCachedFeedRead('announcementResult', () => true);
     }
     invalidateNotificationCache();
     return results;

@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Map as MapIcon, Truck, Users, Cpu, BarChart3,
-  AlertTriangle, Settings, Building2, Shield, FileText,
+  AlertTriangle, Settings, Building2, Shield, FileText, Megaphone,
 } from 'lucide-react';
 
 export function buildSidebarMenu(role, unreadCount = 0) {
@@ -29,6 +29,7 @@ export function buildSidebarMenu(role, unreadCount = 0) {
       ],
     },
     { path: '/panel/alerts', icon: AlertTriangle, label: 'هشدارها', badge: unreadCount },
+    { path: '/panel/announcements', icon: Megaphone, label: 'اطلاعیه‌های سایت' },
     { path: '/panel/settings', icon: Settings, label: 'تنظیمات سایت' },
   ];
 

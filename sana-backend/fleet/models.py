@@ -933,6 +933,47 @@ class DeviceAlertState(ArchiveOnlyModel):
     )
     event_key = models.CharField(max_length=200, verbose_name='شناسه یکتای اعلان')
     notification_type = models.CharField(max_length=64, default='gps', verbose_name='دسته اعلان')
+    # Announcement payload is repeated per recipient in this existing state table.
+    # It remains NULL for GPS and business notifications.
+    announcement_id = models.UUIDField(null=True, blank=True, db_index=True, verbose_name='شناسه مشترک اطلاعیه')
+    announcement_title = models.CharField(max_length=200, null=True, blank=True, verbose_name='عنوان اطلاعیه')
+    announcement_body = models.TextField(null=True, blank=True, verbose_name='متن اطلاعیه')
+    announcement_publisher = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='published_site_announcements',
+        verbose_name='منتشرکننده اطلاعیه',
+    )
+    announcement_published_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان انتشار اطلاعیه')
+    announcement_audience = models.CharField(
+        max_length=24,
+        null=True,
+        blank=True,
+        choices=[
+            ('all', 'همه کاربران'),
+            ('site_admin', 'مدیران سایت'),
+            ('personal', 'کاربران شخصی'),
+            ('organization', 'کاربران سازمان'),
+            ('branch', 'کاربران شعبه'),
+            ('users', 'کاربران انتخابی'),
+        ],
+        verbose_name='گروه مخاطبان اطلاعیه',
+    )
+    # Snapshot identifiers intentionally avoid cascading dependencies on tenant tables.
+    announcement_audience_organization_id = models.BigIntegerField(
+        null=True, blank=True, verbose_name='شناسه سازمان مخاطب در زمان انتشار'
+    )
+    announcement_audience_branch_id = models.BigIntegerField(
+        null=True, blank=True, verbose_name='شناسه شعبه مخاطب در زمان انتشار'
+    )
+    announcement_revision_of = models.UUIDField(
+        null=True, blank=True, db_index=True, verbose_name='شناسه اطلاعیه اصلاح‌شده'
+    )
+    announcement_revision_note = models.TextField(
+        blank=True, default='', verbose_name='توضیح اصلاحیه'
+    )
     traccar_event_id = models.CharField(max_length=64, blank=True, default='', verbose_name='شناسه رویداد Traccar')
     event_type = models.CharField(max_length=64, verbose_name='نوع رویداد')
     event_time = models.DateTimeField(verbose_name='زمان رویداد')
