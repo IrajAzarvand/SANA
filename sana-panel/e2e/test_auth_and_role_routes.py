@@ -524,9 +524,29 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertEqual(str(payment["unallocated_amount"]), "0")
 
             # Exercise the actual payment form and its credit allocation mode.
-            page.goto(
-                f"{BASE_URL}/panel/subscriptions/{subscription['id']}",
-                wait_until="domcontentloaded",
+            with page.expect_response(
+                lambda response: response.request.method == "GET"
+                and response.url.endswith(
+                    f"/api/subscriptions/{subscription['id']}/"
+                )
+            ) as manager_detail_page_response:
+                page.goto(
+                    f"{BASE_URL}/panel/subscriptions/{subscription['id']}",
+                    wait_until="domcontentloaded",
+                )
+            browser_detail_response = manager_detail_page_response.value
+            self.assertEqual(
+                browser_detail_response.status,
+                200,
+                browser_detail_response.text(),
+            )
+            browser_detail = browser_detail_response.json()
+            self.assertEqual(
+                {
+                    item.get("description")
+                    for item in browser_detail.get("payments", [])
+                },
+                {"E2E installment receipt", "E2E UI payment"},
             )
             page.get_by_role("button", name="ثبت دریافتی", exact=True).click()
             payment_dialog = page.get_by_role("dialog")
@@ -555,6 +575,13 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 ),
                 payment_detail,
             )
+
+            page.get_by_role(
+                "button", name="ثبت دریافتی", exact=True
+            ).wait_for(state="visible", timeout=10000)
+            page.get_by_role(
+                "button", name="بازتنظیم اقساط", exact=True
+            ).wait_for(state="visible", timeout=10000)
 
             # The company manager can read its own contract but cannot record
             # receipts; financial mutations remain centralized to site admins.
@@ -605,13 +632,14 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page.get_by_text("دریافتی ثبت‌شده", exact=False).wait_for(
                 state="visible", timeout=10000
             )
-            for receipt_description in (
-                "E2E installment receipt",
-                "E2E UI payment",
-            ):
-                page.get_by_text(
-                    receipt_description, exact=True
-                ).wait_for(state="visible", timeout=10000)
+            payment_section = page.locator("section").filter(
+                has=page.get_by_role(
+                    "heading", name="پرداخت‌های قرارداد", exact=True
+                )
+            )
+            payment_section_text = payment_section.inner_text()
+            self.assertIn("E2E installment receipt", payment_section_text)
+            self.assertIn("E2E UI payment", payment_section_text)
             for mutation_label in (
                 "ثبت دریافتی",
                 "تخصیص اعتبار",
@@ -636,23 +664,6 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             )
             self.assertEqual(denied_payment.status, 403)
 
-            # The same finance actions remain available to site administrators.
-            api.dispose()
-            api = None
-            context.close()
-            context = self.browser.new_context()
-            page = context.new_page()
-            self.login(page, "e2e-site-admin")
-            page.goto(
-                f"{BASE_URL}/panel/subscriptions/{subscription['id']}",
-                wait_until="domcontentloaded",
-            )
-            page.get_by_role(
-                "button", name="ثبت دریافتی", exact=True
-            ).wait_for(state="visible", timeout=10000)
-            page.get_by_role(
-                "button", name="بازتنظیم اقساط", exact=True
-            ).wait_for(state="visible", timeout=10000)
         finally:
             if api:
                 api.dispose()
