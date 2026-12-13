@@ -112,7 +112,7 @@ class UserViewSet(viewsets.ModelViewSet):
 
         # The self-profile endpoint is safe for every authenticated role;
         # its serializer limits writes to the current user's contact details.
-        if getattr(self, 'action', None) in ['me', 'change_password', 'notifications']:
+        if getattr(self, 'action', None) in ['me', 'change_password', 'notifications', 'announcements']:
             return [IsAuthenticated()]
         return super().get_permissions()
 
