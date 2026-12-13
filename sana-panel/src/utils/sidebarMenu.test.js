@@ -51,7 +51,7 @@ test('sidebar items are ordered by workflow for every role', () => {
     '/panel/dashboard', '/panel/map',
     '/panel/vehicles', '/panel/drivers', '/panel/devices',
     '/panel/companies', '/panel/branches', '/panel/users', '/panel/subscriptions',
-    'reports', '/panel/alerts', '/panel/settings',
+    'reports', '/panel/alerts', '/panel/announcements', '/panel/settings',
   ]);
   assert.deepEqual(getTopLevelPaths('main_user'), [
     '/panel/dashboard', '/panel/map',
@@ -69,6 +69,14 @@ test('sidebar items are ordered by workflow for every role', () => {
     '/panel/vehicles', '/panel/devices', '/panel/subscriptions',
     'reports', '/panel/alerts', '/panel/settings',
   ]);
+});
+
+
+test('site announcement management is visible only in the site administrator menu', () => {
+  assert.ok(buildSidebarMenu('site_admin').some((item) => item.path === '/panel/announcements'));
+  for (const role of ['main_user', 'branch_manager', 'personal_user']) {
+    assert.equal(buildSidebarMenu(role).some((item) => item.path === '/panel/announcements'), false);
+  }
 });
 
 test('unread notification count remains attached to each role menu', () => {
