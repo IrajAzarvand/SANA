@@ -11,6 +11,7 @@ import { formatJalaliDateTime } from '../utils/dateUtils';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { resolveGpsAlertSeverity } from '../utils/alertSeverity';
 import { buildTraccarEventDetails } from '../utils/traccarAttributes';
+import { buildUnifiedNotificationPage } from '../utils/notificationFeed';
 
 const ALERTS_PAGE_SIZE = 10;
 
@@ -300,16 +301,14 @@ export default function Alerts() {
     feedTotalsRef.current = nextFeedTotals;
     setFeedTotals(nextFeedTotals);
 
-    const merged = [
-      ...(business || []),
-      ...(gps || []),
-      ...(announcements || []),
-    ].sort((a, b) => dateValue(b) - dateValue(a));
-    const categoryItems = category === 'all'
-      ? merged
-      : merged.filter((item) => item.category === category);
-    const startIndex = (page - 1) * ALERTS_PAGE_SIZE;
-    setItems(categoryItems.slice(startIndex, startIndex + ALERTS_PAGE_SIZE));
+    setItems(buildUnifiedNotificationPage({
+      business: business || [],
+      gps: gps || [],
+      announcements: announcements || [],
+      category,
+      page,
+      pageSize: ALERTS_PAGE_SIZE,
+    }));
 
     const visibleTotal = category === 'gps'
       ? nextFeedTotals.gps
