@@ -562,6 +562,9 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page.get_by_role(
                 "button", name="بازتنظیم اقساط", exact=True
             ).wait_for(state="visible", timeout=10000)
+            page.get_by_role(
+                "button", name="تخصیص اعتبار", exact=True
+            ).wait_for(state="visible", timeout=10000)
 
             # The company manager can read its own contract but cannot record
             # receipts; financial mutations remain centralized to site admins.
