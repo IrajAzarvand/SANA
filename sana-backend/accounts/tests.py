@@ -1502,6 +1502,48 @@ class PanelNotificationTests(TestCase):
         self.assertEqual(invalid_selection.status_code, 400, invalid_selection.data)
 
 
+    def test_marking_announcements_read_does_not_change_gps_notification_state(self):
+        from fleet.models import DeviceAlertState
+
+        gps_state = DeviceAlertState.objects.create(
+            user=self.main_user,
+            device=None,
+            event_key='gps:device-77:event-900',
+            notification_type='gps',
+            traccar_event_id='event-900',
+            event_type='deviceOffline',
+            event_time=timezone.now(),
+            status='unread',
+        )
+        self.client.force_authenticate(user=self.admin)
+        published = self.client.post(
+            '/api/users/announcements/',
+            {
+                'title': 'اطلاعیه مستقل',
+                'body': 'وضعیت هشدار GPS نباید تغییر کند',
+                'audience': 'all',
+            },
+            format='json',
+        )
+        self.assertEqual(published.status_code, 201, published.data)
+
+        self.client.force_authenticate(user=self.main_user)
+        marked = self.client.post(
+            '/api/users/announcements/',
+            {'mark_all': True},
+            format='json',
+        )
+        self.assertEqual(marked.status_code, 200, marked.data)
+
+        gps_state.refresh_from_db()
+        self.assertEqual(gps_state.status, 'unread')
+        announcement_state = DeviceAlertState.objects.get(
+            user=self.main_user,
+            announcement_id=published.data['announcement_id'],
+        )
+        self.assertEqual(announcement_state.status, 'read')
+
+
 class PersonalAndTenantFinancialNotificationTests(TestCase):
     def setUp(self):
         self.client = APIClient()
