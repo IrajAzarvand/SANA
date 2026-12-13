@@ -519,7 +519,9 @@ class UserViewSet(viewsets.ModelViewSet):
         )
 
         if request.method == 'GET':
-            if request.query_params.get('published') == '1':
+            published_scope = request.query_params.get('published') == '1'
+            recipient_ids_by_announcement = {}
+            if published_scope:
                 if not user.is_site_admin:
                     return Response(
                         {'detail': 'فقط مدیر کل سایت می‌تواند سوابق انتشار را مشاهده کند.'},
@@ -537,6 +539,12 @@ class UserViewSet(viewsets.ModelViewSet):
                     key=lambda state: state.announcement_published_at or state.event_time,
                     reverse=True,
                 )
+                announcement_ids = [state.announcement_id for state in states]
+                for announcement_id, recipient_id in DeviceAlertState.objects.filter(
+                    notification_type='announcement',
+                    announcement_id__in=announcement_ids,
+                ).values_list('announcement_id', 'user_id'):
+                    recipient_ids_by_announcement.setdefault(announcement_id, []).append(recipient_id)
             else:
                 states = announcement_states.select_related(
                     'announcement_publisher'
@@ -560,6 +568,9 @@ class UserViewSet(viewsets.ModelViewSet):
                     if state.announcement_revision_of else None
                 ),
                 'revision_note': state.announcement_revision_note,
+                **({
+                    'recipient_user_ids': recipient_ids_by_announcement.get(state.announcement_id, [])
+                } if published_scope else {}),
                 'status': state.status,
                 'is_read': state.status != 'unread',
                 'read_at': state.read_at,
