@@ -158,8 +158,18 @@ function CustomerDashboard() {
     );
   }
 
-  if (isMainUser) return <CompanyDashboard stats={stats} onRefresh={refetch} />;
-  if (isBranchManager) return <BranchManagerDashboard stats={stats} user={user} onRefresh={refetch} />;
+  if (isMainUser) return (
+    <div className="space-y-6">
+      <CompanyDashboard stats={stats} onRefresh={refetch} />
+      <PersonalRecentAlerts />
+    </div>
+  );
+  if (isBranchManager) return (
+    <div className="space-y-6">
+      <BranchManagerDashboard stats={stats} user={user} onRefresh={refetch} />
+      <PersonalRecentAlerts />
+    </div>
+  );
 
   const gpsStatus = stats?.gps_status;
   const gpsAvailable = gpsStatus?.available === true;
@@ -447,5 +457,10 @@ function CustomerDashboard() {
 
 export default function Dashboard() {
   const { isSiteAdmin } = useAuth();
-  return isSiteAdmin ? <AdminDashboard /> : <CustomerDashboard />;
+  return isSiteAdmin ? (
+    <div className="space-y-6">
+      <AdminDashboard />
+      <PersonalRecentAlerts />
+    </div>
+  ) : <CustomerDashboard />;
 }
