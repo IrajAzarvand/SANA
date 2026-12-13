@@ -55,22 +55,21 @@ export default function Announcements() {
   } = useApi(fetchPageData, []);
 
   const organizations = pageData?.organizations || [];
-  const branches = pageData?.branches || [];
-  const users = pageData?.users || [];
   const history = pageData?.history || [];
 
   const branchOptions = useMemo(
-    () => branches.filter((item) => String(item.organization) === String(form.organizationId)),
-    [branches, form.organizationId],
+    () => (pageData?.branches || []).filter((item) => String(item.organization) === String(form.organizationId)),
+    [pageData?.branches, form.organizationId],
   );
   const filteredUsers = useMemo(() => {
+    const users = pageData?.users || [];
     const query = userSearch.trim().toLocaleLowerCase('fa');
     if (!query) return users;
     return users.filter((item) => {
       const label = [item.full_name, item.username, item.mobile].filter(Boolean).join(' ').toLocaleLowerCase('fa');
       return label.includes(query);
     });
-  }, [users, userSearch]);
+  }, [pageData?.users, userSearch]);
 
   const updateForm = (key, value) => {
     setForm((current) => ({ ...current, [key]: value }));
