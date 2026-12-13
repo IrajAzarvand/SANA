@@ -3,6 +3,7 @@ from datetime import timedelta
 from decimal import Decimal
 from threading import Barrier
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import close_old_connections
 from django.db.models import Sum
 from django.test import TransactionTestCase
@@ -16,8 +17,9 @@ from organizations.models import (
     Subscription,
     SubscriptionInstallmentPlan,
     SubscriptionPayment,
-    SubscriptionPaymentAllocation,
+    SubscriptionDevice,
 )
+from fleet.models import Device
 
 
 class ContractFinanceConcurrencyTests(TransactionTestCase):
@@ -185,3 +187,50 @@ class ContractFinanceConcurrencyTests(TransactionTestCase):
             ).count(),
             1,
         )
+
+    def test_concurrent_assignment_cannot_link_one_device_to_two_contracts(self):
+        second_contract = Subscription.objects.create(
+            contract_number="FIN-RACE-002",
+            customer_type="organization",
+            organization=self.organization,
+            start_date=self.contract.start_date,
+            end_date=self.contract.end_date,
+            status="active",
+            price=500,
+        )
+        device = Device.objects.create(
+            imei="860000000009990",
+            organization=self.organization,
+            current_holder_organization=self.organization,
+            management_status="installed",
+        )
+        barrier = Barrier(2)
+
+        def create_link(subscription_id):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=15)
+                try:
+                    SubscriptionDevice.objects.create(
+                        subscription_id=subscription_id,
+                        device_id=device.pk,
+                        start_date=self.contract.start_date,
+                        end_date=self.contract.end_date,
+                    )
+                    return "created"
+                except DjangoValidationError:
+                    return "rejected"
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(create_link, self.contract.pk),
+                executor.submit(create_link, second_contract.pk),
+            ]
+            outcomes = [future.result(timeout=45) for future in futures]
+
+        self.assertCountEqual(outcomes, ["created", "rejected"])
+        links = SubscriptionDevice.objects.filter(device=device)
+        self.assertEqual(links.count(), 1)
+        self.assertIsNone(links.get().unassigned_at)
