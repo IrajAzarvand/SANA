@@ -556,6 +556,16 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 payment_detail,
             )
 
+            page.get_by_role(
+                "button", name="ثبت دریافتی", exact=True
+            ).wait_for(state="visible", timeout=10000)
+            page.get_by_role(
+                "button", name="بازتنظیم اقساط", exact=True
+            ).wait_for(state="visible", timeout=10000)
+            page.get_by_role(
+                "button", name="تخصیص اعتبار", exact=True
+            ).wait_for(state="visible", timeout=10000)
+
             # The company manager can read its own contract but cannot record
             # receipts; financial mutations remain centralized to site admins.
             api.dispose()
@@ -565,6 +575,94 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page = context.new_page()
             self.login(page, "e2e-main-user")
             api = self.authenticated_api(page, context)
+
+            # A company manager can inspect the complete finance history of
+            # their own contract, while all finance mutation controls remain
+            # exclusive to site administrators.
+            manager_detail_response = api.get(
+                f"subscriptions/{subscription['id']}/"
+            )
+            self.assertEqual(
+                manager_detail_response.status,
+                200,
+                manager_detail_response.text(),
+            )
+            manager_detail = manager_detail_response.json()
+            self.assertTrue(manager_detail.get("payments"))
+            self.assertEqual(
+                {
+                    item.get("description")
+                    for item in manager_detail["payments"]
+                },
+                {"E2E installment receipt", "E2E UI payment"},
+            )
+            self.assertIsNotNone(manager_detail.get("installment_plan"))
+            self.assertTrue(manager_detail.get("installment_plan_history"))
+
+            with page.expect_response(
+                lambda response: response.request.method == "GET"
+                and response.url.endswith(
+                    f"/api/subscriptions/{subscription['id']}/"
+                )
+            ) as manager_detail_page_response:
+                page.goto(
+                    f"{BASE_URL}/panel/subscriptions/{subscription['id']}",
+                    wait_until="domcontentloaded",
+                )
+            browser_detail_response = manager_detail_page_response.value
+            self.assertEqual(
+                browser_detail_response.status,
+                200,
+                browser_detail_response.text(),
+            )
+            browser_detail = browser_detail_response.json()
+            self.assertEqual(
+                {
+                    item.get("description")
+                    for item in browser_detail.get("payments", [])
+                },
+                {"E2E installment receipt", "E2E UI payment"},
+            )
+            page.get_by_role(
+                "heading", name="برنامه اقساط قرارداد", exact=True
+            ).wait_for(state="visible", timeout=15000)
+            page.get_by_role(
+                "heading", name="پرداخت‌های قرارداد", exact=True
+            ).wait_for(state="visible", timeout=10000)
+            page.get_by_role(
+                "heading", name="تاریخچه قرارداد", exact=True
+            ).wait_for(state="visible", timeout=10000)
+            page.get_by_text("دریافتی ثبت‌شده", exact=False).wait_for(
+                state="visible", timeout=10000
+            )
+            payment_section = page.locator("section").filter(
+                has=page.get_by_role(
+                    "heading", name="پرداخت‌های قرارداد", exact=True
+                )
+            )
+            payment_section_text = payment_section.inner_text()
+            # The panel applies Persian digit localization to rendered text.
+            for receipt_description in (
+                "E2E installment receipt",
+                "E2E UI payment",
+            ):
+                self.assertIn(
+                    receipt_description.replace("2", "۲"),
+                    payment_section_text,
+                )
+            for mutation_label in (
+                "ثبت دریافتی",
+                "تخصیص اعتبار",
+                "بازتنظیم اقساط",
+            ):
+                self.assertEqual(
+                    page.get_by_role(
+                        "button", name=mutation_label, exact=True
+                    ).count(),
+                    0,
+                    f"Company manager must not see the {mutation_label} action",
+                )
+
             denied_payment = api.post(
                 "subscription-payments/",
                 data={
@@ -575,6 +673,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 },
             )
             self.assertEqual(denied_payment.status, 403)
+
         finally:
             if api:
                 api.dispose()

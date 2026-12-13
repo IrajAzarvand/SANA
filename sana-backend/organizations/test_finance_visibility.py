@@ -1,0 +1,181 @@
+from datetime import timedelta
+from decimal import Decimal
+
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from accounts.models import User
+from organizations.financial import allocate_payment, create_installment_plan, revise_installment_plan
+from organizations.models import (
+    Branch,
+    Organization,
+    Subscription,
+    SubscriptionOperation,
+    SubscriptionOperationChange,
+    SubscriptionPayment,
+)
+
+
+class CompanyManagerContractFinanceReadTests(TestCase):
+    """Company managers can inspect complete finance history, but only in their tenant."""
+
+    def setUp(self):
+        today = timezone.localdate()
+        self.organization = Organization.objects.create(
+            name="Finance Visibility Organization",
+            code="FIN-VIS-ORG-001",
+        )
+        self.other_organization = Organization.objects.create(
+            name="Foreign Finance Visibility Organization",
+            code="FIN-VIS-ORG-002",
+        )
+        self.branch = Branch.objects.create(
+            organization=self.organization,
+            name="Finance Visibility Branch",
+            code="FIN-VIS-BR-001",
+        )
+        self.manager = User.objects.create_user(
+            username="finance_visibility_manager",
+            password="test-password-123",
+            account_type="organization",
+            role="main_user",
+            organization=self.organization,
+        )
+        self.foreign_manager = User.objects.create_user(
+            username="finance_visibility_foreign_manager",
+            password="test-password-123",
+            account_type="organization",
+            role="main_user",
+            organization=self.other_organization,
+        )
+        self.branch_manager = User.objects.create_user(
+            username="finance_visibility_branch_manager",
+            password="test-password-123",
+            account_type="organization",
+            role="branch_manager",
+            organization=self.organization,
+            branch=self.branch,
+        )
+        self.contract = Subscription.objects.create(
+            contract_number="FIN-VIS-001",
+            customer_type="organization",
+            organization=self.organization,
+            start_date=today - timedelta(days=90),
+            end_date=today + timedelta(days=275),
+            status="active",
+            price=1000,
+        )
+        self.foreign_contract = Subscription.objects.create(
+            contract_number="FIN-VIS-002",
+            customer_type="organization",
+            organization=self.other_organization,
+            start_date=today - timedelta(days=30),
+            end_date=today + timedelta(days=335),
+            status="active",
+            price=500,
+        )
+
+        first_plan = create_installment_plan(
+            self.contract,
+            {
+                "scheduled_amount": 1000,
+                "installment_count": 2,
+                "interval_months": 1,
+                "calculation_mode": "equal",
+                "first_due_date": today - timedelta(days=30),
+            },
+            created_by=self.manager,
+        )
+        payment = SubscriptionPayment.objects.create(
+            subscription=self.contract,
+            amount=200,
+            received_at=today,
+            description="Tenant finance visibility receipt",
+        )
+        allocate_payment(
+            payment,
+            mode="manual",
+            allocations=[{
+                "installment_id": first_plan.installments.get(number=1).pk,
+                "amount": 100,
+            }],
+        )
+        revise_installment_plan(
+            self.contract,
+            {
+                "installment_count": 2,
+                "interval_months": 1,
+                "calculation_mode": "equal",
+                "surplus_policy": "credit",
+            },
+            created_by=self.manager,
+        )
+        payment_operation = SubscriptionOperation.objects.create(
+            subscription=self.contract,
+            operation_type="payment",
+            performed_by=self.manager,
+            notes="Finance history visibility fixture",
+        )
+        payment.operation = payment_operation
+        payment.save(update_fields=["operation"])
+        SubscriptionOperationChange.objects.create(
+            operation=payment_operation,
+            entity_type="SubscriptionPayment",
+            field_name="amount",
+            old_value="0",
+            new_value="200",
+        )
+
+        self.client = APIClient()
+
+    def test_company_manager_can_read_receipts_active_schedule_and_schedule_history(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(f"/api/subscriptions/{self.contract.pk}/")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        payload = response.data
+        self.assertEqual(payload["total_payment_amount"], "200")
+        self.assertEqual(len(payload["payments"]), 1)
+        self.assertEqual(Decimal(payload["payments"][0]["amount"]), Decimal("200"))
+        self.assertEqual(len(payload["payments"][0]["allocations"]), 1)
+        self.assertEqual(Decimal(payload["payments"][0]["allocations"][0]["amount"]), Decimal("100"))
+        self.assertIsNotNone(payload["installment_plan"])
+        self.assertEqual(payload["installment_plan"]["status"], "active")
+        self.assertEqual(len(payload["installment_plan"]["installments"]), 2)
+        self.assertEqual(len(payload["installment_plan_history"]), 2)
+        self.assertEqual(
+            {plan["status"] for plan in payload["installment_plan_history"]},
+            {"active", "superseded"},
+        )
+        payment_history = next(
+            item for item in payload["operations"]
+            if item["notes"] == "Finance history visibility fixture"
+        )
+        self.assertEqual(len(payment_history["payments"]), 1)
+        self.assertEqual(
+            payment_history["changes"][0]["entity_type"],
+            "SubscriptionPayment",
+        )
+
+    def test_company_manager_cannot_read_foreign_contract_by_direct_identifier(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(f"/api/subscriptions/{self.foreign_contract.pk}/")
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_branch_manager_cannot_read_company_contract_finance(self):
+        self.client.force_authenticate(user=self.branch_manager)
+
+        response = self.client.get(f"/api/subscriptions/{self.contract.pk}/")
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_foreign_company_manager_cannot_read_another_tenant_contract(self):
+        self.client.force_authenticate(user=self.foreign_manager)
+
+        response = self.client.get(f"/api/subscriptions/{self.contract.pk}/")
+
+        self.assertEqual(response.status_code, 404)
