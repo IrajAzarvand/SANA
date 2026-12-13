@@ -565,6 +565,55 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page = context.new_page()
             self.login(page, "e2e-main-user")
             api = self.authenticated_api(page, context)
+
+            # A company manager can inspect the complete finance history of
+            # their own contract, while all finance mutation controls remain
+            # exclusive to site administrators.
+            manager_detail_response = api.get(
+                f"subscriptions/{subscription['id']}/"
+            )
+            self.assertEqual(
+                manager_detail_response.status,
+                200,
+                manager_detail_response.text(),
+            )
+            manager_detail = manager_detail_response.json()
+            self.assertTrue(manager_detail.get("payments"))
+            self.assertIsNotNone(manager_detail.get("installment_plan"))
+            self.assertTrue(manager_detail.get("installment_plan_history"))
+
+            page.goto(
+                f"{BASE_URL}/panel/subscriptions/{subscription['id']}",
+                wait_until="domcontentloaded",
+            )
+            page.get_by_role(
+                "heading", name="برنامه اقساط قرارداد", exact=True
+            ).wait_for(state="visible", timeout=15000)
+            page.get_by_role(
+                "heading", name="پرداخت‌های قرارداد", exact=True
+            ).wait_for(state="visible", timeout=10000)
+            page.get_by_role(
+                "heading", name="تاریخچه قرارداد", exact=True
+            ).wait_for(state="visible", timeout=10000)
+            page.get_by_text("E2E installment receipt", exact=True).wait_for(
+                state="visible", timeout=10000
+            )
+            page.get_by_text("E2E UI payment", exact=True).wait_for(
+                state="visible", timeout=10000
+            )
+            for mutation_label in (
+                "ثبت دریافتی",
+                "تخصیص اعتبار",
+                "بازتنظیم اقساط",
+            ):
+                self.assertEqual(
+                    page.get_by_role(
+                        "button", name=mutation_label, exact=True
+                    ).count(),
+                    0,
+                    f"Company manager must not see the {mutation_label} action",
+                )
+
             denied_payment = api.post(
                 "subscription-payments/",
                 data={
