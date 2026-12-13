@@ -21,6 +21,7 @@ ROUTES = (
     ("tripReports", "/panel/reports/trips"),
     ("liveLogs", "/panel/reports/live-logs"),
     ("alerts", "/panel/alerts"),
+    ("announcements", "/panel/announcements"),
     ("settings", "/panel/settings"),
     ("vehicles", "/panel/vehicles"),
     ("drivers", "/panel/drivers"),
