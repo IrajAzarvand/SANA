@@ -4,6 +4,7 @@ from decimal import Decimal
 from threading import Barrier
 
 from django.db import close_old_connections
+from django.db.models import Sum
 from django.test import TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -147,7 +148,7 @@ class ContractFinanceConcurrencyTests(TransactionTestCase):
         self.assertIn(200, statuses, results)
         self.assertTrue(statuses.issubset({200, 400}), results)
         payment.refresh_from_db()
-        allocated = payment.allocations.aggregate(total=__import__("django").db.models.Sum("amount"))["total"] or Decimal("0")
+        allocated = payment.allocations.aggregate(total=Sum("amount"))["total"] or Decimal("0")
         self.assertLessEqual(allocated, Decimal(payment.amount))
         self.assertEqual(
             SubscriptionInstallmentPlan.objects.filter(
