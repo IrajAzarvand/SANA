@@ -146,7 +146,7 @@ export default function NotificationCenter() {
     }));
 
     setItems((current) => {
-      const currentBusiness = businessItems ?? current.filter((item) => !item.is_gps_alert);
+      const currentBusiness = businessItems ?? current.filter((item) => !item.is_gps_alert && !item.is_announcement);
       const currentGps = gpsItems ?? current.filter((item) => item.is_gps_alert);
       const currentAnnouncements = announcementItems ?? current.filter((item) => item.is_announcement);
       return [...currentBusiness, ...currentGps, ...currentAnnouncements].sort(
