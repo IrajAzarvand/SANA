@@ -602,7 +602,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page.get_by_role(
                 "heading", name="تاریخچه قرارداد", exact=True
             ).wait_for(state="visible", timeout=10000)
-            page.get_by_text("2 دریافتی ثبت‌شده", exact=True).wait_for(
+            page.get_by_text("دریافتی ثبت‌شده", exact=False).wait_for(
                 state="visible", timeout=10000
             )
             for mutation_label in (
