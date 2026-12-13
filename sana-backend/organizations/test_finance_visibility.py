@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 
 from django.test import TestCase
 from django.utils import timezone
@@ -127,9 +128,9 @@ class CompanyManagerContractFinanceReadTests(TestCase):
         payload = response.data
         self.assertEqual(payload["total_payment_amount"], "200")
         self.assertEqual(len(payload["payments"]), 1)
-        self.assertEqual(payload["payments"][0]["amount"], "200.00")
+        self.assertEqual(Decimal(payload["payments"][0]["amount"]), Decimal("200"))
         self.assertEqual(len(payload["payments"][0]["allocations"]), 1)
-        self.assertEqual(payload["payments"][0]["allocations"][0]["amount"], "100.00")
+        self.assertEqual(Decimal(payload["payments"][0]["allocations"][0]["amount"]), Decimal("100"))
         self.assertIsNotNone(payload["installment_plan"])
         self.assertEqual(payload["installment_plan"]["status"], "active")
         self.assertEqual(len(payload["installment_plan"]["installments"]), 2)
