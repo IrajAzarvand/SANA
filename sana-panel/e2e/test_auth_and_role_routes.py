@@ -638,8 +638,15 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 )
             )
             payment_section_text = payment_section.inner_text()
-            self.assertIn("E2E installment receipt", payment_section_text)
-            self.assertIn("E2E UI payment", payment_section_text)
+            # The panel applies Persian digit localization to rendered text.
+            for receipt_description in (
+                "E2E installment receipt",
+                "E2E UI payment",
+            ):
+                self.assertIn(
+                    receipt_description.replace("2", "۲"),
+                    payment_section_text,
+                )
             for mutation_label in (
                 "ثبت دریافتی",
                 "تخصیص اعتبار",
