@@ -392,6 +392,7 @@ export const notificationsAPI = {
     const request = Promise.allSettled([
       panelNotificationsAPI.list(params),
       alertsAPI.list(params),
+      announcementsAPI.list(params),
     ]).then((results) => {
       if (getAuthToken() !== token || notificationCacheGeneration !== requestGeneration) {
         // Remove only this request's entry; a newer request may already
