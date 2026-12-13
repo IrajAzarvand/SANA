@@ -213,20 +213,40 @@ export default function Alerts() {
   const [feedTotals, setFeedTotals] = useState({ business: 0, gps: 0, announcements: 0 });
   const feedTotalsRef = useRef(feedTotals);
   const [page, setPage] = useState(1);
-  const loadedPageRef = useRef(1);
   const loadSequenceRef = useRef(0);
 
   const loadNotifications = useCallback(async () => {
     const requestSequence = ++loadSequenceRef.current;
-    if (loadedPageRef.current !== page) setItems([]);
-    const [businessResult, gpsResult, announcementResult] = await notificationsAPI.listPage({
-      page,
-      page_size: ALERTS_PAGE_SIZE,
-    });
+    const requiredItems = page * ALERTS_PAGE_SIZE;
+    const sourcePageSize = 100;
+    const sourcePageCount = Math.ceil(requiredItems / sourcePageSize);
+    const pageResponses = await Promise.all(
+      Array.from({ length: sourcePageCount }, (_, index) => notificationsAPI.listPage({
+        page: index + 1,
+        page_size: sourcePageSize,
+      })),
+    );
     if (requestSequence !== loadSequenceRef.current) return;
-    if (businessResult.status === 'rejected' && gpsResult.status === 'rejected' && announcementResult?.status === 'rejected') {
+
+    const combineFeedPages = (feedIndex) => {
+      const feedPages = pageResponses.map((response) => response[feedIndex]);
+      if (feedPages.some((result) => result.status === 'rejected')) {
+        return { status: 'rejected', reason: new Error('One or more notification pages failed') };
+      }
+      const firstValue = feedPages[0]?.value || {};
+      return {
+        status: 'fulfilled',
+        value: {
+          ...firstValue,
+          results: feedPages.flatMap((result) => result.value?.results || []),
+        },
+      };
+    };
+    const [businessResult, gpsResult, announcementResult] = [0, 1, 2].map(combineFeedPages);
+    if (businessResult.status === 'rejected' && gpsResult.status === 'rejected' && announcementResult.status === 'rejected') {
       throw new Error('notification feeds unavailable');
     }
+
     const business = businessResult.status === 'fulfilled'
       ? (businessResult.value?.results || []).map((item) => presentBusinessItem(item, isPersonal))
       : null;
@@ -237,7 +257,7 @@ export default function Alerts() {
           ...(!isPersonal ? { path: '/panel/alerts' } : {}),
         }))
       : null;
-    const announcements = announcementResult?.status === 'fulfilled'
+    const announcements = announcementResult.status === 'fulfilled'
       ? (announcementResult.value?.results || []).map((item) => ({
           ...item,
           notification_key: `announcement:${item.announcement_id}`,
@@ -253,6 +273,7 @@ export default function Alerts() {
           severity: 'info',
         }))
       : null;
+
     setFeedCounts((current) => ({
       business: businessResult.status === 'fulfilled'
         ? Number(businessResult.value?.counts?.unread_total ?? businessResult.value?.counts?.unread ?? (business || []).filter((item) => !item.is_read).length)
@@ -260,10 +281,11 @@ export default function Alerts() {
       gps: gpsResult.status === 'fulfilled'
         ? Number(gpsResult.value?.counts?.unread_total ?? gpsResult.value?.counts?.unread ?? (gps || []).filter((item) => item.status === 'unread').length)
         : current.gps,
-      announcements: announcementResult?.status === 'fulfilled'
+      announcements: announcementResult.status === 'fulfilled'
         ? Number(announcementResult.value?.counts?.unread_total ?? announcementResult.value?.counts?.unread ?? (announcements || []).filter((item) => !item.is_read).length)
         : current.announcements,
     }));
+
     const nextFeedTotals = {
       business: businessResult.status === 'fulfilled'
         ? Number(businessResult.value?.pagination?.count ?? businessResult.value?.counts?.all_total ?? businessResult.value?.counts?.all ?? (business || []).length)
@@ -271,37 +293,41 @@ export default function Alerts() {
       gps: gpsResult.status === 'fulfilled'
         ? Number(gpsResult.value?.pagination?.count ?? gpsResult.value?.counts?.all ?? (gps || []).length)
         : feedTotalsRef.current.gps,
-      announcements: announcementResult?.status === 'fulfilled'
+      announcements: announcementResult.status === 'fulfilled'
         ? Number(announcementResult.value?.pagination?.count ?? announcementResult.value?.counts?.all_total ?? announcementResult.value?.counts?.all ?? (announcements || []).length)
         : feedTotalsRef.current.announcements,
     };
     feedTotalsRef.current = nextFeedTotals;
-    setFeedTotals((current) => (
-      current.business === nextFeedTotals.business && current.gps === nextFeedTotals.gps
-        ? current
-        : nextFeedTotals
-    ));
+    setFeedTotals(nextFeedTotals);
+
+    const merged = [
+      ...(business || []),
+      ...(gps || []),
+      ...(announcements || []),
+    ].sort((a, b) => dateValue(b) - dateValue(a));
+    const categoryItems = category === 'all'
+      ? merged
+      : merged.filter((item) => item.category === category);
+    const startIndex = (page - 1) * ALERTS_PAGE_SIZE;
+    setItems(categoryItems.slice(startIndex, startIndex + ALERTS_PAGE_SIZE));
+
     const visibleTotal = category === 'gps'
       ? nextFeedTotals.gps
       : category === 'announcement'
         ? nextFeedTotals.announcements
         : category === 'all'
-          ? Math.max(nextFeedTotals.business, nextFeedTotals.gps, nextFeedTotals.announcements)
+          ? nextFeedTotals.business + nextFeedTotals.gps + nextFeedTotals.announcements
           : nextFeedTotals.business;
     const nextPageCount = Math.max(1, Math.ceil(visibleTotal / ALERTS_PAGE_SIZE));
     if (page > nextPageCount) setPage(nextPageCount);
-    const samePage = loadedPageRef.current === page;
-    setItems((current) => {
-      const previous = samePage ? current : [];
-      const merged = [
-        ...(business ?? previous.filter((item) => item.category !== 'gps' && item.category !== 'announcement')),
-        ...(gps ?? previous.filter((item) => item.category === 'gps')),
-        ...(announcements ?? previous.filter((item) => item.category === 'announcement')),
-      ];
-      return merged.sort((a, b) => dateValue(b) - dateValue(a));
-    });
-    loadedPageRef.current = page;
-    setError(businessResult.status === 'rejected' || gpsResult.status === 'rejected' || announcementResult?.status === 'rejected' ? 'بخشی از اعلان‌ها موقتاً در دسترس نیست.' : '');
+
+    setError(
+      businessResult.status === 'rejected'
+      || gpsResult.status === 'rejected'
+      || announcementResult.status === 'rejected'
+        ? 'بخشی از اعلان‌ها موقتاً در دسترس نیست.'
+        : '',
+    );
   }, [category, isPersonal, page]);
 
   useEffect(() => {
@@ -354,7 +380,7 @@ export default function Alerts() {
       : category === 'announcement'
         ? feedTotals.announcements
         : category === 'all'
-          ? Math.max(feedTotals.business, feedTotals.gps, feedTotals.announcements)
+          ? feedTotals.business + feedTotals.gps + feedTotals.announcements
           : feedTotals.business) / ALERTS_PAGE_SIZE,
   ));
   const gpsCount = feedTotals.gps;
