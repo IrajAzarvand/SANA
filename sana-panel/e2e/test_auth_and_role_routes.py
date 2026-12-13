@@ -579,6 +579,13 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             )
             manager_detail = manager_detail_response.json()
             self.assertTrue(manager_detail.get("payments"))
+            self.assertEqual(
+                {
+                    item.get("description")
+                    for item in manager_detail["payments"]
+                },
+                {"E2E installment receipt", "E2E UI payment"},
+            )
             self.assertIsNotNone(manager_detail.get("installment_plan"))
             self.assertTrue(manager_detail.get("installment_plan_history"))
 
@@ -595,10 +602,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page.get_by_role(
                 "heading", name="تاریخچه قرارداد", exact=True
             ).wait_for(state="visible", timeout=10000)
-            page.get_by_text("E2E installment receipt", exact=True).wait_for(
-                state="visible", timeout=10000
-            )
-            page.get_by_text("E2E UI payment", exact=True).wait_for(
+            page.get_by_text("2 دریافتی ثبت‌شده", exact=True).wait_for(
                 state="visible", timeout=10000
             )
             for mutation_label in (
