@@ -36,8 +36,8 @@ const gpsEventTitles = {
 
 function PersonalRecentAlerts() {
   const fetchRecentAlerts = useCallback(async () => {
-    const { businessResult, gpsResult } = await notificationsAPI.list();
-    if (businessResult.status === 'rejected' && gpsResult.status === 'rejected') {
+    const { businessResult, gpsResult, announcementResult } = await notificationsAPI.list();
+    if (businessResult.status === 'rejected' && gpsResult.status === 'rejected' && announcementResult?.status === 'rejected') {
       throw new Error('دریافت اعلان‌ها ناموفق بود.');
     }
 
@@ -61,13 +61,23 @@ function PersonalRecentAlerts() {
           category: 'gps',
         }))
       : [];
+    const announcementItems = announcementResult?.status === 'fulfilled'
+      ? (announcementResult.value?.results || []).map((item) => ({
+          id: `announcement-${item.announcement_id}`,
+          title: item.title || 'اطلاعیه سایت',
+          message: item.body || '',
+          created_at: item.published_at,
+          is_read: Boolean(item.is_read),
+          category: 'announcement',
+        }))
+      : [];
 
-    const items = [...businessItems, ...gpsItems].sort((a, b) => (
+    const items = [...businessItems, ...gpsItems, ...announcementItems].sort((a, b) => (
       (Date.parse(b.created_at || '') || 0) - (Date.parse(a.created_at || '') || 0)
     ));
     return {
       items: items.slice(0, 4),
-      partialFailure: businessResult.status === 'rejected' || gpsResult.status === 'rejected',
+      partialFailure: businessResult.status === 'rejected' || gpsResult.status === 'rejected' || announcementResult?.status === 'rejected',
     };
   }, []);
 
