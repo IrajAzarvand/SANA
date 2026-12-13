@@ -628,6 +628,24 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 },
             )
             self.assertEqual(denied_payment.status, 403)
+
+            # The same finance actions remain available to site administrators.
+            api.dispose()
+            api = None
+            context.close()
+            context = self.browser.new_context()
+            page = context.new_page()
+            self.login(page, "e2e-site-admin")
+            page.goto(
+                f"{BASE_URL}/panel/subscriptions/{subscription['id']}",
+                wait_until="domcontentloaded",
+            )
+            page.get_by_role(
+                "button", name="ثبت دریافتی", exact=True
+            ).wait_for(state="visible", timeout=10000)
+            page.get_by_role(
+                "button", name="بازتنظیم اقساط", exact=True
+            ).wait_for(state="visible", timeout=10000)
         finally:
             if api:
                 api.dispose()
