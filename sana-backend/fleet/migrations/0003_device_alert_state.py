@@ -1,4 +1,4 @@
-# Generated for per-user Traccar alert workflow state.
+# Initial per-user unified notification state, including Traccar alerts and site announcements.
 
 import django.db.models.deletion
 from django.conf import settings
