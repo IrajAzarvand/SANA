@@ -11,6 +11,7 @@ const expectedAccess = {
   tripReports: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
   liveLogs: ['site_admin'],
   alerts: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
+  announcements: ['site_admin'],
   settings: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
   vehicles: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
   drivers: ['site_admin', 'main_user', 'branch_manager'],
