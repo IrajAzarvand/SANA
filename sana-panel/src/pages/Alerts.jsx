@@ -140,14 +140,14 @@ function NotificationCard({ item, personal, busy, onRead, onReview, onResolve, o
   return (
     <article className={`group rounded-xl border border-border-base border-r-[3px] ${tone} bg-bg-elevated p-4 transition-colors hover:bg-bg-hover/50`}>
       <div className="flex items-start gap-3">
-        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${isGps ? 'bg-info/10 text-info' : item.category === 'contract' ? 'bg-brand-500/10 text-brand-500' : 'bg-bg-hover text-text-secondary'}`}>
-          {isGps ? <CarFront size={21} /> : item.category === 'contract' ? <FileText size={21} /> : <ClipboardList size={21} />}
+        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${isGps ? 'bg-info/10 text-info' : item.category === 'contract' ? 'bg-brand-500/10 text-brand-500' : item.category === 'announcement' ? 'bg-brand-500/10 text-brand-500' : 'bg-bg-hover text-text-secondary'}`}>
+          {isGps ? <CarFront size={21} /> : item.category === 'contract' ? <FileText size={21} /> : item.category === 'announcement' ? <Bell size={21} /> : <ClipboardList size={21} />}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-semibold text-text-primary">{item.title}</h3>
-            <span className={`rounded-md px-2 py-1 text-[10px] font-medium ${isGps ? 'bg-info/10 text-info' : item.category === 'contract' ? 'bg-brand-500/10 text-brand-500' : 'bg-bg-hover text-text-secondary'}`}>
-              {isGps ? 'خودرو و GPS' : item.category === 'contract' ? 'قرارداد و مالی' : 'مدیریتی'}
+            <span className={`rounded-md px-2 py-1 text-[10px] font-medium ${isGps ? 'bg-info/10 text-info' : item.category === 'contract' || item.category === 'announcement' ? 'bg-brand-500/10 text-brand-500' : 'bg-bg-hover text-text-secondary'}`}>
+              {isGps ? 'خودرو و GPS' : item.category === 'contract' ? 'قرارداد و مالی' : item.category === 'announcement' ? 'اطلاعیه سایت' : 'مدیریتی'}
             </span>
             {!item.is_read && <span className="h-2 w-2 rounded-full bg-brand-500" title="خوانده‌نشده" />}
           </div>
@@ -209,8 +209,8 @@ export default function Alerts() {
   const [category, setCategory] = useState('all');
   const [readFilter, setReadFilter] = useState('all');
   const [updating, setUpdating] = useState('');
-  const [feedCounts, setFeedCounts] = useState({ business: 0, gps: 0 });
-  const [feedTotals, setFeedTotals] = useState({ business: 0, gps: 0 });
+  const [feedCounts, setFeedCounts] = useState({ business: 0, gps: 0, announcements: 0 });
+  const [feedTotals, setFeedTotals] = useState({ business: 0, gps: 0, announcements: 0 });
   const feedTotalsRef = useRef(feedTotals);
   const [page, setPage] = useState(1);
   const loadedPageRef = useRef(1);
@@ -219,12 +219,12 @@ export default function Alerts() {
   const loadNotifications = useCallback(async () => {
     const requestSequence = ++loadSequenceRef.current;
     if (loadedPageRef.current !== page) setItems([]);
-    const [businessResult, gpsResult] = await notificationsAPI.listPage({
+    const [businessResult, gpsResult, announcementResult] = await notificationsAPI.listPage({
       page,
       page_size: ALERTS_PAGE_SIZE,
     });
     if (requestSequence !== loadSequenceRef.current) return;
-    if (businessResult.status === 'rejected' && gpsResult.status === 'rejected') {
+    if (businessResult.status === 'rejected' && gpsResult.status === 'rejected' && announcementResult?.status === 'rejected') {
       throw new Error('notification feeds unavailable');
     }
     const business = businessResult.status === 'fulfilled'
@@ -237,6 +237,22 @@ export default function Alerts() {
           ...(!isPersonal ? { path: '/panel/alerts' } : {}),
         }))
       : null;
+    const announcements = announcementResult?.status === 'fulfilled'
+      ? (announcementResult.value?.results || []).map((item) => ({
+          ...item,
+          notification_key: `announcement:${item.announcement_id}`,
+          source: 'announcement',
+          category: 'announcement',
+          title: item.title || 'اطلاعیه سایت',
+          message: item.body || '',
+          detail: item.revision_note
+            ? `اصلاحیه: ${item.revision_note}`
+            : (item.publisher ? `منتشرکننده: ${item.publisher}` : ''),
+          created_at: item.published_at,
+          is_read: Boolean(item.is_read),
+          severity: 'info',
+        }))
+      : null;
     setFeedCounts((current) => ({
       business: businessResult.status === 'fulfilled'
         ? Number(businessResult.value?.counts?.unread_total ?? businessResult.value?.counts?.unread ?? (business || []).filter((item) => !item.is_read).length)
@@ -244,6 +260,9 @@ export default function Alerts() {
       gps: gpsResult.status === 'fulfilled'
         ? Number(gpsResult.value?.counts?.unread_total ?? gpsResult.value?.counts?.unread ?? (gps || []).filter((item) => item.status === 'unread').length)
         : current.gps,
+      announcements: announcementResult?.status === 'fulfilled'
+        ? Number(announcementResult.value?.counts?.unread_total ?? announcementResult.value?.counts?.unread ?? (announcements || []).filter((item) => !item.is_read).length)
+        : current.announcements,
     }));
     const nextFeedTotals = {
       business: businessResult.status === 'fulfilled'
@@ -252,6 +271,9 @@ export default function Alerts() {
       gps: gpsResult.status === 'fulfilled'
         ? Number(gpsResult.value?.pagination?.count ?? gpsResult.value?.counts?.all ?? (gps || []).length)
         : feedTotalsRef.current.gps,
+      announcements: announcementResult?.status === 'fulfilled'
+        ? Number(announcementResult.value?.pagination?.count ?? announcementResult.value?.counts?.all_total ?? announcementResult.value?.counts?.all ?? (announcements || []).length)
+        : feedTotalsRef.current.announcements,
     };
     feedTotalsRef.current = nextFeedTotals;
     setFeedTotals((current) => (
@@ -261,9 +283,11 @@ export default function Alerts() {
     ));
     const visibleTotal = category === 'gps'
       ? nextFeedTotals.gps
-      : category === 'all'
-        ? Math.max(nextFeedTotals.business, nextFeedTotals.gps)
-        : nextFeedTotals.business;
+      : category === 'announcement'
+        ? nextFeedTotals.announcements
+        : category === 'all'
+          ? Math.max(nextFeedTotals.business, nextFeedTotals.gps, nextFeedTotals.announcements)
+          : nextFeedTotals.business;
     const nextPageCount = Math.max(1, Math.ceil(visibleTotal / ALERTS_PAGE_SIZE));
     if (page > nextPageCount) setPage(nextPageCount);
     const samePage = loadedPageRef.current === page;
@@ -272,11 +296,12 @@ export default function Alerts() {
       const merged = [
         ...(business ?? previous.filter((item) => item.category !== 'gps')),
         ...(gps ?? previous.filter((item) => item.category === 'gps')),
+        ...(announcements ?? previous.filter((item) => item.category === 'announcement')),
       ];
       return merged.sort((a, b) => dateValue(b) - dateValue(a));
     });
     loadedPageRef.current = page;
-    setError(businessResult.status === 'rejected' || gpsResult.status === 'rejected' ? 'بخشی از اعلان‌ها موقتاً در دسترس نیست.' : '');
+    setError(businessResult.status === 'rejected' || gpsResult.status === 'rejected' || announcementResult?.status === 'rejected' ? 'بخشی از اعلان‌ها موقتاً در دسترس نیست.' : '');
   }, [category, isPersonal, page]);
 
   useEffect(() => {
@@ -321,18 +346,21 @@ export default function Alerts() {
     };
   }, [loadNotifications]);
 
-  const unreadCount = feedCounts.business + feedCounts.gps;
-  const totalCount = feedTotals.business + feedTotals.gps;
+  const unreadCount = feedCounts.business + feedCounts.gps + feedCounts.announcements;
+  const totalCount = feedTotals.business + feedTotals.gps + feedTotals.announcements;
   const pageCount = Math.max(1, Math.ceil(
     (category === 'gps'
       ? feedTotals.gps
-      : category === 'all'
-        ? Math.max(feedTotals.business, feedTotals.gps)
-        : feedTotals.business) / ALERTS_PAGE_SIZE,
+      : category === 'announcement'
+        ? feedTotals.announcements
+        : category === 'all'
+          ? Math.max(feedTotals.business, feedTotals.gps, feedTotals.announcements)
+          : feedTotals.business) / ALERTS_PAGE_SIZE,
   ));
   const gpsCount = feedTotals.gps;
 
   const businessCount = feedTotals.business;
+  const announcementCount = feedTotals.announcements;
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('fa');
     return items.filter((item) => {
@@ -357,6 +385,8 @@ export default function Alerts() {
     try {
       await notificationsAPI.markRead({
         isGps: item.category === 'gps',
+        isAnnouncement: item.category === 'announcement',
+        announcementId: item.announcement_id,
         eventKey: item.id,
         deviceId: item.device_id,
         eventId: item.id,
@@ -395,17 +425,20 @@ export default function Alerts() {
     setUpdating('all');
     setError('');
     try {
-      const [businessResult, gpsResult] = await notificationsAPI.markAllRead();
+      const [businessResult, gpsResult, announcementResult] = await notificationsAPI.markAllRead();
       setItems((current) => current.map((item) => {
         if (item.category === 'gps' && gpsResult.status === 'fulfilled') {
           return { ...item, is_read: true, status: item.status === 'unread' ? 'read' : item.status };
         }
-        if (item.category !== 'gps' && businessResult.status === 'fulfilled') {
+        if (item.category === 'announcement' && announcementResult?.status === 'fulfilled') {
+          return { ...item, is_read: true, status: 'read' };
+        }
+        if (item.category !== 'gps' && item.category !== 'announcement' && businessResult.status === 'fulfilled') {
           return { ...item, is_read: true, status: item.status === 'unread' ? 'read' : item.status };
         }
         return item;
       }));
-      if (businessResult.status === 'rejected' || gpsResult.status === 'rejected') {
+      if (businessResult.status === 'rejected' || gpsResult.status === 'rejected' || announcementResult?.status === 'rejected') {
         setError('خواندن همه اعلان‌ها به‌طور کامل انجام نشد.');
       }
       window.dispatchEvent(new Event('sana:notifications-updated'));
@@ -419,6 +452,7 @@ export default function Alerts() {
   const roleTitle = isSiteAdmin ? 'مرکز اعلان‌های سامانه' : isMainUser ? 'مرکز اعلان‌های سازمان' : 'مرکز اعلان‌ها';
   const categoryTabs = [
     { value: 'all', label: 'همه', count: totalCount },
+    { value: 'announcement', label: 'اطلاعیه‌ها', count: announcementCount },
     { value: isPersonal ? 'contract' : 'management', label: isPersonal ? 'قرارداد و مالی' : 'مدیریتی', count: businessCount },
     { value: 'gps', label: 'خودرو و GPS', count: gpsCount },
   ];
