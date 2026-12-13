@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { BellRing, Megaphone, RefreshCw, Send, History, FileCheck2 } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -6,6 +6,7 @@ import { announcementsAPI, usersAPI } from '../api/services/fleet';
 import { organizationsAPI, branchesAPI } from '../api/services/organizations';
 import { fetchAllPages } from '../utils/fetchAllPages';
 import { formatJalaliDateTime } from '../utils/dateUtils';
+import { useApi } from '../hooks/useApi';
 
 const audienceLabels = {
   all: 'همه کاربران',
@@ -26,41 +27,37 @@ export default function Announcements() {
     revisionOf: '',
     revisionNote: '',
   });
-  const [organizations, setOrganizations] = useState([]);
-  const [branches, setBranches] = useState([]);
-  const [users, setUsers] = useState([]);
   const [selectedUserIds, setSelectedUserIds] = useState([]);
   const [userSearch, setUserSearch] = useState('');
-  const [history, setHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const loadPageData = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const [orgRows, branchRows, userRows, announcementRows] = await Promise.all([
-        fetchAllPages(organizationsAPI.list),
-        fetchAllPages(branchesAPI.list),
-        fetchAllPages(usersAPI.list),
-        fetchAllPages(announcementsAPI.list, { published: '1' }),
-      ]);
-      setOrganizations(orgRows.filter((item) => item.status === 'active'));
-      setBranches(branchRows.filter((item) => item.status === 'active'));
-      setUsers(userRows.filter((item) => item.is_active && !item.archived_at));
-      setHistory(announcementRows);
-    } catch {
-      setError('دریافت اطلاعات مخاطبان یا سوابق اطلاعیه‌ها ناموفق بود.');
-    } finally {
-      setLoading(false);
-    }
+  const fetchPageData = useCallback(async () => {
+    const [orgRows, branchRows, userRows, announcementRows] = await Promise.all([
+      fetchAllPages(organizationsAPI.list),
+      fetchAllPages(branchesAPI.list),
+      fetchAllPages(usersAPI.list),
+      fetchAllPages(announcementsAPI.list, { published: '1' }),
+    ]);
+    return {
+      organizations: orgRows.filter((item) => item.status === 'active'),
+      branches: branchRows.filter((item) => item.status === 'active'),
+      users: userRows.filter((item) => item.is_active && !item.archived_at),
+      history: announcementRows,
+    };
   }, []);
+  const {
+    data: pageData,
+    loading,
+    error: lookupError,
+    refetch: loadPageData,
+  } = useApi(fetchPageData, []);
 
-  useEffect(() => {
-    loadPageData();
-  }, [loadPageData]);
+  const organizations = pageData?.organizations || [];
+  const branches = pageData?.branches || [];
+  const users = pageData?.users || [];
+  const history = pageData?.history || [];
 
   const branchOptions = useMemo(
     () => branches.filter((item) => String(item.organization) === String(form.organizationId)),
@@ -167,7 +164,7 @@ export default function Announcements() {
           </div>
         </div>
 
-        {error && <div role="alert" className="mb-4 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{error}</div>}
+        {(error || lookupError) && <div role="alert" className="mb-4 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{error || 'دریافت اطلاعات مخاطبان یا سوابق اطلاعیه‌ها ناموفق بود.'}</div>}
         {success && <div role="status" className="mb-4 rounded-lg border border-success/30 bg-success/5 px-3 py-2 text-sm text-success">{success}</div>}
 
         <form onSubmit={submit} className="space-y-4">
