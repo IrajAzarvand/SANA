@@ -96,6 +96,9 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 page = context.new_page()
                 try:
                     self.login(page, username)
+                    page.get_by_text(
+                        "آخرین هشدارها و اعلان‌ها", exact=True
+                    ).wait_for(state="visible", timeout=15000)
                     user_menu = page.get_by_role("button", name="منوی کاربر")
                     user_menu.wait_for(state="visible", timeout=10000)
                     displayed_role = "مدیر شعبه" if role == "branch_manager" else role_label
