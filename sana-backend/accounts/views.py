@@ -519,9 +519,28 @@ class UserViewSet(viewsets.ModelViewSet):
         )
 
         if request.method == 'GET':
-            states = announcement_states.select_related(
-                'announcement_publisher'
-            ).order_by('-announcement_published_at', '-id')
+            if request.query_params.get('published') == '1':
+                if not user.is_site_admin:
+                    return Response(
+                        {'detail': 'فقط مدیر کل سایت می‌تواند سوابق انتشار را مشاهده کند.'},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+                states = list(
+                    DeviceAlertState.objects.filter(
+                        notification_type='announcement',
+                        announcement_id__isnull=False,
+                    ).select_related('announcement_publisher')
+                    .order_by('announcement_id', '-id')
+                    .distinct('announcement_id')
+                )
+                states.sort(
+                    key=lambda state: state.announcement_published_at or state.event_time,
+                    reverse=True,
+                )
+            else:
+                states = announcement_states.select_related(
+                    'announcement_publisher'
+                ).order_by('-announcement_published_at', '-id')
             results = [{
                 'id': state.event_key,
                 'announcement_id': str(state.announcement_id),
@@ -534,6 +553,8 @@ class UserViewSet(viewsets.ModelViewSet):
                     if state.announcement_publisher_id else ''
                 ),
                 'audience': state.announcement_audience,
+                'audience_organization_id': state.announcement_audience_organization_id,
+                'audience_branch_id': state.announcement_audience_branch_id,
                 'revision_of': (
                     str(state.announcement_revision_of)
                     if state.announcement_revision_of else None
