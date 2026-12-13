@@ -106,11 +106,6 @@ function presentBusinessItem(item, personal) {
   };
 }
 
-const dateValue = (item) => {
-  const value = new Date(item.created_at || item.event_time || 0).getTime();
-  return Number.isFinite(value) ? value : 0;
-};
-
 function Metric({ icon: Icon, label, value, tone = 'default' }) {
   const tones = {
     default: 'bg-bg-hover text-text-secondary',
