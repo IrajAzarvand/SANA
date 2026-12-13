@@ -17,6 +17,14 @@ class ErrorBoundary extends Component {
       copied: false,
       copyError: '',
     };
+    this.copyResetTimer = null;
+  }
+
+  componentWillUnmount() {
+    if (this.copyResetTimer !== null) {
+      window.clearTimeout(this.copyResetTimer);
+      this.copyResetTimer = null;
+    }
   }
 
   static getDerivedStateFromError(error) {
@@ -62,7 +70,13 @@ ${this.state.errorInfo?.componentStack || '—'}
       }
       await navigator.clipboard.writeText(errorText);
       this.setState({ copied: true, copyError: '' });
-      window.setTimeout(() => this.setState({ copied: false }), 2000);
+      if (this.copyResetTimer !== null) {
+        window.clearTimeout(this.copyResetTimer);
+      }
+      this.copyResetTimer = window.setTimeout(() => {
+        this.copyResetTimer = null;
+        this.setState({ copied: false });
+      }, 2000);
     } catch {
       this.setState({
         copied: false,
