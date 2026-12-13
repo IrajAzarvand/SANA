@@ -15,6 +15,7 @@ class ErrorBoundary extends Component {
       error: null,
       errorInfo: null,
       copied: false,
+      copyError: '',
     };
   }
 
@@ -30,7 +31,7 @@ class ErrorBoundary extends Component {
   }
 
   handleReset = () => {
-    this.setState({ hasError: false, error: null, errorInfo: null, copied: false });
+    this.setState({ hasError: false, error: null, errorInfo: null, copied: false, copyError: '' });
   };
 
   handleReload = () => {
@@ -41,7 +42,7 @@ class ErrorBoundary extends Component {
     window.location.href = '/panel/dashboard';
   };
 
-  handleCopy = () => {
+  handleCopy = async () => {
     const errorText = `
 URL: ${window.location.href}
 Time: ${new Date().toISOString()}
@@ -55,9 +56,19 @@ Component Stack:
 ${this.state.errorInfo?.componentStack || '—'}
     `.trim();
 
-    navigator.clipboard.writeText(errorText);
-    this.setState({ copied: true });
-    setTimeout(() => this.setState({ copied: false }), 2000);
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard API is unavailable');
+      }
+      await navigator.clipboard.writeText(errorText);
+      this.setState({ copied: true, copyError: '' });
+      window.setTimeout(() => this.setState({ copied: false }), 2000);
+    } catch {
+      this.setState({
+        copied: false,
+        copyError: 'کپی خودکار در دسترس نیست؛ لطفاً اطلاعات خطا را دستی کپی کنید.',
+      });
+    }
   };
 
   render() {
@@ -95,6 +106,7 @@ ${this.state.errorInfo?.componentStack || '—'}
                   اطلاعات فنی (فقط ادمین)
                 </h3>
                 <button
+                  type="button"
                   onClick={this.handleCopy}
                   className="flex items-center gap-1.5 text-[10px] text-text-secondary hover:text-text-primary transition-colors"
                 >
@@ -109,6 +121,9 @@ ${this.state.errorInfo?.componentStack || '—'}
                   )}
                 </button>
               </div>
+              {this.state.copyError && (
+                <p role="alert" className="mb-3 text-xs text-danger">{this.state.copyError}</p>
+              )}
 
               <div className="space-y-3">
                 <div>
