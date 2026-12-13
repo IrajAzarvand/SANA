@@ -605,6 +605,13 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page.get_by_text("دریافتی ثبت‌شده", exact=False).wait_for(
                 state="visible", timeout=10000
             )
+            for receipt_description in (
+                "E2E installment receipt",
+                "E2E UI payment",
+            ):
+                page.get_by_text(
+                    receipt_description, exact=True
+                ).wait_for(state="visible", timeout=10000)
             for mutation_label in (
                 "ثبت دریافتی",
                 "تخصیص اعتبار",
