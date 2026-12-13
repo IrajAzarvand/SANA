@@ -524,29 +524,9 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertEqual(str(payment["unallocated_amount"]), "0")
 
             # Exercise the actual payment form and its credit allocation mode.
-            with page.expect_response(
-                lambda response: response.request.method == "GET"
-                and response.url.endswith(
-                    f"/api/subscriptions/{subscription['id']}/"
-                )
-            ) as manager_detail_page_response:
-                page.goto(
-                    f"{BASE_URL}/panel/subscriptions/{subscription['id']}",
-                    wait_until="domcontentloaded",
-                )
-            browser_detail_response = manager_detail_page_response.value
-            self.assertEqual(
-                browser_detail_response.status,
-                200,
-                browser_detail_response.text(),
-            )
-            browser_detail = browser_detail_response.json()
-            self.assertEqual(
-                {
-                    item.get("description")
-                    for item in browser_detail.get("payments", [])
-                },
-                {"E2E installment receipt", "E2E UI payment"},
+            page.goto(
+                f"{BASE_URL}/panel/subscriptions/{subscription['id']}",
+                wait_until="domcontentloaded",
             )
             page.get_by_role("button", name="ثبت دریافتی", exact=True).click()
             payment_dialog = page.get_by_role("dialog")
@@ -616,9 +596,29 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertIsNotNone(manager_detail.get("installment_plan"))
             self.assertTrue(manager_detail.get("installment_plan_history"))
 
-            page.goto(
-                f"{BASE_URL}/panel/subscriptions/{subscription['id']}",
-                wait_until="domcontentloaded",
+            with page.expect_response(
+                lambda response: response.request.method == "GET"
+                and response.url.endswith(
+                    f"/api/subscriptions/{subscription['id']}/"
+                )
+            ) as manager_detail_page_response:
+                page.goto(
+                    f"{BASE_URL}/panel/subscriptions/{subscription['id']}",
+                    wait_until="domcontentloaded",
+                )
+            browser_detail_response = manager_detail_page_response.value
+            self.assertEqual(
+                browser_detail_response.status,
+                200,
+                browser_detail_response.text(),
+            )
+            browser_detail = browser_detail_response.json()
+            self.assertEqual(
+                {
+                    item.get("description")
+                    for item in browser_detail.get("payments", [])
+                },
+                {"E2E installment receipt", "E2E UI payment"},
             )
             page.get_by_role(
                 "heading", name="برنامه اقساط قرارداد", exact=True
