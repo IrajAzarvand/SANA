@@ -254,6 +254,7 @@ export const announcementsAPI = {
   },
   publish: async (data) => {
     const response = await apiClient.post('/users/announcements/', data);
+    invalidateNotificationCache();
     return response.data;
   },
 };
