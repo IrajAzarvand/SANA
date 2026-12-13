@@ -138,8 +138,8 @@ export default function Announcements() {
     }
     try {
       const result = await announcementsAPI.publish(payload);
-      setSuccess(`اطلاعیه برای ${result.recipient_count} کاربر منتشر شد.`);
       resetForm();
+      setSuccess(`اطلاعیه برای ${result.recipient_count} کاربر منتشر شد.`);
       await loadPageData();
       window.dispatchEvent(new Event('sana:notifications-updated'));
     } catch (requestError) {
