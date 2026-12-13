@@ -14,6 +14,7 @@ from django.db import transaction
 from django.db.models import Exists, OuterRef, Q, Sum, Value, DecimalField
 from django.db.models.functions import Coalesce
 from datetime import datetime, timedelta
+import uuid
 
 from .models import User, UserSession
 from .serializers import (
@@ -506,6 +507,245 @@ class UserViewSet(viewsets.ModelViewSet):
             'resolved': sum(item['status'] == 'resolved' for item in events),
         }
         return paginate_notification_results(request, events, counts, default_limit=200)
+
+    @action(detail=False, methods=['get', 'post'], url_path='announcements', throttle_classes=[ScopedRateThrottle], throttle_scope='panel_notifications')
+    def announcements(self, request):
+        """Publish immutable site announcements and manage each recipient's read state."""
+        user = request.user
+        announcement_states = DeviceAlertState.objects.filter(
+            user=user,
+            notification_type='announcement',
+            announcement_id__isnull=False,
+        )
+
+        if request.method == 'GET':
+            states = announcement_states.select_related(
+                'announcement_publisher'
+            ).order_by('-announcement_published_at', '-id')
+            results = [{
+                'id': state.event_key,
+                'announcement_id': str(state.announcement_id),
+                'title': state.announcement_title,
+                'body': state.announcement_body,
+                'published_at': state.announcement_published_at,
+                'publisher': (
+                    state.announcement_publisher.full_name
+                    or state.announcement_publisher.username
+                    if state.announcement_publisher_id else ''
+                ),
+                'audience': state.announcement_audience,
+                'revision_of': (
+                    str(state.announcement_revision_of)
+                    if state.announcement_revision_of else None
+                ),
+                'revision_note': state.announcement_revision_note,
+                'status': state.status,
+                'is_read': state.status != 'unread',
+                'read_at': state.read_at,
+            } for state in states]
+            counts = {
+                'all': len(results),
+                'all_total': len(results),
+                'unread': sum(item['status'] == 'unread' for item in results),
+                'unread_total': sum(item['status'] == 'unread' for item in results),
+                'read': sum(item['status'] != 'unread' for item in results),
+            }
+            return paginate_notification_results(
+                request, results, counts, default_limit=200
+            )
+
+        if not isinstance(request.data, dict):
+            return Response(
+                {'detail': 'ساختار درخواست باید یک شیء JSON باشد.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if request.data.get('mark_all') is True:
+            now = timezone.now()
+            updated = announcement_states.filter(status='unread').update(
+                status='read',
+                read_at=now,
+            )
+            return Response({'updated': updated})
+
+        if request.data.get('status') == 'read':
+            announcement_id = str(request.data.get('announcement_id') or '').strip()
+            try:
+                parsed_id = uuid.UUID(announcement_id)
+            except (TypeError, ValueError, AttributeError):
+                return Response(
+                    {'detail': 'شناسه اطلاعیه نامعتبر است.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            state = announcement_states.filter(announcement_id=parsed_id).first()
+            if state is None:
+                return Response(
+                    {'detail': 'اطلاعیه یافت نشد یا دسترسی ندارید.'},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+            if state.status == 'unread':
+                state.status = 'read'
+                state.read_at = timezone.now()
+                state.save(update_fields=['status', 'read_at'])
+            return Response({
+                'announcement_id': str(state.announcement_id),
+                'status': state.status,
+                'is_read': state.status != 'unread',
+                'read_at': state.read_at,
+            })
+
+        # Publishing is deliberately restricted to active site administrators.
+        if not user.is_site_admin or not user.is_active:
+            return Response(
+                {'detail': 'فقط مدیر کل فعال سایت می‌تواند اطلاعیه منتشر کند.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        title = str(request.data.get('title') or '').strip()
+        body = str(request.data.get('body') or '').strip()
+        audience = str(request.data.get('audience') or '').strip()
+        if not title or len(title) > 200 or not body or len(body) > 20000:
+            return Response(
+                {'detail': 'عنوان (حداکثر ۲۰۰ نویسه) و متن اطلاعیه الزامی است.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if audience not in {'all', 'site_admin', 'personal', 'organization', 'branch', 'users'}:
+            return Response(
+                {'detail': 'گروه مخاطبان اطلاعیه نامعتبر است.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        recipients = User.objects.filter(
+            is_active=True,
+            archived_at__isnull=True,
+        )
+        organization_id = None
+        branch_id = None
+
+        if audience == 'site_admin':
+            recipients = recipients.filter(role='site_admin')
+        elif audience == 'personal':
+            recipients = recipients.filter(role='personal_user')
+        elif audience == 'organization':
+            raw_organization_id = request.data.get('organization_id')
+            try:
+                organization_id = int(raw_organization_id)
+            except (TypeError, ValueError, OverflowError):
+                organization_id = None
+            organization = Organization.objects.filter(
+                pk=organization_id, status='active'
+            ).first() if organization_id else None
+            if organization is None:
+                return Response(
+                    {'detail': 'سازمان فعال و معتبر انتخاب نشده است.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            recipients = recipients.filter(
+                Q(organization_id=organization.pk)
+                | Q(organization__isnull=True, branch__organization_id=organization.pk)
+            )
+        elif audience == 'branch':
+            raw_branch_id = request.data.get('branch_id')
+            try:
+                branch_id = int(raw_branch_id)
+            except (TypeError, ValueError, OverflowError):
+                branch_id = None
+            branch = Branch.objects.select_related('organization').filter(
+                pk=branch_id, status='active', organization__status='active'
+            ).first() if branch_id else None
+            if branch is None:
+                return Response(
+                    {'detail': 'شعبه فعال و معتبر انتخاب نشده است.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            organization_id = branch.organization_id
+            recipients = recipients.filter(branch_id=branch.pk)
+        elif audience == 'users':
+            raw_user_ids = request.data.get('user_ids')
+            if not isinstance(raw_user_ids, list) or not raw_user_ids or len(raw_user_ids) > 1000:
+                return Response(
+                    {'detail': 'برای مخاطبان انتخابی باید فهرست معتبر کاربران ارسال شود.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                user_ids = list(dict.fromkeys(int(value) for value in raw_user_ids))
+            except (TypeError, ValueError, OverflowError):
+                return Response(
+                    {'detail': 'فهرست شناسه کاربران نامعتبر است.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if any(value <= 0 for value in user_ids):
+                return Response(
+                    {'detail': 'شناسه کاربران باید عدد صحیح مثبت باشد.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            recipients = recipients.filter(pk__in=user_ids)
+
+        recipient_ids = list(recipients.order_by('pk').values_list('pk', flat=True))
+        if not recipient_ids:
+            return Response(
+                {'detail': 'برای این گروه مخاطبی واجد شرایط وجود ندارد.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        revision_of = None
+        raw_revision_of = request.data.get('revision_of')
+        revision_note = str(request.data.get('revision_note') or '').strip()
+        if raw_revision_of:
+            try:
+                revision_of = uuid.UUID(str(raw_revision_of))
+            except (TypeError, ValueError, AttributeError):
+                return Response(
+                    {'detail': 'شناسه اطلاعیه مرجع برای اصلاحیه نامعتبر است.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if not DeviceAlertState.objects.filter(
+                notification_type='announcement',
+                announcement_id=revision_of,
+            ).exists():
+                return Response(
+                    {'detail': 'اطلاعیه مرجع اصلاحیه یافت نشد.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if not revision_note:
+                return Response(
+                    {'detail': 'توضیح اصلاحات برای اطلاعیه اصلاحی الزامی است.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        now = timezone.now()
+        announcement_id = uuid.uuid4()
+        event_key = f'announcement:{announcement_id}'
+        states = [
+            DeviceAlertState(
+                user_id=recipient_id,
+                event_key=event_key,
+                notification_type='announcement',
+                event_type='announcement',
+                event_time=now,
+                status='unread',
+                announcement_id=announcement_id,
+                announcement_title=title,
+                announcement_body=body,
+                announcement_publisher=user,
+                announcement_published_at=now,
+                announcement_audience=audience,
+                announcement_audience_organization_id=organization_id,
+                announcement_audience_branch_id=branch_id,
+                announcement_revision_of=revision_of,
+                announcement_revision_note=revision_note,
+            )
+            for recipient_id in recipient_ids
+        ]
+        with transaction.atomic():
+            DeviceAlertState.objects.bulk_create(states, batch_size=500)
+
+        return Response({
+            'announcement_id': str(announcement_id),
+            'published_at': now,
+            'recipient_count': len(recipient_ids),
+            'detail': 'اطلاعیه با موفقیت منتشر شد.',
+        }, status=status.HTTP_201_CREATED)
 
     @staticmethod
     def _build_panel_notifications(user):
