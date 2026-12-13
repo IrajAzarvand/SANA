@@ -12,6 +12,7 @@ from organizations.models import (
     Organization,
     Subscription,
     SubscriptionOperation,
+    SubscriptionOperationChange,
     SubscriptionPayment,
 )
 
@@ -110,11 +111,20 @@ class CompanyManagerContractFinanceReadTests(TestCase):
             },
             created_by=self.manager,
         )
-        SubscriptionOperation.objects.create(
+        payment_operation = SubscriptionOperation.objects.create(
             subscription=self.contract,
-            operation_type="modify",
+            operation_type="payment",
             performed_by=self.manager,
             notes="Finance history visibility fixture",
+        )
+        payment.operation = payment_operation
+        payment.save(update_fields=["operation"])
+        SubscriptionOperationChange.objects.create(
+            operation=payment_operation,
+            entity_type="SubscriptionPayment",
+            field_name="amount",
+            old_value="0",
+            new_value="200",
         )
 
         self.client = APIClient()
@@ -139,8 +149,14 @@ class CompanyManagerContractFinanceReadTests(TestCase):
             {plan["status"] for plan in payload["installment_plan_history"]},
             {"active", "superseded"},
         )
-        self.assertTrue(
-            any(item["notes"] == "Finance history visibility fixture" for item in payload["operations"])
+        payment_history = next(
+            item for item in payload["operations"]
+            if item["notes"] == "Finance history visibility fixture"
+        )
+        self.assertEqual(len(payment_history["payments"]), 1)
+        self.assertEqual(
+            payment_history["changes"][0]["entity_type"],
+            "SubscriptionPayment",
         )
 
     def test_company_manager_cannot_read_foreign_contract_by_direct_identifier(self):
