@@ -89,13 +89,13 @@ export default function NotificationCenter() {
   const [loading, setLoading] = useState(false);
   const [updating, setUpdating] = useState('');
   const [error, setError] = useState('');
-  const [feedCounts, setFeedCounts] = useState({ business: 0, gps: 0 });
+  const [feedCounts, setFeedCounts] = useState({ business: 0, gps: 0, announcements: 0 });
 
   const load = useCallback(async ({ showError = false } = {}) => {
     try {
-      const { businessResult, gpsResult } = await notificationsAPI.list();
+      const { businessResult, gpsResult, announcementResult } = await notificationsAPI.list();
 
-    if (businessResult.status === 'rejected' && gpsResult.status === 'rejected') {
+    if (businessResult.status === 'rejected' && gpsResult.status === 'rejected' && announcementResult?.status === 'rejected') {
       if (showError) setError('دریافت اعلان‌ها ناموفق بود. دوباره تلاش کنید.');
       return;
     }
@@ -121,6 +121,17 @@ export default function NotificationCenter() {
         is_gps_alert: true,
       }))
       : null;
+    const announcementItems = announcementResult?.status === 'fulfilled'
+      ? (Array.isArray(announcementResult.value?.results) ? announcementResult.value.results : []).map((item) => ({
+        ...item,
+        notification_key: `announcement:${item.announcement_id}`,
+        message: item.body || '',
+        created_at: item.published_at,
+        is_read: Boolean(item.is_read),
+        path: '/panel/alerts',
+        is_announcement: true,
+      }))
+      : null;
 
     setFeedCounts((current) => ({
       business: businessResult.status === 'fulfilled'
@@ -129,22 +140,26 @@ export default function NotificationCenter() {
       gps: gpsResult.status === 'fulfilled'
         ? Number(gpsResult.value?.counts?.unread_total ?? gpsResult.value?.counts?.unread ?? (gpsItems || []).filter((item) => !item.is_read).length)
         : current.gps,
+      announcements: announcementResult?.status === 'fulfilled'
+        ? Number(announcementResult.value?.counts?.unread_total ?? announcementResult.value?.counts?.unread ?? (announcementItems || []).filter((item) => !item.is_read).length)
+        : current.announcements,
     }));
 
     setItems((current) => {
       const currentBusiness = businessItems ?? current.filter((item) => !item.is_gps_alert);
       const currentGps = gpsItems ?? current.filter((item) => item.is_gps_alert);
-      return [...currentBusiness, ...currentGps].sort(
+      const currentAnnouncements = announcementItems ?? current.filter((item) => item.is_announcement);
+      return [...currentBusiness, ...currentGps, ...currentAnnouncements].sort(
         (a, b) => new Date(b.created_at || b.event_time) - new Date(a.created_at || a.event_time),
       );
     });
       if (showError) {
         setError(
-          businessResult.status === 'rejected' || gpsResult.status === 'rejected'
+          businessResult.status === 'rejected' || gpsResult.status === 'rejected' || announcementResult?.status === 'rejected'
             ? 'بخشی از اعلان‌ها موقتاً در دسترس نیست؛ دوباره تلاش کنید.'
             : '',
         );
-      } else if (businessResult.status === 'fulfilled' && gpsResult.status === 'fulfilled') {
+      } else if (businessResult.status === 'fulfilled' && gpsResult.status === 'fulfilled' && announcementResult?.status === 'fulfilled') {
         setError('');
       }
     } catch {
@@ -188,7 +203,7 @@ export default function NotificationCenter() {
     };
   }, [load]);
 
-  const unreadCount = feedCounts.business + feedCounts.gps;
+  const unreadCount = feedCounts.business + feedCounts.gps + feedCounts.announcements;
 
   useEffect(() => {
     const publishCount = () => {
@@ -208,6 +223,8 @@ export default function NotificationCenter() {
     try {
       if (item.is_gps_alert) {
         await notificationsAPI.markRead({ isGps: true, deviceId: item.device_id, eventId: item.id });
+      } else if (item.is_announcement) {
+        await notificationsAPI.markRead({ isAnnouncement: true, announcementId: item.announcement_id });
       } else {
         await notificationsAPI.markRead({ isGps: false, eventKey: item.id });
       }
@@ -216,7 +233,7 @@ export default function NotificationCenter() {
         : entry));
       setFeedCounts((current) => ({
         ...current,
-        [item.is_gps_alert ? 'gps' : 'business']: Math.max(0, current[item.is_gps_alert ? 'gps' : 'business'] - 1),
+        [item.is_gps_alert ? 'gps' : item.is_announcement ? 'announcements' : 'business']: Math.max(0, current[item.is_gps_alert ? 'gps' : item.is_announcement ? 'announcements' : 'business'] - 1),
       }));
       window.dispatchEvent(new Event('sana:notifications-updated'));
       return true;
@@ -231,12 +248,15 @@ export default function NotificationCenter() {
   const markAllRead = async () => {
     setUpdating('all');
     try {
-      const [businessResult, gpsResult] = await notificationsAPI.markAllRead();
+      const [businessResult, gpsResult, announcementResult] = await notificationsAPI.markAllRead();
       setItems((current) => current.map((item) => {
         if (item.is_gps_alert && gpsResult.status === 'fulfilled') {
           return { ...item, is_read: true, status: item.status === 'unread' ? 'read' : item.status };
         }
-        if (!item.is_gps_alert && businessResult.status === 'fulfilled') {
+        if (item.is_announcement && announcementResult?.status === 'fulfilled') {
+          return { ...item, is_read: true, status: 'read' };
+        }
+        if (!item.is_gps_alert && !item.is_announcement && businessResult.status === 'fulfilled') {
           return { ...item, is_read: true };
         }
         return item;
@@ -244,9 +264,10 @@ export default function NotificationCenter() {
       setFeedCounts((current) => ({
         business: businessResult.status === 'fulfilled' ? 0 : current.business,
         gps: gpsResult.status === 'fulfilled' ? 0 : current.gps,
+        announcements: announcementResult?.status === 'fulfilled' ? 0 : current.announcements,
       }));
       window.dispatchEvent(new Event('sana:notifications-updated'));
-      if (businessResult.status === 'rejected' || gpsResult.status === 'rejected') {
+      if (businessResult.status === 'rejected' || gpsResult.status === 'rejected' || announcementResult?.status === 'rejected') {
         setError('خواندن همه اعلان‌ها به‌طور کامل انجام نشد.');
       }
     } catch {
