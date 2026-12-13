@@ -1,4 +1,5 @@
 from datetime import timedelta
+import uuid
 from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase
@@ -1250,6 +1251,184 @@ class PanelNotificationTests(TestCase):
 
         self.assertEqual(response.status_code, 400, response.data)
         self.assertIn('detail', response.data)
+
+
+    def test_announcement_is_published_to_recipient_rows_and_read_state_is_independent(self):
+        from fleet.models import DeviceAlertState
+
+        personal_user = User.objects.create_user(
+            username='notifications-announcement-personal',
+            password='test-password-123',
+            account_type='personal',
+            role='personal_user',
+        )
+        self.client.force_authenticate(user=self.admin)
+        published = self.client.post(
+            '/api/users/announcements/',
+            {
+                'title': 'اطلاعیه آزمایشی',
+                'body': 'متن اطلاعیه برای همه کاربران',
+                'audience': 'all',
+            },
+            format='json',
+        )
+
+        self.assertEqual(published.status_code, 201, published.data)
+        announcement_id = published.data['announcement_id']
+        self.assertEqual(published.data['recipient_count'], 4)
+        states = DeviceAlertState.objects.filter(announcement_id=announcement_id)
+        self.assertEqual(states.count(), 4)
+        self.assertEqual(
+            states.values('user_id').distinct().count(),
+            4,
+        )
+        self.assertTrue(all(state.status == 'unread' for state in states))
+
+        self.client.force_authenticate(user=self.main_user)
+        inbox = self.client.get('/api/users/announcements/')
+        self.assertEqual(inbox.status_code, 200, inbox.data)
+        self.assertEqual(len(inbox.data['results']), 1)
+        self.assertEqual(inbox.data['results'][0]['title'], 'اطلاعیه آزمایشی')
+        self.assertFalse(inbox.data['results'][0]['is_read'])
+
+        marked = self.client.post(
+            '/api/users/announcements/',
+            {'announcement_id': announcement_id, 'status': 'read'},
+            format='json',
+        )
+        self.assertEqual(marked.status_code, 200, marked.data)
+        self.assertTrue(marked.data['is_read'])
+
+        self.client.force_authenticate(user=self.branch_user)
+        other_inbox = self.client.get('/api/users/announcements/')
+        self.assertEqual(other_inbox.status_code, 200, other_inbox.data)
+        self.assertFalse(other_inbox.data['results'][0]['is_read'])
+
+        self.client.force_authenticate(user=personal_user)
+        personal_inbox = self.client.get('/api/users/announcements/')
+        self.assertEqual(personal_inbox.status_code, 200, personal_inbox.data)
+        self.assertFalse(personal_inbox.data['results'][0]['is_read'])
+
+    def test_organization_and_branch_audiences_are_snapshotted_at_publish_time(self):
+        from fleet.models import DeviceAlertState
+
+        other_main = User.objects.create_user(
+            username='notifications-announcement-other-main',
+            password='test-password-123',
+            account_type='organization',
+            role='main_user',
+            organization=self.other_organization,
+        )
+        self.client.force_authenticate(user=self.admin)
+        organization_result = self.client.post(
+            '/api/users/announcements/',
+            {
+                'title': 'اطلاعیه سازمان',
+                'body': 'ویژه سازمان اول',
+                'audience': 'organization',
+                'organization_id': self.organization.pk,
+            },
+            format='json',
+        )
+        self.assertEqual(organization_result.status_code, 201, organization_result.data)
+        organization_states = DeviceAlertState.objects.filter(
+            announcement_id=organization_result.data['announcement_id']
+        )
+        self.assertEqual(
+            set(organization_states.values_list('user_id', flat=True)),
+            {self.main_user.pk, self.branch_user.pk},
+        )
+
+        branch_result = self.client.post(
+            '/api/users/announcements/',
+            {
+                'title': 'اطلاعیه شعبه',
+                'body': 'ویژه شعبه اصلی',
+                'audience': 'branch',
+                'branch_id': self.branch.pk,
+            },
+            format='json',
+        )
+        self.assertEqual(branch_result.status_code, 201, branch_result.data)
+        branch_states = DeviceAlertState.objects.filter(
+            announcement_id=branch_result.data['announcement_id']
+        )
+        self.assertEqual(
+            set(branch_states.values_list('user_id', flat=True)),
+            {self.branch_user.pk},
+        )
+        self.assertNotIn(
+            other_main.pk,
+            set(organization_states.values_list('user_id', flat=True)),
+        )
+
+    def test_only_site_admin_can_publish_and_non_recipients_cannot_read(self):
+        self.client.force_authenticate(user=self.main_user)
+        forbidden = self.client.post(
+            '/api/users/announcements/',
+            {
+                'title': 'غیرمجاز',
+                'body': 'این انتشار نباید انجام شود',
+                'audience': 'all',
+            },
+            format='json',
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+        self.client.force_authenticate(user=self.admin)
+        published = self.client.post(
+            '/api/users/announcements/',
+            {
+                'title': 'فقط مدیران',
+                'body': 'متن محرمانه برای مدیران سایت',
+                'audience': 'site_admin',
+            },
+            format='json',
+        )
+        self.assertEqual(published.status_code, 201, published.data)
+
+        self.client.force_authenticate(user=self.main_user)
+        hidden = self.client.get('/api/users/announcements/')
+        self.assertEqual(hidden.status_code, 200, hidden.data)
+        self.assertEqual(hidden.data['results'], [])
+
+    def test_announcement_revision_creates_a_new_immutable_announcement(self):
+        from fleet.models import DeviceAlertState
+
+        self.client.force_authenticate(user=self.admin)
+        original = self.client.post(
+            '/api/users/announcements/',
+            {
+                'title': 'نسخه اولیه',
+                'body': 'متن اولیه',
+                'audience': 'all',
+            },
+            format='json',
+        )
+        self.assertEqual(original.status_code, 201, original.data)
+
+        revised = self.client.post(
+            '/api/users/announcements/',
+            {
+                'title': 'نسخه اصلاح‌شده',
+                'body': 'متن جدید',
+                'audience': 'all',
+                'revision_of': original.data['announcement_id'],
+                'revision_note': 'اصلاح تاریخ اعلام‌شده',
+            },
+            format='json',
+        )
+        self.assertEqual(revised.status_code, 201, revised.data)
+        original_rows = DeviceAlertState.objects.filter(
+            announcement_id=original.data['announcement_id']
+        )
+        revised_rows = DeviceAlertState.objects.filter(
+            announcement_id=revised.data['announcement_id']
+        )
+        self.assertEqual(original_rows.count(), 3)
+        self.assertEqual(revised_rows.count(), 3)
+        self.assertTrue(all(row.announcement_title == 'نسخه اولیه' for row in original_rows))
+        self.assertTrue(all(row.announcement_revision_of == uuid.UUID(original.data['announcement_id']) for row in revised_rows))
 
 
 class PersonalAndTenantFinancialNotificationTests(TestCase):
