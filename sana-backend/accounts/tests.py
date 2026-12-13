@@ -1448,6 +1448,60 @@ class PanelNotificationTests(TestCase):
         self.assertTrue(all(row.announcement_revision_of == uuid.UUID(original.data['announcement_id']) for row in revised_rows))
 
 
+    def test_personal_and_selected_user_audiences_target_only_eligible_accounts(self):
+        from fleet.models import DeviceAlertState
+
+        personal_user = User.objects.create_user(
+            username='notifications-announcement-personal-only',
+            password='test-password-123',
+            account_type='personal',
+            role='personal_user',
+        )
+        self.client.force_authenticate(user=self.admin)
+        personal_result = self.client.post(
+            '/api/users/announcements/',
+            {
+                'title': 'اطلاعیه مشتریان شخصی',
+                'body': 'ویژه کاربران شخصی',
+                'audience': 'personal',
+            },
+            format='json',
+        )
+        self.assertEqual(personal_result.status_code, 201, personal_result.data)
+        personal_recipients = set(DeviceAlertState.objects.filter(
+            announcement_id=personal_result.data['announcement_id']
+        ).values_list('user_id', flat=True))
+        self.assertEqual(personal_recipients, {personal_user.pk})
+
+        selected_result = self.client.post(
+            '/api/users/announcements/',
+            {
+                'title': 'اطلاعیه انتخابی',
+                'body': 'فقط برای دو کاربر مشخص',
+                'audience': 'users',
+                'user_ids': [self.branch_user.pk, personal_user.pk],
+            },
+            format='json',
+        )
+        self.assertEqual(selected_result.status_code, 201, selected_result.data)
+        selected_recipients = set(DeviceAlertState.objects.filter(
+            announcement_id=selected_result.data['announcement_id']
+        ).values_list('user_id', flat=True))
+        self.assertEqual(selected_recipients, {self.branch_user.pk, personal_user.pk})
+
+        invalid_selection = self.client.post(
+            '/api/users/announcements/',
+            {
+                'title': 'انتخاب نامعتبر',
+                'body': 'نباید منتشر شود',
+                'audience': 'users',
+                'user_ids': [self.branch_user.pk, 999999999],
+            },
+            format='json',
+        )
+        self.assertEqual(invalid_selection.status_code, 400, invalid_selection.data)
+
+
 class PersonalAndTenantFinancialNotificationTests(TestCase):
     def setUp(self):
         self.client = APIClient()
