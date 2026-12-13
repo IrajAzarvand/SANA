@@ -673,7 +673,10 @@ class UserViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             recipients = recipients.filter(
-                Q(organization_id=organization.pk)
+                (
+                    Q(organization_id=organization.pk)
+                    & (Q(branch__isnull=True) | Q(branch__organization_id=organization.pk))
+                )
                 | Q(organization__isnull=True, branch__organization_id=organization.pk)
             )
         elif audience == 'branch':
@@ -691,7 +694,12 @@ class UserViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             organization_id = branch.organization_id
-            recipients = recipients.filter(branch_id=branch.pk)
+            recipients = recipients.filter(
+                branch_id=branch.pk,
+            ).filter(
+                Q(organization_id__isnull=True)
+                | Q(organization_id=branch.organization_id)
+            )
         elif audience == 'users':
             raw_user_ids = request.data.get('user_ids')
             if not isinstance(raw_user_ids, list) or not raw_user_ids or len(raw_user_ids) > 1000:
@@ -712,6 +720,12 @@ class UserViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             recipients = recipients.filter(pk__in=user_ids)
+            eligible_user_ids = set(recipients.values_list('pk', flat=True))
+            if eligible_user_ids != set(user_ids):
+                return Response(
+                    {'detail': 'همه کاربران انتخاب‌شده فعال و قابل دریافت اطلاعیه نیستند.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         recipient_ids = list(recipients.order_by('pk').values_list('pk', flat=True))
         if not recipient_ids:
