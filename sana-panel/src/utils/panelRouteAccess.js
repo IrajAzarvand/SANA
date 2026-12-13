@@ -6,6 +6,7 @@ export const PANEL_ROUTE_ACCESS = Object.freeze({
   tripReports: null,
   liveLogs: ['site_admin'],
   alerts: null,
+  announcements: ['site_admin'],
   settings: null,
   vehicles: ['main_user', 'branch_manager', 'personal_user'],
   drivers: ['main_user', 'branch_manager'],
