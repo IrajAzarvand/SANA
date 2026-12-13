@@ -294,7 +294,7 @@ export default function Alerts() {
     setItems((current) => {
       const previous = samePage ? current : [];
       const merged = [
-        ...(business ?? previous.filter((item) => item.category !== 'gps')),
+        ...(business ?? previous.filter((item) => item.category !== 'gps' && item.category !== 'announcement')),
         ...(gps ?? previous.filter((item) => item.category === 'gps')),
         ...(announcements ?? previous.filter((item) => item.category === 'announcement')),
       ];
