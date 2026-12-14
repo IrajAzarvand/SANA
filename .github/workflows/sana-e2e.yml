@@ -188,6 +188,9 @@ jobs:
       - name: Run Chromium device report playback scenarios
         run: python sana-panel/e2e/test_device_report_playback.py
 
+      - name: Run Chromium dashboard notification scenarios
+        run: python sana-panel/e2e/test_dashboard_notifications.py
+
       - name: Upload browser and server diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
