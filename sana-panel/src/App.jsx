@@ -48,7 +48,7 @@ export default function App() {
               </ProtectedRoute>
             } />
             <Route path="alerts"    element={<ProtectedRoute routeKey="alerts"><Alerts /></ProtectedRoute>} />
-            <Route path="announcements" element={<ProtectedRoute allowRoles={['site_admin']}><Announcements /></ProtectedRoute>} />
+            <Route path="announcements" element={<ProtectedRoute routeKey="announcements"><Announcements /></ProtectedRoute>} />
             <Route path="settings"  element={<ProtectedRoute routeKey="settings"><Settings /></ProtectedRoute>} />
 
             {/* خودروها */}
