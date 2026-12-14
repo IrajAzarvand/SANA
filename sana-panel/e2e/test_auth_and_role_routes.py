@@ -994,5 +994,133 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
 
 
 
+    def test_two_browser_tabs_share_remembered_session_refresh(self):
+        # localStorage is shared by tabs for remember-me sessions. Exercise
+        # both the Web Locks path and the compatibility fallback.
+        for web_locks_enabled in (True, False):
+            with self.subTest(web_locks_enabled=web_locks_enabled):
+                context = self.browser.new_context()
+                if not web_locks_enabled:
+                    context.add_init_script(
+                        """Object.defineProperty(navigator, "locks", {
+                            configurable: true,
+                            value: undefined,
+                        });"""
+                    )
+                first_tab = context.new_page()
+                second_tab = None
+                refresh_requests = []
+                page_errors = []
+                context.on(
+                    "request",
+                    lambda request: refresh_requests.append(request)
+                    if request.method == "POST"
+                    and request.url.endswith("/auth/refresh/")
+                    else None,
+                )
+                try:
+                    self.login(
+                        first_tab,
+                        "e2e-site-admin",
+                        remember=True,
+                    )
+                    second_tab = context.new_page()
+                    second_tab.goto(
+                        f"{BASE_URL}/panel/dashboard",
+                        wait_until="domcontentloaded",
+                    )
+                    second_tab.locator("header").first.wait_for(
+                        state="visible",
+                        timeout=15000,
+                    )
+                    second_tab.on(
+                        "pageerror",
+                        lambda error: page_errors.append(str(error)),
+                    )
+                    first_tab.on(
+                        "pageerror",
+                        lambda error: page_errors.append(str(error)),
+                    )
+
+                    original_refresh = first_tab.evaluate(
+                        "() => localStorage.getItem('sana_refresh_token')"
+                    )
+                    self.assertTrue(original_refresh)
+                    self.assertEqual(
+                        second_tab.evaluate(
+                            "() => localStorage.getItem('sana_refresh_token')"
+                        ),
+                        original_refresh,
+                        "Remember-me refresh token must be shared between tabs",
+                    )
+
+                    first_tab.evaluate(
+                        "() => localStorage.setItem("
+                        "'sana_access_token', 'expired-cross-tab-access-token')"
+                    )
+                    # Schedule both document initializations without waiting
+                    # for either navigation to finish, creating overlapping
+                    # /users/me requests that both encounter the stale token.
+                    first_tab.evaluate("() => window.location.reload()")
+                    second_tab.evaluate("() => window.location.reload()")
+
+                    for page in (first_tab, second_tab):
+                        page.wait_for_url(
+                            f"{BASE_URL}/panel/dashboard",
+                            timeout=20000,
+                        )
+                        page.get_by_text(
+                            "آخرین هشدارها و اعلان‌ها",
+                            exact=True,
+                        ).wait_for(state="visible", timeout=20000)
+
+                    first_tab.wait_for_timeout(300)
+                    second_tab.wait_for_timeout(300)
+                    current_access = first_tab.evaluate(
+                        "() => localStorage.getItem('sana_access_token')"
+                    )
+                    current_refresh = first_tab.evaluate(
+                        "() => localStorage.getItem('sana_refresh_token')"
+                    )
+                    self.assertTrue(current_access)
+                    self.assertNotEqual(
+                        current_access,
+                        "expired-cross-tab-access-token",
+                    )
+                    self.assertTrue(current_refresh)
+                    self.assertNotEqual(current_refresh, original_refresh)
+                    self.assertEqual(
+                        second_tab.evaluate(
+                            "() => localStorage.getItem('sana_refresh_token')"
+                        ),
+                        current_refresh,
+                        "Both tabs must retain the same rotated refresh token",
+                    )
+                    self.assertEqual(
+                        page_errors,
+                        [],
+                        f"Unexpected browser runtime errors: {page_errors!r}",
+                    )
+                    self.assertGreaterEqual(
+                        len(refresh_requests),
+                        1,
+                        "At least one refresh request must be made",
+                    )
+                    if web_locks_enabled:
+                        self.assertEqual(
+                            len(refresh_requests),
+                            1,
+                            "Web Locks must serialize cross-tab refresh rotation",
+                        )
+                    else:
+                        self.assertLessEqual(
+                            len(refresh_requests),
+                            2,
+                            "The no-Web-Locks fallback must not create refresh loops",
+                        )
+                finally:
+                    context.close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
