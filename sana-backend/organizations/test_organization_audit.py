@@ -8,6 +8,7 @@ from rest_framework.test import APITestCase
 from accounts.models import User
 from fleet.models import Device
 from organizations.models import Branch, Organization, OrganizationAuditEvent, Subscription
+from organizations.financial import create_installment_plan, installment_remaining_amount, payment_unallocated_amount
 
 
 class OrganizationAuditHistoryAPITests(APITestCase):
@@ -218,6 +219,112 @@ class OrganizationAuditHistoryAPITests(APITestCase):
 
         self.assertFalse(subscription.payments.exists())
         self.assertFalse(subscription.subscription_devices.exists())
+
+
+    def test_partial_reversal_reopens_only_the_reversed_installment_balance(self):
+        organization = Organization.objects.create(
+            name='شرکت برگشت پرداخت',
+            code='AUDIT-PAYMENT-REVERSAL-ORG',
+        )
+        today = timezone.localdate()
+        subscription = Subscription.objects.create(
+            contract_number='AUDIT-PAYMENT-REVERSAL-001',
+            customer_type='organization',
+            organization=organization,
+            start_date=today,
+            end_date=today + timedelta(days=30),
+            price=1000,
+            status='active',
+        )
+        plan = create_installment_plan(subscription, {
+            'scheduled_amount': 1000,
+            'installment_count': 1,
+            'interval_months': 1,
+            'calculation_mode': 'equal',
+            'first_due_date': today,
+        }, created_by=self.admin)
+        installment = plan.installments.get(number=1)
+
+        receipt = self.client.post('/api/subscription-payments/', {
+            'subscription': subscription.pk,
+            'amount': 1000,
+            'payment_date': today.isoformat(),
+            'description': 'دریافت اصلی',
+        }, format='json')
+        self.assertEqual(receipt.status_code, status.HTTP_201_CREATED, receipt.data)
+        payment_id = receipt.data['id']
+        payment = subscription.payments.get(pk=payment_id)
+        self.assertEqual(installment_remaining_amount(installment), 0)
+
+        reversed_response = self.client.post(
+            f'/api/subscription-payments/{payment_id}/reverse/',
+            {'amount': 300, 'reason': 'اصلاح دریافت اشتباه'},
+            format='json',
+        )
+        self.assertEqual(
+            reversed_response.status_code,
+            status.HTTP_200_OK,
+            reversed_response.data,
+        )
+
+        payment.refresh_from_db()
+        installment.refresh_from_db()
+        self.assertEqual(payment.amount, 1000)
+        self.assertEqual(payment.reversals.aggregate(total=__import__('django').db.models.Sum('amount'))['total'], 300)
+        self.assertEqual(installment_remaining_amount(installment), 300)
+        self.assertEqual(payment_unallocated_amount(payment), 0)
+        self.assertEqual(reversed_response.data['reversals'][0]['reason'], 'اصلاح دریافت اشتباه')
+        self.assertEqual(
+            reversed_response.data['reversals'][0]['allocation_reversals'][0]['amount'],
+            '300',
+        )
+        self.assertTrue(
+            SubscriptionOperation.objects.filter(
+                subscription=subscription,
+                operation_type='payment_reversal',
+            ).exists()
+        )
+
+    def test_reversal_reduces_unallocated_customer_credit_without_rewriting_receipt(self):
+        organization = Organization.objects.create(
+            name='شرکت اعتبار برگشتی',
+            code='AUDIT-CREDIT-REVERSAL-ORG',
+        )
+        today = timezone.localdate()
+        subscription = Subscription.objects.create(
+            contract_number='AUDIT-CREDIT-REVERSAL-001',
+            customer_type='organization',
+            organization=organization,
+            start_date=today,
+            end_date=today + timedelta(days=30),
+            price=1000,
+            status='active',
+        )
+        receipt = self.client.post('/api/subscription-payments/', {
+            'subscription': subscription.pk,
+            'amount': 500,
+            'payment_date': today.isoformat(),
+            'allocation_mode': 'credit',
+            'description': 'اعتبار مشتری',
+        }, format='json')
+        self.assertEqual(receipt.status_code, status.HTTP_201_CREATED, receipt.data)
+        payment_id = receipt.data['id']
+
+        reversed_response = self.client.post(
+            f'/api/subscription-payments/{payment_id}/reverse/',
+            {'amount': 200, 'reason': 'برگشت بخشی از اعتبار'},
+            format='json',
+        )
+        self.assertEqual(
+            reversed_response.status_code,
+            status.HTTP_200_OK,
+            reversed_response.data,
+        )
+        payment = subscription.payments.get(pk=payment_id)
+        self.assertEqual(payment.amount, 500)
+        self.assertEqual(payment_unallocated_amount(payment), 300)
+        self.assertEqual(reversed_response.data['unallocated_amount'], '300')
+        self.assertEqual(reversed_response.data['reversals'][0]['allocation_reversals'], [])
 
     def test_audit_events_cannot_be_updated_or_deleted(self):
         organization = Organization.objects.create(
