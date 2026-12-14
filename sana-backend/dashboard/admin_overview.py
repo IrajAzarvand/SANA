@@ -225,7 +225,6 @@ class AdminDashboardOverviewView(APIView):
             "customers": {
                 "organizations": Organization.objects.count(),
                 "active_organizations": org_statuses.get("active", 0),
-                "inactive_organizations": org_statuses.get("inactive", 0),
                 "suspended_organizations": org_statuses.get("suspended", 0),
                 "branches": Branch.objects.count(),
                 "active_branches": branch_statuses.get("active", 0),
