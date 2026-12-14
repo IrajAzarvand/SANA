@@ -886,7 +886,7 @@ class SubscriptionOperationSerializer(serializers.ModelSerializer):
 def _subscription_due_balances(obj):
     """Return net overdue/future balances after applying unallocated contract credit."""
     from decimal import Decimal
-    from django.db.models import Sum
+    from .financial import installment_allocated_amount
 
     plan = obj.installment_plans.filter(status='active').first()
     if not plan:
@@ -895,26 +895,32 @@ def _subscription_due_balances(obj):
     today = timezone.localdate()
     overdue = Decimal('0')
     future = Decimal('0')
-    for installment in plan.installments.filter(status='active'):
-        allocated = installment.allocations.filter(
-            payment__created_at__gt=plan.created_at,
-        ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
+    active_installments = list(plan.installments.filter(status='active'))
+    for installment in active_installments:
+        allocated = installment_allocated_amount(installment)
         remaining = max(Decimal(installment.amount) - allocated, Decimal('0'))
         if installment.due_date < today:
             overdue += remaining
         else:
             future += remaining
 
-    # The active schedule already reflects receipts that existed when it
-    # was created. Only later receipts can reduce its displayed remaining debt.
-    post_plan_receipts = obj.payments.filter(
+    # Only receipts after the active schedule was created affect its displayed
+    # remainder. Reversals reduce received credit and reopen reversed allocations.
+    post_plan_payments = obj.payments.filter(
         created_at__gt=plan.created_at,
-    ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
-    applied_to_active_plan = SubscriptionPaymentAllocation.objects.filter(
-        payment__subscription=obj,
-        installment__plan=plan,
-        payment__created_at__gt=plan.created_at,
-    ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
+    ).prefetch_related('reversals')
+    post_plan_receipts = sum(
+        (
+            Decimal(payment.amount)
+            - sum((Decimal(item.amount) for item in payment.reversals.all()), Decimal('0'))
+            for payment in post_plan_payments
+        ),
+        Decimal('0'),
+    )
+    applied_to_active_plan = sum(
+        (installment_allocated_amount(item) for item in active_installments),
+        Decimal('0'),
+    )
     credit = max(
         Decimal(post_plan_receipts) - Decimal(applied_to_active_plan),
         Decimal('0'),
@@ -927,10 +933,8 @@ def _subscription_due_balances(obj):
 
 
 def _subscription_total_payment_amount(subscription):
-    return sum(
-        (payment.amount or Decimal('0') for payment in subscription.payments.all()),
-        Decimal('0'),
-    )
+    from .financial import subscription_received_total
+    return subscription_received_total(subscription)
 
 
 class SubscriptionSerializer(serializers.ModelSerializer):
@@ -948,6 +952,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
     organization_registration_number = serializers.CharField(source='organization.registration_number', read_only=True)
     organization_economy_code = serializers.CharField(source='organization.economy_code', read_only=True)
     organization_address = serializers.CharField(source='organization.address', read_only=True)
+    organization_status = serializers.CharField(source='organization.status', read_only=True, allow_null=True)
 
     # status محاسبه‌شده
     status = serializers.CharField(source='computed_status', read_only=True)
@@ -981,7 +986,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
             'organization', 'organization_name', 'organization_code',
             'organization_phone', 'organization_email',
             'user', 'user_name', 'user_mobile', 'user_national_id', 'user_address',
-            'organization_registration_number', 'organization_economy_code', 'organization_address',
+            'organization_registration_number', 'organization_economy_code', 'organization_address', 'organization_status',
             'customer_name',
             'start_date', 'end_date',
             'price', 'status', 'notes',
@@ -1055,13 +1060,11 @@ class SubscriptionSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_unallocated_credit(self, obj):
-        from django.db.models import Sum
-        from decimal import Decimal
-        receipts = obj.payments.aggregate(value=Sum('amount'))['value'] or Decimal('0')
-        allocations = SubscriptionPaymentAllocation.objects.filter(
-            payment__subscription=obj
-        ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
-        return str(max(receipts - allocations, Decimal('0')))
+        from .financial import payment_unallocated_amount
+        return str(sum(
+            (payment_unallocated_amount(payment) for payment in obj.payments.all()),
+            Decimal('0'),
+        ))
 
 class SubscriptionListSerializer(serializers.ModelSerializer):
     """سریالایزر سبک برای لیست"""
@@ -1129,11 +1132,11 @@ class SubscriptionListSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_unallocated_credit(self, obj):
-        from django.db.models import Sum
-        from decimal import Decimal
-        receipts = obj.payments.aggregate(value=Sum('amount'))['value'] or Decimal('0')
-        allocations = SubscriptionPaymentAllocation.objects.filter(payment__subscription=obj).aggregate(value=Sum('amount'))['value'] or Decimal('0')
-        return str(max(receipts - allocations, Decimal('0')))
+        from .financial import payment_unallocated_amount
+        return str(sum(
+            (payment_unallocated_amount(payment) for payment in obj.payments.all()),
+            Decimal('0'),
+        ))
 
 
 # ═══════════════════════════════════════════════
