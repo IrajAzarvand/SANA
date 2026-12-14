@@ -120,6 +120,81 @@ class Branch(ArchiveOnlyModel):
         return f'{self.organization.name} — {self.name}'
 
 
+class ImmutableAuditQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError('تاریخچه وقایع غیرقابل بازنویسی است.')
+
+    def delete(self):
+        raise ValidationError('تاریخچه وقایع غیرقابل حذف است.')
+
+
+class OrganizationAuditEvent(models.Model):
+    """Append-only audit trail for organization and branch lifecycle changes."""
+
+    ENTITY_CHOICES = [
+        ('organization', 'شرکت'),
+        ('branch', 'شعبه'),
+    ]
+    EVENT_CHOICES = [
+        ('created', 'ایجاد'),
+        ('updated', 'ویرایش'),
+        ('suspended', 'تعلیق'),
+        ('activated', 'فعال‌سازی'),
+        ('status_changed', 'تغییر وضعیت'),
+        ('archived', 'بایگانی'),
+        ('restored', 'بازیابی'),
+    ]
+
+    objects = ImmutableAuditQuerySet.as_manager()
+
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.PROTECT,
+        related_name='audit_events',
+        verbose_name='شرکت',
+    )
+    branch = models.ForeignKey(
+        Branch,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='audit_events',
+        verbose_name='شعبه',
+    )
+    entity_type = models.CharField(max_length=20, choices=ENTITY_CHOICES)
+    entity_id = models.PositiveBigIntegerField()
+    entity_label = models.CharField(max_length=255, blank=True)
+    event_type = models.CharField(max_length=30, choices=EVENT_CHOICES)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='organization_audit_events',
+        verbose_name='انجام‌دهنده',
+    )
+    reason = models.TextField(blank=True, verbose_name='دلیل')
+    changes = models.JSONField(default=dict, blank=True, verbose_name='تغییرات')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='زمان ثبت')
+
+    class Meta:
+        verbose_name = 'رویداد تاریخچه شرکت و شعبه'
+        verbose_name_plural = 'تاریخچه شرکت‌ها و شعب'
+        ordering = ['-created_at', '-pk']
+        indexes = [
+            models.Index(fields=['organization', '-created_at']),
+            models.Index(fields=['branch', '-created_at']),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('رویداد تاریخچه غیرقابل بازنویسی است.')
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f'{self.entity_label or self.entity_id} — {self.get_event_type_display()}'
+
+
 class Subscription(ArchiveOnlyModel):
     """قرارداد / اشتراک سرویس"""
 
