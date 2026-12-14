@@ -114,7 +114,14 @@ export default function ActionMenu({ items }) {
       buttonRef.current?.focus();
       return;
     } else if (event.key === 'Tab') {
+      const focusable = Array.from(document.querySelectorAll(
+        'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      )).filter((element) => element.getClientRects().length > 0);
+      const triggerIndex = focusable.indexOf(buttonRef.current);
+      const nextElement = focusable[triggerIndex + (event.shiftKey ? -1 : 1)];
+      event.preventDefault();
       setOpen(false);
+      nextElement?.focus();
       return;
     }
 
