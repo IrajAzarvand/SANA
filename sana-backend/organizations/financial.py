@@ -37,8 +37,8 @@ def create_installment_plan(subscription, data, created_by=None):
         raise ValidationError({'installment_count': 'تعداد اقساط باید بین ۱ تا ۱۲۰ باشد'})
     if interval < 1 or interval > 120:
         raise ValidationError({'interval_months': 'فاصله اقساط باید بین ۱ تا ۱۲۰ ماه باشد'})
-    if scheduled_amount <= 0:
-        raise ValidationError({'scheduled_amount': 'مبلغ اقساط باید بیشتر از صفر باشد'})
+    if not scheduled_amount.is_finite() or scheduled_amount <= 0:
+        raise ValidationError({'scheduled_amount': 'مبلغ اقساط باید عدد معتبر و بیشتر از صفر باشد'})
     if int(scheduled_amount) < count and mode == 'equal':
         raise ValidationError({'installment_count': 'تعداد اقساط نمی‌تواند از کوچک‌ترین واحد مبلغ قابل تقسیط بیشتر باشد'})
     if data.get('surplus_policy', 'credit') not in ('credit', 'future'):
@@ -56,7 +56,12 @@ def create_installment_plan(subscription, data, created_by=None):
             amounts = [Decimal(str(value)) for value in custom_amounts]
         except (TypeError, ValueError, ArithmeticError):
             raise ValidationError({'custom_amounts': 'مبالغ دلخواه اقساط نامعتبر هستند'})
-        if any(value <= 0 or value != value.to_integral_value() for value in amounts):
+        if any(
+            not value.is_finite()
+            or value <= 0
+            or value != value.to_integral_value()
+            for value in amounts
+        ):
             raise ValidationError({'custom_amounts': 'مبلغ هر قسط باید عدد صحیح و بیشتر از صفر باشد'})
         if sum(amounts) != scheduled_amount:
             raise ValidationError({'custom_amounts': 'مجموع مبالغ اقساط باید دقیقاً برابر مبلغ قابل تقسیط باشد'})
@@ -322,7 +327,11 @@ def revise_installment_plan(subscription, data, created_by=None):
                 new_price = Decimal(str(requested_price))
             except (TypeError, ValueError, ArithmeticError):
                 raise ValidationError({'contract_price': 'مبلغ جدید قرارداد نامعتبر است'})
-            if new_price <= 0 or new_price != new_price.to_integral_value():
+            if (
+                not new_price.is_finite()
+                or new_price <= 0
+                or new_price != new_price.to_integral_value()
+            ):
                 raise ValidationError({'contract_price': 'مبلغ قرارداد باید عدد صحیح و بیشتر از صفر باشد'})
             if new_price < allocated_total:
                 raise ValidationError({
