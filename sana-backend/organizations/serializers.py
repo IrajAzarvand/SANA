@@ -1327,7 +1327,12 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                     raise serializers.ValidationError({'installment_plan': 'مبالغ دلخواه اقساط نامعتبر هستند'})
                 if (
                     len(custom_values) != count
-                    or any(value <= 0 or value != value.to_integral_value() for value in custom_values)
+                    or any(
+                        not value.is_finite()
+                        or value <= 0
+                        or value != value.to_integral_value()
+                        for value in custom_values
+                    )
                     or sum(custom_values, Decimal('0')) != scheduled_amount
                 ):
                     raise serializers.ValidationError({'installment_plan': 'مبالغ دلخواه باید عدد صحیح و مثبت باشند و مجموعشان دقیقاً برابر مانده قرارداد باشد'})
