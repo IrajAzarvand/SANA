@@ -993,6 +993,13 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             raise serializers.ValidationError({
                 'payment_changes': 'فهرست تغییرات پرداخت نامعتبر است.'
             })
+        if payment_changes:
+            raise serializers.ValidationError({
+                'payment_changes': (
+                    'پرداخت ثبت‌شده قابل ویرایش یا بازنویسی نیست؛ '
+                    'برای اصلاح، ابتدا عملیات برگشت با ثبت دلیل انجام دهید و سپس پرداخت صحیح را جداگانه ثبت کنید.'
+                )
+            })
 
         allowed_contract = {'start_date', 'end_date', 'notes'}
         if any(field not in allowed_contract for field in contract_changes):
