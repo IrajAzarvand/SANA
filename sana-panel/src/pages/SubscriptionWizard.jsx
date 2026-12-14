@@ -159,6 +159,7 @@ export default function SubscriptionWizard() {
       organization_id: null,
       organization_selection_touched: false,
       organization_list_error: '',
+      organization_list_loading: false,
       organization_name: '',
       organization_code: '',
       registration_number: '',
