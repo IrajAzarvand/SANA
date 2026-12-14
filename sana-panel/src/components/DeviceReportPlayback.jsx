@@ -375,7 +375,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       setHasUnmatchedCoordinates(visiblePoints.some((point) =>
         point.matched_latitude == null || point.matched_longitude == null
       ));
-      if (pointsById.size === 0) setNotice('در این بازه نقطه مکانی معتبر ثبت نشده است.');
+      if (visiblePoints.length === 0) setNotice('در این بازه نقطه مکانی معتبر ثبت نشده است.');
     } catch (err) {
       if (requestId === historyRequestIdRef.current) {
         setError(getApiErrorMessage(err));
