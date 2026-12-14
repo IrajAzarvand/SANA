@@ -31,7 +31,6 @@ class Organization(ArchiveOnlyModel):
 
     STATUS_CHOICES = [
         ('active', 'فعال'),
-        ('inactive', 'غیرفعال'),
         ('suspended', 'تعلیق‌شده'),
         ('archived', 'بایگانی‌شده'),
     ]
