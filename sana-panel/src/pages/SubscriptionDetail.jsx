@@ -83,7 +83,7 @@ export default function SubscriptionDetail() {
 
   // ═══ State مودال‌ها ═══
   const [editModalOpen, setEditModalOpen] = useState(false);
-  const [editForm, setEditForm] = useState({ start_date: '', end_date: '', notes: '', remove_device_ids: [], add_devices: [], remove_added_device_indices: [], payment_changes: {} });
+  const [editForm, setEditForm] = useState({ start_date: '', end_date: '', notes: '', remove_device_ids: [], add_devices: [], remove_added_device_indices: [] });
   const [editCustomer, setEditCustomer] = useState({});
   const [editNewDevice, setEditNewDevice] = useState({ device_id: '', start_date: '', end_date: '' });
   const [editAddDeviceModalOpen, setEditAddDeviceModalOpen] = useState(false);
@@ -187,11 +187,6 @@ export default function SubscriptionDetail() {
       remove_device_ids: deviceIdToRemove == null ? [] : [deviceIdToRemove],
       add_devices: [],
       remove_added_device_indices: [],
-      payment_changes: Object.fromEntries((subscription.payments || []).map((p) => [p.id, {
-        amount: p.amount,
-        payment_date: p.payment_date,
-        description: p.description || '',
-      }])),
     });
     setEditCustomer(customerDefaults);
     setEditNewDevice({ device_id: '', start_date: subscription.start_date, end_date: subscription.end_date });
@@ -241,19 +236,6 @@ export default function SubscriptionDetail() {
       ? editCustomer
       : editCustomer;
 
-    const allocatedPaymentIds = new Set(
-      (subscription.payments || [])
-        .filter((payment) => payment.allocations?.length)
-        .map((payment) => String(payment.id))
-    );
-    const payment_changes = Object.entries(editForm.payment_changes)
-      .filter(([paymentId]) => !allocatedPaymentIds.has(String(paymentId)))
-      .map(([paymentId, payment]) => ({
-        id: Number(paymentId),
-        ...payment,
-        amount: Number(payment.amount),
-      }));
-
     setSaving(true);
     setActionError('');
     try {
@@ -266,7 +248,6 @@ export default function SubscriptionDetail() {
         customer_changes,
         remove_device_ids: editForm.remove_device_ids,
         add_devices: editForm.add_devices.filter((_, index) => !editForm.remove_added_device_indices.includes(index)),
-        payment_changes,
       });
       setEditModalOpen(false);
       refetch();
@@ -308,16 +289,6 @@ export default function SubscriptionDetail() {
     }));
     setEditNewDevice({ device_id: '', start_date: editForm.start_date, end_date: editForm.end_date });
     setActionError('');
-  };
-
-  const updateEditPayment = (paymentId, field, value) => {
-    setEditForm((prev) => ({
-      ...prev,
-      payment_changes: {
-        ...prev.payment_changes,
-        [paymentId]: { ...prev.payment_changes[paymentId], [field]: value },
-      },
-    }));
   };
 
   const openRenewModal = useCallback(async () => {
@@ -1572,23 +1543,25 @@ export default function SubscriptionDetail() {
           </div>
 
           <div className="border border-border-base rounded-card p-4 space-y-4">
-            <h3 className="text-sm font-semibold text-text-primary">اصلاح پرداخت‌ها</h3>
-            {(subscription.payments || []).map((p) => {
-              const payment = editForm.payment_changes[p.id] || p;
-              if (p.allocations?.length) {
-                return (
-                  <div key={p.id} className="p-3 bg-bg-base border border-border-base rounded-field text-xs text-text-muted">
-                    دریافتی {Number(p.amount).toLocaleString('fa-IR')} ریال در {toPersianDigits(toJalali(p.payment_date))} تخصیص مالی دارد و در این فرم قابل تغییر نیست.
-                  </div>
-                );
-              }
-              return <div key={p.id} className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 bg-bg-base border border-border-base rounded-field">
-                <Input type="number" label="مبلغ دریافتی" value={payment.amount} onChange={(e) => updateEditPayment(p.id,'amount',e.target.value)} />
-                <JalaliDatePicker label="تاریخ واقعی دریافت وجه" value={payment.payment_date} maxDate={todayGregorian()} onChange={(val) => updateEditPayment(p.id,'payment_date',val)} />
-                <Input label="توضیحات" value={payment.description || ''} onChange={(e) => updateEditPayment(p.id,'description',e.target.value)} />
-              </div>;
-            })}
-            {(!subscription.payments || subscription.payments.length === 0) && <p className="text-xs text-text-muted">پرداختی برای ویرایش وجود ندارد.</p>}
+            <h3 className="text-sm font-semibold text-text-primary">سوابق پرداخت‌ها</h3>
+            <p className="text-xs text-text-secondary leading-6">
+              پرداخت‌های ثبت‌شده قابل ویرایش یا حذف نیستند. برای اصلاح مبلغ، ابتدا از بخش پرداخت‌ها عملیات برگشت با ذکر دلیل را ثبت کنید و سپس پرداخت صحیح را به‌صورت یک سابقه جدید وارد کنید.
+            </p>
+            {(subscription.payments || []).map((payment) => (
+              <div key={payment.id} className="p-3 bg-bg-base border border-border-base rounded-field space-y-2">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                  <span className="font-semibold text-text-primary">{Number(payment.amount).toLocaleString('fa-IR')} ریال</span>
+                  <span className="text-text-muted">{toPersianDigits(toJalali(payment.payment_date))}</span>
+                  {payment.description && <span className="text-text-muted">{payment.description}</span>}
+                </div>
+                {(payment.reversals || []).map((reversal) => (
+                  <p key={reversal.id} className="text-[11px] text-danger">
+                    برگشت {Number(reversal.amount).toLocaleString('fa-IR')} ریال · {reversal.reason}
+                  </p>
+                ))}
+              </div>
+            ))}
+            {(!subscription.payments || subscription.payments.length === 0) && <p className="text-xs text-text-muted">پرداختی برای این قرارداد ثبت نشده است.</p>}
           </div>
         </form>
       </Modal>
