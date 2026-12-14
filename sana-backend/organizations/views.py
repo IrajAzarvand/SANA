@@ -1673,7 +1673,7 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
         return qs
 
     def create(self, request, *args, **kwargs):
-        from .financial import allocate_payment, subscription_received_total
+        from .financial import allocate_payment, subscription_received_total, payment_unallocated_amount
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -1728,7 +1728,7 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
                     'operation_id': operation.pk,
                     'amount': str(instance.amount),
                     'payment_date': instance.received_at.isoformat(),
-                    'unallocated_amount': str(__import__('organizations.financial', fromlist=['payment_unallocated_amount']).payment_unallocated_amount(instance)),
+                    'unallocated_amount': str(payment_unallocated_amount(instance)),
                 },
             )
         return Response(self.get_serializer(instance).data, status=status.HTTP_201_CREATED)
