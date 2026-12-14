@@ -10,19 +10,18 @@ export function getNextTabIndex({
   if (key === 'Home') return 0;
   if (key === 'End') return count - 1;
 
-  let delta = 0;
+  const safeIndex = Number.isInteger(currentIndex) ? currentIndex : 0;
   if (orientation === 'vertical') {
-    if (key === 'ArrowDown') delta = 1;
-    else if (key === 'ArrowUp') delta = -1;
-    else return null;
-  } else if (key === 'ArrowRight') {
-    delta = dir === 'rtl' ? -1 : 1;
-  } else if (key === 'ArrowLeft') {
-    delta = dir === 'rtl' ? 1 : -1;
-  } else {
+    if (key === 'ArrowDown') return (safeIndex + 1) % count;
+    if (key === 'ArrowUp') return (safeIndex - 1 + count) % count;
     return null;
   }
 
-  const safeIndex = Number.isInteger(currentIndex) ? currentIndex : 0;
-  return (safeIndex + delta + count) % count;
+  if (key === 'ArrowRight') {
+    return (safeIndex + (dir === 'rtl' ? -1 : 1) + count) % count;
+  }
+  if (key === 'ArrowLeft') {
+    return (safeIndex + (dir === 'rtl' ? 1 : -1) + count) % count;
+  }
+  return null;
 }
