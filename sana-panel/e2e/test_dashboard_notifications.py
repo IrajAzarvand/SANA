@@ -76,10 +76,34 @@ class DashboardNotificationsE2ETests(unittest.TestCase):
             route.fulfill(
                 status=status,
                 content_type="application/json",
+                headers={
+                    "Access-Control-Allow-Origin": BASE_URL,
+                    "Access-Control-Allow-Credentials": "true",
+                    "Access-Control-Allow-Headers": "authorization,content-type",
+                    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                    "Vary": "Origin",
+                },
                 body=json.dumps(payload, ensure_ascii=False),
             )
 
+        def handle_preflight(route):
+            if route.request.method != "OPTIONS":
+                return False
+            route.fulfill(
+                status=204,
+                headers={
+                    "Access-Control-Allow-Origin": BASE_URL,
+                    "Access-Control-Allow-Credentials": "true",
+                    "Access-Control-Allow-Headers": "authorization,content-type",
+                    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                    "Vary": "Origin",
+                },
+            )
+            return True
+
         def business_feed(route):
+            if handle_preflight(route):
+                return
             if route.request.method == "GET":
                 unread = sum(not item["is_read"] for item in business_items)
                 fulfill(route, {
@@ -99,6 +123,8 @@ class DashboardNotificationsE2ETests(unittest.TestCase):
             fulfill(route, {"status": "read"})
 
         def gps_feed(route):
+            if handle_preflight(route):
+                return
             if route.request.method == "GET":
                 unread = sum(item["status"] == "unread" for item in gps_items)
                 fulfill(route, {
@@ -117,6 +143,8 @@ class DashboardNotificationsE2ETests(unittest.TestCase):
             fulfill(route, {"status": "read"})
 
         def announcements_feed(route):
+            if handle_preflight(route):
+                return
             if route.request.method == "GET":
                 unread = sum(not item["is_read"] for item in announcement_items)
                 fulfill(route, {
