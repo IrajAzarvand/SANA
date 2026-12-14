@@ -2,12 +2,13 @@ from datetime import timedelta
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
+from django.db.models import Sum
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.models import User
 from fleet.models import Device
-from organizations.models import Branch, Organization, OrganizationAuditEvent, Subscription
+from organizations.models import Branch, Organization, OrganizationAuditEvent, Subscription, SubscriptionOperation
 from organizations.financial import create_installment_plan, installment_remaining_amount, payment_unallocated_amount
 
 
@@ -270,7 +271,7 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         payment.refresh_from_db()
         installment.refresh_from_db()
         self.assertEqual(payment.amount, 1000)
-        self.assertEqual(payment.reversals.aggregate(total=__import__('django').db.models.Sum('amount'))['total'], 300)
+        self.assertEqual(payment.reversals.aggregate(total=Sum('amount'))['total'], 300)
         self.assertEqual(installment_remaining_amount(installment), 300)
         self.assertEqual(payment_unallocated_amount(payment), 0)
         self.assertEqual(reversed_response.data['reversals'][0]['reason'], 'اصلاح دریافت اشتباه')
