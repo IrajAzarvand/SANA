@@ -4724,6 +4724,22 @@ class ArchiveOnlyCompanyAndBranchDeletionTests(TestCase):
         self.organization.refresh_from_db()
         self.assertEqual(self.organization.status, 'archived')
 
+    def test_archived_company_is_read_only_until_restored(self):
+        archived = self.client.post(
+            f'/api/organizations/{self.organization.pk}/archive/'
+        )
+        self.assertEqual(archived.status_code, 200, archived.data)
+
+        response = self.client.patch(
+            f'/api/organizations/{self.organization.pk}/',
+            {'name': 'Should Not Change'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.name, 'Archive Only Organization')
+
     def test_company_and_branch_model_and_queryset_hard_delete_are_blocked(self):
         with self.assertRaises(DjangoValidationError):
             self.organization.delete()
