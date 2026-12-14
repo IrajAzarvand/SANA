@@ -14,7 +14,7 @@ class Migration(migrations.Migration):
             model_name='organization',
             name='status',
             field=models.CharField(
-                choices=[('active', 'فعال'), ('inactive', 'غیرفعال'), ('suspended', 'تعلیق‌شده'), ('archived', 'بایگانی‌شده')],
+                choices=[('active', 'فعال'), ('suspended', 'تعلیق‌شده'), ('archived', 'بایگانی‌شده')],
                 default='active', max_length=20, verbose_name='وضعیت',
             ),
         ),
