@@ -1197,17 +1197,17 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     )
                 payment_serializer.save()
 
-        _record_subscription_audit(
-            subscription, 'contract_modified', request.user,
-            reason=notes,
-            changes={
-                'operation_id': operation.pk,
-                'start_date': subscription.start_date.isoformat(),
-                'end_date': subscription.end_date.isoformat(),
-                'added_device_ids': list(operation.added_devices.values_list('device_id', flat=True)),
-                'removed_device_ids': list(operation.removed_devices.values_list('device_id', flat=True)),
-            },
-        )
+            _record_subscription_audit(
+                subscription, 'contract_modified', request.user,
+                reason=notes,
+                changes={
+                    'operation_id': operation.pk,
+                    'start_date': subscription.start_date.isoformat(),
+                    'end_date': subscription.end_date.isoformat(),
+                    'added_device_ids': list(operation.added_devices.values_list('device_id', flat=True)),
+                    'removed_device_ids': list(operation.removed_devices.values_list('device_id', flat=True)),
+                },
+            )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
@@ -1289,15 +1289,15 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 old_value=json.dumps(old_plan_snapshot, ensure_ascii=False, default=str) if old_plan_snapshot else '',
                 new_value=json.dumps(plan_snapshot(new_plan), ensure_ascii=False, default=str) if new_plan else '',
             )
-        _record_subscription_audit(
-            subscription, 'contract_modified', request.user,
-            reason='بازتنظیم برنامه اقساط',
-            changes={
-                'operation_id': operation.pk,
-                'installment_plan_id': new_plan.pk if new_plan else None,
-                'price': str(subscription.price),
-            },
-        )
+            _record_subscription_audit(
+                subscription, 'contract_modified', request.user,
+                reason='بازتنظیم برنامه اقساط',
+                changes={
+                    'operation_id': operation.pk,
+                    'installment_plan_id': new_plan.pk if new_plan else None,
+                    'price': str(subscription.price),
+                },
+            )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
     @action(detail=True, methods=['get'])
