@@ -834,5 +834,54 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             context.close()
 
 
+    def test_session_recovers_when_access_token_is_missing(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        try:
+            self.login(page, "e2e-site-admin")
+
+            removed = page.evaluate(
+                """() => {
+                    for (const storage of [sessionStorage, localStorage]) {
+                        if (storage.getItem("sana_refresh_token")) {
+                            storage.removeItem("sana_access_token");
+                            return storage === localStorage ? "local" : "session";
+                        }
+                    }
+                    return null;
+                }"""
+            )
+            self.assertIsNotNone(
+                removed,
+                "The browser login must persist a refresh token",
+            )
+
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_url(
+                f"{BASE_URL}/panel/dashboard",
+                timeout=15000,
+            )
+            page.locator("header").first.wait_for(
+                state="visible",
+                timeout=15000,
+            )
+            restored_access = page.evaluate(
+                """(storageName) => {
+                    const storage = storageName === "local" ? localStorage : sessionStorage;
+                    return storage.getItem("sana_access_token");
+                }""",
+                removed,
+            )
+            self.assertTrue(
+                restored_access,
+                "A valid refresh token must restore the missing access token",
+            )
+            page.get_by_role(
+                "button", name="منوی کاربر"
+            ).wait_for(state="visible", timeout=10000)
+        finally:
+            context.close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
