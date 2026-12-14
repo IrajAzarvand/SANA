@@ -1097,7 +1097,7 @@ class SubscriptionListSerializer(serializers.ModelSerializer):
 
 class SubscriptionWizardDeviceSerializer(serializers.Serializer):
     """اطلاعات یک دستگاه در Wizard"""
-    device_id = serializers.IntegerField()
+    device_id = serializers.IntegerField(min_value=1)
     start_date = serializers.DateField()
     end_date = serializers.DateField()
 
@@ -1123,9 +1123,9 @@ class SubscriptionWizardSerializer(serializers.Serializer):
     # نوع مشتری
     customer_type = serializers.ChoiceField(choices=['organization', 'personal'])
     # انتخاب کاربر موجود (اختیاری)
-    existing_user_id = serializers.IntegerField(required=False, allow_null=True)
+    existing_user_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     # انتخاب سازمان موجود مستقل از انتخاب مدیر شرکت است.
-    organization_id = serializers.IntegerField(required=False, allow_null=True)
+    organization_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
 
 
     # اطلاعات مشتری (اگه سازمانی)
@@ -1297,6 +1297,10 @@ class SubscriptionWizardSerializer(serializers.Serializer):
         contract_price = data.get('price', 0)
         initial_receipts = sum((item['amount'] for item in data.get('payments', [])), 0)
         plan_data = data.get('installment_plan')
+        if plan_data is not None and not isinstance(plan_data, dict):
+            raise serializers.ValidationError({
+                'installment_plan': 'برنامه اقساط باید یک شیء معتبر باشد'
+            })
         if plan_data:
             scheduled_amount = contract_price - initial_receipts
             if scheduled_amount <= 0:
