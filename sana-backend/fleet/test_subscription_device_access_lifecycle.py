@@ -164,12 +164,12 @@ class SubscriptionDeviceAccessLifecycleTests(TestCase):
             ).exists()
         )
 
-    def test_renewal_after_natural_expiry_restores_existing_valid_assignment(self):
+    def test_renewal_after_natural_expiry_preserves_expired_state_and_access_revoked(self):
         expired_end_date = timezone.localdate() - timedelta(days=1)
         self.subscription.end_date = expired_end_date
         self.subscription.save(update_fields=['end_date'])
-        # Simulate natural expiry: the inherited device window ends with the
-        # contract, so both dates remain aligned before the renewal is applied.
+        # Natural expiry must remain expired after renewal; extending the term
+        # does not itself activate the contract or restore customer access.
         self.link.end_date = expired_end_date
         self.link.save(update_fields=['end_date'])
         self.assertFalse(self.has_branch_access())
@@ -187,8 +187,9 @@ class SubscriptionDeviceAccessLifecycleTests(TestCase):
         self.period.refresh_from_db()
 
         self.assertEqual(self.subscription.end_date.isoformat(), renewed_end_date)
-        self.assertEqual(self.subscription.computed_status, 'active')
-        self.assertTrue(self.has_branch_access())
+        self.assertEqual(self.subscription.status, 'expired')
+        self.assertEqual(self.subscription.computed_status, 'expired')
+        self.assertFalse(self.has_branch_access())
         self.assertEqual(self.link.end_date.isoformat(), renewed_end_date)
         self.assertIsNone(self.link.unassigned_at)
         self.assertIsNone(self.period.ended_at)
