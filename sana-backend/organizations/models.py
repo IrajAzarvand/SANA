@@ -613,6 +613,10 @@ class SubscriptionDevice(ArchiveOnlyModel):
 class SubscriptionPayment(ArchiveOnlyModel):
     """تاریخچه پرداخت‌های قرارداد"""
 
+    # A receipt is an immutable financial fact. Corrections must be represented
+    # by a separate reversal record, never by rewriting the original receipt.
+    objects = ImmutableFinancialQuerySet.as_manager()
+
     subscription = models.ForeignKey(
         Subscription,
         on_delete=models.PROTECT,
@@ -643,6 +647,11 @@ class SubscriptionPayment(ArchiveOnlyModel):
                 name='org_payment_amount_positive',
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('پرداخت ثبت‌شده غیرقابل بازنویسی است؛ برای اصلاح از برگشت پرداخت استفاده کنید.')
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f'{self.subscription.contract_number} — {self.amount}'
@@ -758,6 +767,8 @@ class SubscriptionInstallment(ArchiveOnlyModel):
 class SubscriptionPaymentAllocation(ArchiveOnlyModel):
     """Immutable application of a real receipt to a contract advance or installment."""
 
+    objects = ImmutableFinancialQuerySet.as_manager()
+
     ALLOCATION_CHOICES = [
         ('installment', 'قسط'),
         ('contract_advance', 'پیش‌پرداخت قرارداد'),
@@ -791,6 +802,11 @@ class SubscriptionPaymentAllocation(ArchiveOnlyModel):
                 name='org_allocation_type_installment_consistent',
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('تخصیص ثبت‌شده غیرقابل بازنویسی است.')
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f'{self.payment_id} — {self.amount}'
