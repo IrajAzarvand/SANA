@@ -236,3 +236,14 @@ class CompanyManagerContractFinanceReadTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.payment.reversals.count(), 0)
+
+    def test_legacy_inactive_organization_status_is_normalized_in_contract_details(self):
+        Organization.objects.filter(pk=self.organization.pk).update(status="inactive")
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(f"/api/subscriptions/{self.contract.pk}/")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["organization_status"], "suspended")
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.status, "inactive")
