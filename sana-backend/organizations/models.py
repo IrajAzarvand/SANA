@@ -873,11 +873,12 @@ class SubscriptionPaymentReversalAllocation(ArchiveOnlyModel):
         if not self._state.adding:
             raise ValidationError('سابقه برگشت تخصیص غیرقابل بازنویسی است.')
         with transaction.atomic():
+            payment_id = SubscriptionPaymentReversal.objects.filter(
+                pk=self.reversal_id
+            ).values_list('payment_id', flat=True).get()
+            payment = SubscriptionPayment.objects.select_for_update().get(pk=payment_id)
             reversal = SubscriptionPaymentReversal.objects.select_for_update().get(
                 pk=self.reversal_id
-            )
-            payment = SubscriptionPayment.objects.select_for_update().get(
-                pk=reversal.payment_id
             )
             allocation = SubscriptionPaymentAllocation.objects.select_for_update().get(
                 pk=self.allocation_id
