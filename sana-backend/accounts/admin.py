@@ -85,6 +85,8 @@ class UserAdmin(BaseUserAdmin):
             raise ValidationError({
                 'branch': 'شعبه بایگانی‌شده فقط برای مشاهده سوابق در دسترس است.'
             })
+        previous_branch = locked_branches.get(previous.branch_id) if previous and previous.branch_id else None
+
         if assignment_changed and previous:
             if old_organization_id and locked_organizations[old_organization_id].status == 'archived':
                 raise ValidationError({
@@ -92,7 +94,7 @@ class UserAdmin(BaseUserAdmin):
                 })
             if previous_branch and previous_branch.status == 'archived':
                 raise ValidationError({
-                    'branch': 'برای تغییر کاربران شعبه بایگانی‌شده، ابتدا شرکت را بازیابی کنید.'
+                    'branch': 'برای تغییر کاربران شعبه بایگانی‌شده، ابتدا شعبه را بازیابی کنید.'
                 })
 
         try:
@@ -166,7 +168,6 @@ class UserAdmin(BaseUserAdmin):
                 'archived_at': user.archived_at.isoformat() if user.archived_at else None,
             }
 
-        previous_branch = locked_branches.get(previous.branch_id) if previous and previous.branch_id else None
         old_state = audit_snapshot(previous, previous_branch)
 
         obj.is_staff = obj.role == 'site_admin'
