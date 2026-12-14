@@ -183,16 +183,10 @@ class CompanyManagerContractFinanceReadTests(TestCase):
         self.client.force_authenticate(user=self.manager)
 
         readable = self.client.get(
-            "/api/subscription-payments/",
-            {"subscription": self.contract.pk},
+            f"/api/subscription-payments/{self.payment.pk}/"
         )
         self.assertEqual(readable.status_code, 200, readable.data)
-        payment_rows = (
-            readable.data.get("results", [])
-            if isinstance(readable.data, dict)
-            else readable.data
-        )
-        self.assertEqual(len(payment_rows), 1)
+        self.assertEqual(readable.data["id"], self.payment.pk)
 
         today = timezone.localdate().isoformat()
         attempts = (
@@ -215,10 +209,18 @@ class CompanyManagerContractFinanceReadTests(TestCase):
                 {"amount": "1", "reason": "نباید توسط مدیر شرکت ثبت شود"},
                 format="json",
             ),
+            self.client.patch(
+                f"/api/subscription-payments/{self.payment.pk}/",
+                {"amount": "1"},
+                format="json",
+            ),
+            self.client.delete(
+                f"/api/subscription-payments/{self.payment.pk}/"
+            ),
         )
         self.assertEqual(
             [response.status_code for response in attempts],
-            [403, 403, 403],
+            [403, 403, 403, 403, 403],
         )
         self.assertEqual(self.foreign_contract.payments.count(), 0)
         self.assertEqual(self.payment.reversals.count(), 0)
