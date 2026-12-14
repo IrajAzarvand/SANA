@@ -176,6 +176,31 @@ def _archived_company_mutation_response(subscription):
     return None
 
 
+
+def _record_subscription_audit(
+    subscription, event_type, actor, *, entity_type='contract',
+    entity=None, entity_label=None, reason='', changes=None,
+):
+    if not subscription.organization_id:
+        return None
+    if entity is None:
+        entity_id = subscription.pk
+        label = subscription.contract_number
+    else:
+        entity_id = entity.pk
+        label = entity_label or getattr(entity, 'imei', None) or str(entity.pk)
+    return OrganizationAuditEvent.objects.create(
+        organization=subscription.organization,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        entity_label=label,
+        event_type=event_type,
+        actor=actor,
+        reason=reason if isinstance(reason, str) else '',
+        changes=changes or {},
+    )
+
+
 def _apply_customer_profile_changes(subscription, customer_changes, operation):
     """Validate and persist shared customer data, with a contract audit trail."""
     if customer_changes is None:
@@ -915,6 +940,16 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 request.data.get('customer_changes', {}),
                 operation,
             )
+            _record_subscription_audit(
+                subscription, 'contract_renewed', request.user,
+                reason=notes,
+                changes={
+                    'operation_id': operation.pk,
+                    'old_end_date': operation.old_end_date.isoformat() if operation.old_end_date else None,
+                    'new_end_date': operation.new_end_date.isoformat() if operation.new_end_date else None,
+                    'payment_ids': list(operation.payments.values_list('pk', flat=True)),
+                },
+            )
 
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
@@ -1161,6 +1196,17 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     )
                 payment_serializer.save()
 
+        _record_subscription_audit(
+            subscription, 'contract_modified', request.user,
+            reason=notes,
+            changes={
+                'operation_id': operation.pk,
+                'start_date': subscription.start_date.isoformat(),
+                'end_date': subscription.end_date.isoformat(),
+                'added_device_ids': list(operation.added_devices.values_list('device_id', flat=True)),
+                'removed_device_ids': list(operation.removed_devices.values_list('device_id', flat=True)),
+            },
+        )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
@@ -1242,6 +1288,15 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 old_value=json.dumps(old_plan_snapshot, ensure_ascii=False, default=str) if old_plan_snapshot else '',
                 new_value=json.dumps(plan_snapshot(new_plan), ensure_ascii=False, default=str) if new_plan else '',
             )
+        _record_subscription_audit(
+            subscription, 'contract_modified', request.user,
+            reason='بازتنظیم برنامه اقساط',
+            changes={
+                'operation_id': operation.pk,
+                'installment_plan_id': new_plan.pk if new_plan else None,
+                'price': str(subscription.price),
+            },
+        )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
     @action(detail=True, methods=['get'])
@@ -1283,6 +1338,10 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             )
             subscription.status = 'suspended'
             subscription.save(update_fields=['status', 'updated_at'])
+            _record_subscription_audit(
+                subscription, 'contract_suspended', request.user,
+                reason=reason.strip(), changes={'operation_id': operation.pk},
+            )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
@@ -1311,6 +1370,10 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 subscription=subscription, operation_type='activate',
                 performed_by=request.user, old_status=old_effective_status,
                 new_status=subscription.computed_status,
+            )
+            _record_subscription_audit(
+                subscription, 'contract_activated', request.user,
+                changes={'operation_id': operation.pk},
             )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
@@ -1360,6 +1423,13 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     user=subscription.user,
                     description=f'دستگاه به‌دلیل لغو قرارداد {subscription.contract_number} از قرارداد خارج شد؛ مالکیت دستگاه حفظ شد.',
                 )
+            _record_subscription_audit(
+                subscription, 'contract_cancelled', request.user,
+                changes={
+                    'operation_id': operation.pk,
+                    'released_device_ids': list(active_links.values_list('device_id', flat=True)),
+                },
+            )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
     @action(detail=False, methods=['get'])
