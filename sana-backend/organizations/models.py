@@ -18,6 +18,11 @@ class ImmutableFinancialQuerySet(ArchiveOnlyQuerySet):
     def update(self, **kwargs):
         raise ValidationError('سوابق مالی غیرقابل بازنویسی هستند.')
 
+    def bulk_create(self, objs, *args, **kwargs):
+        raise ValidationError(
+            'ثبت گروهی سوابق مالی مجاز نیست؛ از مسیرهای اعتبارسنجی‌شده ثبت استفاده کنید.'
+        )
+
 
 class ArchiveOnlyModel(models.Model):
     objects = ArchiveOnlyQuerySet.as_manager()
