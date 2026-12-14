@@ -7,6 +7,7 @@ from .models import (
     Subscription,
     SubscriptionDevice,
     SubscriptionPayment,
+    OrganizationAuditEvent,
 )
 
 
@@ -16,6 +17,13 @@ class OrganizationAdmin(admin.ModelAdmin):
     list_filter = ['status', 'created_at']
     search_fields = ['name', 'code', 'registration_number']
     ordering = ['name']
+
+    def get_readonly_fields(self, request, obj=None):
+        # Lifecycle and profile mutations must pass through the audited API.
+        return [field.name for field in self.model._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -29,9 +37,11 @@ class BranchAdmin(admin.ModelAdmin):
     ordering = ['organization', 'name']
 
     def get_readonly_fields(self, request, obj=None):
-        # A branch is tenant-bound at creation; moving it would leave existing
-        # users and operational records attached to a different organization.
-        return ('organization',) if obj is not None else ()
+        # Branch mutations must pass through the audited API.
+        return [field.name for field in self.model._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -162,6 +172,24 @@ class SubscriptionPaymentAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(OrganizationAuditEvent)
+class OrganizationAuditEventAdmin(admin.ModelAdmin):
+    list_display = ['created_at', 'entity_type', 'entity_label', 'event_type', 'actor']
+    list_filter = ['entity_type', 'event_type', 'created_at']
+    search_fields = ['entity_label', 'organization__name', 'reason']
+    readonly_fields = [field.name for field in OrganizationAuditEvent._meta.fields]
+    ordering = ['-created_at', '-pk']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return bool(obj is not None and request.user.has_perm('organizations.view_organizationauditevent'))
 
     def has_delete_permission(self, request, obj=None):
         return False
