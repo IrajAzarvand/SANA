@@ -1883,14 +1883,11 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
                 reason=reason.strip(),
                 performed_by=request.user,
             )
-            reversal_rows = []
             for allocation, amount_to_reverse in allocation_reversal_plan:
-                reversal_rows.append(
-                    SubscriptionPaymentReversalAllocation.objects.create(
-                        reversal=reversal,
-                        allocation=allocation,
-                        amount=amount_to_reverse,
-                    )
+                SubscriptionPaymentReversalAllocation.objects.create(
+                    reversal=reversal,
+                    allocation=allocation,
+                    amount=amount_to_reverse,
                 )
 
             reversal_payload = {
