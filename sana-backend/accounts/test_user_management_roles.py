@@ -1035,3 +1035,26 @@ class UserManagementRoleBoundaryTests(TestCase):
                 pk=self.branch_manager.pk, archived_at__isnull=True
             ).exists()
         )
+
+    def test_django_admin_password_reset_revokes_existing_sessions(self):
+        target = User.objects.create_user(
+            username='admin-password-reset-target',
+            password='Original-Password-123!',
+            role='personal_user',
+            account_type='personal',
+        )
+        session = UserSession.objects.create(
+            user=target,
+            expires_at=timezone.now() + timedelta(hours=2),
+        )
+        request = RequestFactory().post('/admin/accounts/user/')
+        request.user = self.admin
+        model_admin = UserAdmin(User, django_admin.site)
+
+        target.set_password('Changed-Password-456!')
+        model_admin.save_model(request, target, form=None, change=True)
+
+        session.refresh_from_db()
+        target.refresh_from_db()
+        self.assertIsNotNone(session.revoked_at)
+        self.assertTrue(target.check_password('Changed-Password-456!'))
