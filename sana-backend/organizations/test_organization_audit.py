@@ -42,6 +42,14 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         detail = self.client.get(f'/api/organizations/{visible_legacy.pk}/')
         self.assertEqual(detail.status_code, status.HTTP_200_OK, detail.data)
         self.assertEqual(detail.data['status'], 'suspended')
+        normalized = self.client.patch(
+            f'/api/organizations/{visible_legacy.pk}/',
+            {'phone': '02100000000'},
+            format='json',
+        )
+        self.assertEqual(normalized.status_code, status.HTTP_200_OK, normalized.data)
+        visible_legacy.refresh_from_db()
+        self.assertEqual(visible_legacy.status, 'suspended')
 
         archived_legacy = Organization.objects.create(
             name='شرکت قدیمی بایگانی‌شده',
