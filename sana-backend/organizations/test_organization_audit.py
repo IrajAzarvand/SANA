@@ -14,7 +14,7 @@ from fleet.models import Device
 from organizations.models import (
     Branch, Organization, OrganizationAuditEvent, Subscription,
     SubscriptionOperation, SubscriptionPayment, SubscriptionPaymentAllocation,
-    SubscriptionPaymentReversal,
+    SubscriptionPaymentReversal, SubscriptionPaymentReversalAllocation,
 )
 from organizations.financial import create_installment_plan, installment_remaining_amount, payment_unallocated_amount
 
@@ -610,3 +610,85 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         allocation.refresh_from_db()
         self.assertEqual(payment.amount, 500)
         self.assertEqual(allocation.amount, 200)
+
+    def test_all_financial_ledger_rows_reject_delete_bulk_update_and_bulk_create(self):
+        organization = Organization.objects.create(
+            name='شرکت حفاظت دفتر مالی',
+            code='AUDIT-LEDGER-GUARD-ORG',
+        )
+        today = timezone.localdate()
+        subscription = Subscription.objects.create(
+            contract_number='AUDIT-LEDGER-GUARD-001',
+            customer_type='organization',
+            organization=organization,
+            start_date=today,
+            end_date=today + timedelta(days=30),
+            price=1000,
+            status='active',
+        )
+        payment = SubscriptionPayment.objects.create(
+            subscription=subscription,
+            amount=500,
+            received_at=today,
+            description='دریافت اولیه',
+        )
+        allocation = SubscriptionPaymentAllocation.objects.create(
+            payment=payment,
+            allocation_type='contract_advance',
+            amount=200,
+        )
+        operation = SubscriptionOperation.objects.create(
+            subscription=subscription,
+            operation_type='payment_reversal',
+            performed_by=self.admin,
+            notes='آزمون برگشت',
+        )
+        reversal = SubscriptionPaymentReversal.objects.create(
+            payment=payment,
+            operation=operation,
+            amount=100,
+            reason='برگشت آزمایشی',
+            performed_by=self.admin,
+        )
+        reversal_allocation = SubscriptionPaymentReversalAllocation.objects.create(
+            reversal=reversal,
+            allocation=allocation,
+            amount=50,
+        )
+
+        ledger_rows = (
+            (SubscriptionPayment, payment, 'amount', 450),
+            (SubscriptionPaymentAllocation, allocation, 'amount', 150),
+            (SubscriptionPaymentReversal, reversal, 'amount', 80),
+            (SubscriptionPaymentReversalAllocation, reversal_allocation, 'amount', 30),
+        )
+        for model, instance, field_name, changed_value in ledger_rows:
+            original_value = getattr(instance, field_name)
+
+            with self.subTest(model=model.__name__, operation='instance delete'):
+                with self.assertRaises(DjangoValidationError):
+                    instance.delete()
+
+            with self.subTest(model=model.__name__, operation='queryset delete'):
+                with self.assertRaises(DjangoValidationError):
+                    model.objects.filter(pk=instance.pk).delete()
+
+            with self.subTest(model=model.__name__, operation='bulk update'):
+                setattr(instance, field_name, changed_value)
+                with self.assertRaises(DjangoValidationError):
+                    model.objects.bulk_update([instance], [field_name])
+                instance.refresh_from_db()
+                self.assertEqual(getattr(instance, field_name), original_value)
+
+            with self.subTest(model=model.__name__, operation='bulk create'):
+                with self.assertRaises(DjangoValidationError):
+                    model.objects.bulk_create([instance])
+
+        self.assertEqual(SubscriptionPayment.objects.filter(pk=payment.pk).count(), 1)
+        self.assertEqual(SubscriptionPaymentAllocation.objects.filter(pk=allocation.pk).count(), 1)
+        self.assertEqual(SubscriptionPaymentReversal.objects.filter(pk=reversal.pk).count(), 1)
+        self.assertEqual(
+            SubscriptionPaymentReversalAllocation.objects.filter(pk=reversal_allocation.pk).count(),
+            1,
+        )
+
