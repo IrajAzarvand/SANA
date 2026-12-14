@@ -58,6 +58,7 @@ class OrganizationAuditHistoryAPITests(APITestCase):
             format='json',
         )
         self.assertEqual(restored.status_code, status.HTTP_200_OK, restored.data)
+        self.assertEqual(restored.data['status'], 'suspended')
 
         history = self.client.get(f'/api/organizations/{organization_id}/history/')
         self.assertEqual(history.status_code, status.HTTP_200_OK, history.data)
