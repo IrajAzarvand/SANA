@@ -4231,17 +4231,17 @@ class OrganizationStatusManagementTests(TestCase):
         )
         self.client = APIClient()
 
-    def test_site_admin_can_set_organization_inactive_and_active(self):
+    def test_site_admin_can_suspend_and_activate_organization(self):
         self.client.force_authenticate(user=self.site_admin)
 
-        inactive_response = self.client.patch(
+        suspended_response = self.client.patch(
             f'/api/organizations/{self.organization.pk}/',
-            {'status': 'inactive'},
+            {'status': 'suspended'},
             format='json',
         )
-        self.assertEqual(inactive_response.status_code, 200, inactive_response.data)
+        self.assertEqual(suspended_response.status_code, 200, suspended_response.data)
         self.organization.refresh_from_db()
-        self.assertEqual(self.organization.status, 'inactive')
+        self.assertEqual(self.organization.status, 'suspended')
 
         active_response = self.client.patch(
             f'/api/organizations/{self.organization.pk}/',
@@ -4257,7 +4257,7 @@ class OrganizationStatusManagementTests(TestCase):
 
         response = self.client.patch(
             f'/api/organizations/{self.organization.pk}/',
-            {'status': 'inactive'},
+            {'status': 'suspended'},
             format='json',
         )
 
