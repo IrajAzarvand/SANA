@@ -325,7 +325,6 @@ export default function UserComboBox({
           id={listboxId}
           role="listbox"
           aria-label="پیشنهادهای کاربران"
-          aria-labelledby={label ? labelId : undefined}
           className="absolute z-[9999] mt-2 bg-bg-elevated border border-border-base rounded-card shadow-2xl max-h-64 overflow-y-auto"
           style={{ top: '100%', right: 0, left: 0 }}
         >
