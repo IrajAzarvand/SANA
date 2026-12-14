@@ -7,6 +7,9 @@ from .models import (
     Subscription,
     SubscriptionDevice,
     SubscriptionPayment,
+    OrganizationAuditEvent,
+    SubscriptionPaymentReversal,
+    SubscriptionPaymentReversalAllocation,
 )
 
 
@@ -16,6 +19,13 @@ class OrganizationAdmin(admin.ModelAdmin):
     list_filter = ['status', 'created_at']
     search_fields = ['name', 'code', 'registration_number']
     ordering = ['name']
+
+    def get_readonly_fields(self, request, obj=None):
+        # Lifecycle and profile mutations must pass through the audited API.
+        return [field.name for field in self.model._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -29,9 +39,14 @@ class BranchAdmin(admin.ModelAdmin):
     ordering = ['organization', 'name']
 
     def get_readonly_fields(self, request, obj=None):
-        # A branch is tenant-bound at creation; moving it would leave existing
-        # users and operational records attached to a different organization.
-        return ('organization',) if obj is not None else ()
+        # Existing branch ownership is immutable; creation still needs a tenant selector.
+        fields = [field.name for field in self.model._meta.fields]
+        if obj is None:
+            return [field for field in fields if field != 'organization']
+        return fields
+
+    def has_add_permission(self, request):
+        return False
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -55,6 +70,17 @@ class SubscriptionPaymentInline(admin.TabularInline):
     can_delete = False
     fields = ['amount', 'received_at', 'description']
     readonly_fields = [field.name for field in SubscriptionPayment._meta.fields]
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+class SubscriptionPaymentReversalInline(admin.TabularInline):
+    model = SubscriptionPaymentReversal
+    extra = 0
+    can_delete = False
+    fields = ['amount', 'reason', 'performed_by', 'created_at']
+    readonly_fields = [field.name for field in SubscriptionPaymentReversal._meta.fields]
 
     def has_add_permission(self, request, obj=None):
         return False
@@ -159,8 +185,71 @@ class SubscriptionPaymentAdmin(admin.ModelAdmin):
     search_fields = ['subscription__contract_number', 'description']
     raw_id_fields = ['subscription']
     readonly_fields = [field.name for field in SubscriptionPayment._meta.fields]
+    inlines = [SubscriptionPaymentReversalInline]
 
     def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(OrganizationAuditEvent)
+class OrganizationAuditEventAdmin(admin.ModelAdmin):
+    list_display = ['created_at', 'entity_type', 'entity_label', 'event_type', 'actor']
+    list_filter = ['entity_type', 'event_type', 'created_at']
+    search_fields = ['entity_label', 'organization__name', 'reason']
+    readonly_fields = [field.name for field in OrganizationAuditEvent._meta.fields]
+    ordering = ['-created_at', '-pk']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return bool(request.user.is_active and request.user.is_staff)
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+
+@admin.register(SubscriptionPaymentReversal)
+class SubscriptionPaymentReversalAdmin(admin.ModelAdmin):
+    list_display = ['created_at', 'payment', 'amount', 'performed_by']
+    list_filter = ['created_at']
+    search_fields = ['payment__subscription__contract_number', 'reason']
+    readonly_fields = [field.name for field in SubscriptionPaymentReversal._meta.fields]
+    ordering = ['-created_at', '-pk']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return bool(request.user.is_active and request.user.is_staff)
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SubscriptionPaymentReversalAllocation)
+class SubscriptionPaymentReversalAllocationAdmin(admin.ModelAdmin):
+    list_display = ['created_at', 'reversal', 'allocation', 'amount']
+    readonly_fields = [field.name for field in SubscriptionPaymentReversalAllocation._meta.fields]
+    ordering = ['-created_at', '-pk']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return bool(request.user.is_active and request.user.is_staff)
+
+    def has_change_permission(self, request, obj=None):
         return False
 
     def has_delete_permission(self, request, obj=None):

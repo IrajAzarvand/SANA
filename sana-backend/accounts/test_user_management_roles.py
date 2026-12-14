@@ -780,7 +780,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         inactive_organization = Organization.objects.create(
             name='Inactive Update Org',
             code='ROLE-INACTIVE-UPDATE-ORG',
-            status='inactive',
+            status='suspended',
         )
         target = User.objects.create_user(
             username='update-inactive-org-target',
@@ -834,7 +834,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         inactive_organization = Organization.objects.create(
             name='Inactive Parent Update Org',
             code='ROLE-INACTIVE-PARENT-UPDATE-ORG',
-            status='inactive',
+            status='suspended',
         )
         active_branch = Branch.objects.create(
             organization=inactive_organization,
@@ -870,7 +870,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         inactive_organization = Organization.objects.create(
             name='Legacy Inactive Update Org',
             code='ROLE-LEGACY-INACTIVE-UPDATE-ORG',
-            status='inactive',
+            status='suspended',
         )
         target = User.objects.create_user(
             username='legacy-inactive-assignment-target',
@@ -1035,3 +1035,64 @@ class UserManagementRoleBoundaryTests(TestCase):
                 pk=self.branch_manager.pk, archived_at__isnull=True
             ).exists()
         )
+
+    def test_django_admin_password_reset_revokes_existing_sessions(self):
+        target = User.objects.create_user(
+            username='admin-password-reset-target',
+            password='Original-Password-123!',
+            role='personal_user',
+            account_type='personal',
+        )
+        session = UserSession.objects.create(
+            user=target,
+            expires_at=timezone.now() + timedelta(hours=2),
+        )
+        request = RequestFactory().post('/admin/accounts/user/')
+        request.user = self.admin
+        model_admin = UserAdmin(User, django_admin.site)
+
+        target.set_password('Changed-Password-456!')
+        model_admin.save_model(request, target, form=None, change=True)
+
+        session.refresh_from_db()
+        target.refresh_from_db()
+        self.assertIsNotNone(session.revoked_at)
+        self.assertTrue(target.check_password('Changed-Password-456!'))
+
+    def test_user_organization_data_normalizes_legacy_inactive_status(self):
+        from accounts.serializers import UserSerializer
+
+        Organization.objects.filter(pk=self.organization.pk).update(status='inactive')
+        self.company_manager.refresh_from_db()
+        payload = UserSerializer(self.company_manager).data
+
+        self.assertEqual(payload['organization_data']['status'], 'suspended')
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.status, 'inactive')
+
+    def test_django_admin_password_change_view_revokes_existing_sessions(self):
+        target = User.objects.create_user(
+            username='admin-password-view-target',
+            password='Original-Password-123!',
+            role='personal_user',
+            account_type='personal',
+        )
+        session = UserSession.objects.create(
+            user=target,
+            expires_at=timezone.now() + timedelta(hours=2),
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            f'/admin/accounts/user/{target.pk}/password/',
+            {
+                'password1': 'Changed-Password-456!',
+                'password2': 'Changed-Password-456!',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302, getattr(response, 'data', None))
+        session.refresh_from_db()
+        target.refresh_from_db()
+        self.assertIsNotNone(session.revoked_at)
+        self.assertTrue(target.check_password('Changed-Password-456!'))

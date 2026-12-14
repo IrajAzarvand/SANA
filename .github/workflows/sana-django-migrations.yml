@@ -130,6 +130,11 @@ jobs:
 
       - name: Install GIS and PostgreSQL system dependencies
         run: |
+          # The runner image may contain an optional Microsoft feed that intermittently
+          # returns HTTP 403. This job does not need it, so disable it before apt update.
+          while IFS= read -r source; do
+            sudo mv "$source" "${source}.disabled"
+          done < <(grep -rl 'packages.microsoft.com' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true)
           sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y --no-install-recommends gdal-bin libgdal-dev libgeos-dev libproj-dev postgresql-client-16
 

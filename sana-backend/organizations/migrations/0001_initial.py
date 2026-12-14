@@ -28,7 +28,7 @@ class Migration(migrations.Migration):
                 ('address', models.TextField(blank=True, verbose_name='آدرس')),
                 ('website', models.URLField(blank=True, verbose_name='وبسایت')),
                 ('logo', models.ImageField(blank=True, null=True, upload_to='organizations/logos/', verbose_name='لوگو')),
-                ('status', models.CharField(choices=[('active', 'فعال'), ('inactive', 'غیرفعال'), ('suspended', 'تعلیق\u200cشده')], default='active', max_length=20, verbose_name='وضعیت')),
+                ('status', models.CharField(choices=[('active', 'فعال'), ('suspended', 'تعلیق\u200cشده')], default='active', max_length=20, verbose_name='وضعیت')),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('updated_at', models.DateTimeField(auto_now=True)),
             ],

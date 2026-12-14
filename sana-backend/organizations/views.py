@@ -14,10 +14,13 @@ from rest_framework.response import Response
 from .models import (
     Organization,
     Branch,
+    OrganizationAuditEvent,
     Subscription,
     SubscriptionDevice,
     SubscriptionPayment,
     SubscriptionPaymentAllocation,
+    SubscriptionPaymentReversal,
+    SubscriptionPaymentReversalAllocation,
     SubscriptionOperation,
     SubscriptionOperationChange,
 )
@@ -25,6 +28,7 @@ from .serializers import (
     OrganizationSerializer,
     OrganizationSettingsSerializer,
     OrganizationListSerializer,
+    OrganizationAuditEventSerializer,
     BranchSerializer,
     BranchListSerializer,
     SubscriptionSerializer,
@@ -45,7 +49,7 @@ from fleet.customer_access import active_customer_access_periods, active_persona
 
 
 def _lock_subscription_devices(subscription, add_devices=None):
-    """Lock device rows in stable order before locking their parent contract."""
+    """Lock device rows in stable order after the parent company and contract are locked."""
     device_ids = set(
         subscription.subscription_devices.filter(
             unassigned_at__isnull=True
@@ -115,6 +119,99 @@ def _validated_positive_id_list(value, field_name):
     return normalized
 
 
+
+def _organization_audit_snapshot(instance):
+    if isinstance(instance, Organization):
+        fields = (
+            'name', 'code', 'registration_number', 'economy_code',
+            'phone', 'email', 'address', 'website', 'status',
+        )
+        return {field: getattr(instance, field) for field in fields}
+    fields = ('organization_id', 'name', 'code', 'phone', 'address', 'status')
+    return {field: getattr(instance, field) for field in fields}
+
+
+def _record_organization_audit(instance, event_type, actor, old_values=None, reason=''):
+    is_organization = isinstance(instance, Organization)
+    organization = instance if is_organization else instance.organization
+    current_values = _organization_audit_snapshot(instance)
+    changes = {}
+    if old_values is None:
+        changes = {key: {'old': None, 'new': value} for key, value in current_values.items()}
+    else:
+        for key in sorted(set(old_values) | set(current_values)):
+            old_value = old_values.get(key)
+            new_value = current_values.get(key)
+            if old_value != new_value:
+                changes[key] = {'old': old_value, 'new': new_value}
+    if not changes and event_type not in {'archived', 'restored'}:
+        return None
+    return OrganizationAuditEvent.objects.create(
+        organization=organization,
+        branch=None if is_organization else instance,
+        entity_type='organization' if is_organization else 'branch',
+        entity_id=instance.pk,
+        entity_label=instance.name,
+        event_type=event_type,
+        actor=actor,
+        reason=reason if isinstance(reason, str) else '',
+        changes=changes,
+    )
+
+
+def _audit_reason(request):
+    reason = getattr(request, 'data', {}).get('reason', '')
+    return reason if isinstance(reason, str) else ''
+
+
+
+
+def _lock_subscription_for_mutation(subscription_id):
+    """Lock the parent company before the contract, matching company archival order."""
+    organization_id = Subscription.objects.filter(
+        pk=subscription_id,
+    ).values_list('organization_id', flat=True).get()
+    if organization_id:
+        Organization.objects.select_for_update().get(pk=organization_id)
+    return Subscription.objects.select_for_update().get(pk=subscription_id)
+
+
+def _archived_company_mutation_response(subscription):
+    if subscription.organization_id and Organization.objects.filter(
+        pk=subscription.organization_id, status='archived'
+    ).exists():
+        return Response(
+            {'detail': 'شرکت بایگانی‌شده فقط برای مشاهده سوابق در دسترس است؛ برای هر عملیات ابتدا شرکت را بازیابی کنید.'},
+            status=status.HTTP_409_CONFLICT,
+        )
+    return None
+
+
+
+def _record_subscription_audit(
+    subscription, event_type, actor, *, entity_type='contract',
+    entity=None, entity_label=None, reason='', changes=None,
+):
+    if not subscription.organization_id:
+        return None
+    if entity is None:
+        entity_id = subscription.pk
+        label = subscription.contract_number
+    else:
+        entity_id = entity.pk
+        label = entity_label or getattr(entity, 'imei', None) or str(entity.pk)
+    return OrganizationAuditEvent.objects.create(
+        organization=subscription.organization,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        entity_label=label,
+        event_type=event_type,
+        actor=actor,
+        reason=reason if isinstance(reason, str) else '',
+        changes=changes or {},
+    )
+
+
 def _apply_customer_profile_changes(subscription, customer_changes, operation):
     """Validate and persist shared customer data, with a contract audit trail."""
     if customer_changes is None:
@@ -150,6 +247,10 @@ def _apply_customer_profile_changes(subscription, customer_changes, operation):
             'customer_changes': f'فیلدهای غیرمجاز: {", ".join(sorted(unknown_fields))}'
         })
     change_serializer.is_valid(raise_exception=True)
+    old_organization_values = (
+        _organization_audit_snapshot(target)
+        if isinstance(target, Organization) else None
+    )
 
     for field, new_value in change_serializer.validated_data.items():
         old_value = getattr(target, field)
@@ -163,6 +264,12 @@ def _apply_customer_profile_changes(subscription, customer_changes, operation):
             new_value='' if new_value is None else str(new_value),
         )
     change_serializer.save()
+    if old_organization_values is not None:
+        _record_organization_audit(
+            target, 'updated', operation.performed_by,
+            old_values=old_organization_values,
+            reason=operation.notes,
+        )
 
 
 # ═══════════════════════════════════════════════
@@ -229,6 +336,39 @@ class OrganizationViewSet(viewsets.ModelViewSet):
             status=status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
+    @transaction.atomic
+    def perform_create(self, serializer):
+        organization = serializer.save()
+        _record_organization_audit(
+            organization, 'created', self.request.user,
+            reason=_audit_reason(self.request),
+        )
+
+    def perform_update(self, serializer):
+        with transaction.atomic():
+            organization = Organization.objects.select_for_update().get(
+                pk=serializer.instance.pk
+            )
+            if organization.status == 'archived':
+                raise serializers.ValidationError(
+                    'شرکت بایگانی‌شده فقط از مسیر بازیابی قابل تغییر است.'
+                )
+            serializer.instance = organization
+            old_values = _organization_audit_snapshot(organization)
+            organization = serializer.save()
+            old_status = old_values.get('status')
+            new_status = organization.status
+            event_type = (
+                'suspended' if old_status != 'suspended' and new_status == 'suspended'
+                else 'activated' if old_status != 'active' and new_status == 'active'
+                else 'status_changed' if old_status != new_status
+                else 'updated'
+            )
+            _record_organization_audit(
+                organization, event_type, self.request.user,
+                old_values=old_values, reason=_audit_reason(self.request),
+            )
+
     def perform_destroy(self, instance):
         # Organization deletion is archival: financial and operational history must survive.
         if instance.status == 'archived':
@@ -240,24 +380,66 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         instance.save(update_fields=['status', 'archived_at', 'archived_by', 'archived_from_status', 'updated_at'])
 
     @action(detail=True, methods=['post'])
+    @transaction.atomic
     def archive(self, request, pk=None):
-        organization = self.get_object()
+        organization = Organization.objects.select_for_update().get(pk=self.get_object().pk)
+        if organization.status == 'archived':
+            return Response(
+                {'detail': 'این شرکت قبلاً بایگانی شده است.'},
+                status=status.HTTP_409_CONFLICT,
+            )
+        # Lock every contract before archiving the tenant. Contract mutations
+        # lock their subscription row and re-check the parent company state.
+        list(
+            Subscription.objects.select_for_update()
+            .filter(organization=organization)
+            .order_by('pk')
+            .values_list('pk', flat=True)
+        )
+        old_values = _organization_audit_snapshot(organization)
         self.perform_destroy(organization)
+        _record_organization_audit(
+            organization, 'archived', request.user,
+            old_values=old_values, reason=_audit_reason(request),
+        )
         return Response(self.get_serializer(organization).data)
 
-    @action(detail=True, methods=['post'])
-    def restore(self, request, pk=None):
+    @action(detail=True, methods=['get'])
+    def history(self, request, pk=None):
         organization = self.get_object()
+        events = organization.audit_events.select_related('actor', 'branch')
+        page = self.paginate_queryset(events)
+        if page is not None:
+            return self.get_paginated_response(
+                OrganizationAuditEventSerializer(page, many=True).data
+            )
+        return Response(OrganizationAuditEventSerializer(events, many=True).data)
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def restore(self, request, pk=None):
+        organization = Organization.objects.select_for_update().get(pk=self.get_object().pk)
         if organization.status != 'archived':
             return Response(
                 {'detail': 'این شرکت در وضعیت بایگانی نیست.'},
                 status=status.HTTP_409_CONFLICT,
             )
-        organization.status = organization.archived_from_status if organization.archived_from_status in {'active', 'inactive', 'suspended'} else 'active'
+        old_values = _organization_audit_snapshot(organization)
+        organization.status = {
+            'active': 'active',
+            'suspended': 'suspended',
+            # Older databases may still contain this value because historical
+            # migrations are intentionally not replayed on existing installs.
+            'inactive': 'suspended',
+        }.get(organization.archived_from_status, 'active')
         organization.archived_at = None
         organization.archived_by = None
         organization.archived_from_status = ''
         organization.save(update_fields=['status', 'archived_at', 'archived_by', 'archived_from_status', 'updated_at'])
+        _record_organization_audit(
+            organization, 'restored', request.user,
+            old_values=old_values, reason=_audit_reason(request),
+        )
         return Response(self.get_serializer(organization).data)
 
 
@@ -337,16 +519,27 @@ class BranchViewSet(viewsets.ModelViewSet):
             return [IsMainUserOrSiteAdmin()]
         return super().get_permissions()
 
+    @transaction.atomic
     def perform_create(self, serializer):
         user = self.request.user
-        if user.is_main_user and user.organization and user.organization.status == 'archived':
-            raise serializers.ValidationError('شرکت بایگانی شده و امکان ایجاد یا تغییر شعبه ندارد.')
-        if user.is_main_user:
-            if not user.organization_id:
-                raise serializers.ValidationError('حساب مدیر شرکت به سازمان معتبری متصل نیست.')
-            serializer.save(organization=user.organization)
-            return
-        serializer.save()
+        organization_id = (
+            user.organization_id
+            if user.is_main_user
+            else getattr(serializer.validated_data.get('organization'), 'pk', None)
+        )
+        if not organization_id:
+            raise serializers.ValidationError('انتخاب شرکت برای ایجاد شعبه الزامی است.')
+        target_organization = Organization.objects.select_for_update().get(pk=organization_id)
+        if target_organization.status == 'archived':
+            raise serializers.ValidationError(
+                'شرکت بایگانی‌شده است و امکان ایجاد شعبه جدید ندارد.'
+            )
+        if user.is_main_user and not user.organization_id:
+            raise serializers.ValidationError('حساب مدیر شرکت به سازمان معتبری متصل نیست.')
+        branch = serializer.save(organization=target_organization)
+        _record_organization_audit(
+            branch, 'created', user, reason=_audit_reason(self.request),
+        )
 
     def destroy(self, request, *args, **kwargs):
         return Response(
@@ -358,12 +551,19 @@ class BranchViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def archive(self, request, pk=None):
         branch = self.get_object()
+        organization = Organization.objects.select_for_update().get(pk=branch.organization_id)
+        if organization.status == 'archived':
+            return Response(
+                {'detail': 'شرکت بایگانی‌شده است؛ فقط سوابق شعبه قابل مشاهده است.'},
+                status=status.HTTP_409_CONFLICT,
+            )
         branch = Branch.objects.select_for_update().get(pk=branch.pk)
         if branch.status == 'archived':
             return Response(
                 {'detail': 'این شعبه قبلاً بایگانی شده است.'},
                 status=status.HTTP_409_CONFLICT,
             )
+        old_values = _organization_audit_snapshot(branch)
         branch.archived_from_status = branch.status
         branch.status = 'archived'
         branch.archived_at = timezone.now()
@@ -372,18 +572,29 @@ class BranchViewSet(viewsets.ModelViewSet):
             'status', 'archived_at', 'archived_by',
             'archived_from_status', 'updated_at',
         ])
+        _record_organization_audit(
+            branch, 'archived', request.user,
+            old_values=old_values, reason=_audit_reason(request),
+        )
         return Response(self.get_serializer(branch).data)
 
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def restore(self, request, pk=None):
         branch = self.get_object()
+        organization = Organization.objects.select_for_update().get(pk=branch.organization_id)
+        if organization.status == 'archived':
+            return Response(
+                {'detail': 'ابتدا شرکت را از بایگانی بازیابی کنید.'},
+                status=status.HTTP_409_CONFLICT,
+            )
         branch = Branch.objects.select_for_update().get(pk=branch.pk)
         if branch.status != 'archived':
             return Response(
                 {'detail': 'این شعبه در وضعیت بایگانی نیست.'},
                 status=status.HTTP_409_CONFLICT,
             )
+        old_values = _organization_audit_snapshot(branch)
         branch.status = (
             branch.archived_from_status
             if branch.archived_from_status in {'active', 'inactive'}
@@ -396,17 +607,55 @@ class BranchViewSet(viewsets.ModelViewSet):
             'status', 'archived_at', 'archived_by',
             'archived_from_status', 'updated_at',
         ])
+        _record_organization_audit(
+            branch, 'restored', request.user,
+            old_values=old_values, reason=_audit_reason(request),
+        )
         return Response(self.get_serializer(branch).data)
 
+    @action(detail=True, methods=['get'])
+    def history(self, request, pk=None):
+        branch = self.get_object()
+        events = branch.audit_events.select_related('actor', 'branch')
+        page = self.paginate_queryset(events)
+        if page is not None:
+            return self.get_paginated_response(
+                OrganizationAuditEventSerializer(page, many=True).data
+            )
+        return Response(OrganizationAuditEventSerializer(events, many=True).data)
+
     def perform_update(self, serializer):
-        if serializer.instance.status == 'archived':
-            raise serializers.ValidationError('شعبه بایگانی‌شده فقط از مسیر بازیابی قابل تغییر است.')
         user = self.request.user
-        if user.is_main_user:
-            # Never allow a company manager to move a branch into another tenant.
-            serializer.save(organization=user.organization)
-            return
-        serializer.save()
+        with transaction.atomic():
+            organization = Organization.objects.select_for_update().get(
+                pk=serializer.instance.organization_id
+            )
+            if organization.status == 'archived':
+                raise serializers.ValidationError(
+                    'شرکت بایگانی‌شده است و اطلاعات شعب آن فقط قابل مشاهده است.'
+                )
+            branch = Branch.objects.select_for_update().get(pk=serializer.instance.pk)
+            if branch.status == 'archived':
+                raise serializers.ValidationError('شعبه بایگانی‌شده فقط از مسیر بازیابی قابل تغییر است.')
+            serializer.instance = branch
+            old_values = _organization_audit_snapshot(branch)
+            if user.is_main_user:
+                # Never allow a company manager to move a branch into another tenant.
+                branch = serializer.save(organization=user.organization)
+            else:
+                branch = serializer.save()
+            old_status = old_values.get('status')
+            new_status = branch.status
+            event_type = (
+                'suspended' if old_status != 'suspended' and new_status == 'suspended'
+                else 'activated' if old_status != 'active' and new_status == 'active'
+                else 'status_changed' if old_status != new_status
+                else 'updated'
+            )
+            _record_organization_audit(
+                branch, event_type, user,
+                old_values=old_values, reason=_audit_reason(self.request),
+            )
 
 
 # ═══════════════════════════════════════════════
@@ -432,6 +681,15 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         if self.action == 'create':
             return SubscriptionWizardSerializer
         return SubscriptionSerializer
+
+    def update(self, request, *args, **kwargs):
+        return Response(
+            {'detail': 'ویرایش مستقیم قرارداد مجاز نیست؛ از عملیات ثبت‌شده و قابل حسابرسی استفاده کنید.'},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+    def partial_update(self, request, *args, **kwargs):
+        return self.update(request, *args, **kwargs)
 
     def get_queryset(self):
         user = self.request.user
@@ -563,7 +821,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             return Response({'new_end_date': 'این فیلد الزامی است'}, status=status.HTTP_400_BAD_REQUEST)
 
         from datetime import date
-        from .financial import allocate_payment
+        from .financial import allocate_payment, payment_unallocated_amount
         try:
             new_end_date = date.fromisoformat(new_end_date)
         except (TypeError, ValueError):
@@ -576,8 +834,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             )
 
         with transaction.atomic():
+            subscription = _lock_subscription_for_mutation(subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             _lock_subscription_devices(subscription)
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
             # Recheck after acquiring the row lock to prevent a concurrent
             # cancellation from racing with renewal.
             if subscription.status == 'cancelled':
@@ -590,8 +851,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     'new_end_date': 'تاریخ پایان جدید باید بعد از تاریخ پایان فعلی و در آینده باشد'
                 })
             old_effective_status = subscription.computed_status
+            # Renewal extends the term but is not an activation action.
+            # Preserve the effective expired state, including contracts whose
+            # stored status is still active but whose end date has passed.
             renewed_stored_status = (
-                'active' if subscription.status == 'expired' else subscription.status
+                'expired' if old_effective_status == 'expired' else subscription.status
             )
             if renewed_stored_status in {'suspended', 'cancelled', 'expired'}:
                 new_effective_status = renewed_stored_status
@@ -692,11 +956,32 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 payment = payment_serializer.save()
                 allocate_payment(payment)
                 _record_payment_allocation_changes(operation, payment)
+                _record_subscription_audit(
+                    subscription, 'payment_received', request.user,
+                    entity_type='payment', entity=payment,
+                    entity_label=f'دریافتی #{payment.pk}',
+                    changes={
+                        'operation_id': operation.pk,
+                        'amount': str(payment.amount),
+                        'payment_date': payment.received_at.isoformat(),
+                        'unallocated_amount': str(payment_unallocated_amount(payment)),
+                    },
+                )
 
             _apply_customer_profile_changes(
                 subscription,
                 request.data.get('customer_changes', {}),
                 operation,
+            )
+            _record_subscription_audit(
+                subscription, 'contract_renewed', request.user,
+                reason=notes,
+                changes={
+                    'operation_id': operation.pk,
+                    'old_end_date': operation.old_end_date.isoformat() if operation.old_end_date else None,
+                    'new_end_date': operation.new_end_date.isoformat() if operation.new_end_date else None,
+                    'payment_ids': list(operation.payments.values_list('pk', flat=True)),
+                },
             )
 
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
@@ -729,6 +1014,13 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         ):
             raise serializers.ValidationError({
                 'payment_changes': 'فهرست تغییرات پرداخت نامعتبر است.'
+            })
+        if payment_changes:
+            raise serializers.ValidationError({
+                'payment_changes': (
+                    'پرداخت ثبت‌شده قابل ویرایش یا بازنویسی نیست؛ '
+                    'برای اصلاح، ابتدا عملیات برگشت با ثبت دلیل انجام دهید و سپس پرداخت صحیح را جداگانه ثبت کنید.'
+                )
             })
 
         allowed_contract = {'start_date', 'end_date', 'notes'}
@@ -772,8 +1064,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         payment_items = dict(zip(payment_ids, payment_changes))
 
         with transaction.atomic():
+            subscription = _lock_subscription_for_mutation(subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             _lock_subscription_devices(subscription, add_devices)
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
             # Payment rows are locked after the contract, in stable order. This
             # serializes edits against the allocation endpoint, which locks the
             # receipt before creating allocations.
@@ -794,6 +1089,16 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             if subscription.status == 'cancelled':
                 return Response(
                     {'detail': 'قرارداد لغوشده نهایی است و امکان ویرایش ندارد.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if subscription.computed_status == 'expired' or subscription.status == 'expired':
+                return Response(
+                    {'detail': 'قرارداد منقضی فقط از مسیر تمدید قابل تغییر است.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if add_devices and subscription.computed_status not in {'active', 'pending'}:
+                return Response(
+                    {'detail': 'افزودن دستگاه فقط برای قرارداد فعال یا در انتظار شروع مجاز است.'},
                     status=status.HTTP_409_CONFLICT,
                 )
             new_start = parsed_contract.get('start_date', subscription.start_date)
@@ -941,16 +1246,30 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     )
                 payment_serializer.save()
 
+            _record_subscription_audit(
+                subscription, 'contract_modified', request.user,
+                reason=notes,
+                changes={
+                    'operation_id': operation.pk,
+                    'start_date': subscription.start_date.isoformat(),
+                    'end_date': subscription.end_date.isoformat(),
+                    'added_device_ids': list(operation.added_devices.values_list('device_id', flat=True)),
+                    'removed_device_ids': list(operation.removed_devices.values_list('device_id', flat=True)),
+                },
+            )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
     def revise_installment_plan(self, request, pk=None):
         """Revise only the unpaid remainder; old schedule versions stay intact."""
-        from .financial import revise_installment_plan
+        from .financial import revise_installment_plan, installment_allocated_amount
 
         subscription = self.get_object()
         with transaction.atomic():
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            subscription = _lock_subscription_for_mutation(subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             if subscription.status == 'cancelled':
                 return Response(
                     {'detail': 'برنامه اقساط قرارداد لغوشده قابل بازتنظیم نیست.'},
@@ -978,15 +1297,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                             'number': item.number,
                             'amount': str(item.amount),
                             'due_date': item.due_date.isoformat(),
-                            'allocated_amount': str(sum(
-                                (
-                                    allocation.amount
-                                    for allocation in item.allocations.filter(
-                                        payment__created_at__gt=plan.created_at,
-                                    )
-                                ),
-                                start=__import__('decimal').Decimal('0'),
-                            )),
+                            'allocated_amount': str(installment_allocated_amount(item)),
                         }
                         for item in plan.installments.filter(status='active').order_by('number')
                     ],
@@ -1027,6 +1338,15 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 old_value=json.dumps(old_plan_snapshot, ensure_ascii=False, default=str) if old_plan_snapshot else '',
                 new_value=json.dumps(plan_snapshot(new_plan), ensure_ascii=False, default=str) if new_plan else '',
             )
+            _record_subscription_audit(
+                subscription, 'contract_modified', request.user,
+                reason='بازتنظیم برنامه اقساط',
+                changes={
+                    'operation_id': operation.pk,
+                    'installment_plan_id': new_plan.pk if new_plan else None,
+                    'price': str(subscription.price),
+                },
+            )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
     @action(detail=True, methods=['get'])
@@ -1042,7 +1362,10 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         """تعلیق قرارداد"""
         subscription = self.get_object()
         with transaction.atomic():
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            subscription = _lock_subscription_for_mutation(subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             if subscription.computed_status == 'expired' or subscription.status in {'cancelled', 'expired'}:
                 return Response(
                     {'detail': 'قرارداد لغوشده یا منقضی‌شده قابل تعلیق نیست.'},
@@ -1065,6 +1388,10 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             )
             subscription.status = 'suspended'
             subscription.save(update_fields=['status', 'updated_at'])
+            _record_subscription_audit(
+                subscription, 'contract_suspended', request.user,
+                reason=reason.strip(), changes={'operation_id': operation.pk},
+            )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
@@ -1072,7 +1399,10 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         """فعال‌سازی مجدد قرارداد"""
         subscription = self.get_object()
         with transaction.atomic():
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            subscription = _lock_subscription_for_mutation(subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             if subscription.status != 'suspended':
                 return Response(
                     {'detail': 'فقط قرارداد تعلیق‌شده از این مسیر قابل فعال‌سازی است؛ قرارداد لغوشده یا منقضی نیازمند تمدید/فرآیند مستقل است.'},
@@ -1091,6 +1421,10 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 performed_by=request.user, old_status=old_effective_status,
                 new_status=subscription.computed_status,
             )
+            _record_subscription_audit(
+                subscription, 'contract_activated', request.user,
+                changes={'operation_id': operation.pk},
+            )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
     @action(detail=True, methods=['post'])
@@ -1098,8 +1432,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         """لغو قرارداد و پایان‌دادن به تخصیص دستگاه‌های فعال آن."""
         subscription = self.get_object()
         with transaction.atomic():
+            subscription = _lock_subscription_for_mutation(subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             _lock_subscription_devices(subscription)
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
             if subscription.status == 'cancelled':
                 return Response(
                     {'detail': 'این قرارداد قبلاً لغو شده است.'},
@@ -1136,6 +1473,13 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     user=subscription.user,
                     description=f'دستگاه به‌دلیل لغو قرارداد {subscription.contract_number} از قرارداد خارج شد؛ مالکیت دستگاه حفظ شد.',
                 )
+            _record_subscription_audit(
+                subscription, 'contract_cancelled', request.user,
+                changes={
+                    'operation_id': operation.pk,
+                    'released_device_ids': list(operation.removed_devices.values_list('device_id', flat=True)),
+                },
+            )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
 
     @action(detail=False, methods=['get'])
@@ -1239,14 +1583,23 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        subscription = serializer.validated_data['subscription']
         with transaction.atomic():
+            try:
+                subscription = _lock_subscription_for_mutation(request.data.get('subscription'))
+            except (Subscription.DoesNotExist, TypeError, ValueError):
+                serializer.is_valid(raise_exception=True)
+                raise
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
+            if subscription.computed_status not in {'active', 'pending'}:
+                return Response(
+                    {'detail': 'افزودن دستگاه فقط برای قرارداد فعال یا در انتظار شروع مجاز است.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            serializer.is_valid(raise_exception=True)
             device = Device.objects.select_for_update().get(
                 pk=serializer.validated_data['device'].pk
-            )
-            subscription = Subscription.objects.select_for_update().get(
-                pk=subscription.pk
             )
             from fleet.device_operations import _validate_device_customer_assignment
             _validate_device_customer_assignment(device, subscription)
@@ -1272,6 +1625,16 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
                 subscription=subscription,
                 added_by_operation=operation,
             )
+            _record_subscription_audit(
+                subscription, 'device_added', request.user,
+                entity_type='device', entity=device,
+                changes={
+                    'operation_id': operation.pk,
+                    'subscription_device_id': instance.pk,
+                    'start_date': instance.start_date.isoformat(),
+                    'end_date': instance.end_date.isoformat(),
+                },
+            )
         return Response(self.get_serializer(instance).data, status=status.HTTP_201_CREATED)
 
     def destroy(self, request, *args, **kwargs):
@@ -1286,8 +1649,16 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         subscription = instance.subscription
         with transaction.atomic():
+            subscription = _lock_subscription_for_mutation(subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
+            if subscription.computed_status == 'expired' or subscription.status in {'expired', 'cancelled'}:
+                return Response(
+                    {'detail': 'دستگاه قرارداد منقضی یا لغوشده از این مسیر قابل تغییر نیست.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
             Device.objects.select_for_update().get(pk=instance.device_id)
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
             instance = SubscriptionDevice.objects.select_for_update().get(pk=instance.pk)
             if instance.unassigned_at is not None:
                 return Response(
@@ -1314,6 +1685,15 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
                 organization=subscription.organization,
                 user=subscription.user,
                 description=f'دستگاه از قرارداد {subscription.contract_number} خارج شد؛ مالکیت دستگاه حفظ شد.',
+            )
+            _record_subscription_audit(
+                subscription, 'device_removed', request.user,
+                entity_type='device', entity=instance.device,
+                changes={
+                    'operation_id': operation.pk,
+                    'subscription_device_id': instance.pk,
+                    'unassigned_at': instance.unassigned_at.isoformat(),
+                },
             )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -1354,7 +1734,7 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
         return qs
 
     def create(self, request, *args, **kwargs):
-        from .financial import allocate_payment
+        from .financial import allocate_payment, subscription_received_total, payment_unallocated_amount
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -1362,7 +1742,10 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
         allocation_mode = request.data.get('allocation_mode', 'automatic')
         allocations = request.data.get('allocations')
         with transaction.atomic():
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            subscription = _lock_subscription_for_mutation(subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             if subscription.status == 'cancelled':
                 return Response(
                     {'detail': 'برای قرارداد لغوشده امکان ثبت دریافتی جدید وجود ندارد.'},
@@ -1379,10 +1762,10 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
             instance = serializer.save(subscription=subscription, operation=operation)
             if allocation_mode == 'contract_advance':
                 from decimal import Decimal
-                from django.db.models import Sum
-                received_before = subscription.payments.exclude(pk=instance.pk).aggregate(
-                    total=Sum('amount')
-                )['total'] or Decimal('0')
+                received_before = max(
+                    subscription_received_total(subscription) - Decimal(instance.amount),
+                    Decimal('0'),
+                )
                 contract_balance_before = max(Decimal(subscription.price) - received_before, Decimal('0'))
                 allocate_payment(
                     instance,
@@ -1399,6 +1782,16 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
                     allocations=allocations,
                 )
             _record_payment_allocation_changes(operation, instance)
+            _record_subscription_audit(
+                subscription, 'payment_received', request.user,
+                entity_type='payment', entity=instance, entity_label=f'دریافتی #{instance.pk}',
+                changes={
+                    'operation_id': operation.pk,
+                    'amount': str(instance.amount),
+                    'payment_date': instance.received_at.isoformat(),
+                    'unallocated_amount': str(payment_unallocated_amount(instance)),
+                },
+            )
         return Response(self.get_serializer(instance).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
@@ -1410,7 +1803,10 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
         allocation_mode = request.data.get('allocation_mode', 'automatic')
         allocations = request.data.get('allocations')
         with transaction.atomic():
-            subscription = Subscription.objects.select_for_update().get(pk=payment.subscription_id)
+            subscription = _lock_subscription_for_mutation(payment.subscription_id)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             if subscription.status == 'cancelled':
                 return Response(
                     {'detail': 'برای قرارداد لغوشده امکان تخصیص مجدد دریافتی وجود ندارد.'},
@@ -1438,6 +1834,149 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
             _record_payment_allocation_changes(
                 operation, payment, previously_recorded_ids=previously_recorded_ids,
             )
+            _record_subscription_audit(
+                subscription, 'payment_allocated', request.user,
+                entity_type='payment', entity=payment, entity_label=f'دریافتی #{payment.pk}',
+                changes={
+                    'operation_id': operation.pk,
+                    'allocation_ids': list(payment.allocations.values_list('pk', flat=True)),
+                },
+            )
+        payment.refresh_from_db()
+        return Response(self.get_serializer(payment).data)
+
+
+    @action(detail=True, methods=['post'])
+    def reverse(self, request, pk=None):
+        """Create an immutable partial or full reversal; never edit the original receipt."""
+        from decimal import Decimal
+        from django.db.models import Sum
+        from .financial import payment_reversed_amount
+
+        payment = self.get_object()
+        reason = request.data.get('reason')
+        if not isinstance(reason, str) or not reason.strip():
+            raise serializers.ValidationError({'reason': 'ثبت دلیل برگشت پرداخت الزامی است.'})
+
+        raw_amount = request.data.get('amount')
+        with transaction.atomic():
+            subscription = _lock_subscription_for_mutation(payment.subscription_id)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
+            payment = SubscriptionPayment.objects.select_for_update().get(
+                pk=payment.pk, subscription=subscription,
+            )
+
+            previously_reversed = payment_reversed_amount(payment)
+            remaining_receipt = Decimal(payment.amount) - previously_reversed
+            if raw_amount in (None, ''):
+                reversal_amount = remaining_receipt
+            else:
+                try:
+                    reversal_amount = Decimal(str(raw_amount))
+                except (TypeError, ValueError, ArithmeticError):
+                    raise serializers.ValidationError({'amount': 'مبلغ برگشت نامعتبر است.'})
+            if (
+                not reversal_amount.is_finite()
+                or reversal_amount != reversal_amount.to_integral_value()
+                or reversal_amount <= 0
+                or reversal_amount > remaining_receipt
+            ):
+                raise serializers.ValidationError({
+                    'amount': 'مبلغ برگشت باید عدد صحیح، مثبت و حداکثر برابر مانده برگشت‌نخورده پرداخت باشد.'
+                })
+
+            gross_allocated = payment.allocations.aggregate(
+                total=Sum('amount')
+            )['total'] or Decimal('0')
+            reversed_allocated = SubscriptionPaymentReversalAllocation.objects.filter(
+                allocation__payment=payment,
+            ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+            previously_reversed_unallocated = previously_reversed - reversed_allocated
+            unallocated_available = max(
+                Decimal(payment.amount) - Decimal(gross_allocated)
+                - Decimal(previously_reversed_unallocated),
+                Decimal('0'),
+            )
+
+            reverse_unallocated = min(reversal_amount, unallocated_available)
+            remaining_to_reverse = reversal_amount - reverse_unallocated
+            allocation_reversal_plan = []
+            allocations = list(
+                payment.allocations.select_for_update().order_by('-created_at', '-pk')
+            )
+            for allocation in allocations:
+                if remaining_to_reverse <= 0:
+                    break
+                already_reversed = allocation.reversal_rows.aggregate(
+                    total=Sum('amount')
+                )['total'] or Decimal('0')
+                available_for_reversal = Decimal(allocation.amount) - Decimal(already_reversed)
+                if available_for_reversal <= 0:
+                    continue
+                amount_to_reverse = min(remaining_to_reverse, available_for_reversal)
+                allocation_reversal_plan.append((allocation, amount_to_reverse))
+                remaining_to_reverse -= amount_to_reverse
+
+            if remaining_to_reverse > 0:
+                raise serializers.ValidationError({
+                    'amount': 'مبلغ برگشت با مانده آزاد و تخصیص‌های برگشت‌پذیر پرداخت سازگار نیست.'
+                })
+
+            operation = SubscriptionOperation.objects.create(
+                subscription=subscription,
+                operation_type='payment_reversal',
+                performed_by=request.user,
+                old_end_date=subscription.end_date,
+                new_end_date=subscription.end_date,
+                old_status=subscription.computed_status,
+                new_status=subscription.computed_status,
+                notes=reason.strip(),
+            )
+            reversal = SubscriptionPaymentReversal.objects.create(
+                payment=payment,
+                operation=operation,
+                amount=reversal_amount,
+                reason=reason.strip(),
+                performed_by=request.user,
+            )
+            for allocation, amount_to_reverse in allocation_reversal_plan:
+                SubscriptionPaymentReversalAllocation.objects.create(
+                    reversal=reversal,
+                    allocation=allocation,
+                    amount=amount_to_reverse,
+                )
+
+            reversal_payload = {
+                'payment_id': payment.pk,
+                'reversal_id': reversal.pk,
+                'amount': str(reversal.amount),
+                'unallocated_reversed': str(reverse_unallocated),
+                'allocation_reversals': [
+                    {
+                        'allocation_id': allocation.pk,
+                        'amount': str(amount_to_reverse),
+                    }
+                    for allocation, amount_to_reverse in allocation_reversal_plan
+                ],
+                'reason': reversal.reason,
+                'created_at': reversal.created_at.isoformat(),
+            }
+            SubscriptionOperationChange.objects.create(
+                operation=operation,
+                entity_type='SubscriptionPaymentReversal',
+                field_name=f'reversal:{reversal.pk}',
+                old_value='',
+                new_value=json.dumps(reversal_payload, ensure_ascii=False),
+            )
+            _record_subscription_audit(
+                subscription, 'payment_reversal', request.user,
+                entity_type='payment', entity=payment, entity_label=f'دریافتی #{payment.pk}',
+                reason=reason.strip(),
+                changes=reversal_payload,
+            )
+
         payment.refresh_from_db()
         return Response(self.get_serializer(payment).data)
 
@@ -1457,6 +1996,6 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
         )
 
     def get_permissions(self):
-        if self.action in ['create', 'destroy', 'update', 'partial_update', 'allocate']:
+        if self.action in ['create', 'destroy', 'update', 'partial_update', 'allocate', 'reverse']:
             return [IsSiteAdmin()]
         return super().get_permissions()

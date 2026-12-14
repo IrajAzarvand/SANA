@@ -14,12 +14,15 @@ from accounts.user_assignment import validate_user_assignment
 from .models import (
     Organization,
     Branch,
+    OrganizationAuditEvent,
     Subscription,
     SubscriptionDevice,
     SubscriptionPayment,
     SubscriptionInstallmentPlan,
     SubscriptionInstallment,
     SubscriptionPaymentAllocation,
+    SubscriptionPaymentReversal,
+    SubscriptionPaymentReversalAllocation,
     SubscriptionOperation,
     SubscriptionOperationChange,
 )
@@ -29,7 +32,17 @@ from .models import (
 # Organization
 # ═══════════════════════════════════════════════
 
-class OrganizationSerializer(serializers.ModelSerializer):
+class OrganizationStatusCompatibilityMixin:
+    """Expose legacy inactive rows as suspended without rewriting stored data."""
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if data.get('status') == 'inactive':
+            data['status'] = 'suspended'
+        return data
+
+
+class OrganizationSerializer(OrganizationStatusCompatibilityMixin, serializers.ModelSerializer):
     branches_count = serializers.IntegerField(source='branches.count', read_only=True)
     vehicles_count = serializers.IntegerField(source='vehicles.count', read_only=True)
     devices_count = serializers.IntegerField(source='devices.count', read_only=True)
@@ -75,7 +88,7 @@ class SubscriptionPersonalCustomerChangeSerializer(serializers.ModelSerializer):
         fields = ('first_name', 'last_name', 'mobile', 'national_id', 'address')
 
 
-class OrganizationSettingsSerializer(serializers.ModelSerializer):
+class OrganizationSettingsSerializer(OrganizationStatusCompatibilityMixin, serializers.ModelSerializer):
     """Self-service organization profile; lifecycle and identifiers stay read-only."""
 
     branches_count = serializers.IntegerField(source='branches.count', read_only=True)
@@ -103,7 +116,7 @@ class OrganizationSettingsSerializer(serializers.ModelSerializer):
         ]
 
 
-class OrganizationListSerializer(serializers.ModelSerializer):
+class OrganizationListSerializer(OrganizationStatusCompatibilityMixin, serializers.ModelSerializer):
     branches_count = serializers.IntegerField(source='branches.count', read_only=True)
     vehicles_count = serializers.IntegerField(source='vehicles.count', read_only=True)
     devices_count = serializers.IntegerField(source='devices.count', read_only=True)
@@ -119,6 +132,27 @@ class OrganizationListSerializer(serializers.ModelSerializer):
             'branches_count', 'vehicles_count', 'devices_count', 'users_count', 'subscriptions_count', 'drivers_count', 'vehicle_types_count',
             'created_at',
         ]
+
+
+class OrganizationAuditEventSerializer(serializers.ModelSerializer):
+    actor_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = OrganizationAuditEvent
+        fields = [
+            'id', 'entity_type', 'entity_id', 'entity_label',
+            'event_type', 'event_type_label', 'actor', 'actor_name', 'reason', 'changes',
+            'created_at',
+        ]
+        read_only_fields = fields
+
+    event_type_label = serializers.CharField(source='get_event_type_display', read_only=True)
+
+    def get_actor_name(self, instance):
+        actor = instance.actor
+        if actor is None:
+            return 'سامانه'
+        return actor.full_name or actor.username
 
 
 # ═══════════════════════════════════════════════
@@ -594,18 +628,44 @@ class SubscriptionPaymentAllocationSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class SubscriptionPaymentReversalAllocationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SubscriptionPaymentReversalAllocation
+        fields = ['id', 'allocation', 'amount', 'created_at']
+        read_only_fields = fields
+
+
+class SubscriptionPaymentReversalSerializer(serializers.ModelSerializer):
+    performed_by_name = serializers.SerializerMethodField()
+    allocation_reversals = SubscriptionPaymentReversalAllocationSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = SubscriptionPaymentReversal
+        fields = [
+            'id', 'amount', 'reason', 'performed_by', 'performed_by_name',
+            'operation', 'allocation_reversals', 'created_at',
+        ]
+        read_only_fields = fields
+
+    def get_performed_by_name(self, instance):
+        actor = instance.performed_by
+        return actor.full_name or actor.username
+
+
 class SubscriptionPaymentSerializer(serializers.ModelSerializer):
     payment_date = serializers.DateField(source='received_at')
     allocations = SubscriptionPaymentAllocationSerializer(many=True, read_only=True)
+    reversals = SubscriptionPaymentReversalSerializer(many=True, read_only=True)
     unallocated_amount = serializers.SerializerMethodField()
 
     class Meta:
         model = SubscriptionPayment
         fields = [
             'id', 'subscription', 'amount', 'payment_date',
-            'description', 'operation', 'allocations', 'unallocated_amount', 'created_at',
+            'description', 'operation', 'allocations', 'reversals',
+            'unallocated_amount', 'created_at',
         ]
-        read_only_fields = ['id', 'created_at', 'allocations', 'unallocated_amount']
+        read_only_fields = ['id', 'created_at', 'allocations', 'reversals', 'unallocated_amount']
         extra_kwargs = {'amount': {'min_value': 1}}
 
     def validate_payment_date(self, value):
@@ -615,10 +675,8 @@ class SubscriptionPaymentSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_unallocated_amount(self, obj):
-        from django.db.models import Sum
-        from decimal import Decimal
-        allocated = obj.allocations.aggregate(total=Sum('amount'))['total'] or Decimal('0')
-        return str(max(Decimal(obj.amount) - allocated, Decimal('0')))
+        from .financial import payment_unallocated_amount
+        return str(payment_unallocated_amount(obj))
 
 
 class SubscriptionInstallmentSerializer(serializers.ModelSerializer):
@@ -633,11 +691,8 @@ class SubscriptionInstallmentSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_paid_amount(self, obj):
-        from django.db.models import Sum
-        amount = obj.allocations.filter(
-            payment__created_at__gt=obj.plan.created_at,
-        ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
-        return str(amount)
+        from .financial import installment_allocated_amount
+        return str(installment_allocated_amount(obj))
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_remaining_amount(self, obj):
@@ -841,7 +896,7 @@ class SubscriptionOperationSerializer(serializers.ModelSerializer):
 def _subscription_due_balances(obj):
     """Return net overdue/future balances after applying unallocated contract credit."""
     from decimal import Decimal
-    from django.db.models import Sum
+    from .financial import installment_allocated_amount
 
     plan = obj.installment_plans.filter(status='active').first()
     if not plan:
@@ -850,26 +905,32 @@ def _subscription_due_balances(obj):
     today = timezone.localdate()
     overdue = Decimal('0')
     future = Decimal('0')
-    for installment in plan.installments.filter(status='active'):
-        allocated = installment.allocations.filter(
-            payment__created_at__gt=plan.created_at,
-        ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
+    active_installments = list(plan.installments.filter(status='active'))
+    for installment in active_installments:
+        allocated = installment_allocated_amount(installment)
         remaining = max(Decimal(installment.amount) - allocated, Decimal('0'))
         if installment.due_date < today:
             overdue += remaining
         else:
             future += remaining
 
-    # The active schedule already reflects receipts that existed when it
-    # was created. Only later receipts can reduce its displayed remaining debt.
-    post_plan_receipts = obj.payments.filter(
+    # Only receipts after the active schedule was created affect its displayed
+    # remainder. Reversals reduce received credit and reopen reversed allocations.
+    post_plan_payments = obj.payments.filter(
         created_at__gt=plan.created_at,
-    ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
-    applied_to_active_plan = SubscriptionPaymentAllocation.objects.filter(
-        payment__subscription=obj,
-        installment__plan=plan,
-        payment__created_at__gt=plan.created_at,
-    ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
+    ).prefetch_related('reversals')
+    post_plan_receipts = sum(
+        (
+            Decimal(payment.amount)
+            - sum((Decimal(item.amount) for item in payment.reversals.all()), Decimal('0'))
+            for payment in post_plan_payments
+        ),
+        Decimal('0'),
+    )
+    applied_to_active_plan = sum(
+        (installment_allocated_amount(item) for item in active_installments),
+        Decimal('0'),
+    )
     credit = max(
         Decimal(post_plan_receipts) - Decimal(applied_to_active_plan),
         Decimal('0'),
@@ -882,10 +943,8 @@ def _subscription_due_balances(obj):
 
 
 def _subscription_total_payment_amount(subscription):
-    return sum(
-        (payment.amount or Decimal('0') for payment in subscription.payments.all()),
-        Decimal('0'),
-    )
+    from .financial import subscription_received_total
+    return subscription_received_total(subscription)
 
 
 class SubscriptionSerializer(serializers.ModelSerializer):
@@ -903,6 +962,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
     organization_registration_number = serializers.CharField(source='organization.registration_number', read_only=True)
     organization_economy_code = serializers.CharField(source='organization.economy_code', read_only=True)
     organization_address = serializers.CharField(source='organization.address', read_only=True)
+    organization_status = serializers.SerializerMethodField()
 
     # status محاسبه‌شده
     status = serializers.CharField(source='computed_status', read_only=True)
@@ -936,7 +996,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
             'organization', 'organization_name', 'organization_code',
             'organization_phone', 'organization_email',
             'user', 'user_name', 'user_mobile', 'user_national_id', 'user_address',
-            'organization_registration_number', 'organization_economy_code', 'organization_address',
+            'organization_registration_number', 'organization_economy_code', 'organization_address', 'organization_status',
             'customer_name',
             'start_date', 'end_date',
             'price', 'status', 'notes',
@@ -1008,15 +1068,20 @@ class SubscriptionSerializer(serializers.ModelSerializer):
     def get_future_due_balance(self, obj):
         return str(_subscription_due_balances(obj)[1])
 
+    @extend_schema_field(serializers.CharField(read_only=True, allow_null=True))
+    def get_organization_status(self, obj):
+        if not obj.organization_id:
+            return None
+        value = obj.organization.status
+        return 'suspended' if value == 'inactive' else value
+
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_unallocated_credit(self, obj):
-        from django.db.models import Sum
-        from decimal import Decimal
-        receipts = obj.payments.aggregate(value=Sum('amount'))['value'] or Decimal('0')
-        allocations = SubscriptionPaymentAllocation.objects.filter(
-            payment__subscription=obj
-        ).aggregate(value=Sum('amount'))['value'] or Decimal('0')
-        return str(max(receipts - allocations, Decimal('0')))
+        from .financial import payment_unallocated_amount
+        return str(sum(
+            (payment_unallocated_amount(payment) for payment in obj.payments.all()),
+            Decimal('0'),
+        ))
 
 class SubscriptionListSerializer(serializers.ModelSerializer):
     """سریالایزر سبک برای لیست"""
@@ -1084,11 +1149,11 @@ class SubscriptionListSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_unallocated_credit(self, obj):
-        from django.db.models import Sum
-        from decimal import Decimal
-        receipts = obj.payments.aggregate(value=Sum('amount'))['value'] or Decimal('0')
-        allocations = SubscriptionPaymentAllocation.objects.filter(payment__subscription=obj).aggregate(value=Sum('amount'))['value'] or Decimal('0')
-        return str(max(receipts - allocations, Decimal('0')))
+        from .financial import payment_unallocated_amount
+        return str(sum(
+            (payment_unallocated_amount(payment) for payment in obj.payments.all()),
+            Decimal('0'),
+        ))
 
 
 # ═══════════════════════════════════════════════
@@ -1097,7 +1162,7 @@ class SubscriptionListSerializer(serializers.ModelSerializer):
 
 class SubscriptionWizardDeviceSerializer(serializers.Serializer):
     """اطلاعات یک دستگاه در Wizard"""
-    device_id = serializers.IntegerField()
+    device_id = serializers.IntegerField(min_value=1)
     start_date = serializers.DateField()
     end_date = serializers.DateField()
 
@@ -1123,31 +1188,31 @@ class SubscriptionWizardSerializer(serializers.Serializer):
     # نوع مشتری
     customer_type = serializers.ChoiceField(choices=['organization', 'personal'])
     # انتخاب کاربر موجود (اختیاری)
-    existing_user_id = serializers.IntegerField(required=False, allow_null=True)
+    existing_user_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     # انتخاب سازمان موجود مستقل از انتخاب مدیر شرکت است.
-    organization_id = serializers.IntegerField(required=False, allow_null=True)
+    organization_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
 
 
     # اطلاعات مشتری (اگه سازمانی)
-    organization_name = serializers.CharField(required=False, allow_blank=True)
-    organization_code = serializers.CharField(required=False, allow_blank=True)
-    registration_number = serializers.CharField(required=False, allow_blank=True)
-    economy_code = serializers.CharField(required=False, allow_blank=True)
-    organization_phone = serializers.CharField(required=False, allow_blank=True)
+    organization_name = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    organization_code = serializers.CharField(required=False, allow_blank=True, max_length=50)
+    registration_number = serializers.CharField(required=False, allow_blank=True, max_length=50)
+    economy_code = serializers.CharField(required=False, allow_blank=True, max_length=50)
+    organization_phone = serializers.CharField(required=False, allow_blank=True, max_length=20)
     organization_email = serializers.EmailField(required=False, allow_blank=True)
     organization_address = serializers.CharField(required=False, allow_blank=True)
 
     # اطلاعات کاربر (مدیر شرکت یا کاربر شخصی)
-    username = serializers.CharField()
+    username = serializers.CharField(max_length=150)
     password = serializers.CharField(min_length=8, write_only=True, required=False)
-    first_name = serializers.CharField()
-    last_name = serializers.CharField()
-    mobile = serializers.CharField()
-    national_id = serializers.CharField(required=False, allow_blank=True)
+    first_name = serializers.CharField(max_length=150)
+    last_name = serializers.CharField(max_length=150)
+    mobile = serializers.CharField(max_length=20)
+    national_id = serializers.CharField(required=False, allow_blank=True, max_length=20)
     address = serializers.CharField(required=False, allow_blank=True)
 
     # اطلاعات قرارداد
-    contract_number = serializers.CharField()
+    contract_number = serializers.CharField(max_length=50)
     price = serializers.DecimalField(
         max_digits=15, decimal_places=0, min_value=1, required=True
     )
@@ -1166,7 +1231,7 @@ class SubscriptionWizardSerializer(serializers.Serializer):
         from accounts.models import User
 
         # اگه existing_user_id داریم، username از قبل ثبت شده — چک نکن
-        if self.initial_data.get('existing_user_id'):
+        if self.initial_data.get('existing_user_id') not in (None, ''):
             return value
 
         # فقط وقتی که کاربر جدید می‌سازیم، یهتا بودن username رو چک کن
@@ -1205,10 +1270,11 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                     raise serializers.ValidationError({
                         'organization_id': 'برای ثبت قرارداد جدید، انتخاب شرکت غیرفعال یا بایگانی‌شده مجاز نیست'
                     })
-            elif not data.get('organization_name', '').strip():
-                raise serializers.ValidationError({
-                    'organization_name': 'برای ساخت سازمان جدید، نام سازمان الزامی است'
-                })
+            else:
+                if not data.get('organization_name', '').strip():
+                    raise serializers.ValidationError({
+                        'organization_name': 'برای ساخت سازمان جدید، نام سازمان الزامی است'
+                    })
         elif organization_id:
             raise serializers.ValidationError({
                 'organization_id': 'برای مشتری شخصی نباید سازمان انتخاب شود'
@@ -1283,6 +1349,16 @@ class SubscriptionWizardSerializer(serializers.Serializer):
             except DjangoValidationError as exc:
                 raise serializers.ValidationError({'password': exc.messages})
 
+        # Check a new company code only after validating the selected manager.
+        # If an existing manager is already linked to another company, report
+        # that tenant mismatch before a secondary duplicate-code error.
+        if customer_type == 'organization' and not organization_id:
+            organization_code = data.get('organization_code', '').strip()
+            if organization_code and Organization.objects.filter(code=organization_code).exists():
+                raise serializers.ValidationError({
+                    'organization_code': 'این کد شرکت قبلاً ثبت شده است'
+                })
+
         if data['start_date'] > data['end_date']:
             raise serializers.ValidationError({
                 'end_date': 'تاریخ پایان باید بعد از تاریخ شروع باشد'
@@ -1291,6 +1367,10 @@ class SubscriptionWizardSerializer(serializers.Serializer):
         contract_price = data.get('price', 0)
         initial_receipts = sum((item['amount'] for item in data.get('payments', [])), 0)
         plan_data = data.get('installment_plan')
+        if plan_data is not None and not isinstance(plan_data, dict):
+            raise serializers.ValidationError({
+                'installment_plan': 'برنامه اقساط باید یک شیء معتبر باشد'
+            })
         if plan_data:
             scheduled_amount = contract_price - initial_receipts
             if scheduled_amount <= 0:
@@ -1317,7 +1397,12 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                     raise serializers.ValidationError({'installment_plan': 'مبالغ دلخواه اقساط نامعتبر هستند'})
                 if (
                     len(custom_values) != count
-                    or any(value <= 0 or value != value.to_integral_value() for value in custom_values)
+                    or any(
+                        not value.is_finite()
+                        or value <= 0
+                        or value != value.to_integral_value()
+                        for value in custom_values
+                    )
                     or sum(custom_values, Decimal('0')) != scheduled_amount
                 ):
                     raise serializers.ValidationError({'installment_plan': 'مبالغ دلخواه باید عدد صحیح و مثبت باشند و مجموعشان دقیقاً برابر مانده قرارداد باشد'})
@@ -1434,12 +1519,15 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                 else:
                     org_code = validated_data.get('organization_code', '').strip()
                     if not org_code:
-                        org_code = f"ORG-{validated_data['username'].upper()}"
-                        base_code = org_code
+                        # Organization.code is limited to 50 characters. Long
+                        # usernames must not produce an invalid generated code.
+                        base_code = f"ORG-{validated_data['username'].upper()}"
+                        org_code = base_code[:50]
                         counter = 1
                         while Organization.objects.filter(code=org_code).exists():
+                            suffix = f"-{counter}"
+                            org_code = f"{base_code[:50 - len(suffix)]}{suffix}"
                             counter += 1
-                            org_code = f"{base_code}-{counter}"
 
                     organization = Organization.objects.create(
                         name=validated_data['organization_name'],
@@ -1450,6 +1538,29 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                         email=validated_data.get('organization_email', ''),
                         address=validated_data.get('organization_address', ''),
                         status='active',
+                    )
+                    request = self.context.get('request')
+                    OrganizationAuditEvent.objects.create(
+                        organization=organization,
+                        entity_type='organization',
+                        entity_id=organization.pk,
+                        entity_label=organization.name,
+                        event_type='created',
+                        actor=request.user if request else None,
+                        changes={
+                            field: {'old': None, 'new': value}
+                            for field, value in {
+                                'name': organization.name,
+                                'code': organization.code,
+                                'registration_number': organization.registration_number,
+                                'economy_code': organization.economy_code,
+                                'phone': organization.phone,
+                                'email': organization.email,
+                                'address': organization.address,
+                                'website': organization.website,
+                                'status': organization.status,
+                            }.items()
+                        },
                     )
 
             # ─── ۲. ساخت User ───
@@ -1497,8 +1608,36 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                             'existing_user_id': 'مدیر انتخاب‌شده عضو سازمان دیگری است'
                         })
                     if not user.organization_id:
+                        old_user_audit_state = {
+                            'user_id': user.pk,
+                            'username': user.username,
+                            'full_name': user.full_name or user.username,
+                            'role': user.role,
+                            'account_type': user.account_type,
+                            'organization_id': None,
+                            'branch_id': user.branch_id,
+                            'is_active': user.is_active,
+                            'archived': user.archived_at is not None,
+                        }
                         user.organization = organization
                         user.save(update_fields=['organization'])
+                        OrganizationAuditEvent.objects.create(
+                            organization=organization,
+                            entity_type='organization',
+                            entity_id=organization.pk,
+                            entity_label=organization.name,
+                            event_type='assignment_changed',
+                            actor=self.context.get('request').user if self.context.get('request') else None,
+                            changes={
+                                'user': {
+                                    'old': old_user_audit_state,
+                                    'new': {
+                                        **old_user_audit_state,
+                                        'organization_id': organization.pk,
+                                    },
+                                },
+                            },
+                        )
                         # Tenant reassignment invalidates existing JWT/session scope.
                         UserSession.objects.filter(
                             user=user,
@@ -1533,6 +1672,32 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                     role='main_user' if customer_type == 'organization' else 'personal_user',
                     organization=organization,
                 )
+                if organization:
+                    request = self.context.get('request')
+                    OrganizationAuditEvent.objects.create(
+                        organization=organization,
+                        entity_type='organization',
+                        entity_id=organization.pk,
+                        entity_label=organization.name,
+                        event_type='assignment_changed',
+                        actor=request.user if request else None,
+                        changes={
+                            'user': {
+                                'old': None,
+                                'new': {
+                                    'user_id': user.pk,
+                                    'username': user.username,
+                                    'full_name': user.full_name or user.username,
+                                    'role': user.role,
+                                    'account_type': user.account_type,
+                                    'organization_id': organization.pk,
+                                    'branch_id': user.branch_id,
+                                    'is_active': user.is_active,
+                                    'archived': user.archived_at is not None,
+                                },
+                            },
+                        },
+                    )
 
             # ─── ۳. ساخت Subscription ───
             subscription = Subscription.objects.create(
@@ -1560,6 +1725,23 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                 new_status=subscription.status,
                 notes=subscription.notes,
             )
+            if organization:
+                request = self.context.get('request')
+                OrganizationAuditEvent.objects.create(
+                    organization=organization,
+                    entity_type='contract',
+                    entity_id=subscription.pk,
+                    entity_label=subscription.contract_number,
+                    event_type='contract_created',
+                    actor=request.user if request else None,
+                    reason=subscription.notes,
+                    changes={
+                        'operation_id': operation.pk,
+                        'start_date': subscription.start_date.isoformat(),
+                        'end_date': subscription.end_date.isoformat(),
+                        'price': str(subscription.price),
+                    },
+                )
 
             # ─── ۴. اضافه کردن دستگاه‌ها ───
             for device_data in devices_data:
@@ -1613,6 +1795,25 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                     user=subscription.user,
                     description=f'دستگاه به قرارداد {subscription.contract_number} اضافه شد.',
                 )
+                if organization:
+                    request = self.context.get('request')
+                    OrganizationAuditEvent.objects.create(
+                        organization=organization,
+                        entity_type='device',
+                        entity_id=device.pk,
+                        entity_label=device.imei,
+                        event_type='device_added',
+                        actor=request.user if request else None,
+                        changes={
+                            'operation_id': operation.pk,
+                            'subscription_id': subscription.pk,
+                            'subscription_device_id': subscription.subscription_devices.filter(
+                                device=device, unassigned_at__isnull=True
+                            ).order_by('-pk').values_list('pk', flat=True).first(),
+                            'start_date': device_data['start_date'].isoformat(),
+                            'end_date': device_data['end_date'].isoformat(),
+                        },
+                    )
 
             # ─── ۵. ثبت دریافتی‌های واقعی زمان عقد قرارداد ───
             advance_remaining = subscription.price
@@ -1632,6 +1833,24 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                     allocation_amount=advance_amount,
                 )
                 record_payment_allocation_changes(operation, payment)
+                if organization:
+                    request = self.context.get('request')
+                    OrganizationAuditEvent.objects.create(
+                        organization=organization,
+                        entity_type='payment',
+                        entity_id=payment.pk,
+                        entity_label=f'دریافتی #{payment.pk}',
+                        event_type='payment_received',
+                        actor=request.user if request else None,
+                        changes={
+                            'operation_id': operation.pk,
+                            'amount': str(payment.amount),
+                            'payment_date': payment.received_at.isoformat(),
+                            'allocation_type': 'contract_advance',
+                            'allocated_amount': str(advance_amount),
+                            'unallocated_amount': str(max(payment.amount - advance_amount, 0)),
+                        },
+                    )
                 advance_remaining -= advance_amount
 
             # ─── ۶. ساخت نسخه اول برنامه اقساط ───

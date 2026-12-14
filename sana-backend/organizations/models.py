@@ -14,6 +14,19 @@ class ArchiveOnlyQuerySet(models.QuerySet):
         )
 
 
+class ImmutableFinancialQuerySet(ArchiveOnlyQuerySet):
+    def update(self, **kwargs):
+        raise ValidationError('سوابق مالی غیرقابل بازنویسی هستند.')
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValidationError('سوابق مالی غیرقابل بازنویسی هستند.')
+
+    def bulk_create(self, objs, *args, **kwargs):
+        raise ValidationError(
+            'ثبت گروهی سوابق مالی مجاز نیست؛ از مسیرهای اعتبارسنجی‌شده ثبت استفاده کنید.'
+        )
+
+
 class ArchiveOnlyModel(models.Model):
     objects = ArchiveOnlyQuerySet.as_manager()
 
@@ -31,7 +44,6 @@ class Organization(ArchiveOnlyModel):
 
     STATUS_CHOICES = [
         ('active', 'فعال'),
-        ('inactive', 'غیرفعال'),
         ('suspended', 'تعلیق‌شده'),
         ('archived', 'بایگانی‌شده'),
     ]
@@ -63,6 +75,16 @@ class Organization(ArchiveOnlyModel):
         verbose_name = 'سازمان'
         verbose_name_plural = 'سازمان‌ها'
         ordering = ['name']
+
+    def save(self, *args, **kwargs):
+        # Normalize legacy database values on the next ordinary model write;
+        # no migration or bulk data rewrite is required.
+        if self.status == 'inactive':
+            self.status = 'suspended'
+            update_fields = kwargs.get('update_fields')
+            if update_fields is not None:
+                kwargs['update_fields'] = set(update_fields) | {'status'}
+        super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
         raise ValidationError(
@@ -119,6 +141,112 @@ class Branch(ArchiveOnlyModel):
 
     def __str__(self):
         return f'{self.organization.name} — {self.name}'
+
+
+class ImmutableAuditQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError('تاریخچه وقایع غیرقابل بازنویسی است.')
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValidationError('تاریخچه وقایع غیرقابل بازنویسی است.')
+
+    def bulk_create(self, objs, *args, **kwargs):
+        raise ValidationError('ثبت گروهی وقایع تاریخچه مجاز نیست.')
+
+    def delete(self):
+        raise ValidationError('تاریخچه وقایع غیرقابل حذف است.')
+
+
+class OrganizationAuditEvent(models.Model):
+    """Append-only audit trail for organization and branch lifecycle changes."""
+
+    ENTITY_CHOICES = [
+        ('organization', 'شرکت'),
+        ('branch', 'شعبه'),
+        ('contract', 'قرارداد'),
+        ('payment', 'پرداخت'),
+        ('device', 'دستگاه'),
+        ('user', 'کاربر'),
+    ]
+    EVENT_CHOICES = [
+        ('created', 'ایجاد'),
+        ('updated', 'ویرایش'),
+        ('suspended', 'تعلیق'),
+        ('activated', 'فعال‌سازی'),
+        ('status_changed', 'تغییر وضعیت'),
+        ('archived', 'بایگانی'),
+        ('restored', 'بازیابی'),
+        ('assignment_changed', 'تغییر انتساب کاربر'),
+        ('contract_created', 'ایجاد قرارداد'),
+        ('contract_renewed', 'تمدید قرارداد'),
+        ('contract_modified', 'ویرایش قرارداد'),
+        ('contract_suspended', 'تعلیق قرارداد'),
+        ('contract_activated', 'فعال‌سازی قرارداد'),
+        ('contract_cancelled', 'لغو قرارداد'),
+        ('device_added', 'افزودن دستگاه'),
+        ('device_removed', 'خروج دستگاه'),
+        ('payment_received', 'ثبت پرداخت'),
+        ('payment_allocated', 'تخصیص پرداخت'),
+        ('payment_reversal', 'برگشت پرداخت'),
+    ]
+
+    objects = ImmutableAuditQuerySet.as_manager()
+
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.PROTECT,
+        related_name='audit_events',
+        verbose_name='شرکت',
+    )
+    branch = models.ForeignKey(
+        Branch,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='audit_events',
+        verbose_name='شعبه',
+    )
+    entity_type = models.CharField(max_length=20, choices=ENTITY_CHOICES)
+    entity_id = models.PositiveBigIntegerField()
+    entity_label = models.CharField(max_length=255, blank=True)
+    event_type = models.CharField(max_length=30, choices=EVENT_CHOICES)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='organization_audit_events',
+        verbose_name='انجام‌دهنده',
+    )
+    reason = models.TextField(blank=True, verbose_name='دلیل')
+    changes = models.JSONField(default=dict, blank=True, verbose_name='تغییرات')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='زمان ثبت')
+
+    class Meta:
+        verbose_name = 'رویداد تاریخچه شرکت و شعبه'
+        verbose_name_plural = 'تاریخچه شرکت‌ها و شعب'
+        ordering = ['-created_at', '-pk']
+        indexes = [
+            models.Index(
+                fields=['organization', '-created_at'],
+                name='org_audit_org_created_idx',
+            ),
+            models.Index(
+                fields=['branch', '-created_at'],
+                name='org_audit_branch_created_idx',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('رویداد تاریخچه غیرقابل بازنویسی است.')
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError('رویداد تاریخچه غیرقابل حذف است.')
+
+    def __str__(self):
+        return f'{self.entity_label or self.entity_id} — {self.get_event_type_display()}'
 
 
 class Subscription(ArchiveOnlyModel):
@@ -317,7 +445,7 @@ class SubscriptionOperation(ArchiveOnlyModel):
 
     OPERATION_TYPE_CHOICES = [
         ('create', 'ایجاد قرارداد'), ('renew', 'تمدید'), ('modify', 'ویرایش'),
-        ('payment', 'پرداخت'), ('add_device', 'افزودن دستگاه'),
+        ('payment', 'پرداخت'), ('payment_reversal', 'برگشت پرداخت'), ('add_device', 'افزودن دستگاه'),
         ('remove_device', 'حذف دستگاه'), ('suspend', 'تعلیق'),
         ('activate', 'فعال‌سازی'), ('cancel', 'لغو'),
     ]
@@ -499,6 +627,10 @@ class SubscriptionDevice(ArchiveOnlyModel):
 class SubscriptionPayment(ArchiveOnlyModel):
     """تاریخچه پرداخت‌های قرارداد"""
 
+    # A receipt is an immutable financial fact. Corrections must be represented
+    # by a separate reversal record, never by rewriting the original receipt.
+    objects = ImmutableFinancialQuerySet.as_manager()
+
     subscription = models.ForeignKey(
         Subscription,
         on_delete=models.PROTECT,
@@ -529,6 +661,11 @@ class SubscriptionPayment(ArchiveOnlyModel):
                 name='org_payment_amount_positive',
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('پرداخت ثبت‌شده غیرقابل بازنویسی است؛ برای اصلاح از برگشت پرداخت استفاده کنید.')
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f'{self.subscription.contract_number} — {self.amount}'
@@ -644,6 +781,8 @@ class SubscriptionInstallment(ArchiveOnlyModel):
 class SubscriptionPaymentAllocation(ArchiveOnlyModel):
     """Immutable application of a real receipt to a contract advance or installment."""
 
+    objects = ImmutableFinancialQuerySet.as_manager()
+
     ALLOCATION_CHOICES = [
         ('installment', 'قسط'),
         ('contract_advance', 'پیش‌پرداخت قرارداد'),
@@ -678,6 +817,131 @@ class SubscriptionPaymentAllocation(ArchiveOnlyModel):
             ),
         ]
 
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('تخصیص ثبت‌شده غیرقابل بازنویسی است.')
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f'{self.payment_id} — {self.amount}'
+
+class SubscriptionPaymentReversal(ArchiveOnlyModel):
+    """Immutable partial or full reversal of a received payment."""
+
+    objects = ImmutableFinancialQuerySet.as_manager()
+
+    payment = models.ForeignKey(
+        SubscriptionPayment,
+        on_delete=models.PROTECT,
+        related_name='reversals',
+        verbose_name='پرداخت اصلی',
+    )
+    operation = models.ForeignKey(
+        SubscriptionOperation,
+        on_delete=models.PROTECT,
+        related_name='payment_reversals',
+        verbose_name='عملیات مالی',
+    )
+    amount = models.DecimalField(
+        max_digits=15, decimal_places=0,
+        verbose_name='مبلغ برگشت (ریال)',
+    )
+    reason = models.TextField(verbose_name='دلیل برگشت')
+    performed_by = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.PROTECT,
+        related_name='payment_reversals',
+        verbose_name='انجام‌دهنده',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'برگشت پرداخت'
+        verbose_name_plural = 'برگشت‌های پرداخت'
+        ordering = ['-created_at', '-pk']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0),
+                name='org_payment_reversal_amount_positive',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('سابقه برگشت پرداخت غیرقابل بازنویسی است.')
+        with transaction.atomic():
+            payment = SubscriptionPayment.objects.select_for_update().get(pk=self.payment_id)
+            if self.operation.subscription_id != payment.subscription_id:
+                raise ValidationError('عملیات برگشت باید متعلق به قرارداد پرداخت اصلی باشد.')
+            already_reversed = SubscriptionPaymentReversal.objects.filter(
+                payment_id=payment.pk,
+            ).aggregate(total=models.Sum('amount'))['total'] or 0
+            if self.amount <= 0 or self.amount > payment.amount - already_reversed:
+                raise ValidationError('مبلغ برگشت از مانده برگشت‌نخورده پرداخت بیشتر است.')
+            super().save(*args, **kwargs)
+
+
+class SubscriptionPaymentReversalAllocation(ArchiveOnlyModel):
+    """Immutable link between a reversal and the original receipt allocation it undoes."""
+
+    objects = ImmutableFinancialQuerySet.as_manager()
+
+    reversal = models.ForeignKey(
+        SubscriptionPaymentReversal,
+        on_delete=models.PROTECT,
+        related_name='allocation_reversals',
+        verbose_name='برگشت پرداخت',
+    )
+    allocation = models.ForeignKey(
+        SubscriptionPaymentAllocation,
+        on_delete=models.PROTECT,
+        related_name='reversal_rows',
+        verbose_name='تخصیص اصلی',
+    )
+    amount = models.DecimalField(
+        max_digits=15, decimal_places=0,
+        verbose_name='مبلغ برگشت تخصیص (ریال)',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'برگشت تخصیص پرداخت'
+        verbose_name_plural = 'برگشت تخصیص‌های پرداخت'
+        ordering = ['created_at', 'pk']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0),
+                name='org_payment_reversal_allocation_positive',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('سابقه برگشت تخصیص غیرقابل بازنویسی است.')
+        with transaction.atomic():
+            payment_id = SubscriptionPaymentReversal.objects.filter(
+                pk=self.reversal_id
+            ).values_list('payment_id', flat=True).get()
+            payment = SubscriptionPayment.objects.select_for_update().get(pk=payment_id)
+            reversal = SubscriptionPaymentReversal.objects.select_for_update().get(
+                pk=self.reversal_id
+            )
+            allocation = SubscriptionPaymentAllocation.objects.select_for_update().get(
+                pk=self.allocation_id
+            )
+            if allocation.payment_id != payment.pk:
+                raise ValidationError('تخصیص برگشتی باید متعلق به همان پرداخت باشد.')
+            already_on_reversal = SubscriptionPaymentReversalAllocation.objects.filter(
+                reversal_id=reversal.pk,
+            ).aggregate(total=models.Sum('amount'))['total'] or 0
+            already_on_allocation = SubscriptionPaymentReversalAllocation.objects.filter(
+                allocation_id=allocation.pk,
+            ).aggregate(total=models.Sum('amount'))['total'] or 0
+            if (
+                self.amount <= 0
+                or self.amount > reversal.amount - already_on_reversal
+                or self.amount > allocation.amount - already_on_allocation
+            ):
+                raise ValidationError('مبلغ برگشت تخصیص از مانده مجاز بیشتر است.')
+            super().save(*args, **kwargs)
 

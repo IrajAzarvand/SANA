@@ -7,7 +7,7 @@ from unittest.mock import patch
 from accounts.models import User, UserSession
 from fleet.models import Device, Vehicle, Driver, VehicleType, DeviceCustomerAccessPeriod, DeviceOperation, DeviceLifecycleEvent
 from organizations.models import (
-    ArchiveOnlyModel, Branch, Organization, Subscription, SubscriptionDevice, SubscriptionPayment, SubscriptionOperation,
+    ArchiveOnlyModel, Branch, Organization, OrganizationAuditEvent, Subscription, SubscriptionDevice, SubscriptionPayment, SubscriptionOperation,
     SubscriptionOperationChange, SubscriptionInstallmentPlan, SubscriptionInstallment,
     SubscriptionPaymentAllocation,
 )
@@ -60,6 +60,20 @@ class SubscriptionWizardExistingUserTests(TestCase):
         }
         payload.update(overrides)
         return payload
+
+    def test_wizard_rejects_non_finite_custom_installment_amount(self):
+        payload = self._payload(
+            installment_plan={
+                'installment_count': 1,
+                'interval_months': 1,
+                'calculation_mode': 'custom',
+                'custom_amounts': ['NaN'],
+            }
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('installment_plan', serializer.errors)
 
     @patch('organizations.serializers.record_device_lifecycle_event')
     def test_existing_user_profile_is_unchanged_when_creating_contract(self, _record_event):
@@ -276,6 +290,115 @@ class SubscriptionWizardOrganizationSelectionTests(TestCase):
         }
         payload.update(overrides)
         return payload
+
+    def test_wizard_records_contract_creation_in_organization_audit_history(self):
+        serializer = SubscriptionWizardSerializer(
+            data=self._payload(payments=[]),
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        subscription = serializer.save()
+
+        event = OrganizationAuditEvent.objects.get(
+            organization=self.organization,
+            entity_type='contract',
+            entity_id=subscription.pk,
+            event_type='contract_created',
+        )
+        self.assertEqual(event.entity_label, subscription.contract_number)
+        self.assertEqual(event.changes['price'], str(subscription.price))
+        self.assertEqual(event.changes['start_date'], subscription.start_date.isoformat())
+
+    def test_new_organization_rejects_duplicate_code_before_database_write(self):
+        payload = self._payload(
+            organization_id=None,
+            organization_name='سازمان جدید با کد تکراری',
+            organization_code=self.organization.code,
+            existing_user_id=None,
+            username='duplicate-org-code-manager',
+            password='Strong-Password-123',
+            contract_number='ORG-TEST-DUPLICATE-CODE',
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('organization_code', serializer.errors)
+        self.assertEqual(Organization.objects.count(), 1)
+
+    def test_new_organization_code_respects_database_length_limit(self):
+        payload = self._payload(
+            organization_id=None,
+            organization_name='سازمان با کد طولانی',
+            organization_code='X' * 51,
+            existing_user_id=None,
+            username='long-org-code-manager',
+            password='Strong-Password-123',
+            contract_number='ORG-TEST-LONG-CODE',
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('organization_code', serializer.errors)
+        self.assertEqual(Organization.objects.count(), 1)
+
+    def test_generated_organization_code_is_bounded_for_long_username(self):
+        username = 'long-user-' + ('x' * 140)
+        payload = self._payload(
+            organization_id=None,
+            organization_name='سازمان با نام کاربری طولانی',
+            organization_code='',
+            existing_user_id=None,
+            username=username,
+            password='Strong-Password-123',
+            contract_number='ORG-TEST-GENERATED-LONG-CODE',
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        subscription = serializer.save()
+
+        self.assertEqual(subscription.organization.code[:4], 'ORG-')
+        self.assertLessEqual(len(subscription.organization.code), 50)
+
+    def test_contract_number_respects_database_length_limit(self):
+        payload = self._payload(contract_number='C' * 51)
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('contract_number', serializer.errors)
+
+    def test_zero_existing_user_id_is_rejected(self):
+        payload = self._payload(existing_user_id=0)
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('existing_user_id', serializer.errors)
+
+    def test_zero_organization_id_is_rejected(self):
+        payload = self._payload(organization_id=0)
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('organization_id', serializer.errors)
+
+    def test_zero_device_id_is_rejected(self):
+        payload = self._payload(
+            devices=[{
+                'device_id': 0,
+                'start_date': '2026-11-07',
+                'end_date': '2027-11-07',
+            }]
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('devices', serializer.errors)
+
+    def test_installment_plan_must_be_an_object(self):
+        payload = self._payload(installment_plan=['not', 'an', 'object'])
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('installment_plan', serializer.errors)
 
     def test_existing_organization_profile_is_unchanged_when_creating_contract(self):
         serializer = SubscriptionWizardSerializer(data=self._payload())
@@ -657,6 +780,30 @@ class SubscriptionInstallmentLedgerTests(TestCase):
             self._plan(
                 calculation_mode='custom',
                 custom_amounts=[20, 30, 49],
+            )
+
+    def test_installment_plan_rejects_non_finite_scheduled_amount(self):
+        with self.assertRaises(ValidationError):
+            self._plan(scheduled_amount='NaN')
+
+    def test_custom_installments_reject_non_finite_amounts(self):
+        with self.assertRaises(ValidationError):
+            self._plan(
+                calculation_mode='custom',
+                custom_amounts=['NaN', 30, 70],
+            )
+
+    def test_plan_revision_rejects_non_finite_contract_price(self):
+        self._plan()
+        with self.assertRaises(ValidationError):
+            revise_installment_plan(
+                self.subscription,
+                {
+                    'contract_price': 'NaN',
+                    'installment_count': 3,
+                    'interval_months': 1,
+                    'calculation_mode': 'equal',
+                },
             )
 
     def test_automatic_allocation_pays_oldest_due_installments_first(self):
@@ -1816,7 +1963,7 @@ class SubscriptionPaymentMutationValidationTests(TestCase):
             description='Original receipt',
         )
 
-    def test_valid_payment_edit_is_saved_and_audited(self):
+    def test_recorded_payment_cannot_be_rewritten_even_when_unallocated(self):
         response = self.client.post(
             f'/api/subscriptions/{self.subscription.pk}/modify/',
             {
@@ -1831,15 +1978,11 @@ class SubscriptionPaymentMutationValidationTests(TestCase):
             },
             format='json',
         )
-        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.status_code, 400, response.data)
         self.payment.refresh_from_db()
-        self.assertEqual(self.payment.amount, 600)
-        self.assertEqual(self.payment.description, 'Updated receipt')
-        operation = self.subscription.operations.get(operation_type='modify')
-        self.assertEqual(
-            set(operation.changes.values_list('field_name', flat=True)),
-            {'amount', 'description'},
-        )
+        self.assertEqual(self.payment.amount, 500)
+        self.assertEqual(self.payment.description, 'Original receipt')
+        self.assertEqual(self.subscription.operations.count(), 0)
 
     def test_payment_edit_rejects_non_positive_amount_without_partial_write(self):
         response = self.client.post(
@@ -3101,7 +3244,7 @@ class SubscriptionRenewalAssociationSnapshotTests(TestCase):
         self.assertEqual(snapshot[0]['as_of'], self.original_end_date.isoformat())
 
 
-    def test_explicitly_expired_contract_becomes_active_on_renewal_and_records_statuses(self):
+    def test_explicitly_expired_contract_stays_expired_after_renewal(self):
         self.subscription.status = 'expired'
         self.subscription.save(update_fields=['status'])
 
@@ -3115,10 +3258,49 @@ class SubscriptionRenewalAssociationSnapshotTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.subscription.refresh_from_db()
         operation = self.subscription.operations.get(operation_type='renew')
-        self.assertEqual(self.subscription.status, 'active')
-        self.assertEqual(self.subscription.computed_status, 'active')
+        self.assertEqual(self.subscription.status, 'expired')
+        self.assertEqual(self.subscription.computed_status, 'expired')
         self.assertEqual(operation.old_status, 'expired')
-        self.assertEqual(operation.new_status, 'active')
+        self.assertEqual(operation.new_status, 'expired')
+
+    def test_effectively_expired_contract_stays_expired_after_renewal(self):
+        self.subscription.status = 'active'
+        self.subscription.end_date = timezone.localdate() - timedelta(days=1)
+        self.subscription.save(update_fields=['status', 'end_date'])
+
+        new_end_date = timezone.localdate() + timedelta(days=90)
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/renew/',
+            {'new_end_date': new_end_date.isoformat()},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.subscription.refresh_from_db()
+        operation = self.subscription.operations.get(operation_type='renew')
+        self.assertEqual(self.subscription.status, 'expired')
+        self.assertEqual(self.subscription.computed_status, 'expired')
+        self.assertEqual(operation.old_status, 'expired')
+        self.assertEqual(operation.new_status, 'expired')
+
+    def test_suspended_contract_stays_suspended_after_renewal(self):
+        self.subscription.status = 'suspended'
+        self.subscription.save(update_fields=['status'])
+
+        new_end_date = timezone.localdate() + timedelta(days=90)
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/renew/',
+            {'new_end_date': new_end_date.isoformat()},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.subscription.refresh_from_db()
+        operation = self.subscription.operations.get(operation_type='renew')
+        self.assertEqual(self.subscription.status, 'suspended')
+        self.assertEqual(self.subscription.computed_status, 'suspended')
+        self.assertEqual(operation.old_status, 'suspended')
+        self.assertEqual(operation.new_status, 'suspended')
 
     def test_company_manager_can_view_expiry_snapshot_after_device_access_ends(self):
         from types import SimpleNamespace
@@ -3188,6 +3370,73 @@ class SubscriptionActivationLifecycleTests(TestCase):
             end_date=self.today + timedelta(days=end_offset),
             status=status,
         )
+
+    def test_suspended_contract_cannot_receive_new_devices_through_modify(self):
+        contract = self.make_contract('SUSPENDED-DEVICE-BLOCKED', 'suspended')
+        device = Device.objects.create(imei='888888888888883')
+
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/modify/',
+            {
+                'add_devices': [{
+                    'device_id': device.pk,
+                    'start_date': contract.start_date.isoformat(),
+                    'end_date': contract.end_date.isoformat(),
+                }],
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertFalse(contract.subscription_devices.exists())
+        self.assertFalse(contract.operations.exists())
+
+    def test_expired_contract_cannot_be_modified_outside_renewal(self):
+        contract = self.make_contract('EXPIRED-MODIFY-BLOCKED', 'expired', end_offset=-1)
+        original_notes = contract.notes
+
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/modify/',
+            {'contract_changes': {'notes': 'تغییر غیرمجاز پس از انقضا'}},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 409, response.data)
+        contract.refresh_from_db()
+        self.assertEqual(contract.notes, original_notes)
+        self.assertFalse(contract.operations.exists())
+
+    def test_expired_contract_device_assignment_cannot_be_added_or_released(self):
+        contract = self.make_contract('EXPIRED-DEVICE-BLOCKED', 'expired', end_offset=-1)
+        device = Device.objects.create(imei='888888888888881')
+        link = SubscriptionDevice.objects.create(
+            subscription=contract,
+            device=device,
+            start_date=contract.start_date,
+            end_date=contract.end_date,
+        )
+
+        add_response = self.client.post(
+            '/api/subscription-devices/',
+            {
+                'subscription': contract.pk,
+                'device': Device.objects.create(imei='888888888888882').pk,
+                'start_date': contract.start_date.isoformat(),
+                'end_date': contract.end_date.isoformat(),
+            },
+            format='json',
+        )
+        release_response = self.client.post(
+            f'/api/subscription-devices/{link.pk}/release/',
+            {},
+            format='json',
+        )
+
+        self.assertEqual(add_response.status_code, 409, add_response.data)
+        self.assertEqual(release_response.status_code, 409, release_response.data)
+        link.refresh_from_db()
+        self.assertIsNone(link.unassigned_at)
+        self.assertFalse(contract.operations.exists())
 
     def test_cancelled_contract_cannot_be_reactivated(self):
         contract = self.make_contract('ACTIVATE-CANCELLED', 'cancelled')
@@ -4101,17 +4350,17 @@ class OrganizationStatusManagementTests(TestCase):
         )
         self.client = APIClient()
 
-    def test_site_admin_can_set_organization_inactive_and_active(self):
+    def test_site_admin_can_suspend_and_activate_organization(self):
         self.client.force_authenticate(user=self.site_admin)
 
-        inactive_response = self.client.patch(
+        suspended_response = self.client.patch(
             f'/api/organizations/{self.organization.pk}/',
-            {'status': 'inactive'},
+            {'status': 'suspended'},
             format='json',
         )
-        self.assertEqual(inactive_response.status_code, 200, inactive_response.data)
+        self.assertEqual(suspended_response.status_code, 200, suspended_response.data)
         self.organization.refresh_from_db()
-        self.assertEqual(self.organization.status, 'inactive')
+        self.assertEqual(self.organization.status, 'suspended')
 
         active_response = self.client.patch(
             f'/api/organizations/{self.organization.pk}/',
@@ -4127,7 +4376,7 @@ class OrganizationStatusManagementTests(TestCase):
 
         response = self.client.patch(
             f'/api/organizations/{self.organization.pk}/',
-            {'status': 'inactive'},
+            {'status': 'suspended'},
             format='json',
         )
 
@@ -4521,6 +4770,26 @@ class BranchSettingsApiTests(TestCase):
             self.other_organization.pk,
         )
 
+    def test_site_admin_cannot_create_branch_under_archived_organization(self):
+        self.other_organization.status = 'archived'
+        self.other_organization.save(update_fields=['status'])
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.post(
+            '/api/branches/',
+            {
+                'organization': self.other_organization.pk,
+                'name': 'Branch Under Archived Company',
+                'code': 'ARCHIVED-PARENT-BRANCH',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(
+            Branch.objects.filter(code='ARCHIVED-PARENT-BRANCH').exists()
+        )
+
     def test_branch_list_and_detail_return_real_active_manager_name(self):
         expected_name = self.branch_manager.full_name
         self.client.force_authenticate(user=self.company_manager)
@@ -4611,6 +4880,22 @@ class ArchiveOnlyCompanyAndBranchDeletionTests(TestCase):
         self.assertEqual(archive_response.status_code, 200, archive_response.data)
         self.organization.refresh_from_db()
         self.assertEqual(self.organization.status, 'archived')
+
+    def test_archived_company_is_read_only_until_restored(self):
+        archived = self.client.post(
+            f'/api/organizations/{self.organization.pk}/archive/'
+        )
+        self.assertEqual(archived.status_code, 200, archived.data)
+
+        response = self.client.patch(
+            f'/api/organizations/{self.organization.pk}/',
+            {'name': 'Should Not Change'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.name, 'Archive Only Organization')
 
     def test_company_and_branch_model_and_queryset_hard_delete_are_blocked(self):
         with self.assertRaises(DjangoValidationError):

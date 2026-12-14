@@ -30,6 +30,10 @@ export default function Companies() {
   const [detailUsers, setDetailUsers] = useState([]);
   const [detailVehicles, setDetailVehicles] = useState([]);
   const [detailDevices, setDetailDevices] = useState([]);
+  const [detailHistory, setDetailHistory] = useState([]);
+  const [detailHistoryLoading, setDetailHistoryLoading] = useState(false);
+  const [detailHistoryError, setDetailHistoryError] = useState(null);
+  const [detailHistoryNextPage, setDetailHistoryNextPage] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailOrganizationError, setDetailOrganizationError] = useState(null);
   const [detailSectionLoading, setDetailSectionLoading] = useState({});
@@ -200,6 +204,27 @@ export default function Companies() {
     loadOrganizationCore(org, requestId);
   };
 
+  const loadOrganizationHistory = async (org, requestId, append = false) => {
+    if (append && !detailHistoryNextPage) return;
+    setDetailHistoryLoading(true);
+    setDetailHistoryError(null);
+    try {
+      const page = append ? detailHistoryNextPage : 1;
+      const result = await organizationsAPI.history(org.id, page);
+      if (requestId !== detailRequestIdRef.current) return;
+      const events = Array.isArray(result) ? result : result?.results || [];
+      setDetailHistory((current) => append ? [...current, ...events] : events);
+      const nextPageMatch = typeof result?.next === 'string' ? result.next.match(/[?&]page=(\d+)/) : null;
+      setDetailHistoryNextPage(nextPageMatch ? Number(nextPageMatch[1]) : null);
+    } catch (err) {
+      if (requestId !== detailRequestIdRef.current) return;
+      console.error('Error loading organization audit history:', err);
+      setDetailHistoryError('دریافت تاریخچه فعالیت‌های شرکت ناموفق بود.');
+    } finally {
+      if (requestId === detailRequestIdRef.current) setDetailHistoryLoading(false);
+    }
+  };
+
   const handleViewOrganization = (org) => {
     setBranchFormOpen(false);
     setBranchForm({ name: '', code: '', phone: '', address: '' });
@@ -214,7 +239,10 @@ export default function Companies() {
     setDetailUsers([]);
     setDetailVehicles([]);
     setDetailDevices([]);
+    setDetailHistory([]);
+    setDetailHistoryNextPage(null);
     loadOrganizationCore(org, requestId);
+    loadOrganizationHistory(org, requestId);
     Object.keys(organizationSectionLoaders).forEach((section) => {
       loadOrganizationSection(org, section, requestId);
     });
@@ -237,6 +265,7 @@ export default function Companies() {
       await Promise.all([
         loadOrganizationCore(detailOrganization, requestId),
         loadOrganizationSection(detailOrganization, 'branches', requestId),
+        loadOrganizationHistory(detailOrganization, requestId),
         refetch(),
       ]);
     } catch (err) {
@@ -256,6 +285,10 @@ export default function Companies() {
     setDetailLoading(false);
     setDetailSectionLoading({});
     setDetailErrors({});
+    setDetailHistory([]);
+    setDetailHistoryNextPage(null);
+    setDetailHistoryError(null);
+    setDetailHistoryLoading(false);
   };
 
   const renderSectionFallback = (section) => {
@@ -423,7 +456,7 @@ export default function Companies() {
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border-base pt-3 text-xs">
                   <div><div className="text-text-muted">تلفن</div><div className="mt-1 font-mono text-text-primary">{c.phone || '—'}</div></div>
-                  <div><div className="text-text-muted">وضعیت</div><div className="mt-1"><Badge variant={c.status === 'active' ? 'success' : 'muted'}>{c.status === 'active' ? 'فعال' : c.status === 'archived' ? 'بایگانی‌شده' : c.status === 'suspended' ? 'تعلیق‌شده' : 'غیرفعال'}</Badge></div></div>
+                  <div><div className="text-text-muted">وضعیت</div><div className="mt-1"><Badge variant={c.status === 'active' ? 'success' : 'muted'}>{c.status === 'active' ? 'فعال' : c.status === 'archived' ? 'بایگانی‌شده' : c.status === 'suspended' ? 'تعلیق‌شده' : 'وضعیت نامشخص'}</Badge></div></div>
                   <div className="col-span-2"><div className="text-text-muted">منابع</div><div className="mt-1 flex flex-wrap gap-3 text-text-secondary"><span>🏢 {c.branches_count || 0} شعبه</span><span>🚗 {c.vehicles_count || 0} خودرو</span><span>📡 {c.devices_count || 0} دستگاه</span></div></div>
                 </div>
               </article>
@@ -464,7 +497,7 @@ export default function Companies() {
                     </td>
                     <td className="py-3 px-4">
                       <Badge variant={c.status === 'active' ? 'success' : 'muted'}>
-                        {c.status === 'active' ? 'فعال' : c.status === 'archived' ? 'بایگانی‌شده' : c.status === 'suspended' ? 'تعلیق‌شده' : 'غیرفعال'}
+                        {c.status === 'active' ? 'فعال' : c.status === 'archived' ? 'بایگانی‌شده' : c.status === 'suspended' ? 'تعلیق‌شده' : 'وضعیت نامشخص'}
                       </Badge>
                     </td>
                     <td className="py-3 px-2">
@@ -502,9 +535,43 @@ export default function Companies() {
                 ['تلفن', detailOrganization.phone],
                 ['ایمیل', detailOrganization.email],
                 ['وب‌سایت', detailOrganization.website],
-                ['وضعیت', detailOrganization.status === 'active' ? 'فعال' : detailOrganization.status === 'archived' ? 'بایگانی‌شده' : detailOrganization.status === 'suspended' ? 'تعلیق‌شده' : 'غیرفعال'],
+                ['وضعیت', detailOrganization.status === 'active' ? 'فعال' : detailOrganization.status === 'archived' ? 'بایگانی‌شده' : detailOrganization.status === 'suspended' ? 'تعلیق‌شده' : 'وضعیت نامشخص'],
                 ['آدرس', detailOrganization.address],
               ].map(([label, value]) => <div key={label} className="rounded-lg border border-border-base p-3"><div className="text-xs text-text-muted">{label}</div><div className="mt-1 text-text-primary break-words">{value || '—'}</div></div>)}
+            </div>
+            <div className="rounded-lg border border-border-base p-3">
+              <div className="flex items-center justify-between gap-3">
+                <h4 className="font-medium">تاریخچه فعالیت‌های شرکت و شعب</h4>
+                <Button size="sm" variant="secondary" disabled={detailHistoryLoading} onClick={() => loadOrganizationHistory(detailOrganization, detailRequestIdRef.current)}>بروزرسانی</Button>
+              </div>
+              {detailHistoryLoading && <p className="mt-3 text-text-muted">در حال دریافت تاریخچه...</p>}
+              {detailHistoryError && <p role="alert" className="mt-3 text-danger">{detailHistoryError}</p>}
+              {!detailHistoryLoading && !detailHistoryError && detailHistory.length === 0 && <p className="mt-3 text-text-muted">هنوز رویدادی ثبت نشده است.</p>}
+              <ol className="mt-3 space-y-3">
+                {detailHistory.map((event) => (
+                  <li key={event.id} className="border-r-2 border-border-base pr-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong>{event.event_type_label || event.event_type} — {event.entity_label}</strong>
+                      <time className="text-xs text-text-muted" dateTime={event.created_at}>{new Date(event.created_at).toLocaleString('fa-IR')}</time>
+                    </div>
+                    <p className="mt-1 text-xs text-text-muted">{({ organization: 'شرکت', branch: 'شعبه', contract: 'قرارداد', payment: 'پرداخت', device: 'دستگاه', user: 'کاربر' })[event.entity_type] || 'رویداد'} · انجام‌دهنده: {event.actor_name || '—'}</p>
+                    {event.reason && <p className="mt-1 text-sm text-text-secondary">دلیل: {event.reason}</p>}
+                    {event.changes && Object.keys(event.changes).length > 0 && (
+                      <details className="mt-2 text-xs">
+                        <summary className="cursor-pointer text-text-secondary">مشاهده جزئیات تغییرات</summary>
+                        <pre className="mt-2 overflow-x-auto rounded bg-bg-base p-2 text-text-muted" dir="ltr">{JSON.stringify(event.changes, null, 2)}</pre>
+                      </details>
+                    )}
+                  </li>
+                ))}
+              </ol>
+              {detailHistoryNextPage && (
+                <div className="mt-3 flex justify-center">
+                  <Button size="sm" variant="secondary" disabled={detailHistoryLoading} onClick={() => loadOrganizationHistory(detailOrganization, detailRequestIdRef.current, true)}>
+                    {detailHistoryLoading ? 'در حال دریافت...' : 'نمایش رویدادهای قدیمی‌تر'}
+                  </Button>
+                </div>
+              )}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
               {[['شعبه', detailOrganization.branches_count], ['کاربر', detailOrganization.users_count], ['قرارداد', detailOrganization.subscriptions_count], ['خودرو', detailOrganization.vehicles_count], ['دستگاه', detailOrganization.devices_count], ['راننده', detailOrganization.drivers_count], ['نوع خودرو', detailOrganization.vehicle_types_count]].map(([label, count]) => <div key={label} className="rounded-lg bg-bg-base border border-border-base p-3 text-center"><div className="text-text-muted text-xs">{label}</div><div className="mt-1 font-semibold text-text-primary">{count ?? 0}</div></div>)}
@@ -662,7 +729,6 @@ export default function Companies() {
                   className="w-full rounded-field border border-border-base bg-bg-base px-3 py-2 text-sm text-text-primary"
                 >
                   <option value="active">فعال</option>
-                  <option value="inactive">غیرفعال</option>
                   <option value="suspended">تعلیق‌شده</option>
                 </select>
               </div>

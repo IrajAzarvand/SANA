@@ -87,14 +87,21 @@ class CompanyManagerContractFinanceReadTests(TestCase):
             },
             created_by=self.manager,
         )
-        payment = SubscriptionPayment.objects.create(
+        payment_operation = SubscriptionOperation.objects.create(
+            subscription=self.contract,
+            operation_type="payment",
+            performed_by=self.manager,
+            notes="Finance history visibility fixture",
+        )
+        self.payment = SubscriptionPayment.objects.create(
             subscription=self.contract,
             amount=200,
             received_at=today,
             description="Tenant finance visibility receipt",
+            operation=payment_operation,
         )
         allocate_payment(
-            payment,
+            self.payment,
             mode="manual",
             allocations=[{
                 "installment_id": first_plan.installments.get(number=1).pk,
@@ -111,14 +118,6 @@ class CompanyManagerContractFinanceReadTests(TestCase):
             },
             created_by=self.manager,
         )
-        payment_operation = SubscriptionOperation.objects.create(
-            subscription=self.contract,
-            operation_type="payment",
-            performed_by=self.manager,
-            notes="Finance history visibility fixture",
-        )
-        payment.operation = payment_operation
-        payment.save(update_fields=["operation"])
         SubscriptionOperationChange.objects.create(
             operation=payment_operation,
             entity_type="SubscriptionPayment",
@@ -179,3 +178,72 @@ class CompanyManagerContractFinanceReadTests(TestCase):
         response = self.client.get(f"/api/subscriptions/{self.contract.pk}/")
 
         self.assertEqual(response.status_code, 404)
+
+    def test_company_manager_can_read_payments_but_cannot_mutate_finance(self):
+        self.client.force_authenticate(user=self.manager)
+
+        readable = self.client.get(
+            f"/api/subscription-payments/{self.payment.pk}/"
+        )
+        self.assertEqual(readable.status_code, 200, readable.data)
+        self.assertEqual(readable.data["id"], self.payment.pk)
+
+        today = timezone.localdate().isoformat()
+        attempts = (
+            self.client.post(
+                "/api/subscription-payments/",
+                {
+                    "subscription": self.foreign_contract.pk,
+                    "amount": "25",
+                    "payment_date": today,
+                },
+                format="json",
+            ),
+            self.client.post(
+                f"/api/subscription-payments/{self.payment.pk}/allocate/",
+                {"allocation_mode": "automatic"},
+                format="json",
+            ),
+            self.client.post(
+                f"/api/subscription-payments/{self.payment.pk}/reverse/",
+                {"amount": "1", "reason": "نباید توسط مدیر شرکت ثبت شود"},
+                format="json",
+            ),
+            self.client.patch(
+                f"/api/subscription-payments/{self.payment.pk}/",
+                {"amount": "1"},
+                format="json",
+            ),
+            self.client.delete(
+                f"/api/subscription-payments/{self.payment.pk}/"
+            ),
+        )
+        self.assertEqual(
+            [response.status_code for response in attempts],
+            [403, 403, 403, 403, 403],
+        )
+        self.assertEqual(self.foreign_contract.payments.count(), 0)
+        self.assertEqual(self.payment.reversals.count(), 0)
+
+    def test_branch_manager_cannot_mutate_company_payment(self):
+        self.client.force_authenticate(user=self.branch_manager)
+
+        response = self.client.post(
+            f"/api/subscription-payments/{self.payment.pk}/reverse/",
+            {"amount": "1", "reason": "نباید توسط مدیر شعبه ثبت شود"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.payment.reversals.count(), 0)
+
+    def test_legacy_inactive_organization_status_is_normalized_in_contract_details(self):
+        Organization.objects.filter(pk=self.organization.pk).update(status="inactive")
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(f"/api/subscriptions/{self.contract.pk}/")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["organization_status"], "suspended")
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.status, "inactive")

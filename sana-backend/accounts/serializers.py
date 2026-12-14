@@ -95,7 +95,7 @@ class UserSerializer(serializers.ModelSerializer):
             'email': org.email,
             'address': org.address,
             'website': org.website,
-            'status': org.status,
+            'status': 'suspended' if org.status == 'inactive' else org.status,
         }
 
 class UserCreateSerializer(serializers.ModelSerializer):
