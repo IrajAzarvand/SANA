@@ -397,6 +397,11 @@ class OrganizationViewSet(viewsets.ModelViewSet):
     def history(self, request, pk=None):
         organization = self.get_object()
         events = organization.audit_events.select_related('actor', 'branch')
+        page = self.paginate_queryset(events)
+        if page is not None:
+            return self.get_paginated_response(
+                OrganizationAuditEventSerializer(page, many=True).data
+            )
         return Response(OrganizationAuditEventSerializer(events, many=True).data)
 
     @action(detail=True, methods=['post'])
@@ -595,6 +600,11 @@ class BranchViewSet(viewsets.ModelViewSet):
     def history(self, request, pk=None):
         branch = self.get_object()
         events = branch.audit_events.select_related('actor', 'branch')
+        page = self.paginate_queryset(events)
+        if page is not None:
+            return self.get_paginated_response(
+                OrganizationAuditEventSerializer(page, many=True).data
+            )
         return Response(OrganizationAuditEventSerializer(events, many=True).data)
 
     def perform_update(self, serializer):
