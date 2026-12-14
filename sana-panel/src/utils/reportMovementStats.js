@@ -40,6 +40,11 @@ export function calculateReportMovementStats(points, maxGapMs = DEFAULT_MAX_GAP_
   for (let index = 0; index < points.length; index += 1) {
     const point = points[index];
     const currentTime = Date.parse(point?.device_time);
+    if (point?.gps_valid === false) {
+      finishStop();
+      wasMoving = false;
+      continue;
+    }
     if (!Number.isFinite(currentTime)) {
       finishStop();
       wasMoving = false;
@@ -51,7 +56,10 @@ export function calculateReportMovementStats(points, maxGapMs = DEFAULT_MAX_GAP_
       const previousTime = Date.parse(previous?.device_time);
       const delta = currentTime - previousTime;
 
-      if (!Number.isFinite(delta) || delta <= 0 || delta > maxGapMs) {
+      if (previous?.gps_valid === false) {
+        finishStop();
+        wasMoving = false;
+      } else if (!Number.isFinite(delta) || delta <= 0 || delta > maxGapMs) {
         if (Number.isFinite(delta) && delta > maxGapMs) {
           ignoredGapCount += 1;
           ignoredGapMs += delta;
@@ -95,4 +103,53 @@ export function calculateReportMovementStats(points, maxGapMs = DEFAULT_MAX_GAP_
     ignoredGapMs,
     stops: stops.sort((left, right) => right.duration - left.duration),
   };
+}
+
+
+function coordinatesForDistance(point) {
+  if (point?.gps_valid === false) return null;
+  const rawLatitude = point?.matched_latitude ?? point?.latitude;
+  const rawLongitude = point?.matched_longitude ?? point?.longitude;
+  if (rawLatitude === null || rawLatitude === undefined
+    || rawLongitude === null || rawLongitude === undefined) return null;
+  const latitude = Number(rawLatitude);
+  const longitude = Number(rawLongitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+    || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+    return null;
+  }
+  return [latitude, longitude];
+}
+
+function distanceKm(first, second) {
+  const [lat1, lon1] = first.map((value) => value * Math.PI / 180);
+  const [lat2, lon2] = second.map((value) => value * Math.PI / 180);
+  const deltaLat = lat2 - lat1;
+  const deltaLon = lon2 - lon1;
+  const haversine = Math.sin(deltaLat / 2) ** 2
+    + Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+}
+
+/**
+ * Estimate distance only between adjacent valid fixes. Explicit invalid GPS
+ * markers break the interval so distance is never inferred across a bad fix.
+ */
+export function calculateReportDistanceKm(points, maxGapMs = DEFAULT_MAX_GAP_MS, maxSpeedKmh = 180) {
+  let distance = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    const previous = points[index - 1];
+    const current = points[index];
+    if (previous?.gps_valid === false || current?.gps_valid === false) continue;
+    const previousTime = Date.parse(previous?.device_time);
+    const currentTime = Date.parse(current?.device_time);
+    const elapsedMs = currentTime - previousTime;
+    if (!Number.isFinite(elapsedMs) || elapsedMs <= 0 || elapsedMs > maxGapMs) continue;
+    const previousCoordinates = coordinatesForDistance(previous);
+    const currentCoordinates = coordinatesForDistance(current);
+    if (!previousCoordinates || !currentCoordinates) continue;
+    const segmentKm = distanceKm(previousCoordinates, currentCoordinates);
+    if (segmentKm / (elapsedMs / 3600000) <= maxSpeedKmh) distance += segmentKm;
+  }
+  return distance;
 }

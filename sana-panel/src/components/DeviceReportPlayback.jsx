@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatJalaliDateTime, formatTehranDateTimeLocal, tehranDateTimeToISOString, todayGregorian } from '../utils/dateUtils';
-import { calculateReportMovementStats, isReportPointMoving } from '../utils/reportMovementStats';
+import { calculateReportDistanceKm, calculateReportMovementStats, isReportPointMoving } from '../utils/reportMovementStats';
 import { buildReportRouteSegments, prepareReportHistoryPoints } from '../utils/reportRouteSegments.js';
 import { Activity, CalendarClock, ChevronLeft, ChevronRight, CircleAlert, Download, Gauge, Play, Search, SkipBack, SkipForward } from 'lucide-react';
 import apiClient from '../api/client';
@@ -96,19 +96,6 @@ function AttributeLabel({ label, description, tooltipId, activeTooltipId, onTogg
     </span>
   );
 }
-const pointCoordinates = (point) => [
-  Number(point.matched_latitude ?? point.latitude),
-  Number(point.matched_longitude ?? point.longitude),
-];
-const distanceBetween = (a, b) => {
-  const [lat1, lon1] = pointCoordinates(a).map((value) => value * Math.PI / 180);
-  const [lat2, lon2] = pointCoordinates(b).map((value) => value * Math.PI / 180);
-  if (![lat1, lon1, lat2, lon2].every(Number.isFinite)) return 0;
-  const dLat = lat2 - lat1;
-  const dLon = lon2 - lon1;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
-  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
-};
 const formatDuration = (milliseconds) => {
   if (!Number.isFinite(milliseconds) || milliseconds < 0) return '—';
   const totalMinutes = Math.floor(milliseconds / 60000);
@@ -388,7 +375,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       setHasUnmatchedCoordinates(visiblePoints.some((point) =>
         point.matched_latitude == null || point.matched_longitude == null
       ));
-      if (pointsById.size === 0) setNotice('در این بازه نقطه مکانی معتبر ثبت نشده است.');
+      if (visiblePoints.length === 0) setNotice('در این بازه نقطه مکانی معتبر ثبت نشده است.');
     } catch (err) {
       if (requestId === historyRequestIdRef.current) {
         setError(getApiErrorMessage(err));
@@ -415,15 +402,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
 
   const reportStats = useMemo(() => {
     if (!points.length) return null;
-    let distanceKm = 0;
-    for (let index = 1; index < points.length; index += 1) {
-      const previousTime = new Date(points[index - 1].device_time).getTime();
-      const currentTime = new Date(points[index].device_time).getTime();
-      const elapsedHours = (currentTime - previousTime) / 3600000;
-      if (!Number.isFinite(elapsedHours) || elapsedHours <= 0 || elapsedHours > (10 / 60)) continue;
-      const segmentKm = distanceBetween(points[index - 1], points[index]);
-      if (segmentKm / elapsedHours <= 180) distanceKm += segmentKm;
-    }
+    const distanceKm = calculateReportDistanceKm(routePoints);
     const speeds = points.filter((point) => point.speed != null && point.speed !== '')
       .map((point) => Number(point.speed)).filter(Number.isFinite);
     const movingPoints = points.filter(isReportPointMoving).length;
@@ -437,19 +416,20 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       movingPoints,
       stoppedPoints: points.length - movingPoints,
     };
-  }, [points]);
+  }, [points, routePoints]);
 
   const advancedStats = useMemo(() => {
     if (!points.length) return null;
-    const movementStats = calculateReportMovementStats(points);
+    const movementStats = calculateReportMovementStats(routePoints);
     const ignitionState = (point) => typeof point.ignition === 'boolean' ? point.ignition : null;
     let ignitionOnMs = 0;
     let ignitionOffMs = 0;
     let unknownIgnitionMs = 0;
 
-    for (let index = 1; index < points.length; index += 1) {
-      const previous = points[index - 1];
-      const current = points[index];
+    for (let index = 1; index < routePoints.length; index += 1) {
+      const previous = routePoints[index - 1];
+      const current = routePoints[index];
+      if (previous?.gps_valid === false || current?.gps_valid === false) continue;
       const previousTime = new Date(previous.device_time).getTime();
       const currentTime = new Date(current.device_time).getTime();
       const delta = currentTime - previousTime;
@@ -479,7 +459,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       maxSample: Math.max(1, ...sampledSpeeds),
       minSpeed: speedSamples.length ? Math.min(...speedSamples.map((point) => Number(point.speed))) : 0,
     };
-  }, [points]);
+  }, [points, routePoints]);
 
   const exportCsv = () => {
     if (!points.length) return;
