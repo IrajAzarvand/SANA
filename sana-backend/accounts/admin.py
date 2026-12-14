@@ -246,6 +246,17 @@ class UserAdmin(BaseUserAdmin):
         # contracts, ownership, and audit references remain intact.
         return False
 
+    def user_change_password(self, request, id, form_url=''):
+        response = super().user_change_password(request, id, form_url)
+        if request.method == 'POST' and response.status_code in {302, 303}:
+            user = self.get_object(request, id)
+            if user is not None:
+                UserSession.objects.filter(
+                    user=user,
+                    revoked_at__isnull=True,
+                ).update(revoked_at=timezone.now())
+        return response
+
 @admin.register(UserSession)
 class UserSessionAdmin(admin.ModelAdmin):
     list_display = ['user', 'created_at', 'last_activity_at', 'expires_at', 'revoked_at', 'ip_address']
