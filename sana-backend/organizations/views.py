@@ -197,6 +197,10 @@ def _apply_customer_profile_changes(subscription, customer_changes, operation):
             'customer_changes': f'فیلدهای غیرمجاز: {", ".join(sorted(unknown_fields))}'
         })
     change_serializer.is_valid(raise_exception=True)
+    old_organization_values = (
+        _organization_audit_snapshot(target)
+        if isinstance(target, Organization) else None
+    )
 
     for field, new_value in change_serializer.validated_data.items():
         old_value = getattr(target, field)
@@ -210,6 +214,12 @@ def _apply_customer_profile_changes(subscription, customer_changes, operation):
             new_value='' if new_value is None else str(new_value),
         )
     change_serializer.save()
+    if old_organization_values is not None:
+        _record_organization_audit(
+            target, 'updated', operation.performed_by,
+            old_values=old_organization_values,
+            reason=operation.notes,
+        )
 
 
 # ═══════════════════════════════════════════════
