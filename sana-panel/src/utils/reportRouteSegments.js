@@ -27,6 +27,7 @@ const DEFAULT_MAX_GAP_MS = 10 * 60 * 1000;
 const DEFAULT_MAX_SPEED_KMH = 180;
 
 function coordinatesFor(point) {
+  if (point?.gps_valid === false) return null;
   const latitude = point?.matched_latitude ?? point?.latitude;
   const longitude = point?.matched_longitude ?? point?.longitude;
   if (latitude === null || latitude === undefined || longitude === null || longitude === undefined) {
