@@ -632,7 +632,7 @@ function Step2({ form, updateForm, setForm, onUsernameAvailabilityChange }) {
               className="w-full bg-bg-base border border-border-base rounded-field px-3 py-2.5 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-500/20"
             >
               <option value="new">ایجاد سازمان جدید</option>
-              {organizations.map((org) => (
+              {organizations.filter((org) => org.status === 'active').map((org) => (
                 <option key={org.id} value={org.id}>{org.name} — {org.code}</option>
               ))}
             </select>
