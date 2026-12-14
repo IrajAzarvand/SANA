@@ -61,12 +61,12 @@ test('does not bridge across a point with invalid coordinates', () => {
 
 test('starts a new segment when the speed color band changes', () => {
   const segments = buildReportRouteSegments([
-    point(1, 0, 35, 51, 15),
-    point(2, 1, 35.001, 51.001, 25),
+    point(1, 0, 35, 51, 25),
+    point(2, 1, 35.001, 51.001, 15),
     point(3, 2, 35.002, 51.002, 25),
   ]);
 
   assert.equal(segments.length, 2);
-  assert.deepEqual(segments.map((segment) => segment.speedBand), ['20-40', '20-40']);
+  assert.deepEqual(segments.map((segment) => segment.speedBand), ['0-20', '20-40']);
   assert.deepEqual(segments.map((segment) => segment.coordinates.length), [2, 2]);
 });
