@@ -68,6 +68,16 @@ class Organization(ArchiveOnlyModel):
         verbose_name_plural = 'سازمان‌ها'
         ordering = ['name']
 
+    def save(self, *args, **kwargs):
+        # Normalize legacy database values on the next ordinary model write;
+        # no migration or bulk data rewrite is required.
+        if self.status == 'inactive':
+            self.status = 'suspended'
+            update_fields = kwargs.get('update_fields')
+            if update_fields is not None:
+                kwargs['update_fields'] = set(update_fields) | {'status'}
+        super().save(*args, **kwargs)
+
     def delete(self, *args, **kwargs):
         raise ValidationError(
             'حذف فیزیکی شرکت مجاز نیست؛ ابتدا آن را بایگانی کنید.'
