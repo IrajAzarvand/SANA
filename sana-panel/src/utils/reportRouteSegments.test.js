@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReportRouteSegments } from './reportRouteSegments.js';
+import { buildReportRouteSegments, prepareReportHistoryPoints } from './reportRouteSegments.js';
 
 function point(id, minute, latitude, longitude, speed = 30) {
   return {
@@ -69,4 +69,20 @@ test('starts a new segment when the speed color band changes', () => {
   assert.equal(segments.length, 2);
   assert.deepEqual(segments.map((segment) => segment.speedBand), ['0-20', '20-40']);
   assert.deepEqual(segments.map((segment) => segment.coordinates.length), [2, 2]);
+});
+
+test('history preparation preserves invalid telemetry as route breaks but excludes it from playback', () => {
+  const prepared = prepareReportHistoryPoints([
+    point(1, 0, 35, 51),
+    point(2, 1, null, null),
+    point(3, 2, 35.002, 51.002),
+    point(4, 3, 35.003, 51.003),
+  ]);
+
+  assert.deepEqual(prepared.routePoints.map((item) => item.id), [1, 2, 3, 4]);
+  assert.deepEqual(prepared.playbackPoints.map((item) => item.id), [1, 3, 4]);
+  assert.deepEqual(
+    buildReportRouteSegments(prepared.routePoints).map((segment) => segment.coordinates),
+    [[[35.002, 51.002], [35.003, 51.003]]],
+  );
 });
