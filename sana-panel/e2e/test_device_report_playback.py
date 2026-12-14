@@ -199,6 +199,15 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                 device_option.click()
             metadata_response = metadata_response_info.value
             self.assertEqual(metadata_response.status, 200, metadata_response.text())
+            page.wait_for_function(
+                """() => {
+                    const input = document.querySelector(
+                        'input[placeholder="انتخاب تاریخ و ساعت شروع"]'
+                    );
+                    return Boolean(input && input.value.trim());
+                }""",
+                timeout=10000,
+            )
             page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenStreetMap")
 
             page.get_by_role("button", name="نمایش گزارش", exact=True).click()
