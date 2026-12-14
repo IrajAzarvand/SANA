@@ -229,6 +229,13 @@ class OrganizationViewSet(viewsets.ModelViewSet):
             status=status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
+    def perform_update(self, serializer):
+        if serializer.instance.status == 'archived':
+            raise serializers.ValidationError(
+                'شرکت بایگانی‌شده فقط از مسیر بازیابی قابل تغییر است.'
+            )
+        serializer.save()
+
     def perform_destroy(self, instance):
         # Organization deletion is archival: financial and operational history must survive.
         if instance.status == 'archived':
