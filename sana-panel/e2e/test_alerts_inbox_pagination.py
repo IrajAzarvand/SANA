@@ -140,7 +140,7 @@ class AlertsInboxPaginationE2ETests(unittest.TestCase):
             self.assertEqual(len(first_page_titles), 10)
             self.assertEqual(
                 first_page_titles[:3],
-                ["قطع ارتباط دستگاه", "اطلاعیه سایت 1", "اعلان سازمان 1"],
+                ["قطع ارتباط دستگاه", "اطلاعیه سایت ۱", "اعلان سازمان ۱"],
             )
 
             pagination = page.get_by_role("navigation", name="صفحه‌بندی اعلان‌ها")
