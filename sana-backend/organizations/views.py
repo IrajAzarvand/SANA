@@ -162,6 +162,18 @@ def _audit_reason(request):
     return reason if isinstance(reason, str) else ''
 
 
+
+def _archived_company_mutation_response(subscription):
+    if subscription.organization_id and Organization.objects.filter(
+        pk=subscription.organization_id, status='archived'
+    ).exists():
+        return Response(
+            {'detail': 'شرکت بایگانی‌شده فقط برای مشاهده سوابق در دسترس است؛ برای هر عملیات ابتدا شرکت را بازیابی کنید.'},
+            status=status.HTTP_409_CONFLICT,
+        )
+    return None
+
+
 def _apply_customer_profile_changes(subscription, customer_changes, operation):
     """Validate and persist shared customer data, with a contract audit trail."""
     if customer_changes is None:
@@ -725,6 +737,9 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             _lock_subscription_devices(subscription)
             subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             # Recheck after acquiring the row lock to prevent a concurrent
             # cancellation from racing with renewal.
             if subscription.status == 'cancelled':
@@ -921,6 +936,9 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             _lock_subscription_devices(subscription, add_devices)
             subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             # Payment rows are locked after the contract, in stable order. This
             # serializes edits against the allocation endpoint, which locks the
             # receipt before creating allocations.
@@ -1098,6 +1116,9 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         subscription = self.get_object()
         with transaction.atomic():
             subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             if subscription.status == 'cancelled':
                 return Response(
                     {'detail': 'برنامه اقساط قرارداد لغوشده قابل بازتنظیم نیست.'},
@@ -1190,6 +1211,9 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         subscription = self.get_object()
         with transaction.atomic():
             subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             if subscription.computed_status == 'expired' or subscription.status in {'cancelled', 'expired'}:
                 return Response(
                     {'detail': 'قرارداد لغوشده یا منقضی‌شده قابل تعلیق نیست.'},
@@ -1220,6 +1244,9 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         subscription = self.get_object()
         with transaction.atomic():
             subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             if subscription.status != 'suspended':
                 return Response(
                     {'detail': 'فقط قرارداد تعلیق‌شده از این مسیر قابل فعال‌سازی است؛ قرارداد لغوشده یا منقضی نیازمند تمدید/فرآیند مستقل است.'},
@@ -1247,6 +1274,9 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             _lock_subscription_devices(subscription)
             subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             if subscription.status == 'cancelled':
                 return Response(
                     {'detail': 'این قرارداد قبلاً لغو شده است.'},
@@ -1395,6 +1425,9 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
             subscription = Subscription.objects.select_for_update().get(
                 pk=subscription.pk
             )
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             from fleet.device_operations import _validate_device_customer_assignment
             _validate_device_customer_assignment(device, subscription)
             start_date = serializer.validated_data['start_date']
@@ -1435,6 +1468,9 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             Device.objects.select_for_update().get(pk=instance.device_id)
             subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             instance = SubscriptionDevice.objects.select_for_update().get(pk=instance.pk)
             if instance.unassigned_at is not None:
                 return Response(
@@ -1510,6 +1546,9 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
         allocations = request.data.get('allocations')
         with transaction.atomic():
             subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             if subscription.status == 'cancelled':
                 return Response(
                     {'detail': 'برای قرارداد لغوشده امکان ثبت دریافتی جدید وجود ندارد.'},
@@ -1558,6 +1597,9 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
         allocations = request.data.get('allocations')
         with transaction.atomic():
             subscription = Subscription.objects.select_for_update().get(pk=payment.subscription_id)
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
             if subscription.status == 'cancelled':
                 return Response(
                     {'detail': 'برای قرارداد لغوشده امکان تخصیص مجدد دریافتی وجود ندارد.'},
