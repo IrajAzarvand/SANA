@@ -35,6 +35,11 @@ export const organizationsAPI = {
     const response = await apiClient.post(`/organizations/${id}/restore/`);
     return response.data;
   },
+
+  history: async (id) => {
+    const response = await apiClient.get(`/organizations/${id}/history/`);
+    return response.data;
+  },
 };
 
 export const branchesAPI = {
@@ -70,6 +75,11 @@ export const branchesAPI = {
 
   restore: async (id) => {
     const response = await apiClient.post(`/branches/${id}/restore/`);
+    return response.data;
+  },
+
+  history: async (id) => {
+    const response = await apiClient.get(`/branches/${id}/history/`);
     return response.data;
   },
 };
