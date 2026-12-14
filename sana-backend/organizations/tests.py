@@ -3371,6 +3371,26 @@ class SubscriptionActivationLifecycleTests(TestCase):
             status=status,
         )
 
+    def test_suspended_contract_cannot_receive_new_devices_through_modify(self):
+        contract = self.make_contract('SUSPENDED-DEVICE-BLOCKED', 'suspended')
+        device = Device.objects.create(imei='888888888888883')
+
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/modify/',
+            {
+                'add_devices': [{
+                    'device_id': device.pk,
+                    'start_date': contract.start_date.isoformat(),
+                    'end_date': contract.end_date.isoformat(),
+                }],
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertFalse(contract.subscription_devices.exists())
+        self.assertFalse(contract.operations.exists())
+
     def test_expired_contract_cannot_be_modified_outside_renewal(self):
         contract = self.make_contract('EXPIRED-MODIFY-BLOCKED', 'expired', end_offset=-1)
         original_notes = contract.notes
