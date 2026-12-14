@@ -260,7 +260,7 @@ class OrganizationViewSet(viewsets.ModelViewSet):
                 {'detail': 'این شرکت در وضعیت بایگانی نیست.'},
                 status=status.HTTP_409_CONFLICT,
             )
-        organization.status = organization.archived_from_status if organization.archived_from_status in {'active', 'inactive', 'suspended'} else 'active'
+        organization.status = organization.archived_from_status if organization.archived_from_status in {'active', 'suspended'} else 'active'
         organization.archived_at = None
         organization.archived_by = None
         organization.archived_from_status = ''
