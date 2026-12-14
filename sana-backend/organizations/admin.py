@@ -189,7 +189,7 @@ class OrganizationAuditEventAdmin(admin.ModelAdmin):
         return False
 
     def has_change_permission(self, request, obj=None):
-        return bool(obj is not None and request.user.has_perm('organizations.view_organizationauditevent'))
+        return False
 
     def has_delete_permission(self, request, obj=None):
         return False
