@@ -143,7 +143,7 @@ class DashboardNotificationsE2ETests(unittest.TestCase):
             self.login(page)
 
             bell = page.get_by_role(
-                "button", name=re.compile(r"اعلان‌ها،\s*۳ خوانده‌نشده")
+                "button", name=re.compile(r"اعلان‌ها،\s*3 خوانده‌نشده")
             )
             bell.wait_for(state="visible", timeout=15000)
             bell.click()
@@ -166,7 +166,7 @@ class DashboardNotificationsE2ETests(unittest.TestCase):
                 "button", name=re.compile("اعلان آزمایشی سازمان")
             ).click()
             page.get_by_role(
-                "button", name=re.compile(r"اعلان‌ها،\s*۲ خوانده‌نشده")
+                "button", name=re.compile(r"اعلان‌ها،\s*2 خوانده‌نشده")
             ).wait_for(state="visible", timeout=10000)
             self.assertTrue(
                 any(
