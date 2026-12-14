@@ -67,7 +67,7 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                 return {
                     "id": point_id,
                     "device_time": timestamp(minute),
-                    "server_received_at": timestamp(minute + 1),
+                    "server_received_at": timestamp(minute + 10),
                     "latitude": 35.0,
                     "longitude": longitude,
                     "matched_latitude": None,
@@ -90,7 +90,7 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             invalid_marker = {
                 "id": 3,
                 "device_time": timestamp(2),
-                "server_received_at": timestamp(3),
+                "server_received_at": timestamp(12),
                 "latitude": None,
                 "longitude": None,
                 "gps_valid": False,
@@ -175,14 +175,13 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             device_search.fill(DEVICE_IMEI)
             device_option = page.get_by_role("option").filter(has_text=DEVICE_IMEI)
             device_option.wait_for(state="visible", timeout=10000)
-            device_option.click()
-
-            # Wait for the metadata request to complete and the selected device
-            # to initialize the default Tehran date range.
-            page.wait_for_function(
-                "() => document.querySelectorAll('input[type="time"]').length === 2",
-                timeout=10000,
-            )
+            with page.expect_response(
+                lambda response: response.url.endswith("/api/devices/report-history/?device_id=98765&metadata=true")
+                or ("/api/devices/report-history/" in response.url and "metadata=true" in response.url)
+            ) as metadata_response_info:
+                device_option.click()
+            metadata_response = metadata_response_info.value
+            self.assertEqual(metadata_response.status, 200, metadata_response.text())
             page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenStreetMap")
 
             page.get_by_role("button", name="نمایش گزارش", exact=True).click()
