@@ -1063,6 +1063,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         from accounts.serializers import UserSerializer
 
         Organization.objects.filter(pk=self.organization.pk).update(status='inactive')
+        self.company_manager.refresh_from_db()
         payload = UserSerializer(self.company_manager).data
 
         self.assertEqual(payload['organization_data']['status'], 'suspended')
