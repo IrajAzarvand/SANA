@@ -214,7 +214,7 @@ export default function Companies() {
       if (requestId !== detailRequestIdRef.current) return;
       const events = Array.isArray(result) ? result : result?.results || [];
       setDetailHistory((current) => append ? [...current, ...events] : events);
-      const nextPageMatch = typeof result?.next === 'string' ? result.next.match(/[?&]page=(\\d+)/) : null;
+      const nextPageMatch = typeof result?.next === 'string' ? result.next.match(/[?&]page=(\d+)/) : null;
       setDetailHistoryNextPage(nextPageMatch ? Number(nextPageMatch[1]) : null);
     } catch (err) {
       if (requestId !== detailRequestIdRef.current) return;
