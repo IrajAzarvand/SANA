@@ -164,7 +164,7 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         self.assertEqual(self._history_items(old_history)[-1]['event_type'], 'assignment_changed')
         self.assertEqual(self._history_items(new_history)[-1]['event_type'], 'assignment_changed')
         self.assertEqual(
-            new_history.data[-1]['changes']['user']['new']['branch_id'],
+            self._history_items(new_history)[-1]['changes']['user']['new']['branch_id'],
             new_branch.pk,
         )
 
