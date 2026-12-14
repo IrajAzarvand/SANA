@@ -8,6 +8,8 @@ from .models import (
     SubscriptionDevice,
     SubscriptionPayment,
     OrganizationAuditEvent,
+    SubscriptionPaymentReversal,
+    SubscriptionPaymentReversalAllocation,
 )
 
 
@@ -65,6 +67,17 @@ class SubscriptionPaymentInline(admin.TabularInline):
     can_delete = False
     fields = ['amount', 'received_at', 'description']
     readonly_fields = [field.name for field in SubscriptionPayment._meta.fields]
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+class SubscriptionPaymentReversalInline(admin.TabularInline):
+    model = SubscriptionPaymentReversal
+    extra = 0
+    can_delete = False
+    fields = ['amount', 'reason', 'performed_by', 'created_at']
+    readonly_fields = [field.name for field in SubscriptionPaymentReversal._meta.fields]
 
     def has_add_permission(self, request, obj=None):
         return False
@@ -169,6 +182,7 @@ class SubscriptionPaymentAdmin(admin.ModelAdmin):
     search_fields = ['subscription__contract_number', 'description']
     raw_id_fields = ['subscription']
     readonly_fields = [field.name for field in SubscriptionPayment._meta.fields]
+    inlines = [SubscriptionPaymentReversalInline]
 
     def has_add_permission(self, request):
         return False
@@ -183,6 +197,41 @@ class OrganizationAuditEventAdmin(admin.ModelAdmin):
     list_filter = ['entity_type', 'event_type', 'created_at']
     search_fields = ['entity_label', 'organization__name', 'reason']
     readonly_fields = [field.name for field in OrganizationAuditEvent._meta.fields]
+    ordering = ['-created_at', '-pk']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+
+@admin.register(SubscriptionPaymentReversal)
+class SubscriptionPaymentReversalAdmin(admin.ModelAdmin):
+    list_display = ['created_at', 'payment', 'amount', 'performed_by']
+    list_filter = ['created_at']
+    search_fields = ['payment__subscription__contract_number', 'reason']
+    readonly_fields = [field.name for field in SubscriptionPaymentReversal._meta.fields]
+    ordering = ['-created_at', '-pk']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SubscriptionPaymentReversalAllocation)
+class SubscriptionPaymentReversalAllocationAdmin(admin.ModelAdmin):
+    list_display = ['created_at', 'reversal', 'allocation', 'amount']
+    readonly_fields = [field.name for field in SubscriptionPaymentReversalAllocation._meta.fields]
     ordering = ['-created_at', '-pk']
 
     def has_add_permission(self, request):
