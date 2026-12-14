@@ -842,8 +842,6 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             if archived_response:
                 return archived_response
             _lock_subscription_devices(subscription)
-            if archived_response:
-                return archived_response
             # Recheck after acquiring the row lock to prevent a concurrent
             # cancellation from racing with renewal.
             if subscription.status == 'cancelled':
@@ -1066,11 +1064,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         payment_items = dict(zip(payment_ids, payment_changes))
 
         with transaction.atomic():
-            _lock_subscription_devices(subscription, add_devices)
             subscription = _lock_subscription_for_mutation(subscription.pk)
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
+            _lock_subscription_devices(subscription, add_devices)
             # Payment rows are locked after the contract, in stable order. This
             # serializes edits against the allocation endpoint, which locks the
             # receipt before creating allocations.
@@ -1429,8 +1427,6 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             if archived_response:
                 return archived_response
             _lock_subscription_devices(subscription)
-            if archived_response:
-                return archived_response
             if subscription.status == 'cancelled':
                 return Response(
                     {'detail': 'این قرارداد قبلاً لغو شده است.'},
