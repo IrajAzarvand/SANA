@@ -39,8 +39,11 @@ class BranchAdmin(admin.ModelAdmin):
     ordering = ['organization', 'name']
 
     def get_readonly_fields(self, request, obj=None):
-        # Branch mutations must pass through the audited API.
-        return [field.name for field in self.model._meta.fields]
+        # Existing branch ownership is immutable; creation still needs a tenant selector.
+        fields = [field.name for field in self.model._meta.fields]
+        if obj is None:
+            return [field for field in fields if field != 'organization']
+        return fields
 
     def has_add_permission(self, request):
         return False
