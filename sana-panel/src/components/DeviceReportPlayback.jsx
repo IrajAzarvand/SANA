@@ -96,19 +96,6 @@ function AttributeLabel({ label, description, tooltipId, activeTooltipId, onTogg
     </span>
   );
 }
-const pointCoordinates = (point) => [
-  Number(point.matched_latitude ?? point.latitude),
-  Number(point.matched_longitude ?? point.longitude),
-];
-const distanceBetween = (a, b) => {
-  const [lat1, lon1] = pointCoordinates(a).map((value) => value * Math.PI / 180);
-  const [lat2, lon2] = pointCoordinates(b).map((value) => value * Math.PI / 180);
-  if (![lat1, lon1, lat2, lon2].every(Number.isFinite)) return 0;
-  const dLat = lat2 - lat1;
-  const dLon = lon2 - lon1;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
-  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
-};
 const formatDuration = (milliseconds) => {
   if (!Number.isFinite(milliseconds) || milliseconds < 0) return '—';
   const totalMinutes = Math.floor(milliseconds / 60000);
