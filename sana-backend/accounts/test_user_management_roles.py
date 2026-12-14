@@ -1058,3 +1058,13 @@ class UserManagementRoleBoundaryTests(TestCase):
         target.refresh_from_db()
         self.assertIsNotNone(session.revoked_at)
         self.assertTrue(target.check_password('Changed-Password-456!'))
+
+    def test_user_organization_data_normalizes_legacy_inactive_status(self):
+        from accounts.serializers import UserSerializer
+
+        Organization.objects.filter(pk=self.organization.pk).update(status='inactive')
+        payload = UserSerializer(self.company_manager).data
+
+        self.assertEqual(payload['organization_data']['status'], 'suspended')
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.status, 'inactive')
