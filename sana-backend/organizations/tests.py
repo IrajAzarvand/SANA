@@ -7,7 +7,7 @@ from unittest.mock import patch
 from accounts.models import User, UserSession
 from fleet.models import Device, Vehicle, Driver, VehicleType, DeviceCustomerAccessPeriod, DeviceOperation, DeviceLifecycleEvent
 from organizations.models import (
-    ArchiveOnlyModel, Branch, Organization, Subscription, SubscriptionDevice, SubscriptionPayment, SubscriptionOperation,
+    ArchiveOnlyModel, Branch, Organization, OrganizationAuditEvent, Subscription, SubscriptionDevice, SubscriptionPayment, SubscriptionOperation,
     SubscriptionOperationChange, SubscriptionInstallmentPlan, SubscriptionInstallment,
     SubscriptionPaymentAllocation,
 )
@@ -290,6 +290,23 @@ class SubscriptionWizardOrganizationSelectionTests(TestCase):
         }
         payload.update(overrides)
         return payload
+
+    def test_wizard_records_contract_creation_in_organization_audit_history(self):
+        serializer = SubscriptionWizardSerializer(
+            data=self._payload(devices=[], payments=[]),
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        subscription = serializer.save()
+
+        event = OrganizationAuditEvent.objects.get(
+            organization=self.organization,
+            entity_type='contract',
+            entity_id=subscription.pk,
+            event_type='contract_created',
+        )
+        self.assertEqual(event.entity_label, subscription.contract_number)
+        self.assertEqual(event.changes['price'], str(subscription.price))
+        self.assertEqual(event.changes['start_date'], subscription.start_date.isoformat())
 
     def test_new_organization_rejects_duplicate_code_before_database_write(self):
         payload = self._payload(
