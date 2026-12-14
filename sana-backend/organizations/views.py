@@ -813,7 +813,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             return Response({'new_end_date': 'این فیلد الزامی است'}, status=status.HTTP_400_BAD_REQUEST)
 
         from datetime import date
-        from .financial import allocate_payment
+        from .financial import allocate_payment, payment_unallocated_amount
         try:
             new_end_date = date.fromisoformat(new_end_date)
         except (TypeError, ValueError):
