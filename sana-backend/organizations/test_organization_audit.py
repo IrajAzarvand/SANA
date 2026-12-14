@@ -463,6 +463,13 @@ class OrganizationAuditHistoryAPITests(APITestCase):
             format='json',
         )
         self.assertEqual(archived_user.status_code, status.HTTP_200_OK, archived_user.data)
+        active_user = User.objects.create_user(
+            username='audit-active-company-manager',
+            password='test-password-123',
+            role='main_user',
+            account_type='organization',
+            organization=organization,
+        )
 
         archived_company = self.client.post(
             f'/api/organizations/{organization.pk}/archive/',
@@ -472,7 +479,7 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         self.assertEqual(archived_company.status_code, status.HTTP_200_OK, archived_company.data)
 
         update = self.client.patch(
-            f'/api/users/{manager.pk}/',
+            f'/api/users/{active_user.pk}/',
             {'first_name': 'تغییر غیرمجاز'},
             format='json',
         )
@@ -486,8 +493,10 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         self.assertEqual(restore.status_code, status.HTTP_400_BAD_REQUEST)
 
         manager.refresh_from_db()
+        active_user.refresh_from_db()
         self.assertIsNotNone(manager.archived_at)
         self.assertFalse(manager.is_active)
+        self.assertEqual(active_user.first_name, '')
 
     def test_audit_events_cannot_be_updated_or_deleted(self):
         organization = Organization.objects.create(
