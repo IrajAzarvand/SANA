@@ -766,7 +766,10 @@ class TraccarHistoryIntegrityTests(SimpleTestCase):
         cursor_time = parse_datetime("2026-11-01T10:00:00Z")
         positions = [
             self.position(10, "2026-11-01T10:00:00Z", server_time="2026-11-01T10:02:00Z"),
-            self.position(11, "2026-11-01T10:00:00Z", server_time="2026-11-01T09:59:00Z"),
+            self.position(
+                11, "2026-11-01T10:00:00Z",
+                server_time="2026-11-01T09:59:00Z", valid=False,
+            ),
             self.position(12, "2026-11-01T10:01:00Z", server_time="2026-11-01T09:58:00Z"),
         ]
 
@@ -775,6 +778,8 @@ class TraccarHistoryIntegrityTests(SimpleTestCase):
         )
 
         self.assertEqual([row[1] for row in result], [11, 12])
+        self.assertEqual(result[0][3:], (None, None))
+        self.assertEqual(result[1][3:], (35.7, 51.4))
 
     def test_cursor_rejects_invalid_or_incomplete_values(self):
         for raw_time, raw_id in (
