@@ -564,8 +564,25 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         with self.assertRaises(DjangoValidationError):
             OrganizationAuditEvent.objects.filter(pk=event.pk).update(reason='تغییر غیرمجاز')
 
+        event.reason = 'تغییر گروهی غیرمجاز'
+        with self.assertRaises(DjangoValidationError):
+            OrganizationAuditEvent.objects.bulk_update([event], ['reason'])
+
+        with self.assertRaises(DjangoValidationError):
+            OrganizationAuditEvent.objects.bulk_create([OrganizationAuditEvent(
+                organization=organization,
+                entity_type='organization',
+                entity_id=organization.pk,
+                entity_label=organization.name,
+                event_type='updated',
+                actor=self.admin,
+            )])
+
         with self.assertRaises(DjangoValidationError):
             event.delete()
+
+        event.refresh_from_db()
+        self.assertEqual(event.reason, '')
 
     def test_receipts_and_allocations_cannot_be_rewritten_through_models_or_querysets(self):
         organization = Organization.objects.create(
