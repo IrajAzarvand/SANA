@@ -11,7 +11,7 @@ import {
   toJalali,
   todayGregorian,
 } from './dateUtils.js';
-import { calculateReportMovementStats, isReportPointMoving, sortReportHistoryPoints } from './reportMovementStats.js';
+import { calculateReportDistanceKm, calculateReportMovementStats, isReportPointMoving, sortReportHistoryPoints } from './reportMovementStats.js';
 
 test('converts valid Jalali dates and accepts Persian digits', () => {
   assert.equal(toGregorian('۱۴۰۳/۰۱/۰۱'), '2024-03-20');
@@ -152,4 +152,30 @@ test('GPS movement duration and stops use fix time when server receipt order dif
   assert.equal(stats.stoppedMs, 4 * 60 * 1000);
   assert.equal(stats.stops[0].start, '2026-12-05T10:00:00Z');
   assert.equal(stats.stops[0].end, '2026-12-05T10:04:00Z');
+});
+
+
+test('invalid GPS break markers split movement intervals and trip counts', () => {
+  const points = [
+    { device_time: '2026-12-05T10:00:00Z', motion: true, speed: 12, gps_valid: true },
+    { device_time: '2026-12-05T10:01:00Z', gps_valid: false },
+    { device_time: '2026-12-05T10:02:00Z', motion: true, speed: 12, gps_valid: true },
+  ];
+
+  const stats = calculateReportMovementStats(points);
+  assert.equal(stats.movingMs, 0);
+  assert.equal(stats.stoppedMs, 0);
+  assert.equal(stats.tripCount, 2);
+});
+
+test('distance estimation never bridges an invalid GPS break marker', () => {
+  const points = [
+    { device_time: '2026-12-05T10:00:00Z', latitude: 35, longitude: 51, gps_valid: true },
+    { device_time: '2026-12-05T10:01:00Z', latitude: null, longitude: null, gps_valid: false },
+    { device_time: '2026-12-05T10:02:00Z', latitude: 35.002, longitude: 51, gps_valid: true },
+    { device_time: '2026-12-05T10:03:00Z', latitude: 35.003, longitude: 51, gps_valid: true },
+  ];
+
+  const distance = calculateReportDistanceKm(points);
+  assert.ok(distance > 0.10 && distance < 0.12, `unexpected distance: ${distance}`);
 });
