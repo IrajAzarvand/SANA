@@ -32,6 +32,32 @@ class OrganizationAuditHistoryAPITests(APITestCase):
             return response.data['results']
         return response.data
 
+
+    def test_legacy_inactive_company_is_exposed_and_restored_as_suspended(self):
+        visible_legacy = Organization.objects.create(
+            name='شرکت قدیمی غیرفعال',
+            code='AUDIT-LEGACY-INACTIVE-VISIBLE',
+            status='inactive',
+        )
+        detail = self.client.get(f'/api/organizations/{visible_legacy.pk}/')
+        self.assertEqual(detail.status_code, status.HTTP_200_OK, detail.data)
+        self.assertEqual(detail.data['status'], 'suspended')
+
+        archived_legacy = Organization.objects.create(
+            name='شرکت قدیمی بایگانی‌شده',
+            code='AUDIT-LEGACY-INACTIVE-ARCHIVED',
+            status='archived',
+            archived_from_status='inactive',
+            archived_at=timezone.now(),
+        )
+        restored = self.client.post(
+            f'/api/organizations/{archived_legacy.pk}/restore/',
+            {'reason': 'بازیابی سابقه قدیمی'},
+            format='json',
+        )
+        self.assertEqual(restored.status_code, status.HTTP_200_OK, restored.data)
+        self.assertEqual(restored.data['status'], 'suspended')
+
     def test_company_create_suspend_archive_restore_are_recorded_in_order(self):
         created = self.client.post('/api/organizations/', {
             'name': 'شرکت تاریخچه',
