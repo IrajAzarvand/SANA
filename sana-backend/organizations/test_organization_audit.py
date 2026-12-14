@@ -37,8 +37,10 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         visible_legacy = Organization.objects.create(
             name='شرکت قدیمی غیرفعال',
             code='AUDIT-LEGACY-INACTIVE-VISIBLE',
-            status='inactive',
         )
+        # Simulate a row written by an older application version; normal model
+        # saves in the current version already normalize this legacy value.
+        Organization.objects.filter(pk=visible_legacy.pk).update(status='inactive')
         detail = self.client.get(f'/api/organizations/{visible_legacy.pk}/')
         self.assertEqual(detail.status_code, status.HTTP_200_OK, detail.data)
         self.assertEqual(detail.data['status'], 'suspended')
