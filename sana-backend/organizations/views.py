@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from .models import (
     Organization,
     Branch,
+    OrganizationAuditEvent,
     Subscription,
     SubscriptionDevice,
     SubscriptionPayment,
@@ -25,6 +26,7 @@ from .serializers import (
     OrganizationSerializer,
     OrganizationSettingsSerializer,
     OrganizationListSerializer,
+    OrganizationAuditEventSerializer,
     BranchSerializer,
     BranchListSerializer,
     SubscriptionSerializer,
@@ -113,6 +115,51 @@ def _validated_positive_id_list(value, field_name):
             raise serializers.ValidationError({field_name: 'شناسه تکراری مجاز نیست.'})
         normalized.append(item_id)
     return normalized
+
+
+
+def _organization_audit_snapshot(instance):
+    if isinstance(instance, Organization):
+        fields = (
+            'name', 'code', 'registration_number', 'economy_code',
+            'phone', 'email', 'address', 'website', 'status',
+        )
+        return {field: getattr(instance, field) for field in fields}
+    fields = ('organization_id', 'name', 'code', 'phone', 'address', 'status')
+    return {field: getattr(instance, field) for field in fields}
+
+
+def _record_organization_audit(instance, event_type, actor, old_values=None, reason=''):
+    is_organization = isinstance(instance, Organization)
+    organization = instance if is_organization else instance.organization
+    current_values = _organization_audit_snapshot(instance)
+    changes = {}
+    if old_values is None:
+        changes = {key: {'old': None, 'new': value} for key, value in current_values.items()}
+    else:
+        for key in sorted(set(old_values) | set(current_values)):
+            old_value = old_values.get(key)
+            new_value = current_values.get(key)
+            if old_value != new_value:
+                changes[key] = {'old': old_value, 'new': new_value}
+    if not changes and event_type not in {'archived', 'restored'}:
+        return None
+    return OrganizationAuditEvent.objects.create(
+        organization=organization,
+        branch=None if is_organization else instance,
+        entity_type='organization' if is_organization else 'branch',
+        entity_id=instance.pk,
+        entity_label=instance.name,
+        event_type=event_type,
+        actor=actor,
+        reason=reason if isinstance(reason, str) else '',
+        changes=changes,
+    )
+
+
+def _audit_reason(request):
+    reason = getattr(request, 'data', {}).get('reason', '')
+    return reason if isinstance(reason, str) else ''
 
 
 def _apply_customer_profile_changes(subscription, customer_changes, operation):
@@ -229,12 +276,33 @@ class OrganizationViewSet(viewsets.ModelViewSet):
             status=status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
+    def perform_create(self, serializer):
+        organization = serializer.save()
+        _record_organization_audit(
+            organization, 'created', self.request.user,
+            reason=_audit_reason(self.request),
+        )
+
     def perform_update(self, serializer):
         if serializer.instance.status == 'archived':
             raise serializers.ValidationError(
                 'شرکت بایگانی‌شده فقط از مسیر بازیابی قابل تغییر است.'
             )
-        serializer.save()
+        with transaction.atomic():
+            old_values = _organization_audit_snapshot(serializer.instance)
+            organization = serializer.save()
+            old_status = old_values.get('status')
+            new_status = organization.status
+            event_type = (
+                'suspended' if old_status != 'suspended' and new_status == 'suspended'
+                else 'activated' if old_status != 'active' and new_status == 'active'
+                else 'status_changed' if old_status != new_status
+                else 'updated'
+            )
+            _record_organization_audit(
+                organization, event_type, self.request.user,
+                old_values=old_values, reason=_audit_reason(self.request),
+            )
 
     def perform_destroy(self, instance):
         # Organization deletion is archival: financial and operational history must survive.
@@ -247,10 +315,27 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         instance.save(update_fields=['status', 'archived_at', 'archived_by', 'archived_from_status', 'updated_at'])
 
     @action(detail=True, methods=['post'])
+    @transaction.atomic
     def archive(self, request, pk=None):
-        organization = self.get_object()
+        organization = Organization.objects.select_for_update().get(pk=self.get_object().pk)
+        if organization.status == 'archived':
+            return Response(
+                {'detail': 'این شرکت قبلاً بایگانی شده است.'},
+                status=status.HTTP_409_CONFLICT,
+            )
+        old_values = _organization_audit_snapshot(organization)
         self.perform_destroy(organization)
+        _record_organization_audit(
+            organization, 'archived', request.user,
+            old_values=old_values, reason=_audit_reason(request),
+        )
         return Response(self.get_serializer(organization).data)
+
+    @action(detail=True, methods=['get'])
+    def history(self, request, pk=None):
+        organization = self.get_object()
+        events = organization.audit_events.select_related('actor', 'branch')
+        return Response(OrganizationAuditEventSerializer(events, many=True).data)
 
     @action(detail=True, methods=['post'])
     def restore(self, request, pk=None):
@@ -260,11 +345,16 @@ class OrganizationViewSet(viewsets.ModelViewSet):
                 {'detail': 'این شرکت در وضعیت بایگانی نیست.'},
                 status=status.HTTP_409_CONFLICT,
             )
+        old_values = _organization_audit_snapshot(organization)
         organization.status = organization.archived_from_status if organization.archived_from_status in {'active', 'suspended'} else 'active'
         organization.archived_at = None
         organization.archived_by = None
         organization.archived_from_status = ''
         organization.save(update_fields=['status', 'archived_at', 'archived_by', 'archived_from_status', 'updated_at'])
+        _record_organization_audit(
+            organization, 'restored', request.user,
+            old_values=old_values, reason=_audit_reason(request),
+        )
         return Response(self.get_serializer(organization).data)
 
 
@@ -358,9 +448,12 @@ class BranchViewSet(viewsets.ModelViewSet):
         if user.is_main_user:
             if not user.organization_id:
                 raise serializers.ValidationError('حساب مدیر شرکت به سازمان معتبری متصل نیست.')
-            serializer.save(organization=user.organization)
-            return
-        serializer.save()
+            branch = serializer.save(organization=user.organization)
+        else:
+            branch = serializer.save()
+        _record_organization_audit(
+            branch, 'created', user, reason=_audit_reason(self.request),
+        )
 
     def destroy(self, request, *args, **kwargs):
         return Response(
@@ -378,6 +471,7 @@ class BranchViewSet(viewsets.ModelViewSet):
                 {'detail': 'این شعبه قبلاً بایگانی شده است.'},
                 status=status.HTTP_409_CONFLICT,
             )
+        old_values = _organization_audit_snapshot(branch)
         branch.archived_from_status = branch.status
         branch.status = 'archived'
         branch.archived_at = timezone.now()
@@ -386,6 +480,10 @@ class BranchViewSet(viewsets.ModelViewSet):
             'status', 'archived_at', 'archived_by',
             'archived_from_status', 'updated_at',
         ])
+        _record_organization_audit(
+            branch, 'archived', request.user,
+            old_values=old_values, reason=_audit_reason(request),
+        )
         return Response(self.get_serializer(branch).data)
 
     @action(detail=True, methods=['post'])
@@ -398,6 +496,7 @@ class BranchViewSet(viewsets.ModelViewSet):
                 {'detail': 'این شعبه در وضعیت بایگانی نیست.'},
                 status=status.HTTP_409_CONFLICT,
             )
+        old_values = _organization_audit_snapshot(branch)
         branch.status = (
             branch.archived_from_status
             if branch.archived_from_status in {'active', 'inactive'}
@@ -410,17 +509,41 @@ class BranchViewSet(viewsets.ModelViewSet):
             'status', 'archived_at', 'archived_by',
             'archived_from_status', 'updated_at',
         ])
+        _record_organization_audit(
+            branch, 'restored', request.user,
+            old_values=old_values, reason=_audit_reason(request),
+        )
         return Response(self.get_serializer(branch).data)
+
+    @action(detail=True, methods=['get'])
+    def history(self, request, pk=None):
+        branch = self.get_object()
+        events = branch.audit_events.select_related('actor', 'branch')
+        return Response(OrganizationAuditEventSerializer(events, many=True).data)
 
     def perform_update(self, serializer):
         if serializer.instance.status == 'archived':
             raise serializers.ValidationError('شعبه بایگانی‌شده فقط از مسیر بازیابی قابل تغییر است.')
         user = self.request.user
-        if user.is_main_user:
-            # Never allow a company manager to move a branch into another tenant.
-            serializer.save(organization=user.organization)
-            return
-        serializer.save()
+        with transaction.atomic():
+            old_values = _organization_audit_snapshot(serializer.instance)
+            if user.is_main_user:
+                # Never allow a company manager to move a branch into another tenant.
+                branch = serializer.save(organization=user.organization)
+            else:
+                branch = serializer.save()
+            old_status = old_values.get('status')
+            new_status = branch.status
+            event_type = (
+                'suspended' if old_status != 'suspended' and new_status == 'suspended'
+                else 'activated' if old_status != 'active' and new_status == 'active'
+                else 'status_changed' if old_status != new_status
+                else 'updated'
+            )
+            _record_organization_audit(
+                branch, event_type, user,
+                old_values=old_values, reason=_audit_reason(self.request),
+            )
 
 
 # ═══════════════════════════════════════════════
