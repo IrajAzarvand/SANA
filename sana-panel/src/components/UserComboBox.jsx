@@ -288,7 +288,7 @@ export default function UserComboBox({
               aria-label="پاک کردن نام کاربری"
               className="text-text-muted hover:text-text-primary transition-colors"
             >
-              <X size={14} />
+              <X aria-hidden="true" size={14} />
             </button>
           )}
           <button
@@ -298,7 +298,7 @@ export default function UserComboBox({
             aria-expanded={open}
             className="text-text-muted hover:text-text-primary transition-colors"
           >
-            <ChevronDown size={16} />
+            <ChevronDown aria-hidden="true" size={16} />
           </button>
         </div>
       </div>
@@ -323,7 +323,7 @@ export default function UserComboBox({
         <div
           id={listboxId}
           role="listbox"
-          aria-label="پیشنهادهای کاربران"
+          aria-label={!label ? "پیشنهادهای کاربران" : undefined}
           aria-labelledby={label ? labelId : undefined}
           className="absolute z-[9999] mt-2 bg-bg-elevated border border-border-base rounded-card shadow-2xl max-h-64 overflow-y-auto"
           style={{ top: '100%', right: 0, left: 0 }}
@@ -358,7 +358,7 @@ export default function UserComboBox({
                   id={getOptionId(u)}
                   type="button"
                   role="option"
-                  aria-selected={u.id === selectedUserId}
+                  aria-selected={activeOption ? activeOption.id === u.id : u.id === selectedUserId}
                   data-active={activeOption?.id === u.id ? 'true' : undefined}
                   data-user-combobox-option={u.username}
                   onClick={() => handleSelect(u)}
