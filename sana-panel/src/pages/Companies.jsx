@@ -729,7 +729,6 @@ export default function Companies() {
                   className="w-full rounded-field border border-border-base bg-bg-base px-3 py-2 text-sm text-text-primary"
                 >
                   <option value="active">فعال</option>
-                  
                   <option value="suspended">تعلیق‌شده</option>
                 </select>
               </div>
