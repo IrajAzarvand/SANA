@@ -145,9 +145,13 @@ class AlertsInboxPaginationE2ETests(unittest.TestCase):
 
             pagination = page.get_by_role("navigation", name="صفحه‌بندی اعلان‌ها")
             pagination.get_by_role("button", name="بعدی", exact=True).click()
-            pagination.get_by_text("صفحه 2 از 2", exact=True).wait_for(
-                state="visible", timeout=10000
+            page.wait_for_function(
+                "() => document.querySelectorAll('article').length === 8",
+                timeout=10000,
             )
+            page_indicator = pagination.locator("span").inner_text()
+            normalized_indicator = page_indicator.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+            self.assertEqual(normalized_indicator, "صفحه 2 از 2", page_indicator)
             self.assertEqual(articles.count(), 8)
 
             page.get_by_role("button", name="اطلاعیه‌ها", exact=False).click()
