@@ -247,6 +247,32 @@ class UserViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def perform_create(self, serializer):
+        from rest_framework.exceptions import ValidationError
+
+        target_branch = serializer.validated_data.get('branch')
+        target_organization = serializer.validated_data.get('organization')
+        organization_id = getattr(target_organization, 'pk', None) or (
+            target_branch.organization_id if target_branch else None
+        )
+        organization = (
+            Organization.objects.select_for_update().get(pk=organization_id)
+            if organization_id else None
+        )
+        branch = (
+            Branch.objects.select_for_update().get(pk=target_branch.pk)
+            if target_branch else None
+        )
+        if organization and organization.status == 'archived':
+            raise ValidationError({'organization': 'شرکت بایگانی‌شده فقط برای مشاهده سوابق در دسترس است.'})
+        if branch and branch.status == 'archived':
+            raise ValidationError({'branch': 'شعبه بایگانی‌شده فقط برای مشاهده سوابق در دسترس است.'})
+        if 'organization' in serializer.validated_data:
+            serializer.validated_data['organization'] = organization
+        elif branch:
+            serializer.validated_data['organization'] = organization
+        if 'branch' in serializer.validated_data:
+            serializer.validated_data['branch'] = branch
+
         instance = serializer.save()
         _record_user_tenant_audit(
             instance, self.request.user,
@@ -256,43 +282,72 @@ class UserViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def perform_update(self, serializer):
+        from rest_framework.exceptions import ValidationError
+
         previous = serializer.instance
-        old_audit_state = _user_tenant_audit_state(previous)
+        target_branch = serializer.validated_data.get('branch', previous.branch)
         target_organization = serializer.validated_data.get(
             'organization', previous.organization
         )
-        target_branch = serializer.validated_data.get('branch', previous.branch)
+        target_branch_id = getattr(target_branch, 'pk', None)
         target_organization_id = getattr(target_organization, 'pk', None) or (
             target_branch.organization_id if target_branch else None
         )
-        tenant_ids = {
+        old_audit_state = _user_tenant_audit_state(previous)
+        organization_ids = sorted({
             value for value in (
                 old_audit_state.get('organization_id'),
                 target_organization_id,
             ) if value is not None
+        })
+        locked_organizations = {
+            organization_id: Organization.objects.select_for_update().get(pk=organization_id)
+            for organization_id in organization_ids
         }
-        if Organization.objects.filter(
-            pk__in=tenant_ids, status='archived'
-        ).exists():
-            from rest_framework.exceptions import ValidationError
-            raise ValidationError(
-                'کاربران شرکت بایگانی‌شده فقط برای مشاهده سوابق در دسترس هستند؛ ابتدا شرکت را بازیابی کنید.'
-            )
-        branch_ids = {
-            value for value in (previous.branch_id, getattr(target_branch, 'pk', None))
+        branch_ids = sorted({
+            value for value in (previous.branch_id, target_branch_id)
             if value is not None
+        })
+        locked_branches = {
+            branch_id: Branch.objects.select_for_update().get(pk=branch_id)
+            for branch_id in branch_ids
         }
-        if Branch.objects.filter(pk__in=branch_ids, status='archived').exists():
-            from rest_framework.exceptions import ValidationError
+
+        if any(org.status == 'archived' for org in locked_organizations.values()):
+            raise ValidationError(
+                'کاربران شرکت بایگانی‌شده فقط برای مشاهده سوابق در دسترس هستند.'
+            )
+        if any(branch.status == 'archived' for branch in locked_branches.values()):
             raise ValidationError(
                 'کاربران شعبه بایگانی‌شده فقط برای مشاهده سوابق در دسترس هستند.'
             )
+
+        locked_user = User.objects.select_for_update().get(pk=previous.pk)
+        if (
+            locked_user.organization_id != previous.organization_id
+            or locked_user.branch_id != previous.branch_id
+        ):
+            raise ValidationError(
+                'انتساب سازمان یا شعبه هم‌زمان تغییر کرده است؛ لطفاً عملیات را دوباره انجام دهید.'
+            )
+        serializer.instance = locked_user
+        if 'organization' in serializer.validated_data:
+            serializer.validated_data['organization'] = (
+                locked_organizations.get(target_organization_id)
+                if target_organization_id else None
+            )
+        if 'branch' in serializer.validated_data:
+            serializer.validated_data['branch'] = (
+                locked_branches.get(target_branch_id) if target_branch_id else None
+            )
+
+        old_audit_state = _user_tenant_audit_state(locked_user)
         previous_access_state = (
-            previous.role,
-            previous.account_type,
-            previous.organization_id,
-            previous.branch_id,
-            previous.is_active,
+            locked_user.role,
+            locked_user.account_type,
+            locked_user.organization_id,
+            locked_user.branch_id,
+            locked_user.is_active,
         )
         instance = serializer.save()
         current_access_state = (
@@ -303,8 +358,6 @@ class UserViewSet(viewsets.ModelViewSet):
             instance.is_active,
         )
         if current_access_state != previous_access_state:
-            # Role, tenant, branch, or active-state changes invalidate old JWT
-            # claims and must revoke every session so the user signs in again.
             UserSession.objects.filter(
                 user=instance,
                 revoked_at__isnull=True,
@@ -329,18 +382,22 @@ class UserViewSet(viewsets.ModelViewSet):
         from rest_framework.exceptions import ValidationError
 
         audit_state = _user_tenant_audit_state(instance)
-        if audit_state.get('organization_id') and Organization.objects.filter(
-            pk=audit_state['organization_id'], status='archived'
-        ).exists():
-            raise ValidationError(
-                'کاربران شرکت بایگانی‌شده فقط برای مشاهده سوابق در دسترس هستند.'
+        organization = None
+        if audit_state.get('organization_id'):
+            organization = Organization.objects.select_for_update().get(
+                pk=audit_state['organization_id']
             )
-        if instance.branch_id and Branch.objects.filter(
-            pk=instance.branch_id, status='archived'
-        ).exists():
-            raise ValidationError(
-                'کاربران شعبه بایگانی‌شده فقط برای مشاهده سوابق در دسترس هستند.'
-            )
+            if organization.status == 'archived':
+                raise ValidationError(
+                    'کاربران شرکت بایگانی‌شده فقط برای مشاهده سوابق در دسترس هستند.'
+                )
+        branch = None
+        if instance.branch_id:
+            branch = Branch.objects.select_for_update().get(pk=instance.branch_id)
+            if branch.status == 'archived':
+                raise ValidationError(
+                    'کاربران شعبه بایگانی‌شده فقط برای مشاهده سوابق در دسترس هستند.'
+                )
 
         if instance.pk == self.request.user.pk:
             raise ValidationError('امکان بایگانی حساب کاربری خودتان وجود ندارد.')
