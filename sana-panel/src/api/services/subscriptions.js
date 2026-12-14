@@ -90,4 +90,8 @@ export const subscriptionPaymentsAPI = {
     const response = await apiClient.post(`/subscription-payments/${id}/allocate/`, data);
     return response.data;
   },
+  reverse: async (id, data) => {
+    const response = await apiClient.post(`/subscription-payments/${id}/reverse/`, data);
+    return response.data;
+  },
 };
