@@ -49,7 +49,7 @@ from fleet.customer_access import active_customer_access_periods, active_persona
 
 
 def _lock_subscription_devices(subscription, add_devices=None):
-    """Lock device rows in stable order before locking their parent contract."""
+    """Lock device rows in stable order after the parent company and contract are locked."""
     device_ids = set(
         subscription.subscription_devices.filter(
             unassigned_at__isnull=True
@@ -837,9 +837,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             )
 
         with transaction.atomic():
-            _lock_subscription_devices(subscription)
             subscription = _lock_subscription_for_mutation(subscription.pk)
             archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
+            _lock_subscription_devices(subscription)
             if archived_response:
                 return archived_response
             # Recheck after acquiring the row lock to prevent a concurrent
@@ -1422,9 +1424,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         """لغو قرارداد و پایان‌دادن به تخصیص دستگاه‌های فعال آن."""
         subscription = self.get_object()
         with transaction.atomic():
-            _lock_subscription_devices(subscription)
             subscription = _lock_subscription_for_mutation(subscription.pk)
             archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
+            _lock_subscription_devices(subscription)
             if archived_response:
                 return archived_response
             if subscription.status == 'cancelled':
@@ -1573,16 +1577,19 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        subscription = serializer.validated_data['subscription']
         with transaction.atomic():
-            device = Device.objects.select_for_update().get(
-                pk=serializer.validated_data['device'].pk
-            )
-            subscription = _lock_subscription_for_mutation(subscription.pk)
+            try:
+                subscription = _lock_subscription_for_mutation(request.data.get('subscription'))
+            except (Subscription.DoesNotExist, TypeError, ValueError):
+                serializer.is_valid(raise_exception=True)
+                raise
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
+            serializer.is_valid(raise_exception=True)
+            device = Device.objects.select_for_update().get(
+                pk=serializer.validated_data['device'].pk
+            )
             from fleet.device_operations import _validate_device_customer_assignment
             _validate_device_customer_assignment(device, subscription)
             start_date = serializer.validated_data['start_date']
@@ -1631,11 +1638,11 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         subscription = instance.subscription
         with transaction.atomic():
-            Device.objects.select_for_update().get(pk=instance.device_id)
             subscription = _lock_subscription_for_mutation(subscription.pk)
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
+            Device.objects.select_for_update().get(pk=instance.device_id)
             instance = SubscriptionDevice.objects.select_for_update().get(pk=instance.pk)
             if instance.unassigned_at is not None:
                 return Response(
