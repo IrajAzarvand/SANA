@@ -33,6 +33,7 @@ export default function Companies() {
   const [detailHistory, setDetailHistory] = useState([]);
   const [detailHistoryLoading, setDetailHistoryLoading] = useState(false);
   const [detailHistoryError, setDetailHistoryError] = useState(null);
+  const [detailHistoryNextPage, setDetailHistoryNextPage] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailOrganizationError, setDetailOrganizationError] = useState(null);
   const [detailSectionLoading, setDetailSectionLoading] = useState({});
@@ -203,13 +204,18 @@ export default function Companies() {
     loadOrganizationCore(org, requestId);
   };
 
-  const loadOrganizationHistory = async (org, requestId) => {
+  const loadOrganizationHistory = async (org, requestId, append = false) => {
+    if (append && !detailHistoryNextPage) return;
     setDetailHistoryLoading(true);
     setDetailHistoryError(null);
     try {
-      const result = await organizationsAPI.history(org.id);
+      const page = append ? detailHistoryNextPage : 1;
+      const result = await organizationsAPI.history(org.id, page);
       if (requestId !== detailRequestIdRef.current) return;
-      setDetailHistory(Array.isArray(result) ? result : result?.results || []);
+      const events = Array.isArray(result) ? result : result?.results || [];
+      setDetailHistory((current) => append ? [...current, ...events] : events);
+      const nextPageMatch = typeof result?.next === 'string' ? result.next.match(/[?&]page=(\\d+)/) : null;
+      setDetailHistoryNextPage(nextPageMatch ? Number(nextPageMatch[1]) : null);
     } catch (err) {
       if (requestId !== detailRequestIdRef.current) return;
       console.error('Error loading organization audit history:', err);
@@ -234,6 +240,7 @@ export default function Companies() {
     setDetailVehicles([]);
     setDetailDevices([]);
     setDetailHistory([]);
+    setDetailHistoryNextPage(null);
     loadOrganizationCore(org, requestId);
     loadOrganizationHistory(org, requestId);
     Object.keys(organizationSectionLoaders).forEach((section) => {
@@ -279,6 +286,7 @@ export default function Companies() {
     setDetailSectionLoading({});
     setDetailErrors({});
     setDetailHistory([]);
+    setDetailHistoryNextPage(null);
     setDetailHistoryError(null);
     setDetailHistoryLoading(false);
   };
@@ -557,6 +565,13 @@ export default function Companies() {
                   </li>
                 ))}
               </ol>
+              {detailHistoryNextPage && (
+                <div className="mt-3 flex justify-center">
+                  <Button size="sm" variant="secondary" disabled={detailHistoryLoading} onClick={() => loadOrganizationHistory(detailOrganization, detailRequestIdRef.current, true)}>
+                    {detailHistoryLoading ? 'در حال دریافت...' : 'نمایش رویدادهای قدیمی‌تر'}
+                  </Button>
+                </div>
+              )}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
               {[['شعبه', detailOrganization.branches_count], ['کاربر', detailOrganization.users_count], ['قرارداد', detailOrganization.subscriptions_count], ['خودرو', detailOrganization.vehicles_count], ['دستگاه', detailOrganization.devices_count], ['راننده', detailOrganization.drivers_count], ['نوع خودرو', detailOrganization.vehicle_types_count]].map(([label, count]) => <div key={label} className="rounded-lg bg-bg-base border border-border-base p-3 text-center"><div className="text-text-muted text-xs">{label}</div><div className="mt-1 font-semibold text-text-primary">{count ?? 0}</div></div>)}
