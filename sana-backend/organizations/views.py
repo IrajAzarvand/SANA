@@ -1594,7 +1594,10 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
             instance = serializer.save(subscription=subscription, operation=operation)
             if allocation_mode == 'contract_advance':
                 from decimal import Decimal
-                received_before = subscription_received_total(subscription)
+                received_before = max(
+                    subscription_received_total(subscription) - Decimal(instance.amount),
+                    Decimal('0'),
+                )
                 contract_balance_before = max(Decimal(subscription.price) - received_before, Decimal('0'))
                 allocate_payment(
                     instance,
