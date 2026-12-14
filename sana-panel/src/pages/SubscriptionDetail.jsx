@@ -783,7 +783,7 @@ export default function SubscriptionDetail() {
           </div>
         </div>
 
-        {isSiteAdmin && !isCancelled && (
+        {canManageContract && (
           <div className="flex items-center gap-2 flex-wrap">
             <Button variant="secondary" icon={Pencil} onClick={openEditModal}>ویرایش قرارداد</Button>
             <Button variant="secondary" icon={RotateCw} onClick={openRenewModal}>تمدید</Button>
@@ -1053,7 +1053,7 @@ export default function SubscriptionDetail() {
                             icon: History,
                             onClick: () => openDeviceHistory(d.device),
                           },
-                          ...(isSiteAdmin && !isCancelled ? [
+                          ...(canManageContract ? [
                             {
                               label: 'خروج از قرارداد',
                               icon: Unlink,
@@ -1079,7 +1079,7 @@ export default function SubscriptionDetail() {
         )}
       </section>
 
-      {(subscription.installment_plan || (isSiteAdmin && !isCancelled)) && (
+      {(subscription.installment_plan || (canManageContract)) && (
         <section className={sectionClass}>
           <div className="px-5 py-4 border-b border-border-base flex items-center justify-between gap-3">
             <div>
@@ -1090,7 +1090,7 @@ export default function SubscriptionDetail() {
                 </p>
               )}
             </div>
-            {isSiteAdmin && !isCancelled && (
+            {canManageContract && (
               <Button size="sm" variant="secondary" onClick={openPlanRevisionModal}>
                 {subscription.installment_plan ? 'بازتنظیم اقساط' : 'ایجاد برنامه اقساط'}
               </Button>
@@ -1147,7 +1147,7 @@ export default function SubscriptionDetail() {
             <h3 className="text-sm font-semibold text-text-primary">پرداخت‌های قرارداد</h3>
             <p className="text-[11px] text-text-muted mt-1">{subscription.payments?.length || 0} دریافتی ثبت‌شده</p>
           </div>
-          {isSiteAdmin && !isCancelled && (
+          {canManageContract && (
             <Button
               size="sm"
               icon={Plus}
@@ -1195,12 +1195,12 @@ export default function SubscriptionDetail() {
                     ))}
                   </div>
                   <div className="flex items-center gap-3 flex-shrink-0">
-                    {isSiteAdmin && !isCancelled && Number(p.unallocated_amount || 0) > 0 && subscription.installment_plan && (
+                    {canManageContract && Number(p.unallocated_amount || 0) > 0 && subscription.installment_plan && (
                       <Button size="sm" variant="secondary" onClick={() => openAllocationModal(p)}>
                         تخصیص اعتبار
                       </Button>
                     )}
-                    {isSiteAdmin && !isCancelled && Number(p.amount || 0) > (p.reversals || []).reduce((sum, item) => sum + Number(item.amount || 0), 0) && (
+                    {canManageContract && Number(p.amount || 0) > (p.reversals || []).reduce((sum, item) => sum + Number(item.amount || 0), 0) && (
                       <Button size="sm" variant="danger" onClick={() => openPaymentReversalModal(p)}>
                         برگشت / اصلاح
                       </Button>
