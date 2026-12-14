@@ -607,7 +607,7 @@ export default function SubscriptionDetail() {
     setActionError('');
     try {
       await subscriptionPaymentsAPI.reverse(reversalPaymentId, {
-        ...(reversalForm.amount.trim() ? { amount: Number(reversalForm.amount) } : {}),
+        ...(reversalForm.amount.trim() ? { amount: reversalForm.amount.trim() } : {}),
         reason: reversalForm.reason.trim(),
       });
       setReversalModalOpen(false);
