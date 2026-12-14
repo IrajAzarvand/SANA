@@ -962,7 +962,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
     organization_registration_number = serializers.CharField(source='organization.registration_number', read_only=True)
     organization_economy_code = serializers.CharField(source='organization.economy_code', read_only=True)
     organization_address = serializers.CharField(source='organization.address', read_only=True)
-    organization_status = serializers.CharField(source='organization.status', read_only=True, allow_null=True)
+    organization_status = serializers.SerializerMethodField()
 
     # status محاسبه‌شده
     status = serializers.CharField(source='computed_status', read_only=True)
@@ -1067,6 +1067,13 @@ class SubscriptionSerializer(serializers.ModelSerializer):
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_future_due_balance(self, obj):
         return str(_subscription_due_balances(obj)[1])
+
+    @extend_schema_field(serializers.CharField(read_only=True, allow_null=True))
+    def get_organization_status(self, obj):
+        if not obj.organization_id:
+            return None
+        value = obj.organization.status
+        return 'suspended' if value == 'inactive' else value
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_unallocated_credit(self, obj):
