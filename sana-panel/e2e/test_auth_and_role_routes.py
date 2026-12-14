@@ -69,10 +69,12 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         cls.browser.close()
         cls.playwright.stop()
 
-    def login(self, page, username, password=PASSWORD):
+    def login(self, page, username, password=PASSWORD, remember=False):
         page.goto(f"{BASE_URL}/login", wait_until="domcontentloaded")
         page.get_by_placeholder("نام کاربری خود را وارد کنید").fill(username)
         page.get_by_placeholder("رمز عبور خود را وارد کنید").fill(password)
+        if remember:
+            page.get_by_label("مرا به خاطر بسپار").check()
         with page.expect_response(
             lambda response: response.request.method == "POST"
             and response.url.endswith("/auth/login/")
@@ -835,50 +837,79 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
 
 
     def test_session_recovers_when_access_token_is_missing(self):
+        for remember in (False, True):
+            with self.subTest(remember=remember):
+                context = self.browser.new_context()
+                page = context.new_page()
+                try:
+                    self.login(page, "e2e-site-admin", remember=remember)
+                    storage_name = "local" if remember else "session"
+                    tokens = page.evaluate(
+                        """(storageName) => {
+                            const storage = storageName === "local" ? localStorage : sessionStorage;
+                            const other = storageName === "local" ? sessionStorage : localStorage;
+                            return {
+                                access: storage.getItem("sana_access_token"),
+                                refresh: storage.getItem("sana_refresh_token"),
+                                otherAccess: other.getItem("sana_access_token"),
+                                otherRefresh: other.getItem("sana_refresh_token"),
+                            };
+                        }""",
+                        storage_name,
+                    )
+                    self.assertTrue(tokens["access"])
+                    self.assertTrue(tokens["refresh"])
+                    self.assertIsNone(tokens["otherAccess"])
+                    self.assertIsNone(tokens["otherRefresh"])
+                    page.evaluate(
+                        """(storageName) => {
+                            const storage = storageName === "local" ? localStorage : sessionStorage;
+                            storage.removeItem("sana_access_token");
+                        }""",
+                        storage_name,
+                    )
+                    page.reload(wait_until="domcontentloaded")
+                    page.wait_for_url(f"{BASE_URL}/panel/dashboard", timeout=15000)
+                    page.locator("header").first.wait_for(state="visible", timeout=15000)
+                    restored_access = page.evaluate(
+                        """(storageName) => {
+                            const storage = storageName === "local" ? localStorage : sessionStorage;
+                            return storage.getItem("sana_access_token");
+                        }""",
+                        storage_name,
+                    )
+                    self.assertTrue(restored_access)
+                    page.get_by_role("button", name="منوی کاربر").wait_for(
+                        state="visible", timeout=10000
+                    )
+                finally:
+                    context.close()
+
+    def test_browser_logout_clears_credentials_and_revokes_server_session(self):
         context = self.browser.new_context()
         page = context.new_page()
         try:
             self.login(page, "e2e-site-admin")
-
-            removed = page.evaluate(
-                """() => {
-                    for (const storage of [sessionStorage, localStorage]) {
-                        if (storage.getItem("sana_refresh_token")) {
-                            storage.removeItem("sana_access_token");
-                            return storage === localStorage ? "local" : "session";
-                        }
-                    }
-                    return null;
-                }"""
+            access_token = page.evaluate(
+                """() => sessionStorage.getItem("sana_access_token")"""
             )
-            self.assertIsNotNone(
-                removed,
-                "The browser login must persist a refresh token",
+            self.assertTrue(access_token)
+            page.get_by_role("button", name="منوی کاربر").click()
+            page.get_by_role("button", name="خروج", exact=True).click()
+            page.wait_for_url(f"{BASE_URL}/login", timeout=15000)
+            remaining_credentials = page.evaluate(
+                """() => [sessionStorage, localStorage].some((storage) =>
+                    storage.getItem("sana_access_token")
+                    || storage.getItem("sana_refresh_token")
+                    || storage.getItem("sana_user")
+                )"""
             )
-
-            page.reload(wait_until="domcontentloaded")
-            page.wait_for_url(
-                f"{BASE_URL}/panel/dashboard",
-                timeout=15000,
+            self.assertFalse(remaining_credentials)
+            verification = page.request.post(
+                "http://127.0.0.1:8000/api/auth/verify/",
+                data={"token": access_token},
             )
-            page.locator("header").first.wait_for(
-                state="visible",
-                timeout=15000,
-            )
-            restored_access = page.evaluate(
-                """(storageName) => {
-                    const storage = storageName === "local" ? localStorage : sessionStorage;
-                    return storage.getItem("sana_access_token");
-                }""",
-                removed,
-            )
-            self.assertTrue(
-                restored_access,
-                "A valid refresh token must restore the missing access token",
-            )
-            page.get_by_role(
-                "button", name="منوی کاربر"
-            ).wait_for(state="visible", timeout=10000)
+            self.assertEqual(verification.status, 401)
         finally:
             context.close()
 
