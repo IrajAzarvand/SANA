@@ -1496,6 +1496,29 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                         address=validated_data.get('organization_address', ''),
                         status='active',
                     )
+                    request = self.context.get('request')
+                    OrganizationAuditEvent.objects.create(
+                        organization=organization,
+                        entity_type='organization',
+                        entity_id=organization.pk,
+                        entity_label=organization.name,
+                        event_type='created',
+                        actor=request.user if request else None,
+                        changes={
+                            field: {'old': None, 'new': value}
+                            for field, value in {
+                                'name': organization.name,
+                                'code': organization.code,
+                                'registration_number': organization.registration_number,
+                                'economy_code': organization.economy_code,
+                                'phone': organization.phone,
+                                'email': organization.email,
+                                'address': organization.address,
+                                'website': organization.website,
+                                'status': organization.status,
+                            }.items()
+                        },
+                    )
 
             # ─── ۲. ساخت User ───
             existing_user_id = validated_data.pop('existing_user_id', None)
@@ -1542,8 +1565,36 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                             'existing_user_id': 'مدیر انتخاب‌شده عضو سازمان دیگری است'
                         })
                     if not user.organization_id:
+                        old_user_audit_state = {
+                            'user_id': user.pk,
+                            'username': user.username,
+                            'full_name': user.full_name or user.username,
+                            'role': user.role,
+                            'account_type': user.account_type,
+                            'organization_id': None,
+                            'branch_id': user.branch_id,
+                            'is_active': user.is_active,
+                            'archived': user.archived_at is not None,
+                        }
                         user.organization = organization
                         user.save(update_fields=['organization'])
+                        OrganizationAuditEvent.objects.create(
+                            organization=organization,
+                            entity_type='organization',
+                            entity_id=organization.pk,
+                            entity_label=organization.name,
+                            event_type='assignment_changed',
+                            actor=self.context.get('request').user if self.context.get('request') else None,
+                            changes={
+                                'user': {
+                                    'old': old_user_audit_state,
+                                    'new': {
+                                        **old_user_audit_state,
+                                        'organization_id': organization.pk,
+                                    },
+                                },
+                            },
+                        )
                         # Tenant reassignment invalidates existing JWT/session scope.
                         UserSession.objects.filter(
                             user=user,
@@ -1578,6 +1629,32 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                     role='main_user' if customer_type == 'organization' else 'personal_user',
                     organization=organization,
                 )
+                if organization:
+                    request = self.context.get('request')
+                    OrganizationAuditEvent.objects.create(
+                        organization=organization,
+                        entity_type='organization',
+                        entity_id=organization.pk,
+                        entity_label=organization.name,
+                        event_type='assignment_changed',
+                        actor=request.user if request else None,
+                        changes={
+                            'user': {
+                                'old': None,
+                                'new': {
+                                    'user_id': user.pk,
+                                    'username': user.username,
+                                    'full_name': user.full_name or user.username,
+                                    'role': user.role,
+                                    'account_type': user.account_type,
+                                    'organization_id': organization.pk,
+                                    'branch_id': user.branch_id,
+                                    'is_active': user.is_active,
+                                    'archived': user.archived_at is not None,
+                                },
+                            },
+                        },
+                    )
 
             # ─── ۳. ساخت Subscription ───
             subscription = Subscription.objects.create(
