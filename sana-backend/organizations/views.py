@@ -19,6 +19,8 @@ from .models import (
     SubscriptionDevice,
     SubscriptionPayment,
     SubscriptionPaymentAllocation,
+    SubscriptionPaymentReversal,
+    SubscriptionPaymentReversalAllocation,
     SubscriptionOperation,
     SubscriptionOperationChange,
 )
@@ -1146,7 +1148,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def revise_installment_plan(self, request, pk=None):
         """Revise only the unpaid remainder; old schedule versions stay intact."""
-        from .financial import revise_installment_plan
+        from .financial import revise_installment_plan, installment_allocated_amount
 
         subscription = self.get_object()
         with transaction.atomic():
@@ -1181,15 +1183,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                             'number': item.number,
                             'amount': str(item.amount),
                             'due_date': item.due_date.isoformat(),
-                            'allocated_amount': str(sum(
-                                (
-                                    allocation.amount
-                                    for allocation in item.allocations.filter(
-                                        payment__created_at__gt=plan.created_at,
-                                    )
-                                ),
-                                start=__import__('decimal').Decimal('0'),
-                            )),
+                            'allocated_amount': str(installment_allocated_amount(item)),
                         }
                         for item in plan.installments.filter(status='active').order_by('number')
                     ],
@@ -1572,7 +1566,7 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
         return qs
 
     def create(self, request, *args, **kwargs):
-        from .financial import allocate_payment
+        from .financial import allocate_payment, subscription_received_total
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -1600,10 +1594,7 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
             instance = serializer.save(subscription=subscription, operation=operation)
             if allocation_mode == 'contract_advance':
                 from decimal import Decimal
-                from django.db.models import Sum
-                received_before = subscription.payments.exclude(pk=instance.pk).aggregate(
-                    total=Sum('amount')
-                )['total'] or Decimal('0')
+                received_before = subscription_received_total(subscription)
                 contract_balance_before = max(Decimal(subscription.price) - received_before, Decimal('0'))
                 allocate_payment(
                     instance,
@@ -1665,6 +1656,140 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
         payment.refresh_from_db()
         return Response(self.get_serializer(payment).data)
 
+
+    @action(detail=True, methods=['post'])
+    def reverse(self, request, pk=None):
+        """Create an immutable partial or full reversal; never edit the original receipt."""
+        from decimal import Decimal
+        from django.db.models import Sum
+        from .financial import payment_reversed_amount
+
+        payment = self.get_object()
+        reason = request.data.get('reason')
+        if not isinstance(reason, str) or not reason.strip():
+            raise serializers.ValidationError({'reason': 'ثبت دلیل برگشت پرداخت الزامی است.'})
+
+        raw_amount = request.data.get('amount')
+        with transaction.atomic():
+            subscription = Subscription.objects.select_for_update().get(
+                pk=payment.subscription_id
+            )
+            archived_response = _archived_company_mutation_response(subscription)
+            if archived_response:
+                return archived_response
+            payment = SubscriptionPayment.objects.select_for_update().get(
+                pk=payment.pk, subscription=subscription,
+            )
+
+            previously_reversed = payment_reversed_amount(payment)
+            remaining_receipt = Decimal(payment.amount) - previously_reversed
+            if raw_amount in (None, ''):
+                reversal_amount = remaining_receipt
+            else:
+                try:
+                    reversal_amount = Decimal(str(raw_amount))
+                except (TypeError, ValueError, ArithmeticError):
+                    raise serializers.ValidationError({'amount': 'مبلغ برگشت نامعتبر است.'})
+            if (
+                not reversal_amount.is_finite()
+                or reversal_amount != reversal_amount.to_integral_value()
+                or reversal_amount <= 0
+                or reversal_amount > remaining_receipt
+            ):
+                raise serializers.ValidationError({
+                    'amount': 'مبلغ برگشت باید عدد صحیح، مثبت و حداکثر برابر مانده برگشت‌نخورده پرداخت باشد.'
+                })
+
+            gross_allocated = payment.allocations.aggregate(
+                total=Sum('amount')
+            )['total'] or Decimal('0')
+            reversed_allocated = SubscriptionPaymentReversalAllocation.objects.filter(
+                allocation__payment=payment,
+            ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+            previously_reversed_unallocated = previously_reversed - reversed_allocated
+            unallocated_available = max(
+                Decimal(payment.amount) - Decimal(gross_allocated)
+                - Decimal(previously_reversed_unallocated),
+                Decimal('0'),
+            )
+
+            reverse_unallocated = min(reversal_amount, unallocated_available)
+            remaining_to_reverse = reversal_amount - reverse_unallocated
+            allocation_reversal_plan = []
+            allocations = list(
+                payment.allocations.select_for_update().order_by('-created_at', '-pk')
+            )
+            for allocation in allocations:
+                if remaining_to_reverse <= 0:
+                    break
+                already_reversed = allocation.reversal_rows.aggregate(
+                    total=Sum('amount')
+                )['total'] or Decimal('0')
+                available_for_reversal = Decimal(allocation.amount) - Decimal(already_reversed)
+                if available_for_reversal <= 0:
+                    continue
+                amount_to_reverse = min(remaining_to_reverse, available_for_reversal)
+                allocation_reversal_plan.append((allocation, amount_to_reverse))
+                remaining_to_reverse -= amount_to_reverse
+
+            if remaining_to_reverse > 0:
+                raise serializers.ValidationError({
+                    'amount': 'مبلغ برگشت با مانده آزاد و تخصیص‌های برگشت‌پذیر پرداخت سازگار نیست.'
+                })
+
+            operation = SubscriptionOperation.objects.create(
+                subscription=subscription,
+                operation_type='payment_reversal',
+                performed_by=request.user,
+                old_end_date=subscription.end_date,
+                new_end_date=subscription.end_date,
+                old_status=subscription.computed_status,
+                new_status=subscription.computed_status,
+                notes=reason.strip(),
+            )
+            reversal = SubscriptionPaymentReversal.objects.create(
+                payment=payment,
+                operation=operation,
+                amount=reversal_amount,
+                reason=reason.strip(),
+                performed_by=request.user,
+            )
+            reversal_rows = []
+            for allocation, amount_to_reverse in allocation_reversal_plan:
+                reversal_rows.append(
+                    SubscriptionPaymentReversalAllocation.objects.create(
+                        reversal=reversal,
+                        allocation=allocation,
+                        amount=amount_to_reverse,
+                    )
+                )
+
+            reversal_payload = {
+                'payment_id': payment.pk,
+                'reversal_id': reversal.pk,
+                'amount': str(reversal.amount),
+                'unallocated_reversed': str(reverse_unallocated),
+                'allocation_reversals': [
+                    {
+                        'allocation_id': allocation.pk,
+                        'amount': str(amount_to_reverse),
+                    }
+                    for allocation, amount_to_reverse in allocation_reversal_plan
+                ],
+                'reason': reversal.reason,
+                'created_at': reversal.created_at.isoformat(),
+            }
+            SubscriptionOperationChange.objects.create(
+                operation=operation,
+                entity_type='SubscriptionPaymentReversal',
+                field_name=f'reversal:{reversal.pk}',
+                old_value='',
+                new_value=json.dumps(reversal_payload, ensure_ascii=False),
+            )
+
+        payment.refresh_from_db()
+        return Response(self.get_serializer(payment).data)
+
     def update(self, request, *args, **kwargs):
         return Response(
             {'detail': 'ویرایش مستقیم دریافتی غیرفعال است؛ از عملیات اصلاح قرارداد استفاده کنید.'},
@@ -1681,6 +1806,6 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
         )
 
     def get_permissions(self):
-        if self.action in ['create', 'destroy', 'update', 'partial_update', 'allocate']:
+        if self.action in ['create', 'destroy', 'update', 'partial_update', 'allocate', 'reverse']:
             return [IsSiteAdmin()]
         return super().get_permissions()
