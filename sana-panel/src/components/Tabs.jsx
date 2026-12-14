@@ -11,7 +11,6 @@ export default function Tabs({
 }) {
   const tablistId = useId();
   const isVertical = orientation === 'vertical';
-  const isRtl = dir === 'rtl';
 
   const handleKeyDown = (event, currentIndex) => {
     const nextIndex = getNextTabIndex({
