@@ -30,6 +30,9 @@ export default function Companies() {
   const [detailUsers, setDetailUsers] = useState([]);
   const [detailVehicles, setDetailVehicles] = useState([]);
   const [detailDevices, setDetailDevices] = useState([]);
+  const [detailHistory, setDetailHistory] = useState([]);
+  const [detailHistoryLoading, setDetailHistoryLoading] = useState(false);
+  const [detailHistoryError, setDetailHistoryError] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailOrganizationError, setDetailOrganizationError] = useState(null);
   const [detailSectionLoading, setDetailSectionLoading] = useState({});
@@ -200,6 +203,22 @@ export default function Companies() {
     loadOrganizationCore(org, requestId);
   };
 
+  const loadOrganizationHistory = async (org, requestId) => {
+    setDetailHistoryLoading(true);
+    setDetailHistoryError(null);
+    try {
+      const result = await organizationsAPI.history(org.id);
+      if (requestId !== detailRequestIdRef.current) return;
+      setDetailHistory(Array.isArray(result) ? result : result?.results || []);
+    } catch (err) {
+      if (requestId !== detailRequestIdRef.current) return;
+      console.error('Error loading organization audit history:', err);
+      setDetailHistoryError('دریافت تاریخچه فعالیت‌های شرکت ناموفق بود.');
+    } finally {
+      if (requestId === detailRequestIdRef.current) setDetailHistoryLoading(false);
+    }
+  };
+
   const handleViewOrganization = (org) => {
     setBranchFormOpen(false);
     setBranchForm({ name: '', code: '', phone: '', address: '' });
@@ -214,7 +233,9 @@ export default function Companies() {
     setDetailUsers([]);
     setDetailVehicles([]);
     setDetailDevices([]);
+    setDetailHistory([]);
     loadOrganizationCore(org, requestId);
+    loadOrganizationHistory(org, requestId);
     Object.keys(organizationSectionLoaders).forEach((section) => {
       loadOrganizationSection(org, section, requestId);
     });
@@ -237,6 +258,7 @@ export default function Companies() {
       await Promise.all([
         loadOrganizationCore(detailOrganization, requestId),
         loadOrganizationSection(detailOrganization, 'branches', requestId),
+        loadOrganizationHistory(detailOrganization, requestId),
         refetch(),
       ]);
     } catch (err) {
@@ -256,6 +278,9 @@ export default function Companies() {
     setDetailLoading(false);
     setDetailSectionLoading({});
     setDetailErrors({});
+    setDetailHistory([]);
+    setDetailHistoryError(null);
+    setDetailHistoryLoading(false);
   };
 
   const renderSectionFallback = (section) => {
@@ -505,6 +530,33 @@ export default function Companies() {
                 ['وضعیت', detailOrganization.status === 'active' ? 'فعال' : detailOrganization.status === 'archived' ? 'بایگانی‌شده' : detailOrganization.status === 'suspended' ? 'تعلیق‌شده' : 'وضعیت نامشخص'],
                 ['آدرس', detailOrganization.address],
               ].map(([label, value]) => <div key={label} className="rounded-lg border border-border-base p-3"><div className="text-xs text-text-muted">{label}</div><div className="mt-1 text-text-primary break-words">{value || '—'}</div></div>)}
+            </div>
+            <div className="rounded-lg border border-border-base p-3">
+              <div className="flex items-center justify-between gap-3">
+                <h4 className="font-medium">تاریخچه فعالیت‌های شرکت و شعب</h4>
+                <Button size="sm" variant="secondary" disabled={detailHistoryLoading} onClick={() => loadOrganizationHistory(detailOrganization, detailRequestIdRef.current)}>بروزرسانی</Button>
+              </div>
+              {detailHistoryLoading && <p className="mt-3 text-text-muted">در حال دریافت تاریخچه...</p>}
+              {detailHistoryError && <p role="alert" className="mt-3 text-danger">{detailHistoryError}</p>}
+              {!detailHistoryLoading && !detailHistoryError && detailHistory.length === 0 && <p className="mt-3 text-text-muted">هنوز رویدادی ثبت نشده است.</p>}
+              <ol className="mt-3 space-y-3">
+                {detailHistory.map((event) => (
+                  <li key={event.id} className="border-r-2 border-border-base pr-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong>{event.event_type_label || event.event_type} — {event.entity_label}</strong>
+                      <time className="text-xs text-text-muted" dateTime={event.created_at}>{new Date(event.created_at).toLocaleString('fa-IR')}</time>
+                    </div>
+                    <p className="mt-1 text-xs text-text-muted">{event.entity_type === 'branch' ? 'شعبه' : 'شرکت'} · انجام‌دهنده: {event.actor_name || '—'}</p>
+                    {event.reason && <p className="mt-1 text-sm text-text-secondary">دلیل: {event.reason}</p>}
+                    {event.changes && Object.keys(event.changes).length > 0 && (
+                      <details className="mt-2 text-xs">
+                        <summary className="cursor-pointer text-text-secondary">مشاهده جزئیات تغییرات</summary>
+                        <pre className="mt-2 overflow-x-auto rounded bg-bg-base p-2 text-text-muted" dir="ltr">{JSON.stringify(event.changes, null, 2)}</pre>
+                      </details>
+                    )}
+                  </li>
+                ))}
+              </ol>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
               {[['شعبه', detailOrganization.branches_count], ['کاربر', detailOrganization.users_count], ['قرارداد', detailOrganization.subscriptions_count], ['خودرو', detailOrganization.vehicles_count], ['دستگاه', detailOrganization.devices_count], ['راننده', detailOrganization.drivers_count], ['نوع خودرو', detailOrganization.vehicle_types_count]].map(([label, count]) => <div key={label} className="rounded-lg bg-bg-base border border-border-base p-3 text-center"><div className="text-text-muted text-xs">{label}</div><div className="mt-1 font-semibold text-text-primary">{count ?? 0}</div></div>)}
