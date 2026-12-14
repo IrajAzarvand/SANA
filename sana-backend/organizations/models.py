@@ -191,6 +191,9 @@ class OrganizationAuditEvent(models.Model):
             raise ValidationError('رویداد تاریخچه غیرقابل بازنویسی است.')
         super().save(*args, **kwargs)
 
+    def delete(self, *args, **kwargs):
+        raise ValidationError('رویداد تاریخچه غیرقابل حذف است.')
+
     def __str__(self):
         return f'{self.entity_label or self.entity_id} — {self.get_event_type_display()}'
 
