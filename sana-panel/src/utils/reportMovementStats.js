@@ -108,8 +108,12 @@ export function calculateReportMovementStats(points, maxGapMs = DEFAULT_MAX_GAP_
 
 function coordinatesForDistance(point) {
   if (point?.gps_valid === false) return null;
-  const latitude = Number(point?.matched_latitude ?? point?.latitude);
-  const longitude = Number(point?.matched_longitude ?? point?.longitude);
+  const rawLatitude = point?.matched_latitude ?? point?.latitude;
+  const rawLongitude = point?.matched_longitude ?? point?.longitude;
+  if (rawLatitude === null || rawLatitude === undefined
+    || rawLongitude === null || rawLongitude === undefined) return null;
+  const latitude = Number(rawLatitude);
+  const longitude = Number(rawLongitude);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
     || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
     return null;
