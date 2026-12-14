@@ -1,11 +1,14 @@
 from datetime import timedelta
 
+from django.contrib import admin as django_admin
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.test import RequestFactory
 from django.utils import timezone
 from django.db.models import Sum
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from accounts.admin import UserAdmin
 from accounts.models import User
 from fleet.models import Device
 from organizations.models import Branch, Organization, OrganizationAuditEvent, Subscription, SubscriptionOperation, SubscriptionPaymentReversal
@@ -400,6 +403,46 @@ class OrganizationAuditHistoryAPITests(APITestCase):
             'payment_date': today.isoformat(),
         }, format='json')
         self.assertEqual(payment.status_code, status.HTTP_403_FORBIDDEN)
+
+
+    def test_django_user_admin_records_user_creation_and_profile_changes(self):
+        request = RequestFactory().post('/admin/accounts/user/add/')
+        request.user = self.admin
+        model_admin = UserAdmin(User, django_admin.site)
+        manager = User(
+            username='audit-admin-created-manager',
+            role='main_user',
+            account_type='organization',
+            organization=self.organization,
+            first_name='مدیر',
+            last_name='اولیه',
+        )
+        manager.set_password('test-password-123')
+        model_admin.save_model(request, manager, None, False)
+
+        created_event = OrganizationAuditEvent.objects.get(
+            organization=self.organization,
+            entity_type='organization',
+            entity_id=self.organization.pk,
+            event_type='assignment_changed',
+            actor=self.admin,
+        )
+        self.assertEqual(
+            created_event.changes['user']['new']['username'],
+            manager.username,
+        )
+
+        manager.first_name = 'نام اصلاح‌شده'
+        model_admin.save_model(request, manager, None, True)
+        updated_event = OrganizationAuditEvent.objects.filter(
+            organization=self.organization,
+            entity_type='organization',
+            entity_id=self.organization.pk,
+            event_type='updated',
+            actor=self.admin,
+        ).latest('created_at')
+        self.assertEqual(updated_event.changes['user']['old']['first_name'], 'مدیر')
+        self.assertEqual(updated_event.changes['user']['new']['first_name'], 'نام اصلاح‌شده')
 
     def test_audit_events_cannot_be_updated_or_deleted(self):
         organization = Organization.objects.create(
