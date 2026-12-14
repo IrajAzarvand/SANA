@@ -335,6 +335,40 @@ class SubscriptionWizardOrganizationSelectionTests(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn('contract_number', serializer.errors)
 
+    def test_zero_existing_user_id_is_rejected(self):
+        payload = self._payload(existing_user_id=0)
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('existing_user_id', serializer.errors)
+
+    def test_zero_organization_id_is_rejected(self):
+        payload = self._payload(organization_id=0)
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('organization_id', serializer.errors)
+
+    def test_zero_device_id_is_rejected(self):
+        payload = self._payload(
+            devices=[{
+                'device_id': 0,
+                'start_date': '2026-11-07',
+                'end_date': '2027-11-07',
+            }]
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('devices', serializer.errors)
+
+    def test_installment_plan_must_be_an_object(self):
+        payload = self._payload(installment_plan=['not', 'an', 'object'])
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('installment_plan', serializer.errors)
+
     def test_existing_organization_profile_is_unchanged_when_creating_contract(self):
         serializer = SubscriptionWizardSerializer(data=self._payload())
         self.assertTrue(serializer.is_valid(), serializer.errors)
