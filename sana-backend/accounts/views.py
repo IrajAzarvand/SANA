@@ -420,6 +420,14 @@ class UserViewSet(viewsets.ModelViewSet):
         else:
             user = User.objects.select_for_update().get(pk=instance.pk)
 
+        if (
+            user.organization_id != instance.organization_id
+            or user.branch_id != instance.branch_id
+        ):
+            raise ValidationError(
+                'انتساب سازمان یا شعبه هم‌زمان تغییر کرده است؛ لطفاً عملیات را دوباره انجام دهید.'
+            )
+
         # Re-check the caller's current tenant scope after locking the target
         # and before changing its archive state.
         if not self.get_queryset().filter(pk=user.pk).exists():
