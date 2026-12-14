@@ -1129,25 +1129,25 @@ class SubscriptionWizardSerializer(serializers.Serializer):
 
 
     # اطلاعات مشتری (اگه سازمانی)
-    organization_name = serializers.CharField(required=False, allow_blank=True)
-    organization_code = serializers.CharField(required=False, allow_blank=True)
-    registration_number = serializers.CharField(required=False, allow_blank=True)
-    economy_code = serializers.CharField(required=False, allow_blank=True)
-    organization_phone = serializers.CharField(required=False, allow_blank=True)
+    organization_name = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    organization_code = serializers.CharField(required=False, allow_blank=True, max_length=50)
+    registration_number = serializers.CharField(required=False, allow_blank=True, max_length=50)
+    economy_code = serializers.CharField(required=False, allow_blank=True, max_length=50)
+    organization_phone = serializers.CharField(required=False, allow_blank=True, max_length=20)
     organization_email = serializers.EmailField(required=False, allow_blank=True)
     organization_address = serializers.CharField(required=False, allow_blank=True)
 
     # اطلاعات کاربر (مدیر شرکت یا کاربر شخصی)
-    username = serializers.CharField()
+    username = serializers.CharField(max_length=150)
     password = serializers.CharField(min_length=8, write_only=True, required=False)
-    first_name = serializers.CharField()
-    last_name = serializers.CharField()
-    mobile = serializers.CharField()
-    national_id = serializers.CharField(required=False, allow_blank=True)
+    first_name = serializers.CharField(max_length=150)
+    last_name = serializers.CharField(max_length=150)
+    mobile = serializers.CharField(max_length=20)
+    national_id = serializers.CharField(required=False, allow_blank=True, max_length=20)
     address = serializers.CharField(required=False, allow_blank=True)
 
     # اطلاعات قرارداد
-    contract_number = serializers.CharField()
+    contract_number = serializers.CharField(max_length=50)
     price = serializers.DecimalField(
         max_digits=15, decimal_places=0, min_value=1, required=True
     )
@@ -1205,10 +1205,16 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                     raise serializers.ValidationError({
                         'organization_id': 'برای ثبت قرارداد جدید، انتخاب شرکت غیرفعال یا بایگانی‌شده مجاز نیست'
                     })
-            elif not data.get('organization_name', '').strip():
-                raise serializers.ValidationError({
-                    'organization_name': 'برای ساخت سازمان جدید، نام سازمان الزامی است'
-                })
+            else:
+                if not data.get('organization_name', '').strip():
+                    raise serializers.ValidationError({
+                        'organization_name': 'برای ساخت سازمان جدید، نام سازمان الزامی است'
+                    })
+                organization_code = data.get('organization_code', '').strip()
+                if organization_code and Organization.objects.filter(code=organization_code).exists():
+                    raise serializers.ValidationError({
+                        'organization_code': 'این کد شرکت قبلاً ثبت شده است'
+                    })
         elif organization_id:
             raise serializers.ValidationError({
                 'organization_id': 'برای مشتری شخصی نباید سازمان انتخاب شود'
@@ -1434,12 +1440,15 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                 else:
                     org_code = validated_data.get('organization_code', '').strip()
                     if not org_code:
-                        org_code = f"ORG-{validated_data['username'].upper()}"
-                        base_code = org_code
+                        # Organization.code is limited to 50 characters. Long
+                        # usernames must not produce an invalid generated code.
+                        base_code = f"ORG-{validated_data['username'].upper()}"
+                        org_code = base_code[:50]
                         counter = 1
                         while Organization.objects.filter(code=org_code).exists():
+                            suffix = f"-{counter}"
+                            org_code = f"{base_code[:50 - len(suffix)]}{suffix}"
                             counter += 1
-                            org_code = f"{base_code}-{counter}"
 
                     organization = Organization.objects.create(
                         name=validated_data['organization_name'],
