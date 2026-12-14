@@ -165,6 +165,17 @@ def _audit_reason(request):
 
 
 
+
+def _lock_subscription_for_mutation(subscription_id):
+    """Lock the parent company before the contract, matching company archival order."""
+    organization_id = Subscription.objects.filter(
+        pk=subscription_id,
+    ).values_list('organization_id', flat=True).get()
+    if organization_id:
+        Organization.objects.select_for_update().get(pk=organization_id)
+    return Subscription.objects.select_for_update().get(pk=subscription_id)
+
+
 def _archived_company_mutation_response(subscription):
     if subscription.organization_id and Organization.objects.filter(
         pk=subscription.organization_id, status='archived'
@@ -827,7 +838,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
 
         with transaction.atomic():
             _lock_subscription_devices(subscription)
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            subscription = _lock_subscription_for_mutation(subscription.pk)
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
@@ -1054,7 +1065,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
 
         with transaction.atomic():
             _lock_subscription_devices(subscription, add_devices)
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            subscription = _lock_subscription_for_mutation(subscription.pk)
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
@@ -1245,7 +1256,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
 
         subscription = self.get_object()
         with transaction.atomic():
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            subscription = _lock_subscription_for_mutation(subscription.pk)
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
@@ -1341,7 +1352,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         """تعلیق قرارداد"""
         subscription = self.get_object()
         with transaction.atomic():
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            subscription = _lock_subscription_for_mutation(subscription.pk)
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
@@ -1378,7 +1389,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         """فعال‌سازی مجدد قرارداد"""
         subscription = self.get_object()
         with transaction.atomic():
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            subscription = _lock_subscription_for_mutation(subscription.pk)
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
@@ -1412,7 +1423,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
         subscription = self.get_object()
         with transaction.atomic():
             _lock_subscription_devices(subscription)
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            subscription = _lock_subscription_for_mutation(subscription.pk)
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
@@ -1568,9 +1579,7 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
             device = Device.objects.select_for_update().get(
                 pk=serializer.validated_data['device'].pk
             )
-            subscription = Subscription.objects.select_for_update().get(
-                pk=subscription.pk
-            )
+            subscription = _lock_subscription_for_mutation(subscription.pk)
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
@@ -1623,7 +1632,7 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
         subscription = instance.subscription
         with transaction.atomic():
             Device.objects.select_for_update().get(pk=instance.device_id)
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            subscription = _lock_subscription_for_mutation(subscription.pk)
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
@@ -1710,7 +1719,7 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
         allocation_mode = request.data.get('allocation_mode', 'automatic')
         allocations = request.data.get('allocations')
         with transaction.atomic():
-            subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
+            subscription = _lock_subscription_for_mutation(subscription.pk)
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
@@ -1771,7 +1780,7 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
         allocation_mode = request.data.get('allocation_mode', 'automatic')
         allocations = request.data.get('allocations')
         with transaction.atomic():
-            subscription = Subscription.objects.select_for_update().get(pk=payment.subscription_id)
+            subscription = _lock_subscription_for_mutation(payment.subscription_id)
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
@@ -1828,9 +1837,7 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
 
         raw_amount = request.data.get('amount')
         with transaction.atomic():
-            subscription = Subscription.objects.select_for_update().get(
-                pk=payment.subscription_id
-            )
+            subscription = _lock_subscription_for_mutation(payment.subscription_id)
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
