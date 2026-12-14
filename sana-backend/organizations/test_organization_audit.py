@@ -1,9 +1,13 @@
+from datetime import timedelta
+
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.models import User
-from organizations.models import Branch, Organization, OrganizationAuditEvent
+from fleet.models import Device
+from organizations.models import Branch, Organization, OrganizationAuditEvent, Subscription
 
 
 class OrganizationAuditHistoryAPITests(APITestCase):
@@ -156,6 +160,64 @@ class OrganizationAuditHistoryAPITests(APITestCase):
             new_history.data[-1]['changes']['user']['new']['branch_id'],
             new_branch.pk,
         )
+
+
+    def test_archived_company_contract_is_read_only_for_renewal_device_and_payment_mutations(self):
+        organization = Organization.objects.create(
+            name='شرکت بایگانی قرارداد',
+            code='AUDIT-ARCHIVED-CONTRACT-ORG',
+        )
+        today = timezone.localdate()
+        subscription = Subscription.objects.create(
+            contract_number='AUDIT-ARCHIVED-CONTRACT-001',
+            customer_type='organization',
+            organization=organization,
+            start_date=today,
+            end_date=today + timedelta(days=30),
+            price=1000000,
+            status='active',
+        )
+
+        archived = self.client.post(
+            f'/api/organizations/{organization.pk}/archive/',
+            {'reason': 'آزمون محدودیت شرکت بایگانی‌شده'},
+            format='json',
+        )
+        self.assertEqual(archived.status_code, status.HTTP_200_OK, archived.data)
+
+        renewal = self.client.post(
+            f'/api/subscriptions/{subscription.pk}/renew/',
+            {'new_end_date': (today + timedelta(days=60)).isoformat()},
+            format='json',
+        )
+        self.assertEqual(renewal.status_code, status.HTTP_409_CONFLICT, renewal.data)
+
+        modification = self.client.post(
+            f'/api/subscriptions/{subscription.pk}/modify/',
+            {},
+            format='json',
+        )
+        self.assertEqual(modification.status_code, status.HTTP_409_CONFLICT, modification.data)
+
+        payment = self.client.post('/api/subscription-payments/', {
+            'subscription': subscription.pk,
+            'amount': 100000,
+            'payment_date': today.isoformat(),
+            'description': 'نباید ثبت شود',
+        }, format='json')
+        self.assertEqual(payment.status_code, status.HTTP_409_CONFLICT, payment.data)
+
+        device = Device.objects.create(imei='998877665544332')
+        device_link = self.client.post('/api/subscription-devices/', {
+            'subscription': subscription.pk,
+            'device': device.pk,
+            'start_date': today.isoformat(),
+            'end_date': (today + timedelta(days=30)).isoformat(),
+        }, format='json')
+        self.assertEqual(device_link.status_code, status.HTTP_409_CONFLICT, device_link.data)
+
+        self.assertFalse(subscription.payments.exists())
+        self.assertFalse(subscription.subscription_devices.exists())
 
     def test_audit_events_cannot_be_updated_or_deleted(self):
         organization = Organization.objects.create(
