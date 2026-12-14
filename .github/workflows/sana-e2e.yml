@@ -78,6 +78,12 @@ jobs:
 
       - name: Install GIS and PostgreSQL system dependencies
         run: |
+          # GitHub's Ubuntu image may include an optional Microsoft package feed.
+          # It is not needed by this job and has intermittently returned HTTP 403,
+          # which otherwise aborts apt-get update for the required Ubuntu packages.
+          while IFS= read -r source; do
+            sudo mv "$source" "${source}.disabled"
+          done < <(grep -rl 'packages.microsoft.com' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true)
           sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y --no-install-recommends gdal-bin libgdal-dev libgeos-dev libproj-dev postgresql-client-16
 
