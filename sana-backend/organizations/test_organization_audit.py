@@ -11,7 +11,11 @@ from rest_framework.test import APITestCase
 from accounts.admin import UserAdmin
 from accounts.models import User
 from fleet.models import Device
-from organizations.models import Branch, Organization, OrganizationAuditEvent, Subscription, SubscriptionOperation, SubscriptionPaymentReversal
+from organizations.models import (
+    Branch, Organization, OrganizationAuditEvent, Subscription,
+    SubscriptionOperation, SubscriptionPayment, SubscriptionPaymentAllocation,
+    SubscriptionPaymentReversal,
+)
 from organizations.financial import create_installment_plan, installment_remaining_amount, payment_unallocated_amount
 
 
@@ -562,3 +566,47 @@ class OrganizationAuditHistoryAPITests(APITestCase):
 
         with self.assertRaises(DjangoValidationError):
             event.delete()
+
+    def test_receipts_and_allocations_cannot_be_rewritten_through_models_or_querysets(self):
+        organization = Organization.objects.create(
+            name='شرکت حفاظت پرداخت',
+            code='AUDIT-IMMUTABLE-RECEIPT-ORG',
+        )
+        today = timezone.localdate()
+        subscription = Subscription.objects.create(
+            contract_number='AUDIT-IMMUTABLE-RECEIPT-001',
+            customer_type='organization',
+            organization=organization,
+            start_date=today,
+            end_date=today + timedelta(days=30),
+            price=1000,
+            status='active',
+        )
+        payment = SubscriptionPayment.objects.create(
+            subscription=subscription,
+            amount=500,
+            received_at=today,
+            description='دریافت اولیه',
+        )
+
+        with self.assertRaises(DjangoValidationError):
+            payment.amount = 400
+            payment.save()
+        with self.assertRaises(DjangoValidationError):
+            SubscriptionPayment.objects.filter(pk=payment.pk).update(amount=400)
+
+        allocation = SubscriptionPaymentAllocation.objects.create(
+            payment=payment,
+            allocation_type='contract_advance',
+            amount=200,
+        )
+        with self.assertRaises(DjangoValidationError):
+            allocation.amount = 100
+            allocation.save()
+        with self.assertRaises(DjangoValidationError):
+            SubscriptionPaymentAllocation.objects.filter(pk=allocation.pk).update(amount=100)
+
+        payment.refresh_from_db()
+        allocation.refresh_from_db()
+        self.assertEqual(payment.amount, 500)
+        self.assertEqual(allocation.amount, 200)
