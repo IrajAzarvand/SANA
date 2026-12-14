@@ -114,7 +114,7 @@ class BackendPermissionMatrixTests(SimpleTestCase):
 
         self.assert_permission(SubscriptionViewSet, 'next_number', IsMainUserOrSiteAdmin)
         for view_class, actions in (
-            (SubscriptionDeviceViewSet, ('create', 'allocate', 'release')),
+            (SubscriptionDeviceViewSet, ('create', 'release')),
             (SubscriptionPaymentViewSet, ('create', 'allocate')),
         ):
             for action in actions:
@@ -210,7 +210,6 @@ class BackendPermissionMatrixTests(SimpleTestCase):
             (SubscriptionDeviceViewSet, 'update', 'PUT', {'site_admin'}),
             (SubscriptionDeviceViewSet, 'partial_update', 'PATCH', {'site_admin'}),
             (SubscriptionDeviceViewSet, 'destroy', 'DELETE', {'site_admin'}),
-            (SubscriptionDeviceViewSet, 'allocate', 'POST', {'site_admin'}),
             (SubscriptionDeviceViewSet, 'release', 'POST', {'site_admin'}),
             (SubscriptionPaymentViewSet, 'create', 'POST', {'site_admin'}),
             (SubscriptionPaymentViewSet, 'update', 'PUT', {'site_admin'}),
