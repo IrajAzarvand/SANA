@@ -14,6 +14,7 @@ from accounts.user_assignment import validate_user_assignment
 from .models import (
     Organization,
     Branch,
+    OrganizationAuditEvent,
     Subscription,
     SubscriptionDevice,
     SubscriptionPayment,
@@ -119,6 +120,25 @@ class OrganizationListSerializer(serializers.ModelSerializer):
             'branches_count', 'vehicles_count', 'devices_count', 'users_count', 'subscriptions_count', 'drivers_count', 'vehicle_types_count',
             'created_at',
         ]
+
+
+class OrganizationAuditEventSerializer(serializers.ModelSerializer):
+    actor_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = OrganizationAuditEvent
+        fields = [
+            'id', 'entity_type', 'entity_id', 'entity_label',
+            'event_type', 'actor', 'actor_name', 'reason', 'changes',
+            'created_at',
+        ]
+        read_only_fields = fields
+
+    def get_actor_name(self, instance):
+        actor = instance.actor
+        if actor is None:
+            return 'سامانه'
+        return actor.full_name or actor.username
 
 
 # ═══════════════════════════════════════════════
