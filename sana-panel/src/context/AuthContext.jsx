@@ -14,9 +14,15 @@ export function AuthProvider({ children }) {
       try {
         const storage = getAuthStorage();
         const accessToken = storage.getItem('sana_access_token');
+        const refreshToken = storage.getItem('sana_refresh_token');
         const savedUser = storage.getItem('sana_user');
 
-        if (!accessToken || !savedUser) return;
+        // A refresh token is sufficient to recover a session when the access
+        // token is missing (for example after partial storage loss).
+        if (!savedUser || (!accessToken && !refreshToken)) {
+          clearAuthData();
+          return;
+        }
 
         let cachedUser;
         try {

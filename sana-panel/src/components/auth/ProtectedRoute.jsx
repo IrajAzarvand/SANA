@@ -1,6 +1,6 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { canAccessPanelRoute } from '../../utils/panelRouteAccess.js';
+import { canAccessPanelRoute, isKnownPanelRole } from '../../utils/panelRouteAccess.js';
 import SanaLogo from '../SanaLogo';
 
 export default function ProtectedRoute({ children, allowRoles = null, routeKey = null }) {
@@ -19,6 +19,12 @@ export default function ProtectedRoute({ children, allowRoles = null, routeKey =
   }
 
   if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  // Invalid or unknown roles must never enter the panel shell. Redirecting
+  // them to the dashboard would recursively reject the same route.
+  if (!isKnownPanelRole(user.role)) {
     return <Navigate to="/login" replace />;
   }
 

@@ -79,6 +79,12 @@ test('site announcement management is visible only in the site administrator men
   }
 });
 
+test('unknown and missing roles receive no sidebar entries', () => {
+  assert.deepEqual(buildSidebarMenu('unknown_role'), []);
+  assert.deepEqual(buildSidebarMenu(undefined), []);
+  assert.deepEqual(buildSidebarMenu(null), []);
+});
+
 test('unread notification count remains attached to each role menu', () => {
   for (const role of ['site_admin', 'main_user', 'branch_manager', 'personal_user']) {
     const alerts = buildSidebarMenu(role, 17).find((item) => item.path === '/panel/alerts');

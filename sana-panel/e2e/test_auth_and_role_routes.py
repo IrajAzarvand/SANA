@@ -3,10 +3,13 @@
 These tests use real Django authentication and a real browser against the
 disposable CI database. They never use production accounts or services.
 """
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import os
 import unittest
 from datetime import date, timedelta
 
+from playwright.async_api import async_playwright
 from playwright.sync_api import sync_playwright
 
 
@@ -69,10 +72,12 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         cls.browser.close()
         cls.playwright.stop()
 
-    def login(self, page, username, password=PASSWORD):
+    def login(self, page, username, password=PASSWORD, remember=False):
         page.goto(f"{BASE_URL}/login", wait_until="domcontentloaded")
         page.get_by_placeholder("نام کاربری خود را وارد کنید").fill(username)
         page.get_by_placeholder("رمز عبور خود را وارد کنید").fill(password)
+        if remember:
+            page.get_by_label("مرا به خاطر بسپار").check()
         with page.expect_response(
             lambda response: response.request.method == "POST"
             and response.url.endswith("/auth/login/")
@@ -832,6 +837,431 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertEqual(page.evaluate("window.location.pathname"), "/login")
         finally:
             context.close()
+
+
+    def test_session_recovers_when_access_token_is_missing(self):
+        for remember in (False, True):
+            with self.subTest(remember=remember):
+                context = self.browser.new_context()
+                page = context.new_page()
+                try:
+                    self.login(page, "e2e-site-admin", remember=remember)
+                    storage_name = "local" if remember else "session"
+                    tokens = page.evaluate(
+                        """(storageName) => {
+                            const storage = storageName === "local" ? localStorage : sessionStorage;
+                            const other = storageName === "local" ? sessionStorage : localStorage;
+                            return {
+                                access: storage.getItem("sana_access_token"),
+                                refresh: storage.getItem("sana_refresh_token"),
+                                otherAccess: other.getItem("sana_access_token"),
+                                otherRefresh: other.getItem("sana_refresh_token"),
+                            };
+                        }""",
+                        storage_name,
+                    )
+                    self.assertTrue(tokens["access"])
+                    self.assertTrue(tokens["refresh"])
+                    self.assertIsNone(tokens["otherAccess"])
+                    self.assertIsNone(tokens["otherRefresh"])
+                    page.evaluate(
+                        """(storageName) => {
+                            const storage = storageName === "local" ? localStorage : sessionStorage;
+                            storage.removeItem("sana_access_token");
+                        }""",
+                        storage_name,
+                    )
+                    page.reload(wait_until="domcontentloaded")
+                    page.wait_for_url(f"{BASE_URL}/panel/dashboard", timeout=15000)
+                    page.locator("header").first.wait_for(state="visible", timeout=15000)
+                    restored_access = page.evaluate(
+                        """(storageName) => {
+                            const storage = storageName === "local" ? localStorage : sessionStorage;
+                            return storage.getItem("sana_access_token");
+                        }""",
+                        storage_name,
+                    )
+                    self.assertTrue(restored_access)
+                    page.get_by_role("button", name="منوی کاربر").wait_for(
+                        state="visible", timeout=10000
+                    )
+                finally:
+                    context.close()
+
+    def test_browser_logout_clears_credentials_and_revokes_server_session(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        try:
+            self.login(page, "e2e-site-admin")
+            access_token = page.evaluate(
+                """() => sessionStorage.getItem("sana_access_token")"""
+            )
+            self.assertTrue(access_token)
+            page.get_by_role("button", name="منوی کاربر").click()
+            page.get_by_role("button", name="خروج", exact=True).click()
+            # Logout performs a full-page navigation after clearing local
+            # credentials. Wait for the destination document to finish loading,
+            # not merely for the URL to change, before evaluating its context.
+            page.wait_for_url(
+                f"{BASE_URL}/login",
+                wait_until="load",
+                timeout=15000,
+            )
+            page.get_by_placeholder("نام کاربری خود را وارد کنید").wait_for(
+                state="visible", timeout=10000
+            )
+            remaining_credentials = page.evaluate(
+                """() => [sessionStorage, localStorage].some((storage) =>
+                    storage.getItem("sana_access_token")
+                    || storage.getItem("sana_refresh_token")
+                    || storage.getItem("sana_user")
+                )"""
+            )
+            self.assertFalse(remaining_credentials)
+            verification = page.request.post(
+                "http://127.0.0.1:8000/api/auth/verify/",
+                data={"token": access_token},
+            )
+            self.assertEqual(verification.status, 401)
+        finally:
+            context.close()
+
+
+    def test_unknown_role_is_rejected_without_dashboard_redirect_loop(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        try:
+            self.login(page, "e2e-site-admin")
+
+            def unknown_role_response(route):
+                response = route.fetch()
+                payload = response.json()
+                payload["role"] = "unknown_legacy_role"
+                route.fulfill(response=response, json=payload)
+
+            page.route("**/api/users/me/", unknown_role_response)
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_url(f"{BASE_URL}/login", timeout=15000)
+            page.get_by_placeholder("نام کاربری خود را وارد کنید").wait_for(
+                state="visible", timeout=10000
+            )
+            self.assertEqual(page.evaluate("window.location.pathname"), "/login")
+            self.assertEqual(page_errors, [])
+        finally:
+            context.close()
+
+    def test_parallel_api_requests_share_one_refresh_rotation(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        refresh_requests = []
+        context.on(
+            "request",
+            lambda request: refresh_requests.append(request)
+            if request.method == "POST" and request.url.endswith("/auth/refresh/")
+            else None,
+        )
+        try:
+            self.login(page, "e2e-site-admin")
+            original_refresh = page.evaluate(
+                "() => sessionStorage.getItem('sana_refresh_token')"
+            )
+            self.assertTrue(original_refresh)
+            page.evaluate(
+                "() => sessionStorage.setItem('sana_access_token', 'expired-access-token')"
+            )
+
+            page.reload(wait_until="domcontentloaded")
+            page.get_by_text(
+                "آخرین هشدارها و اعلان‌ها", exact=True
+            ).wait_for(state="visible", timeout=20000)
+            page.wait_for_function(
+                "() => Boolean(sessionStorage.getItem('sana_access_token')) "
+                "&& sessionStorage.getItem('sana_access_token') !== 'expired-access-token'",
+                timeout=10000,
+            )
+            page.wait_for_timeout(500)
+            self.assertEqual(
+                len(refresh_requests),
+                1,
+                f"Expected one shared refresh request, got {len(refresh_requests)}",
+            )
+            rotated_refresh = page.evaluate(
+                "() => sessionStorage.getItem('sana_refresh_token')"
+            )
+            self.assertTrue(rotated_refresh)
+            self.assertNotEqual(rotated_refresh, original_refresh)
+        finally:
+            context.close()
+
+
+
+    def test_two_browser_tabs_share_remembered_session_refresh(self):
+        # localStorage is shared by tabs for remember-me sessions. Exercise
+        # both the Web Locks path and the compatibility fallback.
+        for web_locks_enabled in (True, False):
+            with self.subTest(web_locks_enabled=web_locks_enabled):
+                context = self.browser.new_context()
+                if not web_locks_enabled:
+                    context.add_init_script(
+                        """Object.defineProperty(navigator, "locks", {
+                            configurable: true,
+                            value: undefined,
+                        });"""
+                    )
+                first_tab = context.new_page()
+                second_tab = None
+                refresh_requests = []
+                page_errors = []
+                context.on(
+                    "request",
+                    lambda request: refresh_requests.append(request)
+                    if request.method == "POST"
+                    and request.url.endswith("/auth/refresh/")
+                    else None,
+                )
+                try:
+                    self.login(
+                        first_tab,
+                        "e2e-site-admin",
+                        remember=True,
+                    )
+                    second_tab = context.new_page()
+                    second_tab.goto(
+                        f"{BASE_URL}/panel/dashboard",
+                        wait_until="domcontentloaded",
+                    )
+                    second_tab.locator("header").first.wait_for(
+                        state="visible",
+                        timeout=15000,
+                    )
+                    second_tab.on(
+                        "pageerror",
+                        lambda error: page_errors.append(str(error)),
+                    )
+                    first_tab.on(
+                        "pageerror",
+                        lambda error: page_errors.append(str(error)),
+                    )
+
+                    original_refresh = first_tab.evaluate(
+                        "() => localStorage.getItem('sana_refresh_token')"
+                    )
+                    self.assertTrue(original_refresh)
+                    self.assertEqual(
+                        second_tab.evaluate(
+                            "() => localStorage.getItem('sana_refresh_token')"
+                        ),
+                        original_refresh,
+                        "Remember-me refresh token must be shared between tabs",
+                    )
+
+                    first_tab.evaluate(
+                        "() => localStorage.setItem("
+                        "'sana_access_token', 'expired-cross-tab-access-token')"
+                    )
+                    # Schedule both document initializations without waiting
+                    # for either navigation to finish, creating overlapping
+                    # /users/me requests that both encounter the stale token.
+                    first_tab.evaluate("() => window.location.reload()")
+                    second_tab.evaluate("() => window.location.reload()")
+
+                    for page in (first_tab, second_tab):
+                        page.wait_for_url(
+                            f"{BASE_URL}/panel/dashboard",
+                            timeout=20000,
+                        )
+                        page.get_by_text(
+                            "آخرین هشدارها و اعلان‌ها",
+                            exact=True,
+                        ).wait_for(state="visible", timeout=20000)
+
+                    first_tab.wait_for_timeout(300)
+                    second_tab.wait_for_timeout(300)
+                    current_access = first_tab.evaluate(
+                        "() => localStorage.getItem('sana_access_token')"
+                    )
+                    current_refresh = first_tab.evaluate(
+                        "() => localStorage.getItem('sana_refresh_token')"
+                    )
+                    self.assertTrue(current_access)
+                    self.assertNotEqual(
+                        current_access,
+                        "expired-cross-tab-access-token",
+                    )
+                    self.assertTrue(current_refresh)
+                    self.assertNotEqual(current_refresh, original_refresh)
+                    self.assertEqual(
+                        second_tab.evaluate(
+                            "() => localStorage.getItem('sana_refresh_token')"
+                        ),
+                        current_refresh,
+                        "Both tabs must retain the same rotated refresh token",
+                    )
+                    self.assertEqual(
+                        page_errors,
+                        [],
+                        f"Unexpected browser runtime errors: {page_errors!r}",
+                    )
+                    self.assertGreaterEqual(
+                        len(refresh_requests),
+                        1,
+                        "At least one refresh request must be made",
+                    )
+                    if web_locks_enabled:
+                        self.assertEqual(
+                            len(refresh_requests),
+                            1,
+                            "Web Locks must serialize cross-tab refresh rotation",
+                        )
+                    else:
+                        self.assertLessEqual(
+                            len(refresh_requests),
+                            2,
+                            "The no-Web-Locks fallback must not create refresh loops",
+                        )
+                finally:
+                    context.close()
+
+
+    def test_delayed_refresh_response_does_not_log_out_second_tab(self):
+        async def run_scenario():
+            async with async_playwright() as playwright:
+                browser = await playwright.chromium.launch(headless=True)
+                context = await browser.new_context()
+                await context.add_init_script(
+                    """Object.defineProperty(navigator, "locks", {
+                        configurable: true,
+                        value: undefined,
+                    });"""
+                )
+                first_tab = await context.new_page()
+                second_tab = None
+                refresh_statuses = []
+                page_errors = []
+                try:
+                    await first_tab.goto(
+                        f"{BASE_URL}/login",
+                        wait_until="domcontentloaded",
+                    )
+                    await first_tab.get_by_placeholder(
+                        "نام کاربری خود را وارد کنید"
+                    ).fill("e2e-site-admin")
+                    await first_tab.get_by_placeholder(
+                        "رمز عبور خود را وارد کنید"
+                    ).fill(PASSWORD)
+                    await first_tab.get_by_label("مرا به خاطر بسپار").check()
+                    async with first_tab.expect_response(
+                        lambda response: response.request.method == "POST"
+                        and response.url.endswith("/auth/login/")
+                    ) as login_info:
+                        await first_tab.get_by_role(
+                            "button", name="ورود", exact=True
+                        ).click()
+                    login_response = await login_info.value
+                    self.assertEqual(login_response.status, 200)
+                    await first_tab.wait_for_url(
+                        f"{BASE_URL}/panel/dashboard",
+                        timeout=15000,
+                    )
+                    await first_tab.locator("header").first.wait_for(
+                        state="visible",
+                        timeout=10000,
+                    )
+
+                    second_tab = await context.new_page()
+                    second_tab.on(
+                        "pageerror",
+                        lambda error: page_errors.append(str(error)),
+                    )
+                    first_tab.on(
+                        "pageerror",
+                        lambda error: page_errors.append(str(error)),
+                    )
+                    await second_tab.goto(
+                        f"{BASE_URL}/panel/dashboard",
+                        wait_until="domcontentloaded",
+                    )
+                    await second_tab.locator("header").first.wait_for(
+                        state="visible",
+                        timeout=15000,
+                    )
+
+                    original_refresh = await first_tab.evaluate(
+                        "() => localStorage.getItem('sana_refresh_token')"
+                    )
+                    self.assertTrue(original_refresh)
+                    await first_tab.evaluate(
+                        "() => localStorage.setItem("
+                        "'sana_access_token', 'expired-delayed-access-token')"
+                    )
+
+                    async def delay_successful_refresh(route):
+                        response = await route.fetch()
+                        refresh_statuses.append(response.status)
+                        # The server has already rotated the token, but the
+                        # first tab does not receive the new pair yet.
+                        if response.status == 200:
+                            await asyncio.sleep(1.2)
+                        await route.fulfill(response=response)
+
+                    await context.route(
+                        "**/auth/refresh/",
+                        delay_successful_refresh,
+                    )
+                    await asyncio.gather(
+                        first_tab.reload(wait_until="domcontentloaded"),
+                        second_tab.reload(wait_until="domcontentloaded"),
+                    )
+
+                    # The fallback currently polls for only 500 ms. A second
+                    # tab must not clear shared credentials while the first
+                    # tab's successful rotation response is still in flight.
+                    await asyncio.sleep(0.75)
+                    self.assertEqual(
+                        second_tab.url,
+                        f"{BASE_URL}/panel/dashboard",
+                        "Second tab was redirected before the delayed refresh "
+                        "response reached the first tab",
+                    )
+
+                    await first_tab.get_by_text(
+                        "آخرین هشدارها و اعلان‌ها",
+                        exact=True,
+                    ).wait_for(state="visible", timeout=20000)
+                    await second_tab.get_by_text(
+                        "آخرین هشدارها و اعلان‌ها",
+                        exact=True,
+                    ).wait_for(state="visible", timeout=20000)
+                    await asyncio.sleep(0.2)
+
+                    self.assertIn(200, refresh_statuses)
+                    self.assertIn(401, refresh_statuses)
+                    current_access = await first_tab.evaluate(
+                        "() => localStorage.getItem('sana_access_token')"
+                    )
+                    current_refresh = await first_tab.evaluate(
+                        "() => localStorage.getItem('sana_refresh_token')"
+                    )
+                    self.assertTrue(current_access)
+                    self.assertTrue(current_refresh)
+                    self.assertNotEqual(current_refresh, original_refresh)
+                    self.assertEqual(
+                        await second_tab.evaluate(
+                            "() => localStorage.getItem('sana_refresh_token')"
+                        ),
+                        current_refresh,
+                    )
+                    self.assertEqual(page_errors, [])
+                finally:
+                    await context.close()
+                    await browser.close()
+
+        # Playwright's sync test harness may already own an event loop in this
+        # thread. Run this isolated async scenario on a dedicated worker loop.
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            executor.submit(lambda: asyncio.run(run_scenario())).result()
 
 
 if __name__ == "__main__":

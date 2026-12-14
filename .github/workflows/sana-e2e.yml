@@ -145,7 +145,10 @@ jobs:
       - name: Start Django API
         working-directory: sana-backend
         run: |
-          nohup python manage.py runserver 127.0.0.1:8000 --noreload > /tmp/sana-django-e2e.log 2>&1 &
+          # Browser E2E performs many independent logins from one runner IP.
+          # Use the isolated E2E-only throttle policy; normal tests and production
+          # retain the configured 10/minute login limit.
+          nohup env DJANGO_SETTINGS_MODULE=sana_core.e2e_settings python manage.py runserver 127.0.0.1:8000 --noreload > /tmp/sana-django-e2e.log 2>&1 &
           for attempt in $(seq 1 60); do
             status=$(curl -sS -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/api/docs/ || true)
             if [[ "$status" == "200" ]]; then

@@ -74,10 +74,15 @@ async function rotateRefreshToken(expectedRefreshToken) {
       { timeout: 15000 },
     );
   } catch (error) {
-    // If another tab won the rotation race, its response may arrive just after
-    // this tab's replay rejection. Briefly wait for its new pair before logout.
+    // Another tab may have completed the same refresh rotation first.
+    // Its server-side rotation can succeed before its HTTP response reaches
+    // the browser, so this tab's replay receives 401 while the winning tab is
+    // still waiting to persist the replacement token pair. Do not log out
+    // during that in-flight window. The refresh request timeout is 15 seconds;
+    // wait up to the same bound for the winning tab to publish its new pair.
     if (error.response?.status === 401) {
-      for (let attempt = 0; attempt < 5; attempt += 1) {
+      const deadline = Date.now() + 15000;
+      while (Date.now() < deadline) {
         await new Promise((resolve) => window.setTimeout(resolve, 100));
         const latestStorage = getAuthStorage();
         const latestRefresh = latestStorage.getItem('sana_refresh_token');
