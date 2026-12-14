@@ -682,15 +682,6 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             return SubscriptionWizardSerializer
         return SubscriptionSerializer
 
-    def get_permissions(self):
-        if self.action in [
-            'create', 'update', 'partial_update', 'destroy',
-            'renew', 'modify', 'revise_installment_plan',
-            'suspend', 'activate', 'cancel',
-        ]:
-            return [IsSiteAdmin()]
-        return super().get_permissions()
-
     def update(self, request, *args, **kwargs):
         return Response(
             {'detail': 'ویرایش مستقیم قرارداد مجاز نیست؛ از عملیات ثبت‌شده و قابل حسابرسی استفاده کنید.'},
