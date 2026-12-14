@@ -34,7 +34,7 @@ from .serializers import (
     DriverVehicleAssignmentSerializer,
     _device_vehicle_visible_to_user,
 )
-from organizations.models import SubscriptionDevice
+from organizations.models import SubscriptionDevice, Branch, Organization
 from accounts.permissions import IsSiteAdmin, IsMainUserOrSiteAdmin
 from .traccar_api import TraccarAPIError, traccar_current_positions, traccar_device_by_unique_id, traccar_device_positions, traccar_device_events, traccar_devices
 from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user, branch_manager_organization_id
@@ -2548,17 +2548,38 @@ class DriverViewSet(viewsets.ModelViewSet):
         return qs
 
 
+    @transaction.atomic
     def perform_create(self, serializer):
         user = self.request.user
-        organization = serializer.validated_data.get('organization')
-        if not user.is_site_admin:
-            organization = user.organization
-        if not organization or organization.status != 'active':
-            from rest_framework.exceptions import ValidationError
+        organization_id = (
+            serializer.validated_data.get('organization').pk
+            if user.is_site_admin and serializer.validated_data.get('organization')
+            else user.organization_id
+        )
+        if not organization_id:
+            raise ValidationError({
+                'organization': 'برای ثبت راننده، انتخاب شرکت الزامی است.'
+            })
+
+        organization = Organization.objects.select_for_update().get(pk=organization_id)
+        if organization.status != 'active':
             raise ValidationError({
                 'organization': 'ثبت راننده فقط برای شرکت فعال امکان‌پذیر است.'
             })
-        serializer.save()
+
+        branch = serializer.validated_data.get('branch')
+        if branch is not None:
+            branch = Branch.objects.select_for_update().get(pk=branch.pk)
+            if branch.organization_id != organization.pk:
+                raise ValidationError({
+                    'branch': 'شعبه انتخاب‌شده متعلق به شرکت انتخاب‌شده نیست.'
+                })
+            if branch.status != 'active':
+                raise ValidationError({
+                    'branch': 'راننده فقط به شعبه فعال قابل اتصال است.'
+                })
+
+        serializer.save(organization=organization, branch=branch)
 
     def perform_update(self, serializer):
         with transaction.atomic():
