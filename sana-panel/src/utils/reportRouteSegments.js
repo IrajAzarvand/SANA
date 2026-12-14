@@ -1,3 +1,27 @@
+import { sortReportHistoryPoints } from './reportMovementStats.js';
+
+function hasUsableCoordinates(point) {
+  const latitude = point?.matched_latitude ?? point?.latitude;
+  const longitude = point?.matched_longitude ?? point?.longitude;
+  if (latitude === null || latitude === undefined || longitude === null || longitude === undefined) return false;
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  return Number.isFinite(lat) && Number.isFinite(lng)
+    && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+}
+
+/**
+ * Preserve all telemetry rows for route segmentation, while restricting playback
+ * and map markers to rows with usable coordinates.
+ */
+export function prepareReportHistoryPoints(points) {
+  const routePoints = sortReportHistoryPoints(Array.isArray(points) ? points : []);
+  return {
+    routePoints,
+    playbackPoints: routePoints.filter(hasUsableCoordinates),
+  };
+}
+
 const DEFAULT_MAX_GAP_MS = 10 * 60 * 1000;
 const DEFAULT_MAX_SPEED_KMH = 180;
 
