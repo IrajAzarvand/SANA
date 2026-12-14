@@ -46,6 +46,7 @@ export default function SubscriptionWizard() {
     organization_id: null,
     organization_selection_touched: false,
     organization_list_error: '',
+    organization_list_loading: false,
     organization_name: '',
     organization_code: '',
     registration_number: '',
@@ -191,6 +192,10 @@ export default function SubscriptionWizard() {
 
     if (step === 2) {
       if (form.customer_type === 'organization') {
+        if (form.organization_list_loading) {
+          setError('لطفاً تا پایان دریافت فهرست شرکت‌ها صبر کنید');
+          return false;
+        }
         if (form.organization_list_error) {
           setError('دریافت فهرست شرکت‌ها ناموفق بود؛ برای جلوگیری از ثبت شرکت تکراری، ابتدا دوباره تلاش کنید');
           return false;
@@ -574,11 +579,18 @@ function Step2({ form, updateForm, setForm, onUsernameAvailabilityChange }) {
   const [organizationsRetry, setOrganizationsRetry] = useState(0);
 
   useEffect(() => {
-    if (!isOrg) return;
+    if (!isOrg) {
+      setForm((current) => ({ ...current, organization_list_loading: false }));
+      return;
+    }
     let cancelled = false;
     const loadOrganizations = async () => {
       setOrganizationsLoading(true);
-      setForm((current) => ({ ...current, organization_list_error: '' }));
+      setForm((current) => ({
+        ...current,
+        organization_list_error: '',
+        organization_list_loading: true,
+      }));
       try {
         const list = await fetchAllPages(organizationsAPI.list);
         if (!cancelled) setOrganizations(list);
@@ -592,7 +604,10 @@ function Step2({ form, updateForm, setForm, onUsernameAvailabilityChange }) {
           }));
         }
       } finally {
-        if (!cancelled) setOrganizationsLoading(false);
+        if (!cancelled) {
+          setOrganizationsLoading(false);
+          setForm((current) => ({ ...current, organization_list_loading: false }));
+        }
       }
     };
     loadOrganizations();
