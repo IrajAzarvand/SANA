@@ -860,8 +860,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     'new_end_date': 'تاریخ پایان جدید باید بعد از تاریخ پایان فعلی و در آینده باشد'
                 })
             old_effective_status = subscription.computed_status
+            # Renewal extends the term but is not an activation action.
+            # Preserve the effective expired state, including contracts whose
+            # stored status is still active but whose end date has passed.
             renewed_stored_status = (
-                'active' if subscription.status == 'expired' else subscription.status
+                'expired' if old_effective_status == 'expired' else subscription.status
             )
             if renewed_stored_status in {'suspended', 'cancelled', 'expired'}:
                 new_effective_status = renewed_stored_status
