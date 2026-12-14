@@ -139,6 +139,10 @@ class OrganizationAuditEvent(models.Model):
     ENTITY_CHOICES = [
         ('organization', 'شرکت'),
         ('branch', 'شعبه'),
+        ('contract', 'قرارداد'),
+        ('payment', 'پرداخت'),
+        ('device', 'دستگاه'),
+        ('user', 'کاربر'),
     ]
     EVENT_CHOICES = [
         ('created', 'ایجاد'),
@@ -149,6 +153,17 @@ class OrganizationAuditEvent(models.Model):
         ('archived', 'بایگانی'),
         ('restored', 'بازیابی'),
         ('assignment_changed', 'تغییر انتساب کاربر'),
+        ('contract_created', 'ایجاد قرارداد'),
+        ('contract_renewed', 'تمدید قرارداد'),
+        ('contract_modified', 'ویرایش قرارداد'),
+        ('contract_suspended', 'تعلیق قرارداد'),
+        ('contract_activated', 'فعال‌سازی قرارداد'),
+        ('contract_cancelled', 'لغو قرارداد'),
+        ('device_added', 'افزودن دستگاه'),
+        ('device_removed', 'خروج دستگاه'),
+        ('payment_received', 'ثبت پرداخت'),
+        ('payment_allocated', 'تخصیص پرداخت'),
+        ('payment_reversal', 'برگشت پرداخت'),
     ]
 
     objects = ImmutableAuditQuerySet.as_manager()
