@@ -293,7 +293,7 @@ class SubscriptionWizardOrganizationSelectionTests(TestCase):
 
     def test_wizard_records_contract_creation_in_organization_audit_history(self):
         serializer = SubscriptionWizardSerializer(
-            data=self._payload(devices=[], payments=[]),
+            data=self._payload(payments=[]),
         )
         self.assertTrue(serializer.is_valid(), serializer.errors)
         subscription = serializer.save()
