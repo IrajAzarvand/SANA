@@ -21,6 +21,8 @@ from .models import (
     SubscriptionInstallmentPlan,
     SubscriptionInstallment,
     SubscriptionPaymentAllocation,
+    SubscriptionPaymentReversal,
+    SubscriptionPaymentReversalAllocation,
     SubscriptionOperation,
     SubscriptionOperationChange,
 )
@@ -616,18 +618,44 @@ class SubscriptionPaymentAllocationSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class SubscriptionPaymentReversalAllocationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SubscriptionPaymentReversalAllocation
+        fields = ['id', 'allocation', 'amount', 'created_at']
+        read_only_fields = fields
+
+
+class SubscriptionPaymentReversalSerializer(serializers.ModelSerializer):
+    performed_by_name = serializers.SerializerMethodField()
+    allocation_reversals = SubscriptionPaymentReversalAllocationSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = SubscriptionPaymentReversal
+        fields = [
+            'id', 'amount', 'reason', 'performed_by', 'performed_by_name',
+            'operation', 'allocation_reversals', 'created_at',
+        ]
+        read_only_fields = fields
+
+    def get_performed_by_name(self, instance):
+        actor = instance.performed_by
+        return actor.full_name or actor.username
+
+
 class SubscriptionPaymentSerializer(serializers.ModelSerializer):
     payment_date = serializers.DateField(source='received_at')
     allocations = SubscriptionPaymentAllocationSerializer(many=True, read_only=True)
+    reversals = SubscriptionPaymentReversalSerializer(many=True, read_only=True)
     unallocated_amount = serializers.SerializerMethodField()
 
     class Meta:
         model = SubscriptionPayment
         fields = [
             'id', 'subscription', 'amount', 'payment_date',
-            'description', 'operation', 'allocations', 'unallocated_amount', 'created_at',
+            'description', 'operation', 'allocations', 'reversals',
+            'unallocated_amount', 'created_at',
         ]
-        read_only_fields = ['id', 'created_at', 'allocations', 'unallocated_amount']
+        read_only_fields = ['id', 'created_at', 'allocations', 'reversals', 'unallocated_amount']
         extra_kwargs = {'amount': {'min_value': 1}}
 
     def validate_payment_date(self, value):
@@ -637,10 +665,8 @@ class SubscriptionPaymentSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_unallocated_amount(self, obj):
-        from django.db.models import Sum
-        from decimal import Decimal
-        allocated = obj.allocations.aggregate(total=Sum('amount'))['total'] or Decimal('0')
-        return str(max(Decimal(obj.amount) - allocated, Decimal('0')))
+        from .financial import payment_unallocated_amount
+        return str(payment_unallocated_amount(obj))
 
 
 class SubscriptionInstallmentSerializer(serializers.ModelSerializer):
@@ -655,11 +681,8 @@ class SubscriptionInstallmentSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_paid_amount(self, obj):
-        from django.db.models import Sum
-        amount = obj.allocations.filter(
-            payment__created_at__gt=obj.plan.created_at,
-        ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
-        return str(amount)
+        from .financial import installment_allocated_amount
+        return str(installment_allocated_amount(obj))
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_remaining_amount(self, obj):
