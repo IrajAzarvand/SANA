@@ -85,6 +85,15 @@ class UserAdmin(BaseUserAdmin):
             raise ValidationError({
                 'branch': 'شعبه بایگانی‌شده فقط برای مشاهده سوابق در دسترس است.'
             })
+        if assignment_changed and previous:
+            if old_organization_id and locked_organizations[old_organization_id].status == 'archived':
+                raise ValidationError({
+                    'organization': 'برای تغییر کاربران شرکت بایگانی‌شده، ابتدا شرکت را بازیابی کنید.'
+                })
+            if previous_branch and previous_branch.status == 'archived':
+                raise ValidationError({
+                    'branch': 'برای تغییر کاربران شعبه بایگانی‌شده، ابتدا شرکت را بازیابی کنید.'
+                })
 
         try:
             obj.organization, obj.branch = validate_user_assignment(
