@@ -503,17 +503,7 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
             _validate_device_customer_assignment(device, subscription)
         # چک ترتیب تاریخ‌ها
         if data.get('start_date') and data.get('end_date'):
-            # Check a new company code only after validating the selected manager.
-        # If an existing manager is already linked to another company, report
-        # that tenant mismatch before a secondary duplicate-code error.
-        if customer_type == 'organization' and not organization_id:
-            organization_code = data.get('organization_code', '').strip()
-            if organization_code and Organization.objects.filter(code=organization_code).exists():
-                raise serializers.ValidationError({
-                    'organization_code': 'این کد شرکت قبلاً ثبت شده است'
-                })
-
-        if data['start_date'] > data['end_date']:
+            if data['start_date'] > data['end_date']:
                 raise serializers.ValidationError({
                     'end_date': 'تاریخ پایان باید بعد از تاریخ شروع باشد'
                 })
@@ -1293,6 +1283,16 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                 validate_password(data['password'], user=password_user)
             except DjangoValidationError as exc:
                 raise serializers.ValidationError({'password': exc.messages})
+
+        # Check a new company code only after validating the selected manager.
+        # If an existing manager is already linked to another company, report
+        # that tenant mismatch before a secondary duplicate-code error.
+        if customer_type == 'organization' and not organization_id:
+            organization_code = data.get('organization_code', '').strip()
+            if organization_code and Organization.objects.filter(code=organization_code).exists():
+                raise serializers.ValidationError({
+                    'organization_code': 'این کد شرکت قبلاً ثبت شده است'
+                })
 
         if data['start_date'] > data['end_date']:
             raise serializers.ValidationError({
