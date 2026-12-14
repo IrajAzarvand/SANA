@@ -712,6 +712,7 @@ export default function SubscriptionDetail() {
   const isCancelled = subscription.status === 'cancelled';
   const isArchivedCompany = isOrg && subscription.organization_status === 'archived';
   const canManageContract = isSiteAdmin && !isCancelled && !isArchivedCompany;
+  const canEditContract = canManageContract && subscription.status !== 'expired';
 
   const customerName = isOrg
     ? subscription.organization_name || 'سازمان بدون نام'
@@ -756,7 +757,7 @@ export default function SubscriptionDetail() {
 
         {canManageContract && (
           <div className="flex items-center gap-2 flex-wrap">
-            <Button variant="secondary" icon={Pencil} onClick={openEditModal}>ویرایش قرارداد</Button>
+            {canEditContract && <Button variant="secondary" icon={Pencil} onClick={openEditModal}>ویرایش قرارداد</Button>}
             <Button variant="secondary" icon={RotateCw} onClick={openRenewModal}>تمدید</Button>
             {['active', 'pending'].includes(subscription.status) && (
               <Button variant="secondary" icon={Ban} onClick={() => handleStatusChange('suspend')}>تعلیق</Button>
@@ -1024,7 +1025,7 @@ export default function SubscriptionDetail() {
                             icon: History,
                             onClick: () => openDeviceHistory(d.device),
                           },
-                          ...(canManageContract ? [
+                          ...(canEditContract ? [
                             {
                               label: 'خروج از قرارداد',
                               icon: Unlink,
