@@ -4579,6 +4579,26 @@ class BranchSettingsApiTests(TestCase):
             self.other_organization.pk,
         )
 
+    def test_site_admin_cannot_create_branch_under_archived_organization(self):
+        self.other_organization.status = 'archived'
+        self.other_organization.save(update_fields=['status'])
+        self.client.force_authenticate(user=self.site_admin)
+
+        response = self.client.post(
+            '/api/branches/',
+            {
+                'organization': self.other_organization.pk,
+                'name': 'Branch Under Archived Company',
+                'code': 'ARCHIVED-PARENT-BRANCH',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(
+            Branch.objects.filter(code='ARCHIVED-PARENT-BRANCH').exists()
+        )
+
     def test_branch_list_and_detail_return_real_active_manager_name(self):
         expected_name = self.branch_manager.full_name
         self.client.force_authenticate(user=self.company_manager)
