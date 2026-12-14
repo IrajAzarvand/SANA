@@ -129,10 +129,12 @@ class OrganizationAuditEventSerializer(serializers.ModelSerializer):
         model = OrganizationAuditEvent
         fields = [
             'id', 'entity_type', 'entity_id', 'entity_label',
-            'event_type', 'actor', 'actor_name', 'reason', 'changes',
+            'event_type', 'event_type_label', 'actor', 'actor_name', 'reason', 'changes',
             'created_at',
         ]
         read_only_fields = fields
+
+    event_type_label = serializers.CharField(source='get_event_type_display', read_only=True)
 
     def get_actor_name(self, instance):
         actor = instance.actor
