@@ -1708,6 +1708,23 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                 new_status=subscription.status,
                 notes=subscription.notes,
             )
+            if organization:
+                request = self.context.get('request')
+                OrganizationAuditEvent.objects.create(
+                    organization=organization,
+                    entity_type='contract',
+                    entity_id=subscription.pk,
+                    entity_label=subscription.contract_number,
+                    event_type='contract_created',
+                    actor=request.user if request else None,
+                    reason=subscription.notes,
+                    changes={
+                        'operation_id': operation.pk,
+                        'start_date': subscription.start_date.isoformat(),
+                        'end_date': subscription.end_date.isoformat(),
+                        'price': str(subscription.price),
+                    },
+                )
 
             # ─── ۴. اضافه کردن دستگاه‌ها ───
             for device_data in devices_data:
@@ -1761,6 +1778,25 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                     user=subscription.user,
                     description=f'دستگاه به قرارداد {subscription.contract_number} اضافه شد.',
                 )
+                if organization:
+                    request = self.context.get('request')
+                    OrganizationAuditEvent.objects.create(
+                        organization=organization,
+                        entity_type='device',
+                        entity_id=device.pk,
+                        entity_label=device.imei,
+                        event_type='device_added',
+                        actor=request.user if request else None,
+                        changes={
+                            'operation_id': operation.pk,
+                            'subscription_id': subscription.pk,
+                            'subscription_device_id': subscription.subscription_devices.filter(
+                                device=device, unassigned_at__isnull=True
+                            ).order_by('-pk').values_list('pk', flat=True).first(),
+                            'start_date': device_data['start_date'].isoformat(),
+                            'end_date': device_data['end_date'].isoformat(),
+                        },
+                    )
 
             # ─── ۵. ثبت دریافتی‌های واقعی زمان عقد قرارداد ───
             advance_remaining = subscription.price
@@ -1780,6 +1816,24 @@ class SubscriptionWizardSerializer(serializers.Serializer):
                     allocation_amount=advance_amount,
                 )
                 record_payment_allocation_changes(operation, payment)
+                if organization:
+                    request = self.context.get('request')
+                    OrganizationAuditEvent.objects.create(
+                        organization=organization,
+                        entity_type='payment',
+                        entity_id=payment.pk,
+                        entity_label=f'دریافتی #{payment.pk}',
+                        event_type='payment_received',
+                        actor=request.user if request else None,
+                        changes={
+                            'operation_id': operation.pk,
+                            'amount': str(payment.amount),
+                            'payment_date': payment.received_at.isoformat(),
+                            'allocation_type': 'contract_advance',
+                            'allocated_amount': str(advance_amount),
+                            'unallocated_amount': str(max(payment.amount - advance_amount, 0)),
+                        },
+                    )
                 advance_remaining -= advance_amount
 
             # ─── ۶. ساخت نسخه اول برنامه اقساط ───
