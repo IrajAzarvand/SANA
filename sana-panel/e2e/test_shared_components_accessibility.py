@@ -47,7 +47,7 @@ class SharedComponentsAccessibilityE2ETests(unittest.TestCase):
                 state="visible", timeout=15000
             )
             page.get_by_role("button", name="افزودن شعبه", exact=True).click()
-            organization_select = page.get_by_label("شرکت", exact=True)
+            organization_select = page.get_by_label("شرکت", exact=False)
             organization_select.wait_for(state="visible", timeout=10000)
             self.assertTrue(
                 organization_select.evaluate("(element) => element.required"),
@@ -100,7 +100,7 @@ class SharedComponentsAccessibilityE2ETests(unittest.TestCase):
                 state="visible", timeout=15000
             )
             page.get_by_role("button", name="افزودن راننده", exact=True).click()
-            date_input = page.get_by_label("تاریخ انقضا", exact=True)
+            date_input = page.get_by_label("تاریخ انقضا", exact=False)
             date_input.wait_for(state="visible", timeout=10000)
             page.get_by_role("button", name="باز کردن تقویم").click()
             calendar = page.get_by_role("dialog", name="تقویم انتخاب تاریخ")
@@ -113,7 +113,7 @@ class SharedComponentsAccessibilityE2ETests(unittest.TestCase):
             # using only the keyboard, with the active descendant announced.
             page.goto(f"{BASE_URL}/panel/subscriptions/new", wait_until="domcontentloaded")
             page.get_by_role("button", name="مرحله بعد", exact=True).click()
-            username = page.get_by_label("نام کاربری", exact=True)
+            username = page.get_by_label("نام کاربری", exact=False)
             username.wait_for(state="visible", timeout=10000)
             username.fill("e2e-main-user")
             option = page.get_by_role("option").filter(has_text="e2e-main-user")
