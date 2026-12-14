@@ -83,7 +83,9 @@ export default function Branches() {
   }, [branches, search, filterOrg]);
 
   const orgOptions = useMemo(() => {
-    return (organizations || []).map((o) => ({ value: o.id, label: o.name }));
+    return (organizations || [])
+      .filter((organization) => organization.status !== 'archived')
+      .map((organization) => ({ value: organization.id, label: organization.name }));
   }, [organizations]);
 
   // افزودن/ویرایش
