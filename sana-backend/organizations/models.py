@@ -823,7 +823,16 @@ class SubscriptionPaymentReversal(ArchiveOnlyModel):
     def save(self, *args, **kwargs):
         if not self._state.adding:
             raise ValidationError('سابقه برگشت پرداخت غیرقابل بازنویسی است.')
-        super().save(*args, **kwargs)
+        with transaction.atomic():
+            payment = SubscriptionPayment.objects.select_for_update().get(pk=self.payment_id)
+            if self.operation.subscription_id != payment.subscription_id:
+                raise ValidationError('عملیات برگشت باید متعلق به قرارداد پرداخت اصلی باشد.')
+            already_reversed = SubscriptionPaymentReversal.objects.filter(
+                payment_id=payment.pk,
+            ).aggregate(total=models.Sum('amount'))['total'] or 0
+            if self.amount <= 0 or self.amount > payment.amount - already_reversed:
+                raise ValidationError('مبلغ برگشت از مانده برگشت‌نخورده پرداخت بیشتر است.')
+            super().save(*args, **kwargs)
 
 
 class SubscriptionPaymentReversalAllocation(ArchiveOnlyModel):
@@ -863,5 +872,29 @@ class SubscriptionPaymentReversalAllocation(ArchiveOnlyModel):
     def save(self, *args, **kwargs):
         if not self._state.adding:
             raise ValidationError('سابقه برگشت تخصیص غیرقابل بازنویسی است.')
-        super().save(*args, **kwargs)
+        with transaction.atomic():
+            reversal = SubscriptionPaymentReversal.objects.select_for_update().get(
+                pk=self.reversal_id
+            )
+            payment = SubscriptionPayment.objects.select_for_update().get(
+                pk=reversal.payment_id
+            )
+            allocation = SubscriptionPaymentAllocation.objects.select_for_update().get(
+                pk=self.allocation_id
+            )
+            if allocation.payment_id != payment.pk:
+                raise ValidationError('تخصیص برگشتی باید متعلق به همان پرداخت باشد.')
+            already_on_reversal = SubscriptionPaymentReversalAllocation.objects.filter(
+                reversal_id=reversal.pk,
+            ).aggregate(total=models.Sum('amount'))['total'] or 0
+            already_on_allocation = SubscriptionPaymentReversalAllocation.objects.filter(
+                allocation_id=allocation.pk,
+            ).aggregate(total=models.Sum('amount'))['total'] or 0
+            if (
+                self.amount <= 0
+                or self.amount > reversal.amount - already_on_reversal
+                or self.amount > allocation.amount - already_on_allocation
+            ):
+                raise ValidationError('مبلغ برگشت تخصیص از مانده مجاز بیشتر است.')
+            super().save(*args, **kwargs)
 
