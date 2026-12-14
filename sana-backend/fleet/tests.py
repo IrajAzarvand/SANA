@@ -727,7 +727,7 @@ class TraccarHistoryIntegrityTests(SimpleTestCase):
         self.assertEqual([row[1] for row in result], [11, 12])
         self.assertEqual(result[0][3:], (35.7, 51.4))
 
-    def test_history_rejects_missing_fix_time_and_invalid_coordinates(self):
+    def test_history_keeps_invalid_coordinates_as_route_break_markers(self):
         positions = [
             self.position(1, None, server_time="2026-11-01T10:00:00Z"),
             self.position(2, "2026-11-01T10:00:00Z", latitude=91),
@@ -736,12 +736,12 @@ class TraccarHistoryIntegrityTests(SimpleTestCase):
             self.position(5, "2026-11-03T10:00:00Z"),
         ]
 
-        self.assertEqual(
-            normalize_traccar_history_positions(positions, self.start, self.end),
-            [],
-        )
+        result = normalize_traccar_history_positions(positions, self.start, self.end)
 
-    def test_history_rejects_traccar_invalid_fix_even_with_numeric_coordinates(self):
+        self.assertEqual([row[1] for row in result], [2, 3, 4])
+        self.assertTrue(all(row[3:] == (None, None) for row in result))
+
+    def test_history_keeps_traccar_invalid_fix_as_route_break_marker(self):
         positions = [
             self.position(1, "2026-11-01T10:00:00Z", valid=False),
             self.position(2, "2026-11-01T10:01:00Z", valid=True),
@@ -749,7 +749,9 @@ class TraccarHistoryIntegrityTests(SimpleTestCase):
 
         result = normalize_traccar_history_positions(positions, self.start, self.end)
 
-        self.assertEqual([row[1] for row in result], [2])
+        self.assertEqual([row[1] for row in result], [1, 2])
+        self.assertEqual(result[0][3:], (None, None))
+        self.assertEqual(result[1][3:], (35.7, 51.4))
 
     def test_history_keeps_valid_fix_time_when_server_time_is_missing(self):
         positions = [
@@ -764,7 +766,10 @@ class TraccarHistoryIntegrityTests(SimpleTestCase):
         cursor_time = parse_datetime("2026-11-01T10:00:00Z")
         positions = [
             self.position(10, "2026-11-01T10:00:00Z", server_time="2026-11-01T10:02:00Z"),
-            self.position(11, "2026-11-01T10:00:00Z", server_time="2026-11-01T09:59:00Z"),
+            self.position(
+                11, "2026-11-01T10:00:00Z",
+                server_time="2026-11-01T09:59:00Z", valid=False,
+            ),
             self.position(12, "2026-11-01T10:01:00Z", server_time="2026-11-01T09:58:00Z"),
         ]
 
@@ -773,6 +778,8 @@ class TraccarHistoryIntegrityTests(SimpleTestCase):
         )
 
         self.assertEqual([row[1] for row in result], [11, 12])
+        self.assertEqual(result[0][3:], (None, None))
+        self.assertEqual(result[1][3:], (35.7, 51.4))
 
     def test_cursor_rejects_invalid_or_incomplete_values(self):
         for raw_time, raw_id in (

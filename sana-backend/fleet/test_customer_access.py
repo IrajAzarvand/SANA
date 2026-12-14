@@ -1906,6 +1906,95 @@ class ReportHistoryPlaybackVehiclePlateDisclosureTests(TestCase):
         self.assertIsNone(response.data['device']['vehicle_plate'])
 
 
+    def test_invalid_traccar_fix_is_returned_only_as_sanitized_route_break_marker(self):
+        from datetime import timedelta
+
+        organization = Organization.objects.create(
+            name='Invalid GPS Break Marker Customer',
+            code='INVALID-GPS-BREAK-MARKER-CUSTOMER',
+        )
+        manager = User.objects.create_user(
+            username='invalid_gps_break_marker_manager',
+            password='test-password',
+            role='main_user',
+            account_type='organization',
+            organization=organization,
+        )
+        device = Device.objects.create(
+            imei='860000000009986',
+            organization=organization,
+        )
+        now = timezone.now()
+        today = timezone.localdate(now)
+        contract = Subscription.objects.create(
+            contract_number='INVALID-GPS-BREAK-MARKER-CONTRACT',
+            customer_type='organization',
+            organization=organization,
+            start_date=today - timedelta(days=3),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        link = SubscriptionDevice.objects.create(
+            subscription=contract,
+            device=device,
+            start_date=contract.start_date,
+            end_date=contract.end_date,
+        )
+        SubscriptionDevice.objects.filter(pk=link.pk).update(
+            assigned_at=now - timedelta(days=2),
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=device,
+            organization=organization,
+            subscription=contract,
+            started_at=now - timedelta(days=1),
+        )
+        client = APIClient()
+        client.force_authenticate(user=manager)
+        first_time = now - timedelta(minutes=7)
+        invalid_time = now - timedelta(minutes=6)
+        last_time = now - timedelta(minutes=5)
+        positions = [
+            {
+                'id': 9982002, 'fixTime': first_time.isoformat(),
+                'serverTime': first_time.isoformat(), 'latitude': 35.7,
+                'longitude': 51.4, 'valid': True, 'speed': 0, 'attributes': {},
+            },
+            {
+                'id': 9982003, 'fixTime': invalid_time.isoformat(),
+                'serverTime': invalid_time.isoformat(), 'latitude': 91.0,
+                'longitude': 181.0, 'valid': False, 'speed': 999,
+                'attributes': {'private_diagnostic': 'must-not-leak'},
+            },
+            {
+                'id': 9982004, 'fixTime': last_time.isoformat(),
+                'serverTime': last_time.isoformat(), 'latitude': 35.702,
+                'longitude': 51.402, 'valid': True, 'speed': 0, 'attributes': {},
+            },
+        ]
+
+        with patch('fleet.views.traccar_history_device_id', return_value=9982), patch(
+            'fleet.views.traccar_device_positions', return_value=positions,
+        ), patch('fleet.views._map_matched_positions_by_traccar_ids', return_value={}) as map_matches:
+            response = client.get('/api/devices/report-history/', {
+                'device_id': device.pk,
+                'from': (now - timedelta(minutes=10)).isoformat(),
+                'to': (now - timedelta(minutes=1)).isoformat(),
+            })
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual([point['id'] for point in response.data['points']], [
+            9982002, 9982003, 9982004,
+        ])
+        marker = response.data['points'][1]
+        self.assertFalse(marker['gps_valid'])
+        self.assertIsNone(marker['latitude'])
+        self.assertIsNone(marker['longitude'])
+        self.assertNotIn('attributes', marker)
+        self.assertNotIn('speed', marker)
+        map_matches.assert_called_once_with([9982002, 9982004])
+
+
 class DevicePartyDisclosureFailClosedTests(TestCase):
     def test_owner_is_visible_to_same_organization_but_not_foreign_tenant(self):
         from fleet.serializers import _redact_unrelated_device_party_fields

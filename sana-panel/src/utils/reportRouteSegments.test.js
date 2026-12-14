@@ -86,3 +86,28 @@ test('history preparation preserves invalid telemetry as route breaks but exclud
     [[[35.002, 51.002], [35.003, 51.003]]],
   );
 });
+
+
+test('sanitized invalid GPS break markers never enter playback points', () => {
+  const prepared = prepareReportHistoryPoints([
+    { ...point(10, 0, 35, 51), gps_valid: true },
+    {
+      id: 11,
+      device_time: '2026-12-01T10:01:00Z',
+      gps_valid: false,
+      // Defensive coverage: an invalid flag must break geometry even if an
+      // upstream source accidentally includes numeric coordinates.
+      latitude: 35.001,
+      longitude: 51.001,
+    },
+    { ...point(12, 2, 35.002, 51.002), gps_valid: true },
+    { ...point(13, 3, 35.003, 51.003), gps_valid: true },
+  ]);
+
+  assert.deepEqual(prepared.routePoints.map((item) => item.id), [10, 11, 12, 13]);
+  assert.deepEqual(prepared.playbackPoints.map((item) => item.id), [10, 12, 13]);
+  assert.deepEqual(
+    buildReportRouteSegments(prepared.routePoints).map((segment) => segment.coordinates),
+    [[[35.002, 51.002], [35.003, 51.003]]],
+  );
+});
