@@ -14,6 +14,11 @@ class ArchiveOnlyQuerySet(models.QuerySet):
         )
 
 
+class ImmutableFinancialQuerySet(ArchiveOnlyQuerySet):
+    def update(self, **kwargs):
+        raise ValidationError('سوابق مالی غیرقابل بازنویسی هستند.')
+
+
 class ArchiveOnlyModel(models.Model):
     objects = ArchiveOnlyQuerySet.as_manager()
 
@@ -762,6 +767,8 @@ class SubscriptionPaymentAllocation(ArchiveOnlyModel):
 class SubscriptionPaymentReversal(ArchiveOnlyModel):
     """Immutable partial or full reversal of a received payment."""
 
+    objects = ImmutableFinancialQuerySet.as_manager()
+
     payment = models.ForeignKey(
         SubscriptionPayment,
         on_delete=models.PROTECT,
@@ -806,6 +813,8 @@ class SubscriptionPaymentReversal(ArchiveOnlyModel):
 
 class SubscriptionPaymentReversalAllocation(ArchiveOnlyModel):
     """Immutable link between a reversal and the original receipt allocation it undoes."""
+
+    objects = ImmutableFinancialQuerySet.as_manager()
 
     reversal = models.ForeignKey(
         SubscriptionPaymentReversal,
