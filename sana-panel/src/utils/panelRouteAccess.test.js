@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { canAccessPanelRoute, PANEL_ROLES, PANEL_ROUTE_ACCESS } from './panelRouteAccess.js';
+import { canAccessPanelRoute, isKnownPanelRole, PANEL_ROLES, PANEL_ROUTE_ACCESS } from './panelRouteAccess.js';
 
 const expectedAccess = {
   dashboard: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
@@ -11,6 +11,7 @@ const expectedAccess = {
   tripReports: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
   liveLogs: ['site_admin'],
   alerts: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
+  announcements: ['site_admin'],
   settings: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
   vehicles: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
   drivers: ['site_admin', 'main_user', 'branch_manager'],
@@ -50,4 +51,12 @@ test('App applies exactly one tested policy to every panel page route', () => {
 
   assert.equal(routeKeys.length, Object.keys(PANEL_ROUTE_ACCESS).length);
   assert.deepEqual([...routeKeys].sort(), Object.keys(PANEL_ROUTE_ACCESS).sort());
+});
+
+
+test('only the four supported account roles are recognized', () => {
+  for (const role of PANEL_ROLES) assert.equal(isKnownPanelRole(role), true);
+  for (const role of ['unknown_role', undefined, null, '', 'SITE_ADMIN']) {
+    assert.equal(isKnownPanelRole(role), false);
+  }
 });
