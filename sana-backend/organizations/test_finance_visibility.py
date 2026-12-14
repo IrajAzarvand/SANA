@@ -87,11 +87,18 @@ class CompanyManagerContractFinanceReadTests(TestCase):
             },
             created_by=self.manager,
         )
+        payment_operation = SubscriptionOperation.objects.create(
+            subscription=self.contract,
+            operation_type="payment",
+            performed_by=self.manager,
+            notes="Finance history visibility fixture",
+        )
         payment = SubscriptionPayment.objects.create(
             subscription=self.contract,
             amount=200,
             received_at=today,
             description="Tenant finance visibility receipt",
+            operation=payment_operation,
         )
         allocate_payment(
             payment,
@@ -111,14 +118,6 @@ class CompanyManagerContractFinanceReadTests(TestCase):
             },
             created_by=self.manager,
         )
-        payment_operation = SubscriptionOperation.objects.create(
-            subscription=self.contract,
-            operation_type="payment",
-            performed_by=self.manager,
-            notes="Finance history visibility fixture",
-        )
-        payment.operation = payment_operation
-        payment.save(update_fields=["operation"])
         SubscriptionOperationChange.objects.create(
             operation=payment_operation,
             entity_type="SubscriptionPayment",
