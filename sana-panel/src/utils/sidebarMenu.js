@@ -94,5 +94,6 @@ export function buildSidebarMenu(role, unreadCount = 0) {
   if (role === 'site_admin') return adminMenu;
   if (role === 'personal_user') return personalMenu;
   if (role === 'branch_manager') return branchManagerMenu;
-  return companyMenu;
+  if (role === 'main_user') return companyMenu;
+  return [];
 }
