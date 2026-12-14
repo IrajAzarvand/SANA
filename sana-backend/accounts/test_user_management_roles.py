@@ -780,7 +780,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         inactive_organization = Organization.objects.create(
             name='Inactive Update Org',
             code='ROLE-INACTIVE-UPDATE-ORG',
-            status='inactive',
+            status='suspended',
         )
         target = User.objects.create_user(
             username='update-inactive-org-target',
@@ -834,7 +834,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         inactive_organization = Organization.objects.create(
             name='Inactive Parent Update Org',
             code='ROLE-INACTIVE-PARENT-UPDATE-ORG',
-            status='inactive',
+            status='suspended',
         )
         active_branch = Branch.objects.create(
             organization=inactive_organization,
@@ -870,7 +870,7 @@ class UserManagementRoleBoundaryTests(TestCase):
         inactive_organization = Organization.objects.create(
             name='Legacy Inactive Update Org',
             code='ROLE-LEGACY-INACTIVE-UPDATE-ORG',
-            status='inactive',
+            status='suspended',
         )
         target = User.objects.create_user(
             username='legacy-inactive-assignment-target',
