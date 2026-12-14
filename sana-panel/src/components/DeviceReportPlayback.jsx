@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatJalaliDateTime, formatTehranDateTimeLocal, tehranDateTimeToISOString, todayGregorian } from '../utils/dateUtils';
-import { calculateReportMovementStats, isReportPointMoving, sortReportHistoryPoints } from '../utils/reportMovementStats';
+import { calculateReportMovementStats, isReportPointMoving } from '../utils/reportMovementStats';
+import { buildReportRouteSegments, prepareReportHistoryPoints } from '../utils/reportRouteSegments.js';
 import { Activity, CalendarClock, ChevronLeft, ChevronRight, CircleAlert, Download, Gauge, Play, Search, SkipBack, SkipForward } from 'lucide-react';
 import apiClient from '../api/client';
 import { getApiErrorMessage } from '../utils/apiErrorMessage.js';
@@ -156,6 +157,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
   const [toTime, setToTime] = useState('23:59');
   const [provider, setProvider] = useState(MAP_PROVIDER);
   const [points, setPoints] = useState([]);
+  const [routePoints, setRoutePoints] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -182,6 +184,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     setFromTime('00:00');
     setToTime('23:59');
     setPoints([]);
+    setRoutePoints([]);
     setLoadingHistory(false);
     setPointIndex(0);
     setPlaying(false);
@@ -202,6 +205,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     setLoadingHistory(false);
     setPlaying(false);
     setPoints([]);
+    setRoutePoints([]);
     setPointIndex(0);
     setHasUnmatchedCoordinates(false);
     setNotice('');
@@ -345,6 +349,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     setNotice('');
     setHasUnmatchedCoordinates(false);
     setPoints([]);
+    setRoutePoints([]);
     setPointIndex(0);
     try {
       const pointsById = new Map();
@@ -364,18 +369,8 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
           signal: abortController.signal,
         });
         if (requestId !== historyRequestIdRef.current) return;
-        const pagePoints = (data.points || []).filter((point) => {
-          const isValidPair = (latitude, longitude) => {
-            const lat = Number(latitude);
-            const lng = Number(longitude);
-            return latitude !== null && latitude !== undefined && longitude !== null && longitude !== undefined
-              && Number.isFinite(lat) && Number.isFinite(lng)
-              && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
-          };
-          return isValidPair(point.matched_latitude, point.matched_longitude)
-            || isValidPair(point.latitude, point.longitude);
-        });
-        pagePoints.forEach((point) => pointsById.set(String(point.id), point));
+        // Retain every telemetry row so invalid coordinates remain route-break markers.
+        (data.points || []).forEach((point) => pointsById.set(String(point.id), point));
         if (pointsById.size > 100000) {
           throw new Error('بازه انتخابی برای بازپخش بسیار بزرگ است؛ لطفاً بازه زمانی کوتاه‌تری انتخاب کنید.');
         }
@@ -386,7 +381,9 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
           throw new Error('بازه انتخابی برای بازپخش بسیار بزرگ است؛ لطفاً بازه زمانی کوتاه‌تری انتخاب کنید.');
         }
       } while (cursor);
-      const visiblePoints = sortReportHistoryPoints([...pointsById.values()]);
+      const preparedPoints = prepareReportHistoryPoints([...pointsById.values()]);
+      const visiblePoints = preparedPoints.playbackPoints;
+      setRoutePoints(preparedPoints.routePoints);
       setPoints(visiblePoints);
       setHasUnmatchedCoordinates(visiblePoints.some((point) =>
         point.matched_latitude == null || point.matched_longitude == null
@@ -412,35 +409,9 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     return () => window.clearTimeout(timer);
   }, [playing, points.length, pointIndex, speed]);
 
-  const routeSegments = useMemo(() => {
-    const colorForSpeed = (value) => {
-      const speedValue = Number(value);
-      if (!Number.isFinite(speedValue) || speedValue < 20) return { color: '#2563EB', speedBand: '0-20' };
-      if (speedValue < 40) return { color: '#16A34A', speedBand: '20-40' };
-      if (speedValue < 60) return { color: '#EAB308', speedBand: '40-60' };
-      if (speedValue < 80) return { color: '#F97316', speedBand: '60-80' };
-      return { color: '#DC2626', speedBand: '80+' };
-    };
-    const segments = [];
-    for (let index = 1; index < points.length; index += 1) {
-      const previous = points[index - 1];
-      const current = points[index];
-      const previousLat = previous.matched_latitude ?? previous.latitude;
-      const previousLng = previous.matched_longitude ?? previous.longitude;
-      const currentLat = current.matched_latitude ?? current.latitude;
-      const currentLng = current.matched_longitude ?? current.longitude;
-      if ([previousLat, previousLng, currentLat, currentLng].some((value) => value == null || !Number.isFinite(Number(value)))) continue;
-      const band = colorForSpeed(current.speed ?? previous.speed ?? 0);
-      const coordinates = [[Number(previousLat), Number(previousLng)], [Number(currentLat), Number(currentLng)]];
-      const last = segments[segments.length - 1];
-      if (last && last.speedBand === band.speedBand && last.coordinates[last.coordinates.length - 1][0] === coordinates[0][0] && last.coordinates[last.coordinates.length - 1][1] === coordinates[0][1]) {
-        last.coordinates.push(coordinates[1]);
-      } else {
-        segments.push({ ...band, coordinates });
-      }
-    }
-    return segments;
-  }, [points]);
+  const routeSegments = useMemo(() => buildReportRouteSegments(routePoints), [routePoints]);
+
+
 
   const reportStats = useMemo(() => {
     if (!points.length) return null;
