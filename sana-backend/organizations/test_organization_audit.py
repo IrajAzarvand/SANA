@@ -444,6 +444,51 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         self.assertEqual(updated_event.changes['user']['old']['first_name'], 'مدیر')
         self.assertEqual(updated_event.changes['user']['new']['first_name'], 'نام اصلاح‌شده')
 
+
+    def test_users_of_archived_companies_are_read_only_and_cannot_be_restored(self):
+        organization = Organization.objects.create(
+            name='شرکت کاربران بایگانی',
+            code='AUDIT-ARCHIVED-USERS-ORG',
+        )
+        manager = User.objects.create_user(
+            username='audit-archived-company-manager',
+            password='test-password-123',
+            role='main_user',
+            account_type='organization',
+            organization=organization,
+        )
+        archived_user = self.client.post(
+            f'/api/users/{manager.pk}/archive/',
+            {'reason': 'آماده‌سازی آزمون'},
+            format='json',
+        )
+        self.assertEqual(archived_user.status_code, status.HTTP_200_OK, archived_user.data)
+
+        archived_company = self.client.post(
+            f'/api/organizations/{organization.pk}/archive/',
+            {'reason': 'آزمون فقط مشاهده'},
+            format='json',
+        )
+        self.assertEqual(archived_company.status_code, status.HTTP_200_OK, archived_company.data)
+
+        update = self.client.patch(
+            f'/api/users/{manager.pk}/',
+            {'first_name': 'تغییر غیرمجاز'},
+            format='json',
+        )
+        self.assertEqual(update.status_code, status.HTTP_400_BAD_REQUEST)
+
+        restore = self.client.post(
+            f'/api/users/{manager.pk}/restore/',
+            {},
+            format='json',
+        )
+        self.assertEqual(restore.status_code, status.HTTP_400_BAD_REQUEST)
+
+        manager.refresh_from_db()
+        self.assertIsNotNone(manager.archived_at)
+        self.assertFalse(manager.is_active)
+
     def test_audit_events_cannot_be_updated_or_deleted(self):
         organization = Organization.objects.create(
             name='شرکت سوابق ثابت',
