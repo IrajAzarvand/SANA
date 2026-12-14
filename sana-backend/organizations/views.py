@@ -425,7 +425,13 @@ class OrganizationViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_409_CONFLICT,
             )
         old_values = _organization_audit_snapshot(organization)
-        organization.status = organization.archived_from_status if organization.archived_from_status in {'active', 'suspended'} else 'active'
+        organization.status = {
+            'active': 'active',
+            'suspended': 'suspended',
+            # Older databases may still contain this value because historical
+            # migrations are intentionally not replayed on existing installs.
+            'inactive': 'suspended',
+        }.get(organization.archived_from_status, 'active')
         organization.archived_at = None
         organization.archived_by = None
         organization.archived_from_status = ''
