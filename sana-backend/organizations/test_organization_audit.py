@@ -112,6 +112,51 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         self.assertEqual(branch_history.status_code, status.HTTP_200_OK, branch_history.data)
         self.assertEqual(len(branch_history.data), 4)
 
+
+    def test_user_branch_assignment_is_recorded_for_old_and_new_branch(self):
+        from accounts.models import User
+
+        organization = Organization.objects.create(
+            name='شرکت انتساب کاربران',
+            code='AUDIT-USER-ORG',
+        )
+        old_branch = Branch.objects.create(
+            organization=organization,
+            name='شعبه قدیمی',
+            code='AUDIT-USER-BRANCH-OLD',
+        )
+        new_branch = Branch.objects.create(
+            organization=organization,
+            name='شعبه جدید',
+            code='AUDIT-USER-BRANCH-NEW',
+        )
+        manager = User.objects.create_user(
+            username='audit-branch-manager',
+            password='test-password-123',
+            role='branch_manager',
+            account_type='organization',
+            organization=organization,
+            branch=old_branch,
+        )
+
+        response = self.client.patch(
+            f'/api/users/{manager.pk}/',
+            {'branch': new_branch.pk},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+
+        old_history = self.client.get(f'/api/branches/{old_branch.pk}/history/')
+        new_history = self.client.get(f'/api/branches/{new_branch.pk}/history/')
+        self.assertEqual(old_history.status_code, status.HTTP_200_OK)
+        self.assertEqual(new_history.status_code, status.HTTP_200_OK)
+        self.assertEqual(old_history.data[-1]['event_type'], 'assignment_changed')
+        self.assertEqual(new_history.data[-1]['event_type'], 'assignment_changed')
+        self.assertEqual(
+            new_history.data[-1]['changes']['user']['new']['branch_id'],
+            new_branch.pk,
+        )
+
     def test_audit_events_cannot_be_updated_or_deleted(self):
         organization = Organization.objects.create(
             name='شرکت سوابق ثابت',
