@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { getNextTabIndex } from '../utils/tabNavigation.js';
 
 export default function Tabs({
   tabs,
@@ -13,24 +14,14 @@ export default function Tabs({
   const isRtl = dir === 'rtl';
 
   const handleKeyDown = (event, currentIndex) => {
-    let nextIndex = null;
-
-    if (orientation === 'vertical') {
-      if (event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % tabs.length;
-      if (event.key === 'ArrowUp') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
-    } else {
-      if (event.key === 'ArrowRight') {
-        nextIndex = (currentIndex + (isRtl ? -1 : 1) + tabs.length) % tabs.length;
-      }
-      if (event.key === 'ArrowLeft') {
-        nextIndex = (currentIndex + (isRtl ? 1 : -1) + tabs.length) % tabs.length;
-      }
-    }
-
-    if (event.key === 'Home') nextIndex = 0;
-    if (event.key === 'End') nextIndex = tabs.length - 1;
-
-    if (nextIndex === null || !tabs.length) return;
+    const nextIndex = getNextTabIndex({
+      key: event.key,
+      currentIndex,
+      count: tabs.length,
+      orientation,
+      dir,
+    });
+    if (nextIndex === null) return;
 
     event.preventDefault();
     onChange(tabs[nextIndex].value);
