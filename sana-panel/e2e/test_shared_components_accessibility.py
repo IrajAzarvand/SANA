@@ -43,7 +43,7 @@ class SharedComponentsAccessibilityE2ETests(unittest.TestCase):
             # Select: visible label is associated with the native select and
             # required is forwarded to the browser's constraint validation.
             page.goto(f"{BASE_URL}/panel/branches", wait_until="domcontentloaded")
-            page.get_by_role("heading", name="شعب", exact=True).wait_for(
+            page.get_by_role("heading", name="شعبه‌ها", exact=True).wait_for(
                 state="visible", timeout=15000
             )
             page.get_by_role("button", name="افزودن شعبه", exact=True).click()
