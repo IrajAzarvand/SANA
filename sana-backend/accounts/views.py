@@ -31,7 +31,7 @@ from .user_assignment import validate_branch_manager_slot
 
 from organizations.models import (
     SubscriptionDevice,
-    Organization, Branch, Subscription, SubscriptionOperation,
+    Organization, Branch, OrganizationAuditEvent, Subscription, SubscriptionOperation,
     SubscriptionPayment, SubscriptionInstallment,
 )
 from fleet.customer_access import (
@@ -79,6 +79,58 @@ def paginate_notification_results(request, results, counts, *, default_limit=Non
             'previous': page - 1 if page > 1 and start < total else (page - 1 if page > 1 and total else None),
         },
     })
+
+
+
+def _user_tenant_audit_state(user):
+    branch = (
+        Branch.objects.select_related('organization').filter(pk=user.branch_id).first()
+        if user.branch_id else None
+    )
+    organization_id = user.organization_id or (
+        branch.organization_id if branch else None
+    )
+    return {
+        'user_id': user.pk,
+        'username': user.username,
+        'full_name': user.full_name or user.username,
+        'role': user.role,
+        'account_type': user.account_type,
+        'organization_id': organization_id,
+        'branch_id': user.branch_id,
+        'is_active': user.is_active,
+        'archived': user.archived_at is not None,
+    }
+
+
+def _record_user_tenant_audit(user, actor, old_state=None, reason=''):
+    new_state = _user_tenant_audit_state(user)
+    if old_state == new_state:
+        return
+    contexts = set()
+    for state in (old_state, new_state):
+        if not state or not state.get('organization_id'):
+            continue
+        contexts.add((state['organization_id'], state.get('branch_id')))
+    for organization_id, branch_id in sorted(contexts, key=lambda item: (item[0], item[1] or 0)):
+        organization = Organization.objects.filter(pk=organization_id).first()
+        if organization is None:
+            continue
+        branch = (
+            Branch.objects.filter(pk=branch_id, organization_id=organization_id).first()
+            if branch_id else None
+        )
+        OrganizationAuditEvent.objects.create(
+            organization=organization,
+            branch=branch,
+            entity_type='branch' if branch else 'organization',
+            entity_id=branch.pk if branch else organization.pk,
+            entity_label=branch.name if branch else organization.name,
+            event_type='assignment_changed',
+            actor=actor,
+            reason=reason if isinstance(reason, str) else '',
+            changes={'user': {'old': old_state, 'new': new_state}},
+        )
 
 
 class CustomTokenObtainPairView(TokenObtainPairView):
@@ -194,8 +246,18 @@ class UserViewSet(viewsets.ModelViewSet):
         return qs.select_related('organization', 'branch', 'archived_by').order_by('pk')
 
     @transaction.atomic
+    def perform_create(self, serializer):
+        instance = serializer.save()
+        _record_user_tenant_audit(
+            instance, self.request.user,
+            old_state=None,
+            reason=self.request.data.get('reason', ''),
+        )
+
+    @transaction.atomic
     def perform_update(self, serializer):
         previous = serializer.instance
+        old_audit_state = _user_tenant_audit_state(previous)
         previous_access_state = (
             previous.role,
             previous.account_type,
@@ -218,6 +280,11 @@ class UserViewSet(viewsets.ModelViewSet):
                 user=instance,
                 revoked_at__isnull=True,
             ).update(revoked_at=timezone.now())
+        _record_user_tenant_audit(
+            instance, self.request.user,
+            old_state=old_audit_state,
+            reason=self.request.data.get('reason', ''),
+        )
 
     def destroy(self, request, *args, **kwargs):
         return Response(
@@ -279,7 +346,12 @@ class UserViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def archive(self, request, pk=None):
         user = self.get_object()
+        old_audit_state = _user_tenant_audit_state(user)
         user = self._archive_user(user)
+        _record_user_tenant_audit(
+            user, request.user, old_state=old_audit_state,
+            reason=request.data.get('reason', ''),
+        )
         return Response(UserSerializer(user).data)
 
     @action(detail=True, methods=['post'])
@@ -351,6 +423,7 @@ class UserViewSet(viewsets.ModelViewSet):
 
         # Restore the account record even if its tenant is inactive, but never
         # reactivate access until both organization and branch are active.
+        old_audit_state = _user_tenant_audit_state(user)
         user.is_active = bool(user.archived_was_active and tenant_is_active)
         user.archived_at = None
         user.archived_by = None
@@ -360,6 +433,10 @@ class UserViewSet(viewsets.ModelViewSet):
             'is_active', 'archived_at', 'archived_by',
             'is_staff', 'is_superuser', 'updated_at',
         ])
+        _record_user_tenant_audit(
+            user, request.user, old_state=old_audit_state,
+            reason=request.data.get('reason', ''),
+        )
         # Sessions revoked by archive intentionally remain revoked.
         return Response(UserSerializer(user).data)
 
