@@ -5,7 +5,7 @@ from django.utils import timezone
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from .models import User, UserSession
 from .user_assignment import validate_branch_manager_slot, validate_user_assignment
-from organizations.models import Branch, Organization
+from organizations.models import Branch, Organization, OrganizationAuditEvent
 
 
 @admin.register(User)
@@ -17,7 +17,58 @@ class UserAdmin(BaseUserAdmin):
 
     @transaction.atomic
     def save_model(self, request, obj, form, change):
-        previous = User.objects.get(pk=obj.pk) if change else None
+        previous = (
+            User.objects.select_related('organization', 'branch').get(pk=obj.pk)
+            if change else None
+        )
+        previous_branch_org_id = (
+            Branch.objects.filter(pk=previous.branch_id)
+            .values_list('organization_id', flat=True).first()
+            if previous and previous.branch_id else None
+        )
+        target_branch_org_id = (
+            Branch.objects.filter(pk=obj.branch_id)
+            .values_list('organization_id', flat=True).first()
+            if obj.branch_id else None
+        )
+        old_organization_id = (
+            previous.organization_id or previous_branch_org_id
+            if previous else None
+        )
+        new_organization_id = obj.organization_id or target_branch_org_id
+
+        organization_ids = sorted({
+            value for value in (old_organization_id, new_organization_id)
+            if value is not None
+        })
+        locked_organizations = {
+            organization_id: Organization.objects.select_for_update().get(pk=organization_id)
+            for organization_id in organization_ids
+        }
+
+        branch_ids = sorted({
+            value for value in (
+                previous.branch_id if previous else None,
+                obj.branch_id,
+            )
+            if value is not None
+        })
+        locked_branches = {
+            branch_id: Branch.objects.select_for_update().select_related('organization').get(
+                pk=branch_id
+            )
+            for branch_id in branch_ids
+        }
+
+        if obj.branch_id:
+            obj.branch = locked_branches[obj.branch_id]
+        if obj.organization_id:
+            obj.organization = locked_organizations[obj.organization_id]
+        elif obj.branch_id:
+            obj.organization = locked_organizations[obj.branch.organization_id]
+        else:
+            obj.organization = None
+
         assignment_changed = (
             not change
             or previous.role != obj.role
@@ -26,14 +77,15 @@ class UserAdmin(BaseUserAdmin):
             or previous.branch_id != obj.branch_id
         )
 
-        if obj.branch_id:
-            obj.branch = Branch.objects.select_for_update().select_related('organization').get(pk=obj.branch_id)
-        if obj.organization_id:
-            obj.organization = Organization.objects.select_for_update().get(pk=obj.organization_id)
-        if obj.branch_id and not obj.organization_id:
-            obj.organization = Organization.objects.select_for_update().get(
-                pk=obj.branch.organization_id
-            )
+        if obj.organization and obj.organization.status == 'archived':
+            raise ValidationError({
+                'organization': 'شرکت بایگانی‌شده فقط برای مشاهده سوابق در دسترس است.'
+            })
+        if obj.branch and obj.branch.status == 'archived':
+            raise ValidationError({
+                'branch': 'شعبه بایگانی‌شده فقط برای مشاهده سوابق در دسترس است.'
+            })
+
         try:
             obj.organization, obj.branch = validate_user_assignment(
                 obj.role,
@@ -72,8 +124,6 @@ class UserAdmin(BaseUserAdmin):
             if previous.role == 'site_admin' and previous.is_active and (
                 obj.role != 'site_admin' or not obj.is_active
             ):
-                # Lock active admins in a consistent order to serialize concurrent
-                # demotion/deactivation attempts without creating lock-order cycles.
                 active_admin_ids = list(
                     User.objects.select_for_update().filter(
                         role='site_admin', is_active=True
@@ -83,6 +133,32 @@ class UserAdmin(BaseUserAdmin):
                     raise ValidationError(
                         'حداقل یک مدیر سایت فعال باید در سامانه باقی بماند.'
                     )
+
+        def audit_snapshot(user, branch):
+            if user is None:
+                return None
+            organization_id = user.organization_id or (
+                branch.organization_id if branch else None
+            )
+            return {
+                'id': user.pk,
+                'username': user.username,
+                'first_name': user.first_name,
+                'last_name': user.last_name,
+                'full_name': user.full_name,
+                'email': user.email,
+                'mobile': user.mobile,
+                'national_id': user.national_id,
+                'role': user.role,
+                'account_type': user.account_type,
+                'organization_id': organization_id,
+                'branch_id': user.branch_id,
+                'is_active': user.is_active,
+                'archived_at': user.archived_at.isoformat() if user.archived_at else None,
+            }
+
+        previous_branch = locked_branches.get(previous.branch_id) if previous and previous.branch_id else None
+        old_state = audit_snapshot(previous, previous_branch)
 
         obj.is_staff = obj.role == 'site_admin'
         obj.is_superuser = obj.role == 'site_admin'
@@ -100,6 +176,39 @@ class UserAdmin(BaseUserAdmin):
                 user=obj,
                 revoked_at__isnull=True,
             ).update(revoked_at=timezone.now())
+
+        new_branch = locked_branches.get(obj.branch_id) if obj.branch_id else None
+        new_state = audit_snapshot(obj, new_branch)
+        if old_state != new_state:
+            contexts = set()
+            if old_state and old_state['organization_id']:
+                contexts.add((old_state['organization_id'], old_state['branch_id']))
+            if new_state and new_state['organization_id']:
+                contexts.add((new_state['organization_id'], new_state['branch_id']))
+
+            event_type = 'assignment_changed' if assignment_changed else 'updated'
+            for organization_id, branch_id in sorted(contexts):
+                organization = locked_organizations.get(organization_id) or Organization.objects.get(
+                    pk=organization_id
+                )
+                branch = locked_branches.get(branch_id) if branch_id else None
+                OrganizationAuditEvent.objects.create(
+                    organization=organization,
+                    branch=branch,
+                    entity_type='branch' if branch else 'organization',
+                    entity_id=branch.pk if branch else organization.pk,
+                    entity_label=branch.name if branch else organization.name,
+                    event_type=event_type,
+                    actor=request.user,
+                    changes={
+                        'user': {
+                            'id': obj.pk,
+                            'username': obj.username,
+                            'old': old_state,
+                            'new': new_state,
+                        }
+                    },
+                )
 
     fieldsets = (
         (None, {'fields': ('username', 'password')}),
