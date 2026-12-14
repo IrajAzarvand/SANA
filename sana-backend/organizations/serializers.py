@@ -1166,7 +1166,7 @@ class SubscriptionWizardSerializer(serializers.Serializer):
         from accounts.models import User
 
         # اگه existing_user_id داریم، username از قبل ثبت شده — چک نکن
-        if self.initial_data.get('existing_user_id'):
+        if self.initial_data.get('existing_user_id') not in (None, ''):
             return value
 
         # فقط وقتی که کاربر جدید می‌سازیم، یهتا بودن username رو چک کن
