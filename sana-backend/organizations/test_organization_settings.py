@@ -105,7 +105,7 @@ class OrganizationSettingsAPITests(APITestCase):
         response = self.client.patch(self.detail_url, {
             'name': 'نام مجاز',
             'code': 'CHANGED-CODE',
-            'status': 'inactive',
+            'status': 'suspended',
         }, format='json')
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
