@@ -3371,6 +3371,53 @@ class SubscriptionActivationLifecycleTests(TestCase):
             status=status,
         )
 
+    def test_expired_contract_cannot_be_modified_outside_renewal(self):
+        contract = self.make_contract('EXPIRED-MODIFY-BLOCKED', 'expired', end_offset=-1)
+        original_notes = contract.notes
+
+        response = self.client.post(
+            f'/api/subscriptions/{contract.pk}/modify/',
+            {'contract_changes': {'notes': 'تغییر غیرمجاز پس از انقضا'}},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 409, response.data)
+        contract.refresh_from_db()
+        self.assertEqual(contract.notes, original_notes)
+        self.assertFalse(contract.operations.exists())
+
+    def test_expired_contract_device_assignment_cannot_be_added_or_released(self):
+        contract = self.make_contract('EXPIRED-DEVICE-BLOCKED', 'expired', end_offset=-1)
+        device = Device.objects.create(imei='888888888888881')
+        link = SubscriptionDevice.objects.create(
+            subscription=contract,
+            device=device,
+            start_date=contract.start_date,
+            end_date=contract.end_date,
+        )
+
+        add_response = self.client.post(
+            '/api/subscription-devices/',
+            {
+                'subscription': contract.pk,
+                'device': Device.objects.create(imei='888888888888882').pk,
+                'start_date': contract.start_date.isoformat(),
+                'end_date': contract.end_date.isoformat(),
+            },
+            format='json',
+        )
+        release_response = self.client.post(
+            f'/api/subscription-devices/{link.pk}/release/',
+            {},
+            format='json',
+        )
+
+        self.assertEqual(add_response.status_code, 409, add_response.data)
+        self.assertEqual(release_response.status_code, 409, release_response.data)
+        link.refresh_from_db()
+        self.assertIsNone(link.unassigned_at)
+        self.assertFalse(contract.operations.exists())
+
     def test_cancelled_contract_cannot_be_reactivated(self):
         contract = self.make_contract('ACTIVATE-CANCELLED', 'cancelled')
         response = self.client.post(
