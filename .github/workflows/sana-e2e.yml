@@ -191,6 +191,9 @@ jobs:
       - name: Run Chromium dashboard notification scenarios
         run: python sana-panel/e2e/test_dashboard_notifications.py
 
+      - name: Run Chromium unified alerts inbox scenarios
+        run: python sana-panel/e2e/test_alerts_inbox_pagination.py
+
       - name: Upload browser and server diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
