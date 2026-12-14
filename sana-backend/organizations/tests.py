@@ -62,6 +62,20 @@ class SubscriptionWizardExistingUserTests(TestCase):
         return payload
 
     @patch('organizations.serializers.record_device_lifecycle_event')
+    def test_wizard_rejects_non_finite_custom_installment_amount(self):
+        payload = self._payload(
+            installment_plan={
+                'installment_count': 1,
+                'interval_months': 1,
+                'calculation_mode': 'custom',
+                'custom_amounts': ['NaN'],
+            }
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('installment_plan', serializer.errors)
+
     def test_existing_user_profile_is_unchanged_when_creating_contract(self, _record_event):
         serializer = SubscriptionWizardSerializer(data=self._payload())
         self.assertTrue(serializer.is_valid(), serializer.errors)
@@ -749,6 +763,30 @@ class SubscriptionInstallmentLedgerTests(TestCase):
             self._plan(
                 calculation_mode='custom',
                 custom_amounts=[20, 30, 49],
+            )
+
+    def test_installment_plan_rejects_non_finite_scheduled_amount(self):
+        with self.assertRaises(ValidationError):
+            self._plan(scheduled_amount='NaN')
+
+    def test_custom_installments_reject_non_finite_amounts(self):
+        with self.assertRaises(ValidationError):
+            self._plan(
+                calculation_mode='custom',
+                custom_amounts=['NaN', 30, 70],
+            )
+
+    def test_plan_revision_rejects_non_finite_contract_price(self):
+        self._plan()
+        with self.assertRaises(ValidationError):
+            revise_installment_plan(
+                self.subscription,
+                {
+                    'contract_price': 'NaN',
+                    'installment_count': 3,
+                    'interval_months': 1,
+                    'calculation_mode': 'equal',
+                },
             )
 
     def test_automatic_allocation_pays_oldest_due_installments_first(self):
