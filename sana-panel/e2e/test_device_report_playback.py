@@ -234,7 +234,7 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
 
             distance_card = page.get_by_text("مسافت برآوردی", exact=True).locator("xpath=..")
             distance_text = distance_card.inner_text()
-            self.assertIn("0.18", distance_text, distance_text)
+            self.assertIn("۰.۱۸", distance_text, distance_text)
 
             trip_card = page.get_by_text("شروع‌های حرکت", exact=True).locator("xpath=..")
             self.assertIn("۲", trip_card.inner_text())
