@@ -896,7 +896,17 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertTrue(access_token)
             page.get_by_role("button", name="منوی کاربر").click()
             page.get_by_role("button", name="خروج", exact=True).click()
-            page.wait_for_url(f"{BASE_URL}/login", timeout=15000)
+            # Logout performs a full-page navigation after clearing local
+            # credentials. Wait for the destination document to finish loading,
+            # not merely for the URL to change, before evaluating its context.
+            page.wait_for_url(
+                f"{BASE_URL}/login",
+                wait_until="load",
+                timeout=15000,
+            )
+            page.get_by_placeholder("نام کاربری خود را وارد کنید").wait_for(
+                state="visible", timeout=10000
+            )
             remaining_credentials = page.evaluate(
                 """() => [sessionStorage, localStorage].some((storage) =>
                     storage.getItem("sana_access_token")
