@@ -740,7 +740,7 @@ export default function SubscriptionDetail() {
   const daysLeft = subscription.days_until_expiry;
   const isCancelled = subscription.status === 'cancelled';
   const isArchivedCompany = isOrg && subscription.organization_status === 'archived';
-  const canManageContract = canManageContract && !isArchivedCompany;
+  const canManageContract = isSiteAdmin && !isCancelled && !isArchivedCompany;
 
   const customerName = isOrg
     ? subscription.organization_name || 'سازمان بدون نام'
