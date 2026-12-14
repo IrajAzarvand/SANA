@@ -203,8 +203,14 @@ class OrganizationAuditEvent(models.Model):
         verbose_name_plural = 'تاریخچه شرکت‌ها و شعب'
         ordering = ['-created_at', '-pk']
         indexes = [
-            models.Index(fields=['organization', '-created_at']),
-            models.Index(fields=['branch', '-created_at']),
+            models.Index(
+                fields=['organization', '-created_at'],
+                name='org_audit_org_created_idx',
+            ),
+            models.Index(
+                fields=['branch', '-created_at'],
+                name='org_audit_branch_created_idx',
+            ),
         ]
 
     def save(self, *args, **kwargs):
