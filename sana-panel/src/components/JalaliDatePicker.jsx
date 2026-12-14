@@ -392,7 +392,7 @@ export default function JalaliDatePicker({
           type="button"
           aria-label="باز کردن تقویم"
           aria-haspopup="dialog"
-          aria-controls={calendarPopupId}
+          aria-controls={open ? calendarPopupId : undefined}
           aria-expanded={open}
           onClick={() => setOpen(!open)}
           className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-400 transition-colors z-10"
