@@ -1709,30 +1709,6 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
     serializer_class = SubscriptionPaymentSerializer
     permission_classes = [IsAuthenticated]
 
-    def get_permissions(self):
-        # Finance history is readable by the tenant, but all financial writes
-        # (including create, allocation and reversal) are site-admin only.
-        if self.action in {
-            'create', 'update', 'partial_update', 'destroy', 'allocate', 'reverse',
-        }:
-            return [IsSiteAdmin()]
-        return [IsAuthenticated()]
-
-    def update(self, request, *args, **kwargs):
-        return Response(
-            {'detail': 'پرداخت ثبت‌شده غیرقابل ویرایش است؛ برای اصلاح از برگشت پرداخت استفاده کنید.'},
-            status=status.HTTP_405_METHOD_NOT_ALLOWED,
-        )
-
-    def partial_update(self, request, *args, **kwargs):
-        return self.update(request, *args, **kwargs)
-
-    def destroy(self, request, *args, **kwargs):
-        return Response(
-            {'detail': 'حذف پرداخت ثبت‌شده مجاز نیست؛ سوابق مالی باید حفظ شوند.'},
-            status=status.HTTP_405_METHOD_NOT_ALLOWED,
-        )
-
     def get_queryset(self):
         user = self.request.user
         qs = SubscriptionPayment.objects.select_related('subscription')
