@@ -216,7 +216,7 @@ def parse_report_history_cursor(raw_cursor_time, raw_cursor_id):
 
 
 def normalize_traccar_history_positions(positions, range_start, range_end, cursor_time=None, cursor_id=0):
-    """Validate, deduplicate and order report history by GPS fixTime."""
+    """Validate and order report history, retaining sanitized GPS break markers."""
     normalized = []
     seen_position_ids = set()
 
@@ -224,23 +224,14 @@ def normalize_traccar_history_positions(positions, range_start, range_end, curso
         try:
             point_id = int(item['id'])
             point_time = traccar_position_fix_timestamp(item)
-            latitude = float(item['latitude'])
-            longitude = float(item['longitude'])
         except (KeyError, TypeError, ValueError, OverflowError):
             continue
 
-        if point_time is None or item.get('valid') is False:
-            # Traccar may retain invalid fixes with numeric coordinates. They
-            # are useful for diagnostics upstream, but must never become route
-            # geometry or a playback marker in SANA.
+        if point_time is None:
             continue
         if timezone.is_naive(point_time):
             point_time = timezone.make_aware(point_time)
         if point_time < range_start or point_time > range_end:
-            continue
-        if not math.isfinite(latitude) or not math.isfinite(longitude):
-            continue
-        if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
             continue
         if point_id in seen_position_ids:
             continue
@@ -248,6 +239,25 @@ def normalize_traccar_history_positions(positions, range_start, range_end, curso
 
         if cursor_time is not None and (point_time, point_id) <= (cursor_time, cursor_id):
             continue
+
+        # Invalid fixes are retained only as sanitized break markers. Never
+        # expose their raw coordinates or attributes, and never let them
+        # participate in map matching, playback, or report statistics.
+        coordinates = None
+        if item.get('valid') is not False:
+            try:
+                latitude = float(item['latitude'])
+                longitude = float(item['longitude'])
+            except (KeyError, TypeError, ValueError, OverflowError):
+                latitude = longitude = None
+            if (
+                latitude is not None and longitude is not None
+                and math.isfinite(latitude) and math.isfinite(longitude)
+                and -90 <= latitude <= 90 and -180 <= longitude <= 180
+            ):
+                coordinates = (latitude, longitude)
+
+        latitude, longitude = coordinates if coordinates is not None else (None, None)
         normalized.append((point_time, point_id, item, latitude, longitude))
 
     normalized.sort(key=lambda row: (row[0], row[1]))
@@ -1722,11 +1732,24 @@ class DeviceViewSet(viewsets.ModelViewSet):
         normalized = normalize_traccar_history_positions(
             page_positions, raw_start, raw_end,
         )
-        point_ids = [row[1] for row in normalized]
+        point_ids = [row[1] for row in normalized if row[3] is not None and row[4] is not None]
         matches = _map_matched_positions_by_traccar_ids(point_ids)
 
         points = []
         for point_time, point_id, item, latitude, longitude in normalized:
+            if latitude is None or longitude is None:
+                points.append({
+                    'id': point_id,
+                    'traccar_position_id': point_id,
+                    'device_time': point_time.isoformat(),
+                    'gps_valid': False,
+                    'latitude': None,
+                    'longitude': None,
+                    'matched_latitude': None,
+                    'matched_longitude': None,
+                })
+                continue
+
             attributes = item.get('attributes') if isinstance(item.get('attributes'), dict) else {}
             match = matches.get(point_id, {})
             points.append({

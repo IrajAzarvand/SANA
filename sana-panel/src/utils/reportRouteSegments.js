@@ -1,6 +1,7 @@
 import { sortReportHistoryPoints } from './reportMovementStats.js';
 
 function hasUsableCoordinates(point) {
+  if (point?.gps_valid === false) return false;
   const latitude = point?.matched_latitude ?? point?.latitude;
   const longitude = point?.matched_longitude ?? point?.longitude;
   if (latitude === null || latitude === undefined || longitude === null || longitude === undefined) return false;
