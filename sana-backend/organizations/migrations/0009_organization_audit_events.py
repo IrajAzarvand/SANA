@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ('organizations', '0008_organization_inactive_to_suspended'),
+        ('organizations', '0007_contract_history_protect'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
