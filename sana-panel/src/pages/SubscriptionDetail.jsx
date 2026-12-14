@@ -125,6 +125,9 @@ export default function SubscriptionDetail() {
   });
 
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [reversalModalOpen, setReversalModalOpen] = useState(false);
+  const [reversalPaymentId, setReversalPaymentId] = useState(null);
+  const [reversalForm, setReversalForm] = useState({ amount: '', reason: '' });
   const [allocationModalOpen, setAllocationModalOpen] = useState(false);
   const [allocationPaymentId, setAllocationPaymentId] = useState(null);
   const [allocationForm, setAllocationForm] = useState({ allocation_mode: 'manual', allocations: {} });
@@ -397,7 +400,7 @@ export default function SubscriptionDetail() {
 
   // Deep-link renewal requests must use the same guarded customer-loading path.
   useEffect(() => {
-    if (isSiteAdmin && searchParams.get('renew') === 'true' && subscription && subscription.status !== 'cancelled') {
+    if (isSiteAdmin && searchParams.get('renew') === 'true' && subscription && subscription.status !== 'cancelled' && subscription.organization_status !== 'archived') {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       openRenewModal();
       setSearchParams({}, { replace: true });
@@ -587,6 +590,38 @@ export default function SubscriptionDetail() {
     }
   };
 
+  const openPaymentReversalModal = (payment) => {
+    setReversalPaymentId(payment.id);
+    setReversalForm({ amount: '', reason: '' });
+    setActionError('');
+    setReversalModalOpen(true);
+  };
+
+  const handleReversePayment = async (e) => {
+    e.preventDefault();
+    if (!reversalPaymentId || !reversalForm.reason.trim()) {
+      setActionError('ثبت دلیل برگشت پرداخت الزامی است.');
+      return;
+    }
+    setSaving(true);
+    setActionError('');
+    try {
+      await subscriptionPaymentsAPI.reverse(reversalPaymentId, {
+        ...(reversalForm.amount.trim() ? { amount: Number(reversalForm.amount) } : {}),
+        reason: reversalForm.reason.trim(),
+      });
+      setReversalModalOpen(false);
+      setReversalPaymentId(null);
+      setReversalForm({ amount: '', reason: '' });
+      await refetch();
+    } catch (err) {
+      console.error('Error reversing payment:', err);
+      setActionError(getApiErrorMessages(err).join('\n'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const openPlanRevisionModal = () => {
     const currentPlan = subscription.installment_plan;
     const firstUnpaid = currentPlan?.installments?.find((item) => Number(item.remaining_amount) > 0);
@@ -704,6 +739,8 @@ export default function SubscriptionDetail() {
   const st = statusMap[subscription.status] || statusMap.expired;
   const daysLeft = subscription.days_until_expiry;
   const isCancelled = subscription.status === 'cancelled';
+  const isArchivedCompany = isOrg && subscription.organization_status === 'archived';
+  const canManageContract = canManageContract && !isArchivedCompany;
 
   const customerName = isOrg
     ? subscription.organization_name || 'سازمان بدون نام'
@@ -762,6 +799,18 @@ export default function SubscriptionDetail() {
           </div>
         )}
       </div>
+
+      {isArchivedCompany && (
+        <div className="bg-warning/10 border border-warning/30 rounded-2xl p-4 flex items-start gap-3">
+          <AlertTriangle size={20} className="text-warning flex-shrink-0 mt-0.5" />
+          <div>
+            <h4 className="text-sm font-semibold text-warning mb-1">شرکت بایگانی شده است</h4>
+            <p className="text-xs text-text-secondary leading-6">
+              این قرارداد فقط برای مشاهده سوابق در دسترس است. برای تمدید، تغییر قرارداد، ثبت یا برگشت پرداخت و تغییر دستگاه‌ها، ابتدا شرکت را از مسیر بازیابی خارج کنید.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* هشدارها */}
       {isCancelled && (
@@ -1129,17 +1178,31 @@ export default function SubscriptionDetail() {
               return (
                 <div key={p.id} className="flex items-center justify-between gap-4 p-3.5 bg-bg-base border border-border-base rounded-xl">
                   <div className="flex items-center gap-4 min-w-0 flex-wrap">
-                    <span className="text-sm font-medium text-text-primary">{Number(p.amount).toLocaleString('fa-IR')} ریال</span>
+                    <span className="text-sm font-medium text-text-primary">مبلغ اصلی: {Number(p.amount).toLocaleString('fa-IR')} ریال</span>
                     <span className="text-xs text-text-muted">دریافت: {toPersianDigits(toJalali(p.payment_date))}</span>
                     {p.description && <span className="text-xs text-text-muted truncate">{p.description}</span>}
+                    {(p.reversals || []).length > 0 && (
+                      <span className="text-[10px] text-danger">برگشت‌شده: {(p.reversals || []).reduce((sum, item) => sum + Number(item.amount || 0), 0).toLocaleString('fa-IR')} ریال</span>
+                    )}
+                    <span className="text-[10px] text-success">دریافتی مؤثر: {Math.max(Number(p.amount) - (p.reversals || []).reduce((sum, item) => sum + Number(item.amount || 0), 0), 0).toLocaleString('fa-IR')} ریال</span>
                     {Number(p.unallocated_amount || 0) > 0 && (
                       <span className="text-[10px] text-warning">اعتبار باقی‌مانده: {Number(p.unallocated_amount).toLocaleString('fa-IR')} ریال</span>
                     )}
+                    {(p.reversals || []).map((item) => (
+                      <span key={item.id} className="w-full text-[10px] text-text-muted">
+                        برگشت {Number(item.amount).toLocaleString('fa-IR')} ریال · {item.reason} · {item.performed_by_name}
+                      </span>
+                    ))}
                   </div>
                   <div className="flex items-center gap-3 flex-shrink-0">
                     {isSiteAdmin && !isCancelled && Number(p.unallocated_amount || 0) > 0 && subscription.installment_plan && (
                       <Button size="sm" variant="secondary" onClick={() => openAllocationModal(p)}>
                         تخصیص اعتبار
+                      </Button>
+                    )}
+                    {isSiteAdmin && !isCancelled && Number(p.amount || 0) > (p.reversals || []).reduce((sum, item) => sum + Number(item.amount || 0), 0) && (
+                      <Button size="sm" variant="danger" onClick={() => openPaymentReversalModal(p)}>
+                        برگشت / اصلاح
                       </Button>
                     )}
                   </div>
@@ -1914,6 +1977,40 @@ export default function SubscriptionDetail() {
             value={paymentForm.description}
             onChange={(e) => setPaymentForm({ ...paymentForm, description: e.target.value })}
             placeholder="مثلاً پرداخت برای ۲ دستگاه"
+          />
+        </form>
+      </Modal>
+
+      <Modal
+        open={reversalModalOpen}
+        onClose={() => setReversalModalOpen(false)}
+        title="برگشت یا اصلاح پرداخت"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setReversalModalOpen(false)} disabled={saving}>انصراف</Button>
+            <Button type="submit" form="reverse-payment-form" variant="danger" disabled={saving}>
+              {saving ? 'در حال ثبت...' : 'ثبت برگشت'}
+            </Button>
+          </>
+        }
+      >
+        <form id="reverse-payment-form" onSubmit={handleReversePayment} className="space-y-4">
+          {actionError && <div role="alert" className="bg-danger/10 border border-danger/30 rounded-field p-3"><p className="text-xs text-danger whitespace-pre-line">{actionError}</p></div>}
+          <p className="text-xs text-text-secondary leading-6">
+            پرداخت اصلی حذف یا بازنویسی نمی‌شود. مبلغ برگشت به‌صورت سابقه مستقل ثبت می‌شود و در صورت نیاز، مبلغ اصلاح‌شده را می‌توان با یک پرداخت جدید ثبت کرد.
+          </p>
+          <Input
+            type="number"
+            label="مبلغ برگشت (ریال)"
+            value={reversalForm.amount}
+            onChange={(e) => setReversalForm({ ...reversalForm, amount: e.target.value })}
+            placeholder="خالی بماند = برگشت کامل مانده پرداخت"
+          />
+          <Input
+            label="دلیل برگشت یا اصلاح"
+            value={reversalForm.reason}
+            onChange={(e) => setReversalForm({ ...reversalForm, reason: e.target.value })}
+            required
           />
         </form>
       </Modal>
