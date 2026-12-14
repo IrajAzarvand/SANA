@@ -8,7 +8,7 @@ from rest_framework.test import APITestCase
 
 from accounts.models import User
 from fleet.models import Device
-from organizations.models import Branch, Organization, OrganizationAuditEvent, Subscription, SubscriptionOperation
+from organizations.models import Branch, Organization, OrganizationAuditEvent, Subscription, SubscriptionOperation, SubscriptionPaymentReversal
 from organizations.financial import create_installment_plan, installment_remaining_amount, payment_unallocated_amount
 
 
@@ -285,6 +285,22 @@ class OrganizationAuditHistoryAPITests(APITestCase):
                 operation_type='payment_reversal',
             ).exists()
         )
+        company_history = self.client.get(f'/api/organizations/{organization.pk}/history/')
+        self.assertEqual(company_history.status_code, status.HTTP_200_OK)
+        self.assertTrue(any(
+            item['event_type'] == 'payment_reversal'
+            and item['entity_type'] == 'payment'
+            for item in company_history.data
+        ))
+
+        reversal = payment.reversals.get()
+        with self.assertRaises(DjangoValidationError):
+            reversal.reason = 'تغییر غیرمجاز'
+            reversal.save()
+        with self.assertRaises(DjangoValidationError):
+            SubscriptionPaymentReversal.objects.filter(pk=reversal.pk).update(
+                reason='تغییر غیرمجاز'
+            )
 
     def test_reversal_reduces_unallocated_customer_credit_without_rewriting_receipt(self):
         organization = Organization.objects.create(
