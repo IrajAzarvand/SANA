@@ -93,7 +93,7 @@ class CompanyManagerContractFinanceReadTests(TestCase):
             performed_by=self.manager,
             notes="Finance history visibility fixture",
         )
-        payment = SubscriptionPayment.objects.create(
+        self.payment = SubscriptionPayment.objects.create(
             subscription=self.contract,
             amount=200,
             received_at=today,
@@ -101,7 +101,7 @@ class CompanyManagerContractFinanceReadTests(TestCase):
             operation=payment_operation,
         )
         allocate_payment(
-            payment,
+            self.payment,
             mode="manual",
             allocations=[{
                 "installment_id": first_plan.installments.get(number=1).pk,
@@ -178,3 +178,54 @@ class CompanyManagerContractFinanceReadTests(TestCase):
         response = self.client.get(f"/api/subscriptions/{self.contract.pk}/")
 
         self.assertEqual(response.status_code, 404)
+
+    def test_company_manager_can_read_payments_but_cannot_mutate_finance(self):
+        self.client.force_authenticate(user=self.manager)
+
+        readable = self.client.get(
+            "/api/subscription-payments/",
+            {"subscription": self.contract.pk},
+        )
+        self.assertEqual(readable.status_code, 200, readable.data)
+        self.assertEqual(len(readable.data["results"]), 1)
+
+        today = timezone.localdate().isoformat()
+        attempts = (
+            self.client.post(
+                "/api/subscription-payments/",
+                {
+                    "subscription": self.foreign_contract.pk,
+                    "amount": "25",
+                    "payment_date": today,
+                },
+                format="json",
+            ),
+            self.client.post(
+                f"/api/subscription-payments/{self.payment.pk}/allocate/",
+                {"allocation_mode": "automatic"},
+                format="json",
+            ),
+            self.client.post(
+                f"/api/subscription-payments/{self.payment.pk}/reverse/",
+                {"amount": "1", "reason": "نباید توسط مدیر شرکت ثبت شود"},
+                format="json",
+            ),
+        )
+        self.assertEqual(
+            [response.status_code for response in attempts],
+            [403, 403, 403],
+        )
+        self.assertEqual(self.foreign_contract.payments.count(), 0)
+        self.assertEqual(self.payment.reversals.count(), 0)
+
+    def test_branch_manager_cannot_mutate_company_payment(self):
+        self.client.force_authenticate(user=self.branch_manager)
+
+        response = self.client.post(
+            f"/api/subscription-payments/{self.payment.pk}/reverse/",
+            {"amount": "1", "reason": "نباید توسط مدیر شعبه ثبت شود"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.payment.reversals.count(), 0)
