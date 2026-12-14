@@ -924,5 +924,75 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             context.close()
 
 
+    def test_unknown_role_is_rejected_without_dashboard_redirect_loop(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        try:
+            self.login(page, "e2e-site-admin")
+
+            def unknown_role_response(route):
+                response = route.fetch()
+                payload = response.json()
+                payload["role"] = "unknown_legacy_role"
+                route.fulfill(response=response, json=payload)
+
+            page.route("**/api/users/me/", unknown_role_response)
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_url(f"{BASE_URL}/login", timeout=15000)
+            page.get_by_placeholder("نام کاربری خود را وارد کنید").wait_for(
+                state="visible", timeout=10000
+            )
+            self.assertEqual(page.evaluate("window.location.pathname"), "/login")
+            self.assertEqual(page_errors, [])
+        finally:
+            context.close()
+
+    def test_parallel_api_requests_share_one_refresh_rotation(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        refresh_requests = []
+        context.on(
+            "request",
+            lambda request: refresh_requests.append(request)
+            if request.method == "POST" and request.url.endswith("/auth/refresh/")
+            else None,
+        )
+        try:
+            self.login(page, "e2e-site-admin")
+            original_refresh = page.evaluate(
+                "() => sessionStorage.getItem('sana_refresh_token')"
+            )
+            self.assertTrue(original_refresh)
+            page.evaluate(
+                "() => sessionStorage.setItem('sana_access_token', 'expired-access-token')"
+            )
+
+            page.reload(wait_until="domcontentloaded")
+            page.get_by_text(
+                "آخرین هشدارها و اعلان‌ها", exact=True
+            ).wait_for(state="visible", timeout=20000)
+            page.wait_for_function(
+                "() => Boolean(sessionStorage.getItem('sana_access_token')) "
+                "&& sessionStorage.getItem('sana_access_token') !== 'expired-access-token'",
+                timeout=10000,
+            )
+            page.wait_for_timeout(500)
+            self.assertEqual(
+                len(refresh_requests),
+                1,
+                f"Expected one shared refresh request, got {len(refresh_requests)}",
+            )
+            rotated_refresh = page.evaluate(
+                "() => sessionStorage.getItem('sana_refresh_token')"
+            )
+            self.assertTrue(rotated_refresh)
+            self.assertNotEqual(rotated_refresh, original_refresh)
+        finally:
+            context.close()
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
