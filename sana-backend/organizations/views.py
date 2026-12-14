@@ -1568,7 +1568,7 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
         return qs
 
     def get_permissions(self):
-        if self.action in ['create', 'destroy', 'update', 'partial_update', 'release']:
+        if self.action in ['create', 'destroy', 'update', 'partial_update', 'allocate', 'release']:
             return [IsSiteAdmin()]
         return super().get_permissions()
 
