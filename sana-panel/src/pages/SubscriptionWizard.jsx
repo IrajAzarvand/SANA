@@ -45,6 +45,7 @@ export default function SubscriptionWizard() {
     customer_type: 'organization',
     organization_id: null,
     organization_selection_touched: false,
+    organization_list_error: '',
     organization_name: '',
     organization_code: '',
     registration_number: '',
@@ -156,6 +157,7 @@ export default function SubscriptionWizard() {
       contract_number: '',
       organization_id: null,
       organization_selection_touched: false,
+      organization_list_error: '',
       organization_name: '',
       organization_code: '',
       registration_number: '',
@@ -189,6 +191,10 @@ export default function SubscriptionWizard() {
 
     if (step === 2) {
       if (form.customer_type === 'organization') {
+        if (form.organization_list_error) {
+          setError('دریافت فهرست شرکت‌ها ناموفق بود؛ برای جلوگیری از ثبت شرکت تکراری، ابتدا دوباره تلاش کنید');
+          return false;
+        }
         if (!form.organization_name.trim()) {
           setError('نام سازمان الزامی است');
           return false;
@@ -565,25 +571,33 @@ function Step2({ form, updateForm, setForm, onUsernameAvailabilityChange }) {
   const isOrg = form.customer_type === 'organization';
   const [organizations, setOrganizations] = useState([]);
   const [organizationsLoading, setOrganizationsLoading] = useState(false);
+  const [organizationsRetry, setOrganizationsRetry] = useState(0);
 
   useEffect(() => {
     if (!isOrg) return;
     let cancelled = false;
     const loadOrganizations = async () => {
       setOrganizationsLoading(true);
+      setForm((current) => ({ ...current, organization_list_error: '' }));
       try {
         const list = await fetchAllPages(organizationsAPI.list);
         if (!cancelled) setOrganizations(list);
       } catch (err) {
         console.error('Error loading organizations:', err);
-        if (!cancelled) setOrganizations([]);
+        if (!cancelled) {
+          setOrganizations([]);
+          setForm((current) => ({
+            ...current,
+            organization_list_error: 'دریافت فهرست شرکت‌ها ناموفق بود. اتصال به سرور را بررسی و دوباره تلاش کنید.',
+          }));
+        }
       } finally {
         if (!cancelled) setOrganizationsLoading(false);
       }
     };
     loadOrganizations();
     return () => { cancelled = true; };
-  }, [isOrg]);
+  }, [isOrg, organizationsRetry, setForm]);
 
   const applyOrganization = (organization) => {
     setForm((f) => ({
@@ -628,7 +642,7 @@ function Step2({ form, updateForm, setForm, onUsernameAvailabilityChange }) {
                 const selected = organizations.find((org) => String(org.id) === e.target.value);
                 if (selected) applyOrganization(selected);
               }}
-              disabled={organizationsLoading}
+              disabled={organizationsLoading || Boolean(form.organization_list_error)}
               className="w-full bg-bg-base border border-border-base rounded-field px-3 py-2.5 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-500/20"
             >
               <option value="new">ایجاد سازمان جدید</option>
@@ -638,6 +652,21 @@ function Step2({ form, updateForm, setForm, onUsernameAvailabilityChange }) {
             </select>
             {organizationsLoading && (
               <p className="text-[10px] text-text-muted mt-1">در حال دریافت فهرست سازمان‌ها...</p>
+            )}
+            {form.organization_list_error && (
+              <div role="alert" className="mt-2 rounded-field border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
+                <p>{form.organization_list_error}</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="mt-2"
+                  disabled={organizationsLoading}
+                  onClick={() => setOrganizationsRetry((value) => value + 1)}
+                >
+                  تلاش دوباره
+                </Button>
+              </div>
             )}
           </div>
 
