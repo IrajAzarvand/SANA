@@ -1100,6 +1100,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     {'detail': 'قرارداد لغوشده نهایی است و امکان ویرایش ندارد.'},
                     status=status.HTTP_409_CONFLICT,
                 )
+            if subscription.computed_status == 'expired' or subscription.status == 'expired':
+                return Response(
+                    {'detail': 'قرارداد منقضی فقط از مسیر تمدید قابل تغییر است.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
             new_start = parsed_contract.get('start_date', subscription.start_date)
             new_end = parsed_contract.get('end_date', subscription.end_date)
             if new_start > new_end:
@@ -1591,6 +1596,11 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
+            if subscription.computed_status not in {'active', 'pending'}:
+                return Response(
+                    {'detail': 'افزودن دستگاه فقط برای قرارداد فعال یا در انتظار شروع مجاز است.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
             serializer.is_valid(raise_exception=True)
             device = Device.objects.select_for_update().get(
                 pk=serializer.validated_data['device'].pk
@@ -1647,6 +1657,11 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
             archived_response = _archived_company_mutation_response(subscription)
             if archived_response:
                 return archived_response
+            if subscription.computed_status == 'expired' or subscription.status in {'expired', 'cancelled'}:
+                return Response(
+                    {'detail': 'دستگاه قرارداد منقضی یا لغوشده از این مسیر قابل تغییر نیست.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
             Device.objects.select_for_update().get(pk=instance.device_id)
             instance = SubscriptionDevice.objects.select_for_update().get(pk=instance.pk)
             if instance.unassigned_at is not None:
