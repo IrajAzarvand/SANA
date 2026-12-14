@@ -1069,3 +1069,30 @@ class UserManagementRoleBoundaryTests(TestCase):
         self.assertEqual(payload['organization_data']['status'], 'suspended')
         self.organization.refresh_from_db()
         self.assertEqual(self.organization.status, 'inactive')
+
+    def test_django_admin_password_change_view_revokes_existing_sessions(self):
+        target = User.objects.create_user(
+            username='admin-password-view-target',
+            password='Original-Password-123!',
+            role='personal_user',
+            account_type='personal',
+        )
+        session = UserSession.objects.create(
+            user=target,
+            expires_at=timezone.now() + timedelta(hours=2),
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            f'/admin/accounts/user/{target.pk}/password/',
+            {
+                'password1': 'Changed-Password-456!',
+                'password2': 'Changed-Password-456!',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302, getattr(response, 'data', None))
+        session.refresh_from_db()
+        target.refresh_from_db()
+        self.assertIsNotNone(session.revoked_at)
+        self.assertTrue(target.check_password('Changed-Password-456!'))
