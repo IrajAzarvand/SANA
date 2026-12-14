@@ -143,6 +143,7 @@ class OrganizationAuditEvent(models.Model):
         ('status_changed', 'تغییر وضعیت'),
         ('archived', 'بایگانی'),
         ('restored', 'بازیابی'),
+        ('assignment_changed', 'تغییر انتساب کاربر'),
     ]
 
     objects = ImmutableAuditQuerySet.as_manager()
