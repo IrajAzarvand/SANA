@@ -108,11 +108,28 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                 route.fulfill(
                     status=status,
                     content_type="application/json",
+                    headers={
+                        "Access-Control-Allow-Origin": BASE_URL,
+                        "Access-Control-Allow-Credentials": "true",
+                        "Vary": "Origin",
+                    },
                     body=json.dumps(payload),
                 )
 
             def mock_report_api(route):
                 request_url = route.request.url
+                if route.request.method == "OPTIONS":
+                    route.fulfill(
+                        status=204,
+                        headers={
+                            "Access-Control-Allow-Origin": BASE_URL,
+                            "Access-Control-Allow-Credentials": "true",
+                            "Access-Control-Allow-Methods": "GET, OPTIONS",
+                            "Access-Control-Allow-Headers": "authorization,content-type",
+                            "Vary": "Origin",
+                        },
+                    )
+                    return
                 from urllib.parse import urlparse, parse_qs
                 parsed = urlparse(request_url)
                 query = parse_qs(parsed.query)
