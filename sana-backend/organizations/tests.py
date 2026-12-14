@@ -61,7 +61,6 @@ class SubscriptionWizardExistingUserTests(TestCase):
         payload.update(overrides)
         return payload
 
-    @patch('organizations.serializers.record_device_lifecycle_event')
     def test_wizard_rejects_non_finite_custom_installment_amount(self):
         payload = self._payload(
             installment_plan={
@@ -76,6 +75,7 @@ class SubscriptionWizardExistingUserTests(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn('installment_plan', serializer.errors)
 
+    @patch('organizations.serializers.record_device_lifecycle_event')
     def test_existing_user_profile_is_unchanged_when_creating_contract(self, _record_event):
         serializer = SubscriptionWizardSerializer(data=self._payload())
         self.assertTrue(serializer.is_valid(), serializer.errors)
