@@ -11,6 +11,9 @@ from .models import (
     SubscriptionInstallment,
     SubscriptionInstallmentPlan,
     SubscriptionPaymentAllocation,
+    SubscriptionPayment,
+    SubscriptionPaymentReversal,
+    SubscriptionPaymentReversalAllocation,
 )
 
 
@@ -21,6 +24,42 @@ def add_months(value: date, months: int) -> date:
     month = month_index % 12 + 1
     day = min(value.day, monthrange(year, month)[1])
     return date(year, month, day)
+
+
+
+def payment_reversed_amount(payment):
+    return SubscriptionPaymentReversal.objects.filter(
+        payment_id=payment.pk,
+    ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+
+
+def payment_allocated_amount(payment):
+    gross_allocated = payment.allocations.aggregate(
+        total=Sum('amount')
+    )['total'] or Decimal('0')
+    reversed_allocated = SubscriptionPaymentReversalAllocation.objects.filter(
+        allocation__payment_id=payment.pk,
+    ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+    return max(Decimal(gross_allocated) - Decimal(reversed_allocated), Decimal('0'))
+
+
+def payment_unallocated_amount(payment):
+    return max(
+        Decimal(payment.amount)
+        - payment_reversed_amount(payment)
+        - payment_allocated_amount(payment),
+        Decimal('0'),
+    )
+
+
+def subscription_received_total(subscription):
+    received = SubscriptionPayment.objects.filter(
+        subscription=subscription,
+    ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+    reversed_total = SubscriptionPaymentReversal.objects.filter(
+        payment__subscription=subscription,
+    ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+    return max(Decimal(received) - Decimal(reversed_total), Decimal('0'))
 
 
 def create_installment_plan(subscription, data, created_by=None):
@@ -120,10 +159,16 @@ def create_installment_plan(subscription, data, created_by=None):
 def installment_allocated_amount(installment):
     # Receipts that existed before this schedule was created were already
     # deducted from its scheduled_amount; applying them to an installment
-    # must not reduce the same contract balance a second time.
-    return installment.allocations.filter(
+    # must not reduce the same contract balance a second time. Reversed
+    # allocation portions reopen the corresponding installment balance.
+    allocations = installment.allocations.filter(
         payment__created_at__gt=installment.plan.created_at,
+    )
+    gross = allocations.aggregate(total=Sum('amount'))['total'] or Decimal('0')
+    reversed_amount = SubscriptionPaymentReversalAllocation.objects.filter(
+        allocation__in=allocations,
     ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+    return max(Decimal(gross) - Decimal(reversed_amount), Decimal('0'))
 
 
 def installment_remaining_amount(installment):
@@ -190,8 +235,7 @@ def allocate_payment(payment, mode='automatic', allocations=None, allocation_typ
 
     with transaction.atomic():
         locked_payment = SubscriptionPayment.objects.select_for_update().get(pk=payment.pk)
-        already_allocated = locked_payment.allocations.aggregate(total=Sum('amount'))['total'] or Decimal('0')
-        available = Decimal(locked_payment.amount) - already_allocated
+        available = payment_unallocated_amount(locked_payment)
         if available < 0:
             raise ValidationError('مجموع تخصیص‌ها از مبلغ دریافتی بیشتر است')
 
@@ -313,12 +357,17 @@ def revise_installment_plan(subscription, data, created_by=None):
             status='active',
         ).first()
 
-        received_total = SubscriptionPayment.objects.filter(
-            subscription=locked_subscription,
-        ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
-        allocated_total = SubscriptionPaymentAllocation.objects.filter(
+        received_total = subscription_received_total(locked_subscription)
+        gross_allocated_total = SubscriptionPaymentAllocation.objects.filter(
             payment__subscription=locked_subscription,
         ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+        reversed_allocated_total = SubscriptionPaymentReversalAllocation.objects.filter(
+            allocation__payment__subscription=locked_subscription,
+        ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+        allocated_total = max(
+            Decimal(gross_allocated_total) - Decimal(reversed_allocated_total),
+            Decimal('0'),
+        )
 
         requested_price = data.get('contract_price')
         price_changed = requested_price not in (None, '')
@@ -391,15 +440,14 @@ def record_payment_allocation_changes(operation, payment, previously_recorded_id
 
     allocations = payment.allocations.select_related('installment').order_by('created_at', 'pk')
     if previously_recorded_ids is not None:
-        prior_total = allocations.filter(pk__in=previously_recorded_ids).aggregate(
-            total=Sum('amount')
-        )['total'] or Decimal('0')
         allocations = allocations.exclude(pk__in=previously_recorded_ids)
-    else:
-        prior_total = Decimal('0')
 
     new_allocations = list(allocations)
-    unallocated_after = max(Decimal(payment.amount) - prior_total, Decimal('0'))
+    new_allocation_total = sum(
+        (Decimal(item.amount) for item in new_allocations),
+        start=Decimal('0'),
+    )
+    unallocated_after = payment_unallocated_amount(payment) + new_allocation_total
     for allocation in new_allocations:
         unallocated_after = max(unallocated_after - Decimal(allocation.amount), Decimal('0'))
         payload = {
