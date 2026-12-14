@@ -546,7 +546,7 @@ export default function Companies() {
                       <strong>{event.event_type_label || event.event_type} — {event.entity_label}</strong>
                       <time className="text-xs text-text-muted" dateTime={event.created_at}>{new Date(event.created_at).toLocaleString('fa-IR')}</time>
                     </div>
-                    <p className="mt-1 text-xs text-text-muted">{event.entity_type === 'branch' ? 'شعبه' : 'شرکت'} · انجام‌دهنده: {event.actor_name || '—'}</p>
+                    <p className="mt-1 text-xs text-text-muted">{({ organization: 'شرکت', branch: 'شعبه', contract: 'قرارداد', payment: 'پرداخت', device: 'دستگاه', user: 'کاربر' })[event.entity_type] || 'رویداد'} · انجام‌دهنده: {event.actor_name || '—'}</p>
                     {event.reason && <p className="mt-1 text-sm text-text-secondary">دلیل: {event.reason}</p>}
                     {event.changes && Object.keys(event.changes).length > 0 && (
                       <details className="mt-2 text-xs">
