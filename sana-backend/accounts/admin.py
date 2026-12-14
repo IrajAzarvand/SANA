@@ -124,6 +124,7 @@ class UserAdmin(BaseUserAdmin):
             )
 
         previous_access_state = None
+        credential_changed = bool(previous and previous.password != obj.password)
         if change:
             previous_access_state = (
                 previous.role,
@@ -181,7 +182,13 @@ class UserAdmin(BaseUserAdmin):
             obj.branch_id,
             obj.is_active,
         )
-        if previous_access_state is not None and current_access_state != previous_access_state:
+        if (
+            credential_changed
+            or (
+                previous_access_state is not None
+                and current_access_state != previous_access_state
+            )
+        ):
             UserSession.objects.filter(
                 user=obj,
                 revoked_at__isnull=True,
