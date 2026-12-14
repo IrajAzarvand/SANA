@@ -24,6 +24,11 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         )
         self.client.force_authenticate(self.admin)
 
+    def _history_items(self, response):
+        if isinstance(response.data, dict) and 'results' in response.data:
+            return response.data['results']
+        return response.data
+
     def test_company_create_suspend_archive_restore_are_recorded_in_order(self):
         created = self.client.post('/api/organizations/', {
             'name': 'شرکت تاریخچه',
@@ -57,13 +62,13 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         history = self.client.get(f'/api/organizations/{organization_id}/history/')
         self.assertEqual(history.status_code, status.HTTP_200_OK, history.data)
         self.assertEqual(
-            [item['event_type'] for item in history.data],
+            [item['event_type'] for item in self._history_items(history)],
             ['restored', 'archived', 'suspended', 'created'],
         )
-        self.assertTrue(all(item['actor'] == self.admin.pk for item in history.data))
-        self.assertEqual(history.data[0]['reason'], 'رفع مانع همکاری')
+        self.assertTrue(all(item['actor'] == self.admin.pk for item in self._history_items(history)))
+        self.assertEqual(self._history_items(history)[0]['reason'], 'رفع مانع همکاری')
         self.assertEqual(
-            history.data[2]['changes']['status'],
+            self._history_items(history)[2]['changes']['status'],
             {'old': 'active', 'new': 'suspended'},
         )
 
@@ -104,7 +109,7 @@ class OrganizationAuditHistoryAPITests(APITestCase):
 
         history = self.client.get(f'/api/organizations/{organization.pk}/history/')
         self.assertEqual(history.status_code, status.HTTP_200_OK, history.data)
-        branch_events = [item for item in history.data if item['entity_type'] == 'branch']
+        branch_events = [item for item in self._history_items(history) if item['entity_type'] == 'branch']
         self.assertEqual(
             [item['event_type'] for item in branch_events],
             ['restored', 'archived', 'updated', 'created'],
@@ -116,7 +121,7 @@ class OrganizationAuditHistoryAPITests(APITestCase):
 
         branch_history = self.client.get(f'/api/branches/{branch_id}/history/')
         self.assertEqual(branch_history.status_code, status.HTTP_200_OK, branch_history.data)
-        self.assertEqual(len(branch_history.data), 4)
+        self.assertEqual(len(self._history_items(branch_history)), 4)
 
 
     def test_user_branch_assignment_is_recorded_for_old_and_new_branch(self):
@@ -156,8 +161,8 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         new_history = self.client.get(f'/api/branches/{new_branch.pk}/history/')
         self.assertEqual(old_history.status_code, status.HTTP_200_OK)
         self.assertEqual(new_history.status_code, status.HTTP_200_OK)
-        self.assertEqual(old_history.data[-1]['event_type'], 'assignment_changed')
-        self.assertEqual(new_history.data[-1]['event_type'], 'assignment_changed')
+        self.assertEqual(self._history_items(old_history)[-1]['event_type'], 'assignment_changed')
+        self.assertEqual(self._history_items(new_history)[-1]['event_type'], 'assignment_changed')
         self.assertEqual(
             new_history.data[-1]['changes']['user']['new']['branch_id'],
             new_branch.pk,
@@ -290,7 +295,7 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         self.assertTrue(any(
             item['event_type'] == 'payment_reversal'
             and item['entity_type'] == 'payment'
-            for item in company_history.data
+            for item in self._history_items(company_history)
         ))
 
         reversal = payment.reversals.get()
