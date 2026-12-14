@@ -1427,7 +1427,7 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 subscription, 'contract_cancelled', request.user,
                 changes={
                     'operation_id': operation.pk,
-                    'released_device_ids': list(active_links.values_list('device_id', flat=True)),
+                    'released_device_ids': list(operation.removed_devices.values_list('device_id', flat=True)),
                 },
             )
         return Response(SubscriptionSerializer(subscription, context={'request': request}).data)
@@ -1569,6 +1569,16 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
                 subscription=subscription,
                 added_by_operation=operation,
             )
+            _record_subscription_audit(
+                subscription, 'device_added', request.user,
+                entity_type='device', entity=device,
+                changes={
+                    'operation_id': operation.pk,
+                    'subscription_device_id': instance.pk,
+                    'start_date': instance.start_date.isoformat(),
+                    'end_date': instance.end_date.isoformat(),
+                },
+            )
         return Response(self.get_serializer(instance).data, status=status.HTTP_201_CREATED)
 
     def destroy(self, request, *args, **kwargs):
@@ -1614,6 +1624,15 @@ class SubscriptionDeviceViewSet(viewsets.ModelViewSet):
                 organization=subscription.organization,
                 user=subscription.user,
                 description=f'دستگاه از قرارداد {subscription.contract_number} خارج شد؛ مالکیت دستگاه حفظ شد.',
+            )
+            _record_subscription_audit(
+                subscription, 'device_removed', request.user,
+                entity_type='device', entity=instance.device,
+                changes={
+                    'operation_id': operation.pk,
+                    'subscription_device_id': instance.pk,
+                    'unassigned_at': instance.unassigned_at.isoformat(),
+                },
             )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -1702,6 +1721,16 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
                     allocations=allocations,
                 )
             _record_payment_allocation_changes(operation, instance)
+            _record_subscription_audit(
+                subscription, 'payment_received', request.user,
+                entity_type='payment', entity=instance,
+                changes={
+                    'operation_id': operation.pk,
+                    'amount': str(instance.amount),
+                    'payment_date': instance.received_at.isoformat(),
+                    'unallocated_amount': str(__import__('organizations.financial', fromlist=['payment_unallocated_amount']).payment_unallocated_amount(instance)),
+                },
+            )
         return Response(self.get_serializer(instance).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
@@ -1743,6 +1772,14 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
             )
             _record_payment_allocation_changes(
                 operation, payment, previously_recorded_ids=previously_recorded_ids,
+            )
+            _record_subscription_audit(
+                subscription, 'payment_allocated', request.user,
+                entity_type='payment', entity=payment,
+                changes={
+                    'operation_id': operation.pk,
+                    'allocation_ids': list(payment.allocations.values_list('pk', flat=True)),
+                },
             )
         payment.refresh_from_db()
         return Response(self.get_serializer(payment).data)
@@ -1876,6 +1913,12 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
                 field_name=f'reversal:{reversal.pk}',
                 old_value='',
                 new_value=json.dumps(reversal_payload, ensure_ascii=False),
+            )
+            _record_subscription_audit(
+                subscription, 'payment_reversal', request.user,
+                entity_type='payment', entity=payment,
+                reason=reason.strip(),
+                changes=reversal_payload,
             )
 
         payment.refresh_from_db()
