@@ -1096,6 +1096,11 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                     {'detail': 'قرارداد منقضی فقط از مسیر تمدید قابل تغییر است.'},
                     status=status.HTTP_409_CONFLICT,
                 )
+            if add_devices and subscription.computed_status not in {'active', 'pending'}:
+                return Response(
+                    {'detail': 'افزودن دستگاه فقط برای قرارداد فعال یا در انتظار شروع مجاز است.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
             new_start = parsed_contract.get('start_date', subscription.start_date)
             new_end = parsed_contract.get('end_date', subscription.end_date)
             if new_start > new_end:
