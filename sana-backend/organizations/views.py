@@ -945,6 +945,17 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 payment = payment_serializer.save()
                 allocate_payment(payment)
                 _record_payment_allocation_changes(operation, payment)
+                _record_subscription_audit(
+                    subscription, 'payment_received', request.user,
+                    entity_type='payment', entity=payment,
+                    entity_label=f'دریافتی #{payment.pk}',
+                    changes={
+                        'operation_id': operation.pk,
+                        'amount': str(payment.amount),
+                        'payment_date': payment.received_at.isoformat(),
+                        'unallocated_amount': str(payment_unallocated_amount(payment)),
+                    },
+                )
 
             _apply_customer_profile_changes(
                 subscription,
