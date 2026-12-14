@@ -185,6 +185,9 @@ jobs:
       - name: Run Chromium authentication and role-route scenarios
         run: python sana-panel/e2e/test_auth_and_role_routes.py
 
+      - name: Run Chromium device report playback scenarios
+        run: python sana-panel/e2e/test_device_report_playback.py
+
       - name: Upload browser and server diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
