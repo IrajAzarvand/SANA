@@ -406,6 +406,10 @@ class OrganizationAuditHistoryAPITests(APITestCase):
 
 
     def test_django_user_admin_records_user_creation_and_profile_changes(self):
+        organization = Organization.objects.create(
+            name='شرکت تاریخچه مدیریت کاربران',
+            code='AUDIT-ADMIN-USER-ORG',
+        )
         request = RequestFactory().post('/admin/accounts/user/add/')
         request.user = self.admin
         model_admin = UserAdmin(User, django_admin.site)
@@ -413,7 +417,7 @@ class OrganizationAuditHistoryAPITests(APITestCase):
             username='audit-admin-created-manager',
             role='main_user',
             account_type='organization',
-            organization=self.organization,
+            organization=organization,
             first_name='مدیر',
             last_name='اولیه',
         )
@@ -421,9 +425,9 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         model_admin.save_model(request, manager, None, False)
 
         created_event = OrganizationAuditEvent.objects.get(
-            organization=self.organization,
+            organization=organization,
             entity_type='organization',
-            entity_id=self.organization.pk,
+            entity_id=organization.pk,
             event_type='assignment_changed',
             actor=self.admin,
         )
@@ -435,9 +439,9 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         manager.first_name = 'نام اصلاح‌شده'
         model_admin.save_model(request, manager, None, True)
         updated_event = OrganizationAuditEvent.objects.filter(
-            organization=self.organization,
+            organization=organization,
             entity_type='organization',
-            entity_id=self.organization.pk,
+            entity_id=organization.pk,
             event_type='updated',
             actor=self.admin,
         ).latest('created_at')
