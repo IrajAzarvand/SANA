@@ -423,7 +423,7 @@ export default function Companies() {
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border-base pt-3 text-xs">
                   <div><div className="text-text-muted">تلفن</div><div className="mt-1 font-mono text-text-primary">{c.phone || '—'}</div></div>
-                  <div><div className="text-text-muted">وضعیت</div><div className="mt-1"><Badge variant={c.status === 'active' ? 'success' : 'muted'}>{c.status === 'active' ? 'فعال' : c.status === 'archived' ? 'بایگانی‌شده' : c.status === 'suspended' ? 'تعلیق‌شده' : 'غیرفعال'}</Badge></div></div>
+                  <div><div className="text-text-muted">وضعیت</div><div className="mt-1"><Badge variant={c.status === 'active' ? 'success' : 'muted'}>{c.status === 'active' ? 'فعال' : c.status === 'archived' ? 'بایگانی‌شده' : c.status === 'suspended' ? 'تعلیق‌شده' : 'وضعیت نامشخص'}</Badge></div></div>
                   <div className="col-span-2"><div className="text-text-muted">منابع</div><div className="mt-1 flex flex-wrap gap-3 text-text-secondary"><span>🏢 {c.branches_count || 0} شعبه</span><span>🚗 {c.vehicles_count || 0} خودرو</span><span>📡 {c.devices_count || 0} دستگاه</span></div></div>
                 </div>
               </article>
@@ -464,7 +464,7 @@ export default function Companies() {
                     </td>
                     <td className="py-3 px-4">
                       <Badge variant={c.status === 'active' ? 'success' : 'muted'}>
-                        {c.status === 'active' ? 'فعال' : c.status === 'archived' ? 'بایگانی‌شده' : c.status === 'suspended' ? 'تعلیق‌شده' : 'غیرفعال'}
+                        {c.status === 'active' ? 'فعال' : c.status === 'archived' ? 'بایگانی‌شده' : c.status === 'suspended' ? 'تعلیق‌شده' : 'وضعیت نامشخص'}
                       </Badge>
                     </td>
                     <td className="py-3 px-2">
@@ -502,7 +502,7 @@ export default function Companies() {
                 ['تلفن', detailOrganization.phone],
                 ['ایمیل', detailOrganization.email],
                 ['وب‌سایت', detailOrganization.website],
-                ['وضعیت', detailOrganization.status === 'active' ? 'فعال' : detailOrganization.status === 'archived' ? 'بایگانی‌شده' : detailOrganization.status === 'suspended' ? 'تعلیق‌شده' : 'غیرفعال'],
+                ['وضعیت', detailOrganization.status === 'active' ? 'فعال' : detailOrganization.status === 'archived' ? 'بایگانی‌شده' : detailOrganization.status === 'suspended' ? 'تعلیق‌شده' : 'وضعیت نامشخص'],
                 ['آدرس', detailOrganization.address],
               ].map(([label, value]) => <div key={label} className="rounded-lg border border-border-base p-3"><div className="text-xs text-text-muted">{label}</div><div className="mt-1 text-text-primary break-words">{value || '—'}</div></div>)}
             </div>
@@ -662,7 +662,7 @@ export default function Companies() {
                   className="w-full rounded-field border border-border-base bg-bg-base px-3 py-2 text-sm text-text-primary"
                 >
                   <option value="active">فعال</option>
-                  <option value="inactive">غیرفعال</option>
+                  
                   <option value="suspended">تعلیق‌شده</option>
                 </select>
               </div>
