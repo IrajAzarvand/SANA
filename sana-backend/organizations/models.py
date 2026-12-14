@@ -147,6 +147,12 @@ class ImmutableAuditQuerySet(models.QuerySet):
     def update(self, **kwargs):
         raise ValidationError('تاریخچه وقایع غیرقابل بازنویسی است.')
 
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValidationError('تاریخچه وقایع غیرقابل بازنویسی است.')
+
+    def bulk_create(self, objs, *args, **kwargs):
+        raise ValidationError('ثبت گروهی وقایع تاریخچه مجاز نیست.')
+
     def delete(self):
         raise ValidationError('تاریخچه وقایع غیرقابل حذف است.')
 
