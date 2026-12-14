@@ -306,12 +306,16 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         )
 
     def perform_update(self, serializer):
-        if serializer.instance.status == 'archived':
-            raise serializers.ValidationError(
-                'شرکت بایگانی‌شده فقط از مسیر بازیابی قابل تغییر است.'
-            )
         with transaction.atomic():
-            old_values = _organization_audit_snapshot(serializer.instance)
+            organization = Organization.objects.select_for_update().get(
+                pk=serializer.instance.pk
+            )
+            if organization.status == 'archived':
+                raise serializers.ValidationError(
+                    'شرکت بایگانی‌شده فقط از مسیر بازیابی قابل تغییر است.'
+                )
+            serializer.instance = organization
+            old_values = _organization_audit_snapshot(organization)
             organization = serializer.save()
             old_status = old_values.get('status')
             new_status = organization.status
@@ -345,6 +349,14 @@ class OrganizationViewSet(viewsets.ModelViewSet):
                 {'detail': 'این شرکت قبلاً بایگانی شده است.'},
                 status=status.HTTP_409_CONFLICT,
             )
+        # Lock every contract before archiving the tenant. Contract mutations
+        # lock their subscription row and re-check the parent company state.
+        list(
+            Subscription.objects.select_for_update()
+            .filter(organization=organization)
+            .order_by('pk')
+            .values_list('pk', flat=True)
+        )
         old_values = _organization_audit_snapshot(organization)
         self.perform_destroy(organization)
         _record_organization_audit(
@@ -360,8 +372,9 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         return Response(OrganizationAuditEventSerializer(events, many=True).data)
 
     @action(detail=True, methods=['post'])
+    @transaction.atomic
     def restore(self, request, pk=None):
-        organization = self.get_object()
+        organization = Organization.objects.select_for_update().get(pk=self.get_object().pk)
         if organization.status != 'archived':
             return Response(
                 {'detail': 'این شرکت در وضعیت بایگانی نیست.'},
@@ -456,23 +469,24 @@ class BranchViewSet(viewsets.ModelViewSet):
             return [IsMainUserOrSiteAdmin()]
         return super().get_permissions()
 
+    @transaction.atomic
     def perform_create(self, serializer):
         user = self.request.user
-        target_organization = (
-            user.organization
+        organization_id = (
+            user.organization_id
             if user.is_main_user
-            else serializer.validated_data.get('organization')
+            else getattr(serializer.validated_data.get('organization'), 'pk', None)
         )
-        if target_organization and target_organization.status == 'archived':
+        if not organization_id:
+            raise serializers.ValidationError('انتخاب شرکت برای ایجاد شعبه الزامی است.')
+        target_organization = Organization.objects.select_for_update().get(pk=organization_id)
+        if target_organization.status == 'archived':
             raise serializers.ValidationError(
-                'شرکت بایگانی شده و امکان ایجاد شعبه جدید ندارد.'
+                'شرکت بایگانی‌شده است و امکان ایجاد شعبه جدید ندارد.'
             )
-        if user.is_main_user:
-            if not user.organization_id:
-                raise serializers.ValidationError('حساب مدیر شرکت به سازمان معتبری متصل نیست.')
-            branch = serializer.save(organization=user.organization)
-        else:
-            branch = serializer.save()
+        if user.is_main_user and not user.organization_id:
+            raise serializers.ValidationError('حساب مدیر شرکت به سازمان معتبری متصل نیست.')
+        branch = serializer.save(organization=target_organization)
         _record_organization_audit(
             branch, 'created', user, reason=_audit_reason(self.request),
         )
@@ -487,6 +501,12 @@ class BranchViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def archive(self, request, pk=None):
         branch = self.get_object()
+        organization = Organization.objects.select_for_update().get(pk=branch.organization_id)
+        if organization.status == 'archived':
+            return Response(
+                {'detail': 'شرکت بایگانی‌شده است؛ فقط سوابق شعبه قابل مشاهده است.'},
+                status=status.HTTP_409_CONFLICT,
+            )
         branch = Branch.objects.select_for_update().get(pk=branch.pk)
         if branch.status == 'archived':
             return Response(
@@ -512,6 +532,12 @@ class BranchViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def restore(self, request, pk=None):
         branch = self.get_object()
+        organization = Organization.objects.select_for_update().get(pk=branch.organization_id)
+        if organization.status == 'archived':
+            return Response(
+                {'detail': 'ابتدا شرکت را از بایگانی بازیابی کنید.'},
+                status=status.HTTP_409_CONFLICT,
+            )
         branch = Branch.objects.select_for_update().get(pk=branch.pk)
         if branch.status != 'archived':
             return Response(
@@ -544,11 +570,20 @@ class BranchViewSet(viewsets.ModelViewSet):
         return Response(OrganizationAuditEventSerializer(events, many=True).data)
 
     def perform_update(self, serializer):
-        if serializer.instance.status == 'archived':
-            raise serializers.ValidationError('شعبه بایگانی‌شده فقط از مسیر بازیابی قابل تغییر است.')
         user = self.request.user
         with transaction.atomic():
-            old_values = _organization_audit_snapshot(serializer.instance)
+            organization = Organization.objects.select_for_update().get(
+                pk=serializer.instance.organization_id
+            )
+            if organization.status == 'archived':
+                raise serializers.ValidationError(
+                    'شرکت بایگانی‌شده است و اطلاعات شعب آن فقط قابل مشاهده است.'
+                )
+            branch = Branch.objects.select_for_update().get(pk=serializer.instance.pk)
+            if branch.status == 'archived':
+                raise serializers.ValidationError('شعبه بایگانی‌شده فقط از مسیر بازیابی قابل تغییر است.')
+            serializer.instance = branch
+            old_values = _organization_audit_snapshot(branch)
             if user.is_main_user:
                 # Never allow a company manager to move a branch into another tenant.
                 branch = serializer.save(organization=user.organization)
