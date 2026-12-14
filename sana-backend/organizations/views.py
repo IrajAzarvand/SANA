@@ -325,6 +325,7 @@ class OrganizationViewSet(viewsets.ModelViewSet):
             status=status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
+    @transaction.atomic
     def perform_create(self, serializer):
         organization = serializer.save()
         _record_organization_audit(
