@@ -36,8 +36,8 @@ export const organizationsAPI = {
     return response.data;
   },
 
-  history: async (id) => {
-    const response = await apiClient.get(`/organizations/${id}/history/`);
+  history: async (id, page = 1) => {
+    const response = await apiClient.get(`/organizations/${id}/history/`, { params: { page } });
     return response.data;
   },
 };
@@ -78,8 +78,8 @@ export const branchesAPI = {
     return response.data;
   },
 
-  history: async (id) => {
-    const response = await apiClient.get(`/branches/${id}/history/`);
+  history: async (id, page = 1) => {
+    const response = await apiClient.get(`/branches/${id}/history/`, { params: { page } });
     return response.data;
   },
 };
