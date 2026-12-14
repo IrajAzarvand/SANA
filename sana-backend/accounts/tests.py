@@ -157,7 +157,7 @@ class ContractExpirationAccessTests(TestCase):
         )
         self.subscription.end_date = self.today + timedelta(days=10)
         self.subscription.save(update_fields=['end_date'])
-        self.organization.status = 'inactive'
+        self.organization.status = 'suspended'
         self.organization.save(update_fields=['status'])
 
         response = self.client.post(
@@ -183,12 +183,12 @@ class ContractExpirationAccessTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
 
-    def test_inactive_organization_blocks_existing_manager_access_and_refresh_until_reactivated(self):
+    def test_suspended_organization_blocks_existing_manager_access_and_refresh_until_reactivated(self):
         self.subscription.end_date = self.today + timedelta(days=10)
         self.subscription.save(update_fields=['end_date'])
         refresh = self.authenticate_as(self.organization_user)
 
-        self.organization.status = 'inactive'
+        self.organization.status = 'suspended'
         self.organization.save(update_fields=['status'])
 
         denied_api = self.client.get('/api/users/me/')
@@ -206,7 +206,7 @@ class ContractExpirationAccessTests(TestCase):
         restored_api = self.client.get('/api/users/me/')
         self.assertEqual(restored_api.status_code, 200, restored_api.data)
 
-    def test_inactive_parent_organization_blocks_branch_manager_access_and_refresh_until_reactivated(self):
+    def test_suspended_parent_organization_blocks_branch_manager_access_and_refresh_until_reactivated(self):
         branch = Branch.objects.create(
             organization=self.organization,
             name='Inactive Tenant Access Branch',
@@ -224,7 +224,7 @@ class ContractExpirationAccessTests(TestCase):
         self.subscription.save(update_fields=['end_date'])
         refresh = self.authenticate_as(branch_manager)
 
-        self.organization.status = 'inactive'
+        self.organization.status = 'suspended'
         self.organization.save(update_fields=['status'])
 
         denied_api = self.client.get('/api/users/me/')
@@ -243,7 +243,7 @@ class ContractExpirationAccessTests(TestCase):
         self.assertEqual(restored_api.status_code, 200, restored_api.data)
 
 
-    def test_inactive_organization_api_blocks_existing_manager_access_and_refresh_until_reactivated(self):
+    def test_suspended_organization_api_blocks_existing_manager_access_and_refresh_until_reactivated(self):
         self.subscription.end_date = self.today + timedelta(days=10)
         self.subscription.save(update_fields=['end_date'])
         refresh = self.authenticate_as(self.organization_user)
@@ -258,12 +258,12 @@ class ContractExpirationAccessTests(TestCase):
         self.client.force_authenticate(user=admin)
         deactivated = self.client.patch(
             f'/api/organizations/{self.organization.pk}/',
-            {'status': 'inactive'},
+            {'status': 'suspended'},
             format='json',
         )
         self.assertEqual(deactivated.status_code, 200, deactivated.data)
         self.organization.refresh_from_db()
-        self.assertEqual(self.organization.status, 'inactive')
+        self.assertEqual(self.organization.status, 'suspended')
 
         self.client.force_authenticate(user=None)
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {access}')
@@ -1123,7 +1123,7 @@ class PanelNotificationTests(TestCase):
 
     def test_main_user_does_not_receive_driver_alerts_when_organization_is_inactive(self):
         assignment = self.make_driver_assignment()
-        self.organization.status = 'inactive'
+        self.organization.status = 'suspended'
         self.organization.save(update_fields=['status'])
         self.client.force_authenticate(user=self.main_user)
 
