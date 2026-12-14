@@ -4,6 +4,7 @@ These tests use real Django authentication and a real browser against the
 disposable CI database. They never use production accounts or services.
 """
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import os
 import unittest
 from datetime import date, timedelta
@@ -1257,7 +1258,10 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                     await context.close()
                     await browser.close()
 
-        asyncio.run(run_scenario())
+        # Playwright's sync test harness may already own an event loop in this
+        # thread. Run this isolated async scenario on a dedicated worker loop.
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            executor.submit(lambda: asyncio.run(run_scenario())).result()
 
 
 if __name__ == "__main__":
