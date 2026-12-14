@@ -1963,7 +1963,7 @@ class SubscriptionPaymentMutationValidationTests(TestCase):
             description='Original receipt',
         )
 
-    def test_valid_payment_edit_is_saved_and_audited(self):
+    def test_recorded_payment_cannot_be_rewritten_even_when_unallocated(self):
         response = self.client.post(
             f'/api/subscriptions/{self.subscription.pk}/modify/',
             {
@@ -1978,15 +1978,11 @@ class SubscriptionPaymentMutationValidationTests(TestCase):
             },
             format='json',
         )
-        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.status_code, 400, response.data)
         self.payment.refresh_from_db()
-        self.assertEqual(self.payment.amount, 600)
-        self.assertEqual(self.payment.description, 'Updated receipt')
-        operation = self.subscription.operations.get(operation_type='modify')
-        self.assertEqual(
-            set(operation.changes.values_list('field_name', flat=True)),
-            {'amount', 'description'},
-        )
+        self.assertEqual(self.payment.amount, 500)
+        self.assertEqual(self.payment.description, 'Original receipt')
+        self.assertEqual(self.subscription.operations.count(), 0)
 
     def test_payment_edit_rejects_non_positive_amount_without_partial_write(self):
         response = self.client.post(
