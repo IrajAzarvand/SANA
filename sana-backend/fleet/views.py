@@ -244,7 +244,7 @@ def normalize_traccar_history_positions(positions, range_start, range_end, curso
         # expose their raw coordinates or attributes, and never let them
         # participate in map matching, playback, or report statistics.
         coordinates = None
-        if item.get('valid') is not False:
+        if item.get('valid', True) is True:
             try:
                 latitude = float(item['latitude'])
                 longitude = float(item['longitude'])
