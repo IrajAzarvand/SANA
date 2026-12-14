@@ -187,7 +187,12 @@ class CompanyManagerContractFinanceReadTests(TestCase):
             {"subscription": self.contract.pk},
         )
         self.assertEqual(readable.status_code, 200, readable.data)
-        self.assertEqual(len(readable.data["results"]), 1)
+        payment_rows = (
+            readable.data.get("results", [])
+            if isinstance(readable.data, dict)
+            else readable.data
+        )
+        self.assertEqual(len(payment_rows), 1)
 
         today = timezone.localdate().isoformat()
         attempts = (
