@@ -95,8 +95,10 @@ test('sanitized invalid GPS break markers never enter playback points', () => {
       id: 11,
       device_time: '2026-12-01T10:01:00Z',
       gps_valid: false,
-      latitude: null,
-      longitude: null,
+      // Defensive coverage: an invalid flag must break geometry even if an
+      // upstream source accidentally includes numeric coordinates.
+      latitude: 35.001,
+      longitude: 51.001,
     },
     { ...point(12, 2, 35.002, 51.002), gps_valid: true },
     { ...point(13, 3, 35.003, 51.003), gps_valid: true },
