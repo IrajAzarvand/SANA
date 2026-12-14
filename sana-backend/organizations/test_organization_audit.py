@@ -327,6 +327,58 @@ class OrganizationAuditHistoryAPITests(APITestCase):
         self.assertEqual(reversed_response.data['unallocated_amount'], '300')
         self.assertEqual(reversed_response.data['reversals'][0]['allocation_reversals'], [])
 
+
+    def test_company_manager_can_view_finance_but_cannot_mutate_contract_or_payments(self):
+        organization = Organization.objects.create(
+            name='شرکت دسترسی مالی',
+            code='AUDIT-FINANCE-READONLY-ORG',
+        )
+        today = timezone.localdate()
+        subscription = Subscription.objects.create(
+            contract_number='AUDIT-FINANCE-READONLY-001',
+            customer_type='organization',
+            organization=organization,
+            start_date=today,
+            end_date=today + timedelta(days=30),
+            price=1000,
+            status='active',
+        )
+        manager = User.objects.create_user(
+            username='audit-finance-readonly-manager',
+            password='test-password-123',
+            role='main_user',
+            account_type='organization',
+            organization=organization,
+        )
+        self.client.force_authenticate(manager)
+
+        visible_payments = self.client.get(
+            '/api/subscription-payments/',
+            {'subscription': subscription.pk},
+        )
+        self.assertEqual(visible_payments.status_code, status.HTTP_200_OK)
+
+        renewal = self.client.post(
+            f'/api/subscriptions/{subscription.pk}/renew/',
+            {'new_end_date': (today + timedelta(days=60)).isoformat()},
+            format='json',
+        )
+        self.assertEqual(renewal.status_code, status.HTTP_403_FORBIDDEN)
+
+        modification = self.client.post(
+            f'/api/subscriptions/{subscription.pk}/modify/',
+            {},
+            format='json',
+        )
+        self.assertEqual(modification.status_code, status.HTTP_403_FORBIDDEN)
+
+        payment = self.client.post('/api/subscription-payments/', {
+            'subscription': subscription.pk,
+            'amount': 100,
+            'payment_date': today.isoformat(),
+        }, format='json')
+        self.assertEqual(payment.status_code, status.HTTP_403_FORBIDDEN)
+
     def test_audit_events_cannot_be_updated_or_deleted(self):
         organization = Organization.objects.create(
             name='شرکت سوابق ثابت',
