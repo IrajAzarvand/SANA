@@ -277,6 +277,64 @@ class SubscriptionWizardOrganizationSelectionTests(TestCase):
         payload.update(overrides)
         return payload
 
+    def test_new_organization_rejects_duplicate_code_before_database_write(self):
+        payload = self._payload(
+            organization_id=None,
+            organization_name='سازمان جدید با کد تکراری',
+            organization_code=self.organization.code,
+            existing_user_id=None,
+            username='duplicate-org-code-manager',
+            password='Strong-Password-123',
+            contract_number='ORG-TEST-DUPLICATE-CODE',
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('organization_code', serializer.errors)
+        self.assertEqual(Organization.objects.count(), 1)
+
+    def test_new_organization_code_respects_database_length_limit(self):
+        payload = self._payload(
+            organization_id=None,
+            organization_name='سازمان با کد طولانی',
+            organization_code='X' * 51,
+            existing_user_id=None,
+            username='long-org-code-manager',
+            password='Strong-Password-123',
+            contract_number='ORG-TEST-LONG-CODE',
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('organization_code', serializer.errors)
+        self.assertEqual(Organization.objects.count(), 1)
+
+    def test_generated_organization_code_is_bounded_for_long_username(self):
+        username = 'long-user-' + ('x' * 140)
+        payload = self._payload(
+            organization_id=None,
+            organization_name='سازمان با نام کاربری طولانی',
+            organization_code='',
+            existing_user_id=None,
+            username=username,
+            password='Strong-Password-123',
+            contract_number='ORG-TEST-GENERATED-LONG-CODE',
+        )
+        serializer = SubscriptionWizardSerializer(data=payload)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        subscription = serializer.save()
+
+        self.assertEqual(subscription.organization.code[:4], 'ORG-')
+        self.assertLessEqual(len(subscription.organization.code), 50)
+
+    def test_contract_number_respects_database_length_limit(self):
+        payload = self._payload(contract_number='C' * 51)
+        serializer = SubscriptionWizardSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('contract_number', serializer.errors)
+
     def test_existing_organization_profile_is_unchanged_when_creating_contract(self):
         serializer = SubscriptionWizardSerializer(data=self._payload())
         self.assertTrue(serializer.is_valid(), serializer.errors)
