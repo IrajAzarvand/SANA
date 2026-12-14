@@ -1724,7 +1724,7 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
             _record_payment_allocation_changes(operation, instance)
             _record_subscription_audit(
                 subscription, 'payment_received', request.user,
-                entity_type='payment', entity=instance,
+                entity_type='payment', entity=instance, entity_label=f'دریافتی #{instance.pk}',
                 changes={
                     'operation_id': operation.pk,
                     'amount': str(instance.amount),
@@ -1776,7 +1776,7 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
             )
             _record_subscription_audit(
                 subscription, 'payment_allocated', request.user,
-                entity_type='payment', entity=payment,
+                entity_type='payment', entity=payment, entity_label=f'دریافتی #{payment.pk}',
                 changes={
                     'operation_id': operation.pk,
                     'allocation_ids': list(payment.allocations.values_list('pk', flat=True)),
@@ -1917,7 +1917,7 @@ class SubscriptionPaymentViewSet(viewsets.ModelViewSet):
             )
             _record_subscription_audit(
                 subscription, 'payment_reversal', request.user,
-                entity_type='payment', entity=payment,
+                entity_type='payment', entity=payment, entity_label=f'دریافتی #{payment.pk}',
                 reason=reason.strip(),
                 changes=reversal_payload,
             )
