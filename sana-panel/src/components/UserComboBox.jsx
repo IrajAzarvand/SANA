@@ -188,6 +188,7 @@ export default function UserComboBox({
   };
 
   const handleClear = () => {
+    setActiveIndex(-1);
     setSearch('');
     onChange('');
     if (onClearUser) onClearUser();
@@ -266,7 +267,7 @@ export default function UserComboBox({
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={open}
-          aria-controls={listboxId}
+          aria-controls={open ? listboxId : undefined}
           aria-activedescendant={activeOption ? getOptionId(activeOption) : undefined}
           aria-labelledby={label ? labelId : undefined}
           aria-label={!label ? 'نام کاربری' : undefined}
@@ -358,6 +359,7 @@ export default function UserComboBox({
                   id={getOptionId(u)}
                   type="button"
                   role="option"
+                  tabIndex={-1}
                   aria-selected={activeOption ? activeOption.id === u.id : u.id === selectedUserId}
                   data-active={activeOption?.id === u.id ? 'true' : undefined}
                   data-user-combobox-option={u.username}
