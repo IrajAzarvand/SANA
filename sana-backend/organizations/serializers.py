@@ -32,7 +32,17 @@ from .models import (
 # Organization
 # ═══════════════════════════════════════════════
 
-class OrganizationSerializer(serializers.ModelSerializer):
+class OrganizationStatusCompatibilityMixin:
+    """Expose legacy inactive rows as suspended without rewriting stored data."""
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if data.get('status') == 'inactive':
+            data['status'] = 'suspended'
+        return data
+
+
+class OrganizationSerializer(OrganizationStatusCompatibilityMixin, serializers.ModelSerializer):
     branches_count = serializers.IntegerField(source='branches.count', read_only=True)
     vehicles_count = serializers.IntegerField(source='vehicles.count', read_only=True)
     devices_count = serializers.IntegerField(source='devices.count', read_only=True)
@@ -78,7 +88,7 @@ class SubscriptionPersonalCustomerChangeSerializer(serializers.ModelSerializer):
         fields = ('first_name', 'last_name', 'mobile', 'national_id', 'address')
 
 
-class OrganizationSettingsSerializer(serializers.ModelSerializer):
+class OrganizationSettingsSerializer(OrganizationStatusCompatibilityMixin, serializers.ModelSerializer):
     """Self-service organization profile; lifecycle and identifiers stay read-only."""
 
     branches_count = serializers.IntegerField(source='branches.count', read_only=True)
@@ -106,7 +116,7 @@ class OrganizationSettingsSerializer(serializers.ModelSerializer):
         ]
 
 
-class OrganizationListSerializer(serializers.ModelSerializer):
+class OrganizationListSerializer(OrganizationStatusCompatibilityMixin, serializers.ModelSerializer):
     branches_count = serializers.IntegerField(source='branches.count', read_only=True)
     vehicles_count = serializers.IntegerField(source='vehicles.count', read_only=True)
     devices_count = serializers.IntegerField(source='devices.count', read_only=True)
