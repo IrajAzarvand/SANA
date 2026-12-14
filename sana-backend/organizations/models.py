@@ -395,7 +395,7 @@ class SubscriptionOperation(ArchiveOnlyModel):
 
     OPERATION_TYPE_CHOICES = [
         ('create', 'ایجاد قرارداد'), ('renew', 'تمدید'), ('modify', 'ویرایش'),
-        ('payment', 'پرداخت'), ('add_device', 'افزودن دستگاه'),
+        ('payment', 'پرداخت'), ('payment_reversal', 'برگشت پرداخت'), ('add_device', 'افزودن دستگاه'),
         ('remove_device', 'حذف دستگاه'), ('suspend', 'تعلیق'),
         ('activate', 'فعال‌سازی'), ('cancel', 'لغو'),
     ]
@@ -758,4 +758,86 @@ class SubscriptionPaymentAllocation(ArchiveOnlyModel):
 
     def __str__(self):
         return f'{self.payment_id} — {self.amount}'
+
+class SubscriptionPaymentReversal(ArchiveOnlyModel):
+    """Immutable partial or full reversal of a received payment."""
+
+    payment = models.ForeignKey(
+        SubscriptionPayment,
+        on_delete=models.PROTECT,
+        related_name='reversals',
+        verbose_name='پرداخت اصلی',
+    )
+    operation = models.ForeignKey(
+        SubscriptionOperation,
+        on_delete=models.PROTECT,
+        related_name='payment_reversals',
+        verbose_name='عملیات مالی',
+    )
+    amount = models.DecimalField(
+        max_digits=15, decimal_places=0,
+        verbose_name='مبلغ برگشت (ریال)',
+    )
+    reason = models.TextField(verbose_name='دلیل برگشت')
+    performed_by = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.PROTECT,
+        related_name='payment_reversals',
+        verbose_name='انجام‌دهنده',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'برگشت پرداخت'
+        verbose_name_plural = 'برگشت‌های پرداخت'
+        ordering = ['-created_at', '-pk']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0),
+                name='org_payment_reversal_amount_positive',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('سابقه برگشت پرداخت غیرقابل بازنویسی است.')
+        super().save(*args, **kwargs)
+
+
+class SubscriptionPaymentReversalAllocation(ArchiveOnlyModel):
+    """Immutable link between a reversal and the original receipt allocation it undoes."""
+
+    reversal = models.ForeignKey(
+        SubscriptionPaymentReversal,
+        on_delete=models.PROTECT,
+        related_name='allocation_reversals',
+        verbose_name='برگشت پرداخت',
+    )
+    allocation = models.ForeignKey(
+        SubscriptionPaymentAllocation,
+        on_delete=models.PROTECT,
+        related_name='reversal_rows',
+        verbose_name='تخصیص اصلی',
+    )
+    amount = models.DecimalField(
+        max_digits=15, decimal_places=0,
+        verbose_name='مبلغ برگشت تخصیص (ریال)',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'برگشت تخصیص پرداخت'
+        verbose_name_plural = 'برگشت تخصیص‌های پرداخت'
+        ordering = ['created_at', 'pk']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0),
+                name='org_payment_reversal_allocation_positive',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('سابقه برگشت تخصیص غیرقابل بازنویسی است.')
+        super().save(*args, **kwargs)
 
