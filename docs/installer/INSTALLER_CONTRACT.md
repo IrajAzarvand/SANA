@@ -5,6 +5,37 @@ The installer remains independent from `scripts/deploy_sana.sh` and
 `scripts/reset_sana_db.sh`; those scripts are reference material only and
 must not be modified by installer work.
 
+## Automatic entry point and completed phases
+
+Running `sudo bash scripts/sana_installer.sh` without arguments is the
+canonical one-command entry point. It automatically executes every approved
+phase that has been implemented, in the agreed order. As later phases are
+designed, approved, and implemented, they are added to this same flow; the
+administrator must not manually chain diagnostic commands.
+
+The currently completed Stage 1 performs these actions automatically:
+
+1. Requires root and acquires the global installer lock.
+2. Creates a private per-run log and records the operation.
+3. Runs read-only host, resource, network, package-manager, firewall,
+   service, filesystem, PostgreSQL, and listening-port diagnostics.
+4. Resolves the latest stable GitHub Release and downloads only its
+   `release/manifest.json`; validates the currently required bootstrap
+   metadata without cloning the repository.
+5. Checks APT package-index age and runs `apt-get update` only when the
+   indexes are missing or at least 24 hours old.
+
+Stage 1 does not install, upgrade, or remove packages. It does not create
+installer configuration, secrets, or authoritative installation state, and
+does not modify application releases, services, firewall rules, or databases.
+The lock is released automatically when the process exits. If the stable
+Release or its manifest is unavailable or invalid, the run stops safely
+before package-index preparation.
+
+The explicit `SANA_INSTALLER_MANIFEST_URL` override is reserved for
+controlled development and CI tests; normal production runs resolve the
+latest stable GitHub Release themselves.
+
 ## Operating modes
 
 The normal installer entry point will determine whether to perform a fresh
