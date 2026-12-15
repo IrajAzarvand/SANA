@@ -191,6 +191,9 @@ jobs:
       - name: Run Chromium dashboard notification scenarios
         run: python sana-panel/e2e/test_dashboard_notifications.py
 
+      - name: Run Chromium shared component accessibility scenarios
+        run: python sana-panel/e2e/test_shared_components_accessibility.py
+
       - name: Run Chromium unified alerts inbox scenarios
         run: python sana-panel/e2e/test_alerts_inbox_pagination.py
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useId } from 'react';
 import { User as UserIcon, ChevronDown, Check, X } from 'lucide-react';
 import { usersAPI } from '../api/services/fleet';
 import { fetchAllPages } from '../utils/fetchAllPages';
@@ -24,7 +24,11 @@ export default function UserComboBox({
   error,
   onUsernameAvailabilityChange,
 }) {
+  const inputId = useId();
+  const labelId = `${inputId}-label`;
+  const listboxId = `${inputId}-listbox`;
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const [search, setSearch] = useState(value);
   const [allUsers, setAllUsers] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -51,6 +55,7 @@ export default function UserComboBox({
     setLoadError(null);
     setLoading(false);
     setOpen(false);
+    setActiveIndex(-1);
   }, [accountType]);
 
   // دریافت کاربران متناسب با نوع حساب؛ پاسخ درخواست قدیمی نادیده گرفته می‌شود.
@@ -172,14 +177,18 @@ export default function UserComboBox({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [open]);
 
+  const getOptionId = (user) => `${listboxId}-option-${encodeURIComponent(String(user.id))}`;
+
   const handleSelect = (user) => {
     setSearch(user.username);
+    setActiveIndex(-1);
     onChange(user.username);
     if (onSelectUser) onSelectUser(user);
     setOpen(false);
   };
 
   const handleClear = () => {
+    setActiveIndex(-1);
     setSearch('');
     onChange('');
     if (onClearUser) onClearUser();
@@ -188,6 +197,7 @@ export default function UserComboBox({
 
   const handleInputChange = (e) => {
     const val = e.target.value;
+    setActiveIndex(-1);
     setSearch(val);
     onChange(val);
 
@@ -199,13 +209,40 @@ export default function UserComboBox({
   };
 
   const matchedUser = allUsers.find((u) => u.id === selectedUserId);
+  const activeOption = activeIndex >= 0 ? filteredUsers[activeIndex] : null;
+
+  const handleInputKeyDown = (event) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (!open) openSuggestions();
+      setActiveIndex((index) => filteredUsers.length
+        ? Math.min(index < 0 ? 0 : index + 1, filteredUsers.length - 1)
+        : -1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!open) openSuggestions();
+      setActiveIndex((index) => filteredUsers.length
+        ? (index < 0 ? filteredUsers.length - 1 : Math.max(index - 1, 0))
+        : -1);
+    } else if (event.key === 'Enter' && open && activeOption) {
+      event.preventDefault();
+      handleSelect(activeOption);
+    } else if (event.key === 'Escape' && open) {
+      event.preventDefault();
+      setOpen(false);
+      setActiveIndex(-1);
+    } else if (event.key === 'Tab' && open) {
+      setOpen(false);
+      setActiveIndex(-1);
+    }
+  };
 
   return (
     <div ref={containerRef} className="relative">
       {label && (
-        <label className="block text-sm text-text-secondary mb-2">
+        <label id={labelId} htmlFor={inputId} className="block text-sm text-text-secondary mb-2">
           {label}
-          {required && <span className="text-danger mr-1">*</span>}
+          {required && <span aria-hidden="true" className="text-danger mr-1">*</span>}
         </label>
       )}
 
@@ -215,16 +252,25 @@ export default function UserComboBox({
         </div>
 
         <input
+          id={inputId}
           ref={inputRef}
           type="text"
           value={search}
           onChange={handleInputChange}
           onFocus={openSuggestions}
+          onKeyDown={handleInputKeyDown}
+          required={required}
+          aria-required={required || undefined}
+          aria-invalid={Boolean(error) || undefined}
+          aria-describedby={error ? `${inputId}-error` : undefined}
           placeholder={placeholder}
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={open}
-          aria-controls="user-combobox-options"
+          aria-controls={open ? listboxId : undefined}
+          aria-activedescendant={activeOption ? getOptionId(activeOption) : undefined}
+          aria-labelledby={label ? labelId : undefined}
+          aria-label={!label ? 'نام کاربری' : undefined}
           className={`w-full bg-bg-base border rounded-field
                      pr-11 pl-10 py-2.5 text-sm
                      text-text-primary placeholder:text-text-muted
@@ -240,17 +286,20 @@ export default function UserComboBox({
             <button
               type="button"
               onClick={handleClear}
+              aria-label="پاک کردن نام کاربری"
               className="text-text-muted hover:text-text-primary transition-colors"
             >
-              <X size={14} />
+              <X aria-hidden="true" size={14} />
             </button>
           )}
           <button
             type="button"
             onClick={() => (open ? setOpen(false) : openSuggestions())}
+            aria-label={open ? 'بستن پیشنهادهای کاربران' : 'نمایش پیشنهادهای کاربران'}
+            aria-expanded={open}
             className="text-text-muted hover:text-text-primary transition-colors"
           >
-            <ChevronDown size={16} />
+            <ChevronDown aria-hidden="true" size={16} />
           </button>
         </div>
       </div>
@@ -273,14 +322,14 @@ export default function UserComboBox({
 
       {open && (
         <div
-          id="user-combobox-options"
+          id={listboxId}
           role="listbox"
           aria-label="پیشنهادهای کاربران"
           className="absolute z-[9999] mt-2 bg-bg-elevated border border-border-base rounded-card shadow-2xl max-h-64 overflow-y-auto"
           style={{ top: '100%', right: 0, left: 0 }}
         >
           {loading ? (
-            <div className="p-3 text-center text-xs text-text-muted">
+            <div role="status" aria-live="polite" className="p-3 text-center text-xs text-text-muted">
               در حال بارگذاری...
             </div>
           ) : loadError ? (
@@ -306,13 +355,16 @@ export default function UserComboBox({
               {filteredUsers.map((u) => (
                 <button
                   key={u.id}
+                  id={getOptionId(u)}
                   type="button"
                   role="option"
+                  tabIndex={-1}
                   aria-selected={u.id === selectedUserId}
+                  data-active={activeOption?.id === u.id ? 'true' : undefined}
                   data-user-combobox-option={u.username}
                   onClick={() => handleSelect(u)}
                   className={`w-full text-right p-2.5 rounded-field transition-colors flex items-center gap-3
-                    ${u.id === selectedUserId ? 'bg-brand-500/10' : 'hover:bg-bg-hover'}`}
+                    ${u.id === selectedUserId ? 'bg-brand-500/10' : activeOption?.id === u.id ? 'bg-bg-hover ring-1 ring-brand-500/40' : 'hover:bg-bg-hover'}`}
                 >
                   <div className="w-8 h-8 rounded-full bg-brand-900/40 flex items-center justify-center text-brand-400 font-bold text-xs flex-shrink-0">
                     {u.first_name?.[0] || u.username[0]}
@@ -348,7 +400,7 @@ export default function UserComboBox({
           بررسی نام کاربری انجام نشد؛ اعتبارسنجی نهایی همچنان در سرور انجام می‌شود.
         </p>
       )}
-      {error && <p className="text-xs text-danger mt-1.5">{error}</p>}
+      {error && <p id={`${inputId}-error`} role="alert" className="text-xs text-danger mt-1.5">{error}</p>}
     </div>
   );
 }

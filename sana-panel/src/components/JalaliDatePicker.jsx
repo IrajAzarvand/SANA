@@ -51,6 +51,8 @@ export default function JalaliDatePicker({
 }) {
   const [open, setOpen] = useState(false);
   const timeInputId = useId();
+  const dateInputId = useId();
+  const calendarPopupId = useId();
   const [displayValue, setDisplayValue] = useState('');
   const [inputError, setInputError] = useState('');
   const skipValueSyncRef = useRef(false);
@@ -224,7 +226,12 @@ export default function JalaliDatePicker({
   // محتوای پاپ‌آپ (با Portal رندر می‌شه)
   const popupContent = open ? createPortal(
     <div
+      id={calendarPopupId}
       ref={popupRef}
+      role="dialog"
+      aria-modal="false"
+      aria-label="تقویم انتخاب تاریخ"
+      tabIndex={-1}
       className="fixed w-[min(300px,calc(100vw-16px))] overflow-y-auto overscroll-contain bg-bg-elevated border border-border-base rounded-card shadow-2xl p-3"
       style={{ top: popupPos.top, left: popupPos.left, width: popupPos.width, maxHeight: popupPos.maxHeight, zIndex: 99999 }}
       dir="rtl"
@@ -233,6 +240,7 @@ export default function JalaliDatePicker({
       <div className="flex items-center justify-between mb-3">
         <button
           type="button"
+          aria-label="سال قبل"
           onClick={prevYear}
           className="p-1.5 rounded-field text-text-muted hover:bg-bg-hover hover:text-text-primary transition-colors"
         >
@@ -240,6 +248,7 @@ export default function JalaliDatePicker({
         </button>
         <button
           type="button"
+          aria-label="ماه قبل"
           onClick={prevMonth}
           className="p-1.5 rounded-field text-text-muted hover:bg-bg-hover hover:text-text-primary transition-colors"
         >
@@ -247,13 +256,14 @@ export default function JalaliDatePicker({
         </button>
 
         <div className="flex-1 text-center">
-          <span className="text-sm font-semibold text-text-primary">
+          <span id={`${calendarPopupId}-title`} className="text-sm font-semibold text-text-primary">
             {getJalaliMonthName(viewMonth)} {viewYear}
           </span>
         </div>
 
         <button
           type="button"
+          aria-label="ماه بعد"
           onClick={nextMonth}
           className="p-1.5 rounded-field text-text-muted hover:bg-bg-hover hover:text-text-primary transition-colors"
         >
@@ -261,6 +271,7 @@ export default function JalaliDatePicker({
         </button>
         <button
           type="button"
+          aria-label="سال بعد"
           onClick={nextYear}
           className="p-1.5 rounded-field text-text-muted hover:bg-bg-hover hover:text-text-primary transition-colors"
         >
@@ -309,6 +320,8 @@ export default function JalaliDatePicker({
                   type="button"
                   onClick={() => !isDisabled && handleDaySelect(day)}
                   disabled={isDisabled}
+                  aria-label={`${day} ${getJalaliMonthName(viewMonth)} ${viewYear}`}
+                  aria-pressed={Boolean(isSelected)}
                   className={`aspect-square rounded-field text-xs font-medium transition-all
                     ${isDisabled
                       ? 'text-text-muted opacity-30 cursor-not-allowed'
@@ -368,24 +381,29 @@ export default function JalaliDatePicker({
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       {label && (
-        <label className="block text-sm text-text-secondary mb-2">
+        <label htmlFor={dateInputId} className="block text-sm text-text-secondary mb-2">
           {label}
-          {required && <span className="text-danger mr-1">*</span>}
+          {required && <span aria-hidden="true" className="text-danger mr-1">*</span>}
         </label>
       )}
 
       <div className="relative">
         <button
           type="button"
+          aria-label="باز کردن تقویم"
+          aria-haspopup="dialog"
+          aria-controls={open ? calendarPopupId : undefined}
+          aria-expanded={open}
           onClick={() => setOpen(!open)}
           className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-400 transition-colors z-10"
         >
-          <Calendar size={18} />
+          <Calendar aria-hidden="true" size={18} />
         </button>
         <input
+          id={dateInputId}
           ref={inputRef}
           type="text"
-          value={showTime ? `${displayValue}${timeValue ? ` · ${timeValue}` : ''}` : displayValue}
+          value={showTime ? (displayValue ? `${displayValue}${timeValue ? ` · ${timeValue}` : ''}` : '') : displayValue}
           onChange={handleInputChange}
           onFocus={() => setOpen(true)}
           readOnly={showTime}
@@ -393,8 +411,10 @@ export default function JalaliDatePicker({
           maxLength={showTime ? 18 : 10}
           required={required}
           pattern={showTime ? undefined : "[0-9۰-۹]{4}/[0-9۰-۹]{2}/[0-9۰-۹]{2}"}
+          aria-label={!label ? 'تاریخ' : undefined}
+          aria-required={required || undefined}
           aria-invalid={Boolean(error || inputError)}
-          aria-describedby={inputError ? `${timeInputId}-error` : undefined}
+          aria-describedby={(error || inputError) ? `${timeInputId}-error` : undefined}
           dir="ltr"
           className="w-full bg-bg-base border border-border-base rounded-field
                      pr-11 pl-4 py-2.5 text-sm text-text-primary
@@ -406,7 +426,7 @@ export default function JalaliDatePicker({
 
       {popupContent}
 
-      {(error || inputError) && <p id={`${timeInputId}-error`} className="text-xs text-danger mt-1.5">{error || inputError}</p>}
+      {(error || inputError) && <p id={`${timeInputId}-error`} role="alert" className="text-xs text-danger mt-1.5">{error || inputError}</p>}
     </div>
   );
 }

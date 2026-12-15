@@ -1,33 +1,80 @@
-export default function Tabs({ tabs, activeTab, onChange }) {
+import { useId } from 'react';
+import { getNextTabIndex } from '../utils/tabNavigation.js';
+
+export default function Tabs({
+  tabs,
+  activeTab,
+  onChange,
+  ariaLabel = 'بخش‌ها',
+  orientation = 'horizontal',
+  dir = 'rtl',
+}) {
+  const tablistId = useId();
+  const isVertical = orientation === 'vertical';
+
+  const handleKeyDown = (event, currentIndex) => {
+    const nextIndex = getNextTabIndex({
+      key: event.key,
+      currentIndex,
+      count: tabs.length,
+      orientation,
+      dir,
+    });
+    if (nextIndex === null) return;
+
+    event.preventDefault();
+    onChange(tabs[nextIndex].value);
+    const tabButtons = event.currentTarget.parentElement?.querySelectorAll('[role="tab"]');
+    tabButtons?.[nextIndex]?.focus();
+  };
+
   return (
-    <div className="flex items-center gap-1 border-b border-border-base">
-      {tabs.map((tab) => (
-        <button
-          key={tab.value}
-          onClick={() => onChange(tab.value)}
-          className={`relative px-4 py-3 text-sm font-medium transition-colors
-                     ${activeTab === tab.value
-                       ? 'text-brand-400'
-                       : 'text-text-secondary hover:text-text-primary'
-                     }`}
-        >
-          <span className="flex items-center gap-2">
-            {tab.label}
-            {tab.count !== undefined && (
-              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center
-                               ${activeTab === tab.value
-                                 ? 'bg-brand-900/60 text-brand-400'
-                                 : 'bg-bg-hover text-text-muted'
-                               }`}>
-                {tab.count}
-              </span>
+    <div
+      id={tablistId}
+      role="tablist"
+      aria-label={ariaLabel}
+      aria-orientation={orientation}
+      dir={dir}
+      className={`flex ${isVertical ? 'flex-col items-stretch' : 'items-center'} gap-1 border-b border-border-base`}
+    >
+      {tabs.map((tab, index) => {
+        const selected = activeTab === tab.value;
+        const tabId = `${tablistId}-tab-${encodeURIComponent(String(tab.value))}`;
+        return (
+          <button
+            key={tab.value}
+            id={tabId}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            aria-controls={tab.panelId || undefined}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onChange(tab.value)}
+            onKeyDown={(event) => handleKeyDown(event, index)}
+            className={`relative px-4 py-3 text-sm font-medium transition-colors
+                       ${selected
+                         ? 'text-brand-400'
+                         : 'text-text-secondary hover:text-text-primary'
+                       }`}
+          >
+            <span className="flex items-center gap-2">
+              {tab.label}
+              {tab.count !== undefined && (
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center
+                                 ${selected
+                                   ? 'bg-brand-900/60 text-brand-400'
+                                   : 'bg-bg-hover text-text-muted'
+                                 }`}>
+                  {tab.count}
+                </span>
+              )}
+            </span>
+            {selected && (
+              <span aria-hidden="true" className="absolute bottom-0 right-0 left-0 h-0.5 bg-brand-500" />
             )}
-          </span>
-          {activeTab === tab.value && (
-            <span className="absolute bottom-0 right-0 left-0 h-0.5 bg-brand-500" />
-          )}
-        </button>
-      ))}
+          </button>
+        );
+      })}
     </div>
   );
 }
