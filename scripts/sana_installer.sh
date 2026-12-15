@@ -614,9 +614,9 @@ try:
     source=runtime["source"]
     url=source["url"]
     digest=source["sha256"]
-    if not re.fullmatch(r"3\\.\\d+", series):
+    if not re.fullmatch(r"3\.\d+", series):
         raise ValueError("invalid Python series")
-    if not re.fullmatch(re.escape(series) + r"\\.\\d+", version):
+    if not re.fullmatch(re.escape(series) + r"\.\d+", version):
         raise ValueError("Python version does not match declared series")
     if not url.startswith("https://www.python.org/ftp/python/"):
         raise ValueError("Python source is not hosted by python.org over HTTPS")
