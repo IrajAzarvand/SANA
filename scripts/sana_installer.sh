@@ -859,63 +859,18 @@ plan_python_runtime() {
         *) die "Python runtime planning supports Ubuntu/Debian APT hosts only (detected: ${os_id:-unknown}). No changes were made." ;;
     esac
 
-    local repo_root deploy_script release_manifest python_series python_version source_url source_sha256
-    repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-    deploy_script="$repo_root/scripts/deploy_sana.sh"
-    release_manifest="$repo_root/release/manifest.json"
-    [[ -s "$deploy_script" ]] || die "Deployment reference script is missing: scripts/deploy_sana.sh"
-    [[ -s "$release_manifest" ]] || die "Versioned release metadata is missing: release/manifest.json"
-
-    local metadata
-    if ! metadata="$(python3 - "$release_manifest" <<'PY'
-import json
-import re
-import sys
-from urllib.parse import urlparse
-
-try:
-    with open(sys.argv[1], encoding="utf-8") as stream:
-        data = json.load(stream)
-    if data.get("schema_version") != 1:
-        raise ValueError("unsupported schema_version")
-    runtime = data["runtime"]["python"]
-    series = runtime["series"]
-    version = runtime["version"]
-    source = runtime["source"]
-    url = source["url"]
-    digest = source["sha256"]
-    if not re.fullmatch(r"3\.\d+", series):
-        raise ValueError("invalid Python series")
-    if not re.fullmatch(re.escape(series) + r"\.\d+", version):
-        raise ValueError("Python version does not match declared series")
-    parsed = urlparse(url)
-    expected_path = f"/ftp/python/{version}/Python-{version}.tar.xz"
-    if parsed.scheme != "https" or parsed.hostname != "www.python.org" or parsed.path != expected_path:
-        raise ValueError("source URL is not the expected official Python.org source archive")
-    if not re.fullmatch(r"[0-9a-f]{64}", digest):
-        raise ValueError("invalid SHA-256 digest")
-    print(series)
-    print(version)
-    print(url)
-    print(digest)
-except Exception as exc:
-    print(f"Invalid release Python metadata: {exc}", file=sys.stderr)
-    sys.exit(1)
-PY
-)"; then
-        die "Could not read or validate release Python metadata. No changes were made."
-    fi
+    local release_manifest metadata python_series python_version source_url source_sha256
+    release_manifest="$(mktemp)"
+    fetch_release_manifest "$release_manifest"
+    metadata="$(validate_release_manifest "$release_manifest")"
+    rm -f -- "$release_manifest"
+    local metadata_fields=()
     mapfile -t metadata_fields <<< "$metadata"
-    (( ${#metadata_fields[@]} == 4 )) || die "Release Python metadata returned an unexpected field count."
-    python_series="${metadata_fields[0]}"
-    python_version="${metadata_fields[1]}"
-    source_url="${metadata_fields[2]}"
-    source_sha256="${metadata_fields[3]}"
-
-    local deploy_series
-    deploy_series="$(grep -Eo 'python3\.[0-9]+' "$deploy_script" | sort -Vu | tail -n 1 || true)"
-    [[ "$deploy_series" == "python$python_series" ]] ||
-        die "Release metadata Python $python_series does not match deploy_sana.sh requirement (${deploy_series:-not detected})."
+    (( ${#metadata_fields[@]} == 8 )) || die "Release manifest returned an unexpected metadata field count."
+    python_series="${metadata_fields[2]}"
+    python_version="${metadata_fields[3]}"
+    source_url="${metadata_fields[4]}"
+    source_sha256="${metadata_fields[5]}"
 
     printf 'Required Python    %s (from release manifest)\n' "$python_version"
     printf 'Runtime prefix     %s/runtimes/python-%s\n' "$APP_ROOT" "$python_series"
@@ -1044,71 +999,25 @@ install_python_runtime() {
         *) die "Python runtime installation supports Ubuntu/Debian APT hosts only (detected: ${os_id:-unknown})." ;;
     esac
 
-    local repo_root release_manifest metadata
-    repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-    release_manifest="$repo_root/release/manifest.json"
-    [[ -s "$release_manifest" ]] || die "Versioned release metadata is missing."
-
-    if ! metadata="$(python3 - "$release_manifest" <<'PY'
-import json
-import re
-import sys
-from urllib.parse import urlparse
-try:
-    with open(sys.argv[1], encoding="utf-8") as stream:
-        data = json.load(stream)
-    if data.get("schema_version") != 1:
-        raise ValueError("unsupported schema_version")
-    runtime = data["runtime"]["python"]
-    series, version = runtime["series"], runtime["version"]
-    source = runtime["source"]
-    url, digest = source["url"], source["sha256"]
-    prefix = runtime["install_prefix"].replace("{series}", series)
-
-    if not re.fullmatch(r"3\.\d+", series):
-        raise ValueError("invalid Python series")
-    if not re.fullmatch(re.escape(series) + r"\.\d+", version):
-        raise ValueError("Python version does not match declared series")
-    parsed = urlparse(url)
-    expected_path = f"/ftp/python/{version}/Python-{version}.tar.xz"
-    if parsed.scheme != "https" or parsed.hostname != "www.python.org" or parsed.path != expected_path:
-        raise ValueError("source URL is not the expected official Python.org source archive")
-    if not re.fullmatch(r"[0-9a-f]{64}", digest):
-        raise ValueError("invalid SHA-256 digest")
-    if prefix != f"/opt/sana/runtimes/python-{series}":
-        raise ValueError("runtime prefix is outside the supported SANA layout")
-    print(series)
-    print(version)
-    print(url)
-    print(digest)
-    print(prefix)
-
-except Exception as exc:
-    print(f"Invalid release Python metadata: {exc}", file=sys.stderr)
-    sys.exit(1)
-PY
-)"; then
-        die "Could not read or validate release Python metadata. No changes were made."
-    fi
-
+    local release_manifest metadata
+    release_manifest="$(mktemp)"
+    fetch_release_manifest "$release_manifest"
+    metadata="$(validate_release_manifest "$release_manifest")"
+    rm -f -- "$release_manifest"
     local metadata_fields=()
     mapfile -t metadata_fields <<< "$metadata"
-    (( ${#metadata_fields[@]} == 5 )) || die "Release Python metadata returned an unexpected field count."
-    local python_series="${metadata_fields[0]}"
-    local python_version="${metadata_fields[1]}"
-    local source_url="${metadata_fields[2]}"
-    local source_sha256="${metadata_fields[3]}"
-    local runtime_prefix="${metadata_fields[4]}"
+    (( ${#metadata_fields[@]} == 8 )) || die "Release manifest returned an unexpected metadata field count."
+    local python_series="${metadata_fields[2]}"
+    local python_version="${metadata_fields[3]}"
+    local source_url="${metadata_fields[4]}"
+    local source_sha256="${metadata_fields[5]}"
+    local runtime_prefix="/opt/sana/runtimes/python-$python_series"
 
     local interpreter="python${python_series}"
 
     printf 'Pinned Python       %s\n' "$python_version"
     printf 'Runtime destination %s\n' "$runtime_prefix"
 
-    local deploy_series
-    deploy_series="$(grep -Eo 'python3\.[0-9]+' "$repo_root/scripts/deploy_sana.sh" | sort -Vu | tail -n 1 || true)"
-    [[ "$deploy_series" == "$interpreter" ]] ||
-        die "Release Python $python_series does not match deploy_sana.sh requirement (${deploy_series:-not detected})."
     [[ ! -e "$runtime_prefix" && ! -L "$runtime_prefix" ]] ||
         die "Runtime destination already exists. This command will not overwrite an existing runtime."
 
