@@ -1,4 +1,4 @@
-""""Browser E2E coverage for shared panel component accessibility and keyboard use."""
+"""Browser E2E coverage for shared panel component accessibility and keyboard use."""
 import os
 import unittest
 
@@ -122,13 +122,31 @@ class SharedComponentsAccessibilityE2ETests(unittest.TestCase):
             page.get_by_role("button", name="مرحله بعد", exact=True).click()
             username = page.get_by_label("نام کاربری", exact=False)
             username.wait_for(state="visible", timeout=10000)
-            username.fill("e2e-main-user")
-            option = page.get_by_role("option").filter(has_text="e2e-main-user")
+            # Opening the combobox loads the account-type-scoped user list.
+            # Verify the API fixture before asserting the rendered option so
+            # backend visibility and frontend filtering failures are distinct.
+            with page.expect_response(
+                lambda response: response.request.method == "GET"
+                and response.url.split("?")[0].endswith("/api/users/")
+                and "account_type=organization" in response.url
+            ) as users_response_info:
+                username.focus()
+            users_response = users_response_info.value
+            self.assertEqual(users_response.status, 200, users_response.text())
+            users_payload = users_response.json()
+            users_results = users_payload if isinstance(users_payload, list) else users_payload.get("results", [])
+            self.assertTrue(
+                any(user.get("username") == "e2e-wizard-main-user" for user in users_results),
+                f"Expected wizard manager fixture in /api/users/ response; received usernames: "
+                f"{[user.get('username') for user in users_results]}",
+            )
+            username.fill("e2e-wizard-main-user")
+            option = page.locator('[data-user-combobox-option="e2e-wizard-main-user"]')
             option.wait_for(state="visible", timeout=15000)
             username.press("ArrowDown")
             self.assertTrue(username.get_attribute("aria-activedescendant"))
             username.press("Enter")
-            self.assertEqual(username.input_value(), "e2e-main-user")
+            self.assertEqual(username.input_value(), "e2e-wizard-main-user")
             self.assertEqual(username.get_attribute("aria-expanded"), "false")
         finally:
             context.close()
