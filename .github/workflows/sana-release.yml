@@ -1,0 +1,112 @@
+name: SANA Product Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to package (must point at this workflow revision)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  package-release:
+    name: Build and publish SANA source package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Resolve and validate release version
+        id: release
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "Invalid stable SANA release tag: $TAG" >&2
+            exit 1
+          }
+          VERSION="${TAG#v}"
+          python - "$VERSION" <<'PY'
+          import json, sys
+          from pathlib import Path
+          manifest = json.loads(Path("release/manifest.json").read_text())
+          if manifest["product"]["version"] != sys.argv[1]:
+              raise SystemExit("Tag version does not match release/manifest.json")
+          if manifest["product"]["release_tag"] != "v" + sys.argv[1]:
+              raise SystemExit("Release tag metadata does not match tag")
+          required = ["sana-backend", "sana-gps", "sana-map", "sana-panel"]
+          if manifest["release_artifact"]["includes"] != required:
+              raise SystemExit("Unexpected release artifact component list")
+          PY
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Build minimal product source archive
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -Eeuo pipefail
+          ARCHIVE="sana-${TAG}.tar.gz"
+          mkdir -p dist
+          tar --sort=name --owner=0 --group=0 --numeric-owner \
+            --mtime="UTC 2020-01-01" \
+            -czf "dist/$ARCHIVE" \
+            --transform="s,^,sana-${TAG}/," \
+            sana-backend sana-gps sana-map sana-panel
+          tar -tzf "dist/$ARCHIVE" > dist/archive-contents.txt
+          for required in sana-backend/manage.py sana-backend/requirements-production.lock sana-gps/app/main.py sana-gps/requirements.txt sana-gps/sql/0000_roles.sql sana-gps/sql/0001_traccar_authoritative_schema.sql sana-panel/package.json sana-panel/package-lock.json sana-map/src; do
+            grep -Fq "sana-${TAG}/$required" dist/archive-contents.txt || {
+              echo "Missing required release path: $required" >&2
+              exit 1
+            }
+          done
+          ! grep -Eq '(^|/)(\.env|\.env\.production|venv|\.venv|node_modules|dist)/' dist/archive-contents.txt
+          sha256sum "dist/$ARCHIVE" > dist/SHA256SUMS
+
+      - name: Generate release manifest with artifact checksum
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          COMMIT: ${{ steps.release.outputs.commit }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          tag = os.environ["TAG"]
+          version = os.environ["VERSION"]
+          commit = os.environ["COMMIT"]
+          archive = Path("dist") / f"sana-{tag}.tar.gz"
+          manifest = json.loads(Path("release/manifest.json").read_text())
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          manifest["product"]["source_commit"] = commit
+          manifest["release_artifact"]["name"] = archive.name
+          manifest["release_artifact"]["sha256"] = digest
+          Path("dist/manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+          PY
+          cp release/manifest.json dist/manifest-source.json
+
+      - name: Create GitHub Release and upload verified assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          name: SANA ${{ steps.release.outputs.tag }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            dist/sana-${{ steps.release.outputs.tag }}.tar.gz
+            dist/SHA256SUMS
+            dist/manifest.json
+            dist/manifest-source.json
