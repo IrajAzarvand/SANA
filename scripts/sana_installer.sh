@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.16.0"
+readonly SCRIPT_VERSION="0.17.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -132,6 +132,7 @@ usage() {
 $SCRIPT_NAME v$SCRIPT_VERSION
 
 Usage:
+  $SCRIPT_NAME                 Run all completed installer phases automatically.
   $SCRIPT_NAME --check
   $SCRIPT_NAME --status
   $SCRIPT_NAME --check-dependencies
@@ -1302,7 +1303,33 @@ run_read_only_check() {
     log "This version does not yet support installation or upgrades."
 }
 
+run_automatic_installer() {
+    # Canonical one-command entry point. As later phases are implemented and
+    # approved, they are added here in their agreed order.
+    initialize_run_context
+
+    section "AUTOMATIC INSTALLER — STAGE 1"
+    log "Starting the approved bootstrap and host-preparation phase."
+
+    # Diagnostics are read-only. Validate the selected Release before making
+    # even the safe package-index refresh.
+    run_read_only_check
+    check_dependencies
+    prepare_system
+
+    section "STAGE 1 RESULT"
+    log "Stage 1 completed: host diagnostics, Release manifest audit, and package-index preparation passed."
+    log "No packages were installed/upgraded/removed; no SANA configuration, secrets, or installation state were created."
+    log "No application release, service, firewall rule, or database was changed."
+    log "The next installer phase is not yet enabled; no SANA installation has started."
+}
+
 main() {
+    if [[ "$#" -eq 0 ]]; then
+        run_automatic_installer
+        return 0
+    fi
+
     if [[ "$#" -ne 1 ]]; then
         usage
         exit 2
