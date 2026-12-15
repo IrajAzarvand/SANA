@@ -31,11 +31,13 @@ jobs:
         run: shellcheck --severity=warning scripts/sana_installer.sh
       - name: Validate command-line smoke checks
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.15.0"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.16.0"
           bash scripts/sana_installer.sh --help >/dev/null
       - name: Validate release manifest
         run: python3 -m json.tool release/manifest.json >/dev/null
       - name: Run read-only dependency audit
+        env:
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
         run: bash scripts/sana_installer.sh --check-dependencies
       - name: Run APT dependency simulation
         run: sudo bash scripts/sana_installer.sh --plan-dependencies
