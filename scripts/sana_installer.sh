@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # SANA installer / upgrader
-# Initial bootstrap: read-only host and installation diagnostics only.
+# Bootstrap phases: diagnostics, safe APT preparation, dependency planning, and isolated runtime installation.
 #
 # This script is intentionally separate from deploy_sana.sh and
 # reset_sana_db.sh. It must not modify the host or database in this phase.
@@ -35,11 +35,14 @@ $SCRIPT_NAME v$SCRIPT_VERSION
 
 Usage:
   $SCRIPT_NAME --check
+  $SCRIPT_NAME --check-dependencies
   $SCRIPT_NAME --plan-dependencies
   $SCRIPT_NAME --plan-python-runtime
   $SCRIPT_NAME --install-python-runtime
   $SCRIPT_NAME --plan-system-update
   $SCRIPT_NAME --refresh-package-index
+  $SCRIPT_NAME --ensure-package-index
+  $SCRIPT_NAME --prepare-system
   $SCRIPT_NAME --help
   $SCRIPT_NAME --version
 
@@ -740,7 +743,7 @@ PY
 
     printf 'Required Python    %s (from release manifest)\n' "$python_version"
     printf 'Runtime prefix     %s/runtimes/python-%s\n' "$APP_ROOT" "$python_series"
-    printf 'Production venv    %s/venvs/production\n' "$APP_ROOT"
+
     printf 'Source URL         %s\n' "$source_url"
     printf 'SHA-256            %s\n' "$source_sha256"
 
@@ -885,7 +888,7 @@ try:
     source = runtime["source"]
     url, digest = source["url"], source["sha256"]
     prefix = runtime["install_prefix"].replace("{series}", series)
-    venv = runtime["production_venv"]
+
     if not re.fullmatch(r"3\.\d+", series):
         raise ValueError("invalid Python series")
     if not re.fullmatch(re.escape(series) + r"\.\d+", version):
@@ -898,14 +901,12 @@ try:
         raise ValueError("invalid SHA-256 digest")
     if prefix != f"/opt/sana/runtimes/python-{series}":
         raise ValueError("runtime prefix is outside the supported SANA layout")
-    if venv != "/opt/sana/venvs/production":
-        raise ValueError("production venv path is outside the supported SANA layout")
     print(series)
     print(version)
     print(url)
     print(digest)
     print(prefix)
-    print(venv)
+
 except Exception as exc:
     print(f"Invalid release Python metadata: {exc}", file=sys.stderr)
     sys.exit(1)
@@ -916,18 +917,17 @@ PY
 
     local metadata_fields=()
     mapfile -t metadata_fields <<< "$metadata"
-    (( ${#metadata_fields[@]} == 6 )) || die "Release Python metadata returned an unexpected field count."
+    (( ${#metadata_fields[@]} == 5 )) || die "Release Python metadata returned an unexpected field count."
     local python_series="${metadata_fields[0]}"
     local python_version="${metadata_fields[1]}"
     local source_url="${metadata_fields[2]}"
     local source_sha256="${metadata_fields[3]}"
     local runtime_prefix="${metadata_fields[4]}"
-    local production_venv="${metadata_fields[5]}"
+
     local interpreter="python${python_series}"
 
     printf 'Pinned Python       %s\n' "$python_version"
     printf 'Runtime destination %s\n' "$runtime_prefix"
-    printf 'Production venv     %s\n' "$production_venv"
 
     local deploy_series
     deploy_series="$(grep -Eo 'python3\.[0-9]+' "$repo_root/scripts/deploy_sana.sh" | sort -Vu | tail -n 1 || true)"
