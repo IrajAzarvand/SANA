@@ -171,7 +171,8 @@ Options:
   --help      Show this help.
   --version   Show the script version.
 
-Dependency planning and --prepare-system may refresh stale APT indexes, but never install or upgrade packages.
+Dependency planning and --plan-system-prerequisites may refresh stale APT indexes but do not install packages.
+--prepare-system installs only the approved missing prerequisites; it never upgrades or removes packages.
 --check and --plan-system-update remain read-only.
 EOF
 }
@@ -1412,7 +1413,7 @@ run_read_only_check() {
     section "DIAGNOSTIC RESULT"
     log "Read-only check completed."
     log "No files, services, packages, firewall rules, or databases were changed."
-    log "This version does not yet support installation or upgrades."
+    log "This diagnostic phase does not install or upgrade packages."
 }
 
 run_automatic_installer() {
