@@ -98,7 +98,7 @@ state = {
 }
 with open(path, "w", encoding="utf-8") as stream:
     json.dump(state, stream, indent=2)
-    stream.write("\\n")
+    stream.write("\n")
 os.chmod(path, 0o600)
 PY
         python3 -m json.tool "$state_tmp" >/dev/null || {
