@@ -56,15 +56,15 @@ Options:
   --check-dependencies
               Read-only audit of project manifests and required build/runtime commands.
   --plan-dependencies
-              Simulate installation of missing baseline dependencies; no changes are made.
+              Simulate missing baseline dependencies; automatically refresh stale APT indexes first.
   --plan-python-runtime
-              Plan an isolated project Python runtime and its build prerequisites; no changes are made.
+              Plan an isolated project Python runtime; refresh stale APT indexes if needed.
   --install-python-runtime
               Build, install, and verify the pinned isolated Python runtime; requires root.
   --help      Show this help.
   --version   Show the script version.
 
-Package-index refresh and --prepare-system may refresh APT indexes, but never install or upgrade packages.
+Dependency planning and --prepare-system may refresh stale APT indexes, but never install or upgrade packages.
 --check and --plan-system-update remain read-only.
 EOF
 }
@@ -248,7 +248,7 @@ show_package_manager_state() {
         printf 'Package manager    apt/dpkg\n'
         if [[ -d /var/lib/apt/lists ]]; then
             local newest_list
-            newest_list="$(find /var/lib/apt/lists -maxdepth 1 -type f -printf '%T@\n' 2>/dev/null | sort -nr | head -n 1 || true)"
+            newest_list="$(find /var/lib/apt/lists -maxdepth 1 -type f ! -name lock -printf '%T@\n' 2>/dev/null | sort -nr | head -n 1 || true)"
             if [[ -n "$newest_list" ]]; then
                 printf 'APT list timestamp %s\n' "$(date -d "@${newest_list%.*}" '+%Y-%m-%d %H:%M:%S %Z' 2>/dev/null || printf 'unknown')"
             else
@@ -528,6 +528,8 @@ check_dependencies() {
 
 
 plan_dependencies() {
+    ensure_package_index_fresh
+
     local repo_root python_version
     local backend_lock frontend_manifest frontend_lock gps_requirements
     local node_major node_minor
@@ -657,10 +659,10 @@ plan_dependencies() {
     fi
 
     section "PLAN SAFETY SUMMARY"
-    log "Read-only dependency plan completed; no packages were installed, upgraded, removed, or configured."
+    log "Dependency plan completed; no packages were installed, upgraded, removed, or configured."
     log "Compatible installed packages are preserved; only missing baseline packages were considered."
     log "No package source, firewall, network, service, application configuration, or database was changed."
-    log "This option simulates only; it does not execute installations."
+    log "This option simulates package installation only; stale APT indexes may have been refreshed automatically."
 }
 
 
@@ -751,21 +753,7 @@ PY
         fuser "$lock_file" >/dev/null 2>&1 && die "Package manager lock is busy ($lock_file). No changes were made."
     done
 
-    [[ -d /var/lib/apt/lists ]] && find /var/lib/apt/lists -maxdepth 1 -type f -print -quit 2>/dev/null | grep -q . ||
-        die "APT indexes are missing. Run --prepare-system first; this planner will not refresh them."
-
-    local newest_index=0 index_file index_timestamp now index_age
-    while IFS= read -r -d '' index_file; do
-        index_timestamp="$(stat -c '%Y' "$index_file" 2>/dev/null || true)"
-        [[ "$index_timestamp" =~ ^[0-9]+$ ]] || continue
-        (( index_timestamp > newest_index )) && newest_index="$index_timestamp"
-    done < <(find /var/lib/apt/lists -maxdepth 1 -type f -print0 2>/dev/null)
-    now="$(date +%s)"
-    index_age=$(( now - newest_index ))
-    (( index_age < 0 )) && index_age=0
-    printf 'APT index age      %s seconds\n' "$index_age"
-    (( newest_index > 0 && index_age < 86400 )) ||
-        die "APT indexes are missing or older than 24 hours. Run --prepare-system, then retry."
+    ensure_package_index_fresh
 
     local interpreter="python${python_series}"
     local full_interpreter="$APP_ROOT/runtimes/python-$python_series/bin/$interpreter"
@@ -776,7 +764,7 @@ PY
             die "An interpreter exists at the planned runtime path but does not match pinned release version $python_version."
         printf 'Runtime status     PRESENT (%s)\n' "$runtime_version"
         printf 'Build prerequisites Existing runtime means no source build is needed for this host.\n'
-        log "Read-only Python runtime plan completed. No changes were made."
+        log "Python runtime plan completed. No packages were installed or upgraded; stale APT indexes may have been refreshed."
         return 0
     fi
 
@@ -852,9 +840,9 @@ PY
     fi
 
     section "PLAN SAFETY SUMMARY"
-    log "Read-only runtime plan completed; no packages were installed, upgraded, removed, or configured."
+    log "Runtime plan completed; no packages were installed, upgraded, removed, or configured."
     log "No system Python, interpreter symlink, application file, service, or database was changed."
-    log "This planning command is read-only. The separate --install-python-runtime command performs the explicit source build and installation."
+    log "This plan may refresh stale APT indexes, but it does not install or upgrade packages. The separate --install-python-runtime command performs the explicit source build and installation."
 }
 
 
