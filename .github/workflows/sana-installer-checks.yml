@@ -41,7 +41,7 @@ jobs:
         env:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
         run: |
-          audit_output="$(bash scripts/sana_installer.sh --check-dependencies)"
+          audit_output="$(bash scripts/sana_installer.sh --check-dependencies 2>&1)"
           printf '%s\\n' "$audit_output"
           grep -Fq 'Package SHA-256     NOT PROVIDED (test override only)' <<< "$audit_output"
           grep -Fq 'package integrity is NOT verified' <<< "$audit_output"
