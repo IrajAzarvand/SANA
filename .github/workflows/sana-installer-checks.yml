@@ -1,0 +1,62 @@
+name: SANA Installer Checks
+
+on:
+  pull_request:
+    paths:
+      - "scripts/sana_installer.sh"
+      - "release/manifest.json"
+      - ".github/workflows/sana-installer-checks.yml"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/sana_installer.sh"
+      - "release/manifest.json"
+      - ".github/workflows/sana-installer-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  installer-static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate Bash syntax
+        run: bash -n scripts/sana_installer.sh
+      - name: Validate ShellCheck
+        run: shellcheck --severity=warning scripts/sana_installer.sh
+      - name: Validate command-line smoke checks
+        run: |
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.14.0"
+          bash scripts/sana_installer.sh --help >/dev/null
+      - name: Validate release manifest
+        run: python3 -m json.tool release/manifest.json >/dev/null
+      - name: Verify installer command handlers
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          definitions = set(re.findall(r"(?m)^([a-zA-Z_][a-zA-Z0-9_]*)\(\) \{", source))
+          required = {
+              "run_read_only_check",
+              "run_system_update_plan",
+              "run_package_index_refresh",
+              "ensure_package_index_fresh",
+              "check_dependencies",
+              "plan_dependencies",
+              "plan_python_runtime",
+              "install_python_runtime",
+              "prepare_system",
+          }
+          missing = sorted(required - definitions)
+          if missing:
+              raise SystemExit("Missing installer handlers: " + ", ".join(missing))
+          for helper in ("apt_candidate", "add_package_if_missing"):
+              if helper not in definitions:
+                  raise SystemExit("Missing installer helper: " + helper)
+          print("Installer handlers and helpers are present.")
+          PY
