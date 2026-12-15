@@ -55,6 +55,34 @@ create SANA configuration, secrets, or authoritative installation state, and
 does not change application releases, service activation, firewall rules, or
 databases.
 
+## Stage 3 — isolated Python runtime
+
+The no-argument installer continues automatically after Stage 2 and installs
+the exact Python patch version pinned by the selected stable Release manifest.
+It downloads the official Python.org source archive, verifies its SHA-256,
+builds it under a temporary staging directory, verifies the interpreter,
+standard-library modules, and pip, then atomically publishes it under
+`/opt/sana/runtimes/python-<series>`. An existing runtime is reused only when
+its exact version and required modules/pip pass verification; a mismatched or
+incomplete runtime is never overwritten automatically. The Ubuntu system
+Python, PATH, and interpreter symlinks remain unchanged.
+
+Python source-build prerequisites are installed only when missing, after APT
+simulation. Package upgrades and removals remain prohibited. Failed builds
+retain diagnostic workspace when needed; successfully published runtimes are
+not silently replaced.
+
+The runtime is a shared base interpreter, not a shared application
+environment. After a verified SANA Release archive is extracted and its
+backend lockfile is staged, the installer creates
+`releases/<version>/backend/.venv` using that runtime, installs the exact
+backend lockfile dependencies, runs `pip check`, and only then publishes the
+venv into that release. Every SANA release has a separate venv. A valid
+existing release venv is reconciled against its own lockfile; an incomplete,
+symlinked, or Python-version-mismatched venv is not overwritten. The release
+venv helper is exercised independently in CI with two separate release
+fixtures until the full artifact-staging phase is implemented.
+
 The explicit `SANA_INSTALLER_MANIFEST_URL` override is reserved for
 controlled development and CI tests; normal production runs resolve the
 latest stable GitHub Release themselves.
