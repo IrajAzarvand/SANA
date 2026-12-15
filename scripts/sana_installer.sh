@@ -455,9 +455,9 @@ ensure_package_index_fresh() {
 
 
 check_dependencies() {
-    local repo_root python_version node_version npm_version java_version
+    local repo_root python_version
     local backend_lock frontend_manifest frontend_lock gps_requirements
-    local node_major node_minor npm_major
+    local node_major node_minor
     local packages=()
     repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
     backend_lock="$repo_root/sana-backend/requirements-production.lock"
@@ -521,7 +521,7 @@ check_dependencies() {
         printf 'PLANNED             nodejs (candidate %s; Vite-compatible)\n' "$node_candidate"
     fi
 
-    local installed_npm npm_candidate npm_major
+    local installed_npm npm_candidate
     if command_exists npm; then
         installed_npm="$(npm --version 2>/dev/null || true)"
         if [[ "$installed_npm" =~ ^([0-9]+)\. ]] && (( BASH_REMATCH[1] >= 9 )); then
