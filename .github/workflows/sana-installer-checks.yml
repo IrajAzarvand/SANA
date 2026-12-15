@@ -122,7 +122,7 @@ jobs:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/release/prepare-v0.0.1-manifest-assets/release/manifest.json
         run: |
           for release in ci-venv-0.0.1 ci-venv-0.0.2; do
-            mkdir -p "/opt/sana/releases/$release/backend"
+            sudo mkdir -p "/opt/sana/releases/$release/backend"
             printf 'packaging==26.3\\n' > "/opt/sana/releases/$release/backend/requirements-production.lock"
             sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_RELEASE_DIR="/opt/sana/releases/$release" bash scripts/sana_installer.sh --prepare-release-venv
             "/opt/sana/releases/$release/backend/.venv/bin/python" -c 'import packaging, sys; assert sys.version_info[:3] == (3, 12, 16); print(packaging.__version__)'
