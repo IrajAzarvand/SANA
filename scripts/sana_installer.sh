@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.17.0"
+readonly SCRIPT_VERSION="0.18.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -558,97 +558,138 @@ ensure_package_index_fresh() {
 
 
 
-check_dependencies() {
-    local manifest_url manifest_tmp release_tag missing=0
-    local python_version python_series python_source python_sha256
+fetch_release_manifest() {
+    local destination="$1"
+    local release_json release_metadata manifest_url
 
-    section "RELEASE DEPENDENCY MANIFEST"
     if [[ -n "${SANA_INSTALLER_MANIFEST_URL:-}" ]]; then
         manifest_url="$SANA_INSTALLER_MANIFEST_URL"
-        printf 'Manifest source     explicit URL (test/override)\n'
+        [[ "$manifest_url" == https://raw.githubusercontent.com/IrajAzarvand/SANA/*/release/manifest.json ]] ||
+            die "Test manifest override must point to the SANA release/manifest.json on raw.githubusercontent.com."
+        printf 'Manifest source     explicit test override\n'
     else
-        if ! command_exists curl || ! command_exists python3; then
-            die "curl and python3 are required to read the GitHub Release manifest. No changes were made."
-        fi
-        local release_json
         if ! release_json="$(curl --connect-timeout 8 --max-time 20 -fsS \
             -H 'Accept: application/vnd.github+json' \
             -H 'X-GitHub-Api-Version: 2022-11-28' \
             https://api.github.com/repos/IrajAzarvand/SANA/releases/latest)"; then
-            die "Could not retrieve the latest stable GitHub Release. A published stable Release is required; no local repository checkout is used."
+            die "Could not retrieve the latest stable SANA GitHub Release. No changes were made."
         fi
-        release_tag="$(printf '%s' "$release_json" | python3 -c '
-import json, sys
-data=json.load(sys.stdin)
-if data.get("draft") or data.get("prerelease"):
-    raise SystemExit("latest endpoint returned a draft/prerelease")
-tag=data.get("tag_name", "")
-if not tag or any(c in tag for c in "/\\\\"):
-    raise SystemExit("invalid release tag")
-print(tag)
-')" || die "GitHub did not return a valid stable Release tag."
-        manifest_url="https://raw.githubusercontent.com/IrajAzarvand/SANA/$release_tag/release/manifest.json"
-        printf 'Stable release tag  %s\n' "$release_tag"
-    fi
-
-    if [[ "$manifest_url" != https://raw.githubusercontent.com/* ]]; then
-        die "Manifest URL must use HTTPS on raw.githubusercontent.com. No changes were made."
-    fi
-    manifest_tmp="$(mktemp)"
-    if ! curl --connect-timeout 8 --max-time 30 --fail --location --silent --show-error \
-        --proto '=https' --tlsv1.2 --output "$manifest_tmp" "$manifest_url"; then
-        rm -f -- "$manifest_tmp"
-        die "Could not download the selected Release manifest. No changes were made."
-    fi
-
-    local metadata
-    if ! metadata="$(python3 - "$manifest_tmp" <<'PY'
+        if ! release_metadata="$(printf '%s' "$release_json" | python3 -c '
 import json, re, sys
+from urllib.parse import urlparse
+try:
+    release = json.load(sys.stdin)
+    if release.get("draft") or release.get("prerelease"):
+        raise ValueError("latest endpoint returned a draft or prerelease")
+    tag = release.get("tag_name", "")
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+        raise ValueError("release tag is not a stable semantic version")
+    assets = {item.get("name"): item for item in release.get("assets", [])}
+    manifest = assets.get("manifest.json")
+    if not manifest:
+        raise ValueError("Release asset manifest.json is missing")
+    url = manifest.get("browser_download_url", "")
+    parsed = urlparse(url)
+    expected = f"/IrajAzarvand/SANA/releases/download/{tag}/manifest.json"
+    if parsed.scheme != "https" or parsed.hostname != "github.com" or parsed.path != expected:
+        raise ValueError("manifest URL is not the expected official SANA Release asset")
+    print(tag)
+    print(url)
+except Exception as exc:
+    print(f"Invalid GitHub Release metadata: {exc}", file=sys.stderr)
+    sys.exit(1)
+')"; then
+            die "GitHub Release metadata is invalid or incomplete. No changes were made."
+        fi
+        local release_fields=()
+        mapfile -t release_fields <<< "$release_metadata"
+        (( ${#release_fields[@]} == 2 )) || die "Unexpected GitHub Release metadata format."
+        printf 'Stable release tag  %s\n' "${release_fields[0]}"
+        manifest_url="${release_fields[1]}"
+        printf 'Manifest source     GitHub Release asset\n'
+    fi
+
+    curl --connect-timeout 8 --max-time 45 --fail --location --silent --show-error \
+        --proto '=https' --tlsv1.2 --output "$destination" "$manifest_url" ||
+        die "Could not download the selected SANA Release manifest. No changes were made."
+}
+
+validate_release_manifest() {
+    local manifest_file="$1"
+    python3 - "$manifest_file" <<'PY'
+import json, re, sys
+from urllib.parse import urlparse
 try:
     with open(sys.argv[1], encoding="utf-8") as stream:
-        data=json.load(stream)
+        data = json.load(stream)
     if data.get("schema_version") != 1:
         raise ValueError("unsupported schema_version")
-    runtime=data["runtime"]["python"]
-    series=runtime["series"]
-    version=runtime["version"]
-    source=runtime["source"]
-    url=source["url"]
-    digest=source["sha256"]
+    product = data["product"]
+    tag, version = product["release_tag"], product["version"]
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag) or tag != "v" + version:
+        raise ValueError("product version and release tag do not match")
+    if product.get("release_channel") != "stable":
+        raise ValueError("only stable product Releases are accepted")
+    runtime = data["runtime"]["python"]
+    series, py_version = runtime["series"], runtime["version"]
+    source = runtime["source"]
+    url, digest = source["url"], source["sha256"]
     if not re.fullmatch(r"3\.\d+", series):
         raise ValueError("invalid Python series")
-    if not re.fullmatch(re.escape(series) + r"\.\d+", version):
+    if not re.fullmatch(re.escape(series) + r"\.\d+", py_version):
         raise ValueError("Python version does not match declared series")
-    if not url.startswith("https://www.python.org/ftp/python/"):
-        raise ValueError("Python source is not hosted by python.org over HTTPS")
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or parsed.hostname != "www.python.org" or parsed.path != f"/ftp/python/{py_version}/Python-{py_version}.tar.xz":
+        raise ValueError("Python source is not the expected official Python.org archive")
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ValueError("invalid Python SHA-256")
-    print(series)
+    artifact = data["release_artifact"]
+    name, artifact_digest = artifact["name"], artifact["sha256"]
+    if not re.fullmatch(r"sana-" + re.escape(tag) + r"\.tar\.gz", name):
+        raise ValueError("invalid SANA source package filename")
+    if not re.fullmatch(r"[0-9a-f]{64}", artifact_digest or ""):
+        raise ValueError("invalid SANA source package SHA-256")
+    if artifact.get("format") != "tar.gz":
+        raise ValueError("unsupported SANA source package format")
+    if artifact.get("includes") != ["sana-backend", "sana-gps", "sana-map", "sana-panel"]:
+        raise ValueError("unexpected SANA source package component list")
+    if not re.fullmatch(r"[0-9a-f]{40}", product.get("source_commit", "")):
+        raise ValueError("invalid source commit in Release manifest")
+    print(tag)
     print(version)
+    print(series)
+    print(py_version)
     print(url)
     print(digest)
+    print(name)
+    print(artifact_digest)
 except Exception as exc:
-    print(f"Invalid Release manifest: {exc}", file=sys.stderr)
+    print(f"Invalid SANA Release manifest: {exc}", file=sys.stderr)
     sys.exit(1)
 PY
-)"; then
-        rm -f -- "$manifest_tmp"
-        die "Release dependency manifest is invalid or incomplete. No changes were made."
-    fi
-    rm -f -- "$manifest_tmp"
-    mapfile -t metadata_fields <<< "$metadata"
-    (( ${#metadata_fields[@]} == 4 )) || die "Release manifest returned an unexpected Python metadata field count."
-    python_series="${metadata_fields[0]}"
-    python_version="${metadata_fields[1]}"
-    python_source="${metadata_fields[2]}"
-    python_sha256="${metadata_fields[3]}"
+}
 
-    printf 'Python runtime      %s (series %s)\n' "$python_version" "$python_series"
-    printf 'Python source       %s\n' "$python_source"
-    printf 'SHA-256             %s\n' "$python_sha256"
+check_dependencies() {
+    local manifest_tmp metadata
+    section "SANA RELEASE DEPENDENCY MANIFEST"
+    manifest_tmp="$(mktemp)"
+    fetch_release_manifest "$manifest_tmp"
+    metadata="$(validate_release_manifest "$manifest_tmp")"
+    rm -f -- "$manifest_tmp"
+
+    local fields=()
+    mapfile -t fields <<< "$metadata"
+    (( ${#fields[@]} == 8 )) || die "Release manifest returned an unexpected metadata field count."
+    printf 'Product release     %s (%s)\n' "${fields[0]}" "${fields[1]}"
+    printf 'Python runtime      %s (series %s)\n' "${fields[3]}" "${fields[2]}"
+    printf 'Python source       %s\n' "${fields[4]}"
+    printf 'Python SHA-256      %s\n' "${fields[5]}"
+    printf 'SANA source package %s\n' "${fields[6]}"
+    printf 'Package SHA-256     %s\n' "${fields[7]}"
 
     section "BOOTSTRAP TOOLS"
-    for tool in curl python3; do
+    local missing=0 tool
+    for tool in curl python3 sha256sum tar; do
         if command_exists "$tool"; then
             printf 'AVAILABLE           %s\n' "$tool"
         else
@@ -656,18 +697,13 @@ PY
             missing=1
         fi
     done
+    (( missing == 0 )) || die "One or more bootstrap tools are missing. No changes were made."
 
-    section "RELEASE-DECLARED COMPONENTS"
-    printf '%s\n' "Python: validated from the downloaded Release manifest."
-    printf '%s\n' "Node.js, npm, PostgreSQL/PostGIS, Java, Traccar, and Nginx are not yet declared in this bootstrap manifest; their compatibility checks remain deferred."
-    printf '%s\n' "No project source tree or Git clone is required for this audit."
-
-    if (( missing > 0 )); then
-        warn "One or more bootstrap tools are missing. No changes were made."
-        return 1
-    fi
-    log "Read-only Release manifest and bootstrap dependency audit completed."
-    log "No repository clone, packages, services, configuration, or databases were changed."
+    section "RELEASE COMPONENTS"
+    printf '%s\n' "SANA source is distributed as a dedicated Release archive; the installer does not clone or download the full repository."
+    printf '%s\n' "The archive checksum and pinned Python source checksum are present and validated."
+    log "Read-only SANA Release manifest audit completed."
+    log "No application package, repository clone, service, configuration, or database was changed."
 }
 
 plan_dependencies() {
