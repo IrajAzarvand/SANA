@@ -38,7 +38,7 @@ jobs:
       - name: Run read-only dependency audit
         run: bash scripts/sana_installer.sh --check-dependencies
       - name: Run APT dependency simulation
-        run: bash scripts/sana_installer.sh --plan-dependencies
+        run: sudo bash scripts/sana_installer.sh --plan-dependencies
       - name: Plan isolated Python runtime
         run: |
           sudo bash scripts/sana_installer.sh --plan-python-runtime
