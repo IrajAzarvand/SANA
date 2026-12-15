@@ -799,7 +799,6 @@ PY
         libffi-dev
         liblzma-dev
         libncurses-dev
-        uuid-dev
         xz-utils
     )
     local missing_packages=() package candidate
@@ -956,7 +955,7 @@ PY
     local build_packages=(
         build-essential pkg-config libssl-dev zlib1g-dev libbz2-dev
         libreadline-dev libsqlite3-dev libffi-dev liblzma-dev
-        libncurses-dev uuid-dev xz-utils
+        libncurses-dev xz-utils
     )
     local missing_packages=() package simulation_output
     for package in "${build_packages[@]}"; do
