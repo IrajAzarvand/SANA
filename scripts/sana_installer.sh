@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.19.2"
+readonly SCRIPT_VERSION="0.19.3"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -139,6 +139,7 @@ Usage:
   $SCRIPT_NAME --plan-dependencies
   $SCRIPT_NAME --plan-python-runtime
   $SCRIPT_NAME --install-python-runtime
+  $SCRIPT_NAME --prepare-release-venv
   $SCRIPT_NAME --plan-system-update
   $SCRIPT_NAME --refresh-package-index
   $SCRIPT_NAME --ensure-package-index
@@ -168,6 +169,8 @@ Options:
               Plan an isolated project Python runtime; refresh stale APT indexes if needed.
   --install-python-runtime
               Build, install, and verify the pinned isolated Python runtime; requires root.
+  --prepare-release-venv
+              Prepare a release-local backend venv using SANA_INSTALLER_RELEASE_DIR.
   --help      Show this help.
   --version   Show the script version.
 
@@ -1036,8 +1039,20 @@ install_python_runtime() {
     printf 'Pinned Python       %s\n' "$python_version"
     printf 'Runtime destination %s\n' "$runtime_prefix"
 
-    [[ ! -e "$runtime_prefix" && ! -L "$runtime_prefix" ]] ||
-        die "Runtime destination already exists. This command will not overwrite an existing runtime."
+    if [[ -e "$runtime_prefix" || -L "$runtime_prefix" ]]; then
+        [[ -x "$runtime_prefix/bin/$interpreter" && ! -L "$runtime_prefix" ]] ||
+            die "Runtime destination exists but is not a valid isolated Python installation; refusing to overwrite it."
+        local existing_version
+        existing_version="$("$runtime_prefix/bin/$interpreter" -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || true)"
+        [[ "$existing_version" == "$python_version" ]] ||
+            die "Existing isolated runtime version $existing_version does not match pinned $python_version; refusing to overwrite it."
+        "$runtime_prefix/bin/$interpreter" -c 'import bz2, ctypes, ensurepip, lzma, readline, sqlite3, ssl, venv' ||
+            die "Existing isolated runtime failed its standard-library verification."
+        "$runtime_prefix/bin/$interpreter" -m pip --version >/dev/null ||
+            die "Existing isolated runtime has no working pip installation."
+        log "Pinned Python $python_version already exists and passed verification; source build skipped."
+        return 0
+    fi
 
     local sana_root="/opt/sana"
     local runtime_parent="$sana_root/runtimes"
@@ -1238,82 +1253,6 @@ PY
     log "This environment is independent from every other SANA release."
 }
 
-
-
-prepare_release_python_environment() {
-    section "RELEASE-LOCAL PYTHON VIRTUAL ENVIRONMENT"
-    [[ "$EUID" -eq 0 ]] || die "Run release Python environment preparation with sudo/root."
-    command_exists realpath || die "realpath is required to validate the release directory."
-    local requested_release="${SANA_INSTALLER_RELEASE_DIR:-}"
-    [[ -n "$requested_release" ]] || die "Set SANA_INSTALLER_RELEASE_DIR to an existing /opt/sana/releases/<release> directory."
-    [[ -d "$requested_release" && ! -L "$requested_release" ]] || die "Release directory is missing or is a symbolic link."
-    local release_dir
-    release_dir="$(realpath -e -- "$requested_release")"
-    [[ "$release_dir" == "$APP_ROOT"/releases/* ]] || die "Release directory must be directly under $APP_ROOT/releases."
-    local release_name="${release_dir#"$APP_ROOT/releases/"}"
-    [[ -n "$release_name" && "$release_name" != */* && "$release_name" != "." && "$release_name" != ".." ]] || die "Release directory must have one safe path component."
-    local backend_dir="$release_dir/backend"
-    [[ -d "$backend_dir" && ! -L "$backend_dir" ]] || die "Release backend directory is missing or is a symbolic link."
-    local requirements="$backend_dir/requirements-production.lock"
-    [[ -s "$requirements" && ! -L "$requirements" ]] || die "Release backend requirements-production.lock is missing, empty, or a symbolic link."
-
-    local manifest_tmp metadata
-    manifest_tmp="$(mktemp)"
-    fetch_release_manifest "$manifest_tmp"
-    metadata="$(validate_release_manifest "$manifest_tmp")"
-    rm -f -- "$manifest_tmp"
-    local fields=()
-    mapfile -t fields <<< "$metadata"
-    (( ${#fields[@]} == 8 )) || die "Release manifest returned an unexpected metadata field count."
-    local series="${fields[2]}" version="${fields[3]}"
-    local interpreter="$APP_ROOT/runtimes/python-$series/bin/python$series"
-    [[ -x "$interpreter" ]] || die "Pinned isolated Python runtime is missing. Run --install-python-runtime first."
-    local actual_version
-    actual_version="$("$interpreter" -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || true)"
-    [[ "$actual_version" == "$version" ]] || die "Installed Python runtime $actual_version does not match Release-pinned $version."
-
-    local venv_dir="$backend_dir/.venv"
-    [[ ! -L "$venv_dir" ]] || die "Release virtual environment path is a symbolic link; refusing to follow it."
-    if [[ -e "$venv_dir" ]]; then
-        [[ -x "$venv_dir/bin/python" ]] || die "An incomplete .venv already exists; it will not be overwritten automatically."
-        local venv_version
-        venv_version="$("$venv_dir/bin/python" -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || true)"
-        [[ "$venv_version" == "$version" ]] || die "Existing release venv uses Python $venv_version, expected $version; refusing to overwrite it."
-        log "Existing release venv found; reconciling its locked dependencies."
-        "$venv_dir/bin/python" -m pip install --disable-pip-version-check --no-cache-dir -r "$requirements"
-        "$venv_dir/bin/python" -m pip check
-        log "Existing release venv passed Python and dependency verification."
-        return 0
-    fi
-
-    local staging_venv="$backend_dir/.venv.staging.$"
-    [[ ! -e "$staging_venv" && ! -L "$staging_venv" ]] || die "Temporary venv path already exists."
-    log "Creating isolated venv for SANA release $release_name using Python $version."
-    if ! "$interpreter" -m venv "$staging_venv"; then
-        rm -rf -- "$staging_venv"
-        die "Could not create release-local Python virtual environment."
-    fi
-    if ! "$staging_venv/bin/python" -m pip install --disable-pip-version-check --no-cache-dir -r "$requirements"; then
-        rm -rf -- "$staging_venv"
-        die "Locked backend dependency installation failed; incomplete staging venv was removed."
-    fi
-    if ! "$staging_venv/bin/python" -m pip check; then
-        rm -rf -- "$staging_venv"
-        die "Release venv dependency consistency check failed; staging venv was removed."
-    fi
-    "$staging_venv/bin/python" - "$version" <<'PY'
-import sys
-expected = sys.argv[1]
-actual = ".".join(map(str, sys.version_info[:3]))
-if actual != expected:
-    raise SystemExit(f"venv Python {actual} does not match pinned {expected}")
-print(f"Release venv Python: {actual}")
-print(f"Venv executable: {sys.executable}")
-PY
-    mv -T -- "$staging_venv" "$venv_dir"
-    log "Release-local venv published at $venv_dir."
-    log "This environment is independent from every other SANA release."
-}
 
 
 system_prerequisite_packages() {
@@ -1609,7 +1548,7 @@ main() {
     fi
 
     case "$1" in
-        --install-python-runtime|--prepare-system|--plan-system-prerequisites|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime)
+        --install-python-runtime|--prepare-release-venv|--prepare-system|--plan-system-prerequisites|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime)
             initialize_run_context
             ;;
     esac
@@ -1653,6 +1592,9 @@ main() {
             ;;
         --install-python-runtime)
             install_python_runtime
+            ;;
+        --prepare-release-venv)
+            prepare_release_python_environment
             ;;
         *)
             usage >&2
