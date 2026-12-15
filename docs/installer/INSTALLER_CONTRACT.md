@@ -66,6 +66,12 @@ standard-library modules, and pip, then atomically publishes it under
 its exact version and required modules/pip pass verification; a mismatched or
 incomplete runtime is never overwritten automatically. The Ubuntu system
 Python, PATH, and interpreter symlinks remain unchanged.
+When an interactive terminal is available, the source download displays a live
+curl progress bar directly in that terminal even though the installer also
+writes a private run log. During compilation, compiler command output is
+streamed so long-running build activity remains visible. In non-interactive
+runs, download errors remain visible in the run log without attempting to
+write to a nonexistent controlling terminal.
 
 Python source-build prerequisites are installed only when missing, after APT
 simulation. Package upgrades and removals remain prohibited. Failed builds
