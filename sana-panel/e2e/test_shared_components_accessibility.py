@@ -1,4 +1,4 @@
-"""Browser E2E coverage for shared panel component accessibility and keyboard use."""
+""""Browser E2E coverage for shared panel component accessibility and keyboard use."""
 import os
 import unittest
 
@@ -40,14 +40,21 @@ class SharedComponentsAccessibilityE2ETests(unittest.TestCase):
         try:
             self.login(page)
 
-            # Select: visible label is associated with the native select and
-            # required is forwarded to the browser's constraint validation.
+            # Select: resolve the native control through its visible label's
+            # htmlFor association. A global company filter has a similar
+            # accessible name, so get_by_label("شرکت") is intentionally avoided.
             page.goto(f"{BASE_URL}/panel/branches", wait_until="domcontentloaded")
             page.get_by_role("heading", name="شعبه‌ها", exact=True).wait_for(
                 state="visible", timeout=15000
             )
             page.get_by_role("button", name="افزودن شعبه", exact=True).click()
-            organization_select = page.get_by_label("شرکت", exact=False)
+            organization_label = page.locator("label[for]").filter(has_text="شرکت").last
+            organization_label.wait_for(state="visible", timeout=10000)
+            organization_select_id = organization_label.get_attribute("for")
+            self.assertTrue(organization_select_id, "Company label must reference a control.")
+            organization_select = page.locator(
+                f'select[id="{organization_select_id}"]'
+            )
             organization_select.wait_for(state="visible", timeout=10000)
             self.assertTrue(
                 organization_select.evaluate("(element) => element.required"),
