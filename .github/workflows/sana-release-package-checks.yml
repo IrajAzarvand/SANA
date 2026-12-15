@@ -48,6 +48,8 @@ jobs:
           assert m["runtime"]["database"]["postgresql_major"] == 16
           assert m["runtime"]["database"]["postgis_series"] == "3.4"
           assert m["components"]["traccar"]["version"] == "6.16.0"
+          assert m["components"]["traccar"]["linux_x86_64"]["asset"] == "traccar-linux-64-6.16.0.zip"
+          assert m["components"]["traccar"]["linux_x86_64"]["sha256"] == "377802780847894bf40dce2eec3f02313844960028324994c17ba9420a19ec89"
           assert m["components"]["backend"]["framework_version"] == "6.1.1"
           requirements = Path("sana-backend/requirements-production.lock").read_text()
           assert "Django==6.1.1" in requirements
