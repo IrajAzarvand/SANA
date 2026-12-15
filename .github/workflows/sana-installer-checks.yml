@@ -33,7 +33,7 @@ jobs:
         run: shellcheck --severity=warning scripts/sana_installer.sh
       - name: Validate command-line smoke checks
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.19.5"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.19.6"
           bash scripts/sana_installer.sh --help >/dev/null
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
