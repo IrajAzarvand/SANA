@@ -455,6 +455,79 @@ ensure_package_index_fresh() {
 
 
 check_dependencies() {
+    local repo_root missing=0 manifest tool installed_node installed_npm
+    repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+    section "PROJECT DEPENDENCY MANIFESTS"
+    for manifest in \
+        "$repo_root/sana-backend/requirements-production.lock" \
+        "$repo_root/sana-panel/package.json" \
+        "$repo_root/sana-panel/package-lock.json" \
+        "$repo_root/sana-gps/requirements.txt"; do
+        if [[ -s "$manifest" ]]; then
+            printf 'PRESENT             %s\n' "${manifest#"$repo_root"/}"
+        else
+            printf 'MISSING/EMPTY       %s\n' "${manifest#"$repo_root"/}"
+            missing=1
+        fi
+    done
+
+    section "BUILD TOOLS"
+    for tool in git python3 node npm curl; do
+        if command_exists "$tool"; then
+            printf 'AVAILABLE           %s\n' "$tool"
+        else
+            printf 'MISSING             %s\n' "$tool"
+            missing=1
+        fi
+    done
+
+    if command_exists node; then
+        installed_node="$(node --version 2>/dev/null | sed 's/^v//' || true)"
+        if [[ "$installed_node" =~ ^([0-9]+)\.([0-9]+)\. ]]; then
+            local node_major="${BASH_REMATCH[1]}" node_minor="${BASH_REMATCH[2]}"
+            if (( (node_major == 20 && node_minor >= 19) || (node_major == 22 && node_minor >= 12) || node_major > 22 )); then
+                printf 'NODE VERSION        %s (Vite-compatible)\n' "$installed_node"
+            else
+                warn "Installed Node.js $installed_node does not satisfy Vite's engine requirement."
+                missing=1
+            fi
+        else
+            warn "Installed Node.js version could not be evaluated."
+            missing=1
+        fi
+    fi
+
+    if command_exists npm; then
+        installed_npm="$(npm --version 2>/dev/null || true)"
+        if [[ "$installed_npm" =~ ^([0-9]+)\. ]] && (( BASH_REMATCH[1] >= 9 )); then
+            printf 'NPM VERSION         %s (package-lock v3 compatible)\n' "$installed_npm"
+        else
+            warn "Installed npm version is below the required major version 9."
+            missing=1
+        fi
+    fi
+
+    section "SERVER COMPONENTS"
+    for tool in psql nginx; do
+        if command_exists "$tool"; then
+            printf 'AVAILABLE           %s\n' "$tool"
+        else
+            printf 'NOT INSTALLED       %s (planned separately)\n' "$tool"
+        fi
+    done
+    printf '%s\n' "Python 3.12 project runtime is checked separately with --plan-python-runtime."
+    printf '%s\n' "Java/Traccar and PostGIS compatibility are release-specific and are not changed by this check."
+
+    if (( missing > 0 )); then
+        warn "Dependency audit found missing or incompatible build requirements. No changes were made."
+        return 1
+    fi
+    log "Read-only dependency audit completed. No packages, services, configuration, or databases were changed."
+}
+
+
+plan_dependencies() {
     local repo_root python_version
     local backend_lock frontend_manifest frontend_lock gps_requirements
     local node_major node_minor
@@ -588,10 +661,6 @@ check_dependencies() {
     log "Compatible installed packages are preserved; only missing baseline packages were considered."
     log "No package source, firewall, network, service, application configuration, or database was changed."
     log "This option simulates only; it does not execute installations."
-}
-
-plan_dependencies() {
-    check_dependencies
 }
 
 
