@@ -33,7 +33,7 @@ jobs:
         run: shellcheck --severity=warning scripts/sana_installer.sh
       - name: Validate command-line smoke checks
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.19.2"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.19.3"
           bash scripts/sana_installer.sh --help >/dev/null
       - name: Validate APT upgrade-detection patterns
         run: |
@@ -115,6 +115,20 @@ jobs:
           /opt/sana/runtimes/python-3.12/bin/python3.12 -c 'import bz2, ctypes, lzma, readline, sqlite3, ssl, sys, venv; assert sys.version_info[:3] == (3, 12, 16)'
           test ! -e /opt/sana/venvs/production
           test -z "$(find /opt/sana/.staging -mindepth 1 -maxdepth 1 -print -quit)"
+      - name: Create and verify isolated per-release Python venvs
+        env:
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/release/prepare-v0.0.1-manifest-assets/release/manifest.json
+        run: |
+          for release in ci-venv-0.0.1 ci-venv-0.0.2; do
+            mkdir -p "/opt/sana/releases/$release/backend"
+            printf 'packaging==26.3\\n' > "/opt/sana/releases/$release/backend/requirements-production.lock"
+            sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_RELEASE_DIR="/opt/sana/releases/$release" bash scripts/sana_installer.sh --prepare-release-venv
+            "/opt/sana/releases/$release/backend/.venv/bin/python" -c 'import packaging, sys; assert sys.version_info[:3] == (3, 12, 16); print(packaging.__version__)'
+            sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_RELEASE_DIR="/opt/sana/releases/$release" bash scripts/sana_installer.sh --prepare-release-venv
+          done
+          test -x /opt/sana/releases/ci-venv-0.0.1/backend/.venv/bin/python
+          test -x /opt/sana/releases/ci-venv-0.0.2/backend/.venv/bin/python
+          test "$(readlink -f /opt/sana/releases/ci-venv-0.0.1/backend/.venv)" != "$(readlink -f /opt/sana/releases/ci-venv-0.0.2/backend/.venv)"
       - name: Verify installer command handlers
         run: |
           python3 - <<'PY'
