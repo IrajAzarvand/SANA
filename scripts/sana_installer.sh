@@ -15,6 +15,13 @@ readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
 readonly TRACCAR_ROOT="/opt/traccar"
+readonly CONFIG_ROOT="/etc/sana"
+readonly CONFIG_FILE="$CONFIG_ROOT/installer.conf"
+readonly SECRETS_FILE="$CONFIG_ROOT/secrets.env"
+readonly STATE_ROOT="/var/lib/sana-installer"
+readonly STATE_FILE="$STATE_ROOT/state.json"
+readonly LOG_ROOT="/var/log/sana-installer"
+readonly LOCK_FILE="/run/lock/sana-installer.lock"
 
 log() {
     printf '[%s] %s\n' "$SCRIPT_NAME" "$*"
@@ -29,12 +36,92 @@ die() {
     exit 1
 }
 
+initialize_run_context() {
+    [[ "$EUID" -eq 0 ]] || die "This operation requires root. Run with sudo."
+
+    install -d -o root -g root -m 0755 "$CONFIG_ROOT" "$STATE_ROOT" "$LOG_ROOT" /run/lock
+    chmod 0700 "$CONFIG_ROOT" "$STATE_ROOT"
+    chmod 0750 "$LOG_ROOT"
+
+    exec 9>"$LOCK_FILE"
+    flock -n 9 || die "Another SANA installer operation is already running. No changes were made."
+
+    local timestamp log_file
+    timestamp="$(date -u '+%Y%m%dT%H%M%SZ')"
+    log_file="$LOG_ROOT/installer-$timestamp-$.log"
+    touch "$log_file"
+    chmod 0600 "$log_file"
+    exec > >(tee -a "$log_file") 2>&1
+    log "Run log: $log_file"
+
+    if [[ ! -e "$CONFIG_FILE" ]]; then
+        umask 077
+        cat > "$CONFIG_FILE" <<'EOF'
+# SANA installer configuration.
+# Values are populated by the installer as installation decisions are made.
+SANA_DOMAIN=""
+SANA_INSTALL_ROOT="/opt/sana"
+SANA_DB_NAME="sana_db"
+SANA_DB_USER="sana_user"
+EOF
+        chmod 0600 "$CONFIG_FILE"
+        log "Created initial installer configuration at $CONFIG_FILE."
+    fi
+
+    if [[ ! -e "$SECRETS_FILE" ]]; then
+        install -o root -g root -m 0600 /dev/null "$SECRETS_FILE"
+        log "Created protected secrets file at $SECRETS_FILE."
+    fi
+
+    if [[ ! -e "$STATE_FILE" ]]; then
+        local state_tmp
+        state_tmp="$(mktemp "$STATE_ROOT/.state.XXXXXX")"
+        python3 - "$state_tmp" "$SCRIPT_VERSION" <<'PY'
+import json, os, sys
+path, installer_version = sys.argv[1:]
+state = {
+    "schema_version": 1,
+    "installer_version": installer_version,
+    "installation_status": "in_progress",
+    "operation": "bootstrap",
+    "sana_version": None,
+    "components": {},
+    "completed_stages": [],
+    "current_stage": "bootstrap",
+    "last_successful_operation": None
+}
+with open(path, "w", encoding="utf-8") as stream:
+    json.dump(state, stream, indent=2)
+    stream.write("\\n")
+os.chmod(path, 0o600)
+PY
+        mv -f "$state_tmp" "$STATE_FILE"
+        log "Created initial installer state at $STATE_FILE."
+    fi
+}
+
+show_installer_status() {
+    printf 'Configuration      %s\\n' "$([[ -f "$CONFIG_FILE" ]] && printf 'present' || printf 'not initialized')"
+    printf 'Secrets             %s\\n' "$([[ -f "$SECRETS_FILE" ]] && printf 'present' || printf 'not initialized')"
+    printf 'State               %s\\n' "$([[ -f "$STATE_FILE" ]] && printf 'present' || printf 'not initialized')"
+    if [[ -f "$STATE_FILE" ]]; then
+        python3 - "$STATE_FILE" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    state = json.load(stream)
+for key in ("installation_status", "operation", "sana_version", "current_stage", "completed_stages"):
+    print(f"{key:20} {state.get(key)}")
+PY
+    fi
+}
+
 usage() {
     cat <<EOF
 $SCRIPT_NAME v$SCRIPT_VERSION
 
 Usage:
   $SCRIPT_NAME --check
+  $SCRIPT_NAME --status
   $SCRIPT_NAME --check-dependencies
   $SCRIPT_NAME --plan-dependencies
   $SCRIPT_NAME --plan-python-runtime
@@ -48,6 +135,7 @@ Usage:
 
 Options:
   --check     Run read-only host, resources, network, package and SANA diagnostics.
+  --status    Show installer configuration and saved installation state.
   --plan-system-update
               Simulate APT package upgrades without changing the system.
   --refresh-package-index
@@ -942,10 +1030,6 @@ PY
     [[ ! -L "$sana_root" && ! -L "$runtime_parent" && ! -L "$work_parent" ]] ||
         die "A SANA installation/staging path is a symbolic link. Refusing to write through it."
 
-    local lock_path="/run/lock/sana-installer-python-runtime.lock"
-    exec 9>"$lock_path"
-    flock -n 9 || die "Another SANA Python runtime installation is already running."
-
     local lock_file
     for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
         fuser "$lock_file" >/dev/null 2>&1 && die "Package manager lock is busy ($lock_file). Wait and retry."
@@ -1174,6 +1258,12 @@ main() {
     fi
 
     case "$1" in
+        --install-python-runtime|--prepare-system|--refresh-package-index|--ensure-package-index)
+            initialize_run_context
+            ;;
+    esac
+
+    case "$1" in
         --help|-h)
             usage
             ;;
@@ -1182,6 +1272,9 @@ main() {
             ;;
         --check)
             run_read_only_check
+            ;;
+        --status)
+            show_installer_status
             ;;
         --plan-system-update)
             run_system_update_plan
