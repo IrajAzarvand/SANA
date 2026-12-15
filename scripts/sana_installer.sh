@@ -92,7 +92,7 @@ state = {
 }
 with open(path, "w", encoding="utf-8") as stream:
     json.dump(state, stream, indent=2)
-    stream.write("\\n")
+    stream.write("\n")
 os.chmod(path, 0o600)
 PY
         mv -f "$state_tmp" "$STATE_FILE"
@@ -101,9 +101,9 @@ PY
 }
 
 show_installer_status() {
-    printf 'Configuration      %s\\n' "$([[ -f "$CONFIG_FILE" ]] && printf 'present' || printf 'not initialized')"
-    printf 'Secrets             %s\\n' "$([[ -f "$SECRETS_FILE" ]] && printf 'present' || printf 'not initialized')"
-    printf 'State               %s\\n' "$([[ -f "$STATE_FILE" ]] && printf 'present' || printf 'not initialized')"
+    printf 'Configuration      %s\n' "$([[ -f "$CONFIG_FILE" ]] && printf 'present' || printf 'not initialized')"
+    printf 'Secrets             %s\n' "$([[ -f "$SECRETS_FILE" ]] && printf 'present' || printf 'not initialized')"
+    printf 'State               %s\n' "$([[ -f "$STATE_FILE" ]] && printf 'present' || printf 'not initialized')"
     if [[ -f "$STATE_FILE" ]]; then
         python3 - "$STATE_FILE" <<'PY'
 import json, sys
