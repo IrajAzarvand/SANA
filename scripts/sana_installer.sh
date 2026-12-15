@@ -639,7 +639,7 @@ plan_dependencies() {
         printf 'Requested packages:\n'
         printf '  %s\n' "${packages[@]}"
         local simulation_output
-        if ! simulation_output="$(apt-get -s --no-install-recommends install "${packages[@]}" 2>&1)"; then
+        if ! simulation_output="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${packages[@]}" 2>&1)"; then
             printf '%s\n' "$simulation_output" | sed -E 's#https?://[^ ]+# [repository URL redacted]#g'
             die "APT dependency simulation failed. No changes were made."
         fi
@@ -820,7 +820,7 @@ PY
         printf 'Requested packages:\n'
         printf '  %s\n' "${missing_packages[@]}"
         local simulation_output
-        if ! simulation_output="$(apt-get -s --no-install-recommends install "${missing_packages[@]}" 2>&1)"; then
+        if ! simulation_output="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${missing_packages[@]}" 2>&1)"; then
             printf '%s\n' "$simulation_output" | sed -E 's#https?://[^ ]+# [repository URL redacted]#g'
             die "APT build-dependency simulation failed. No changes were made."
         fi
@@ -973,7 +973,7 @@ PY
         section "SAFE BUILD-DEPENDENCY INSTALLATION PLAN"
         printf 'Missing packages:\n'
         printf '  %s\n' "${missing_packages[@]}"
-        if ! simulation_output="$(apt-get -s --no-install-recommends install "${missing_packages[@]}" 2>&1)"; then
+        if ! simulation_output="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${missing_packages[@]}" 2>&1)"; then
             printf '%s\n' "$simulation_output" | sed -E 's#https?://[^ ]+# [repository URL redacted]#g'
             die "APT dependency simulation failed. No build dependencies were installed."
         fi
