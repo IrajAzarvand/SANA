@@ -11,8 +11,7 @@
         "sha256": "b5796915dc45ff745cfb4e990a7e7c93d6f546328a102ce31448d69ebc37575c",
         "checksum_source": "https://www.python.org/downloads/release/python-31216/"
       },
-      "install_prefix": "/opt/sana/runtimes/python-{series}",
-      "production_venv": "/opt/sana/venvs/production"
+      "install_prefix": "/opt/sana/runtimes/python-{series}"
     }
   }
 }
