@@ -1209,39 +1209,39 @@ plan_system_prerequisites() {
     local missing_packages=() package candidate
     for package in "${SYSTEM_PREREQUISITE_PACKAGES[@]}"; do
         if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == "installed" ]]; then
-            printf 'PRESENT             %s\\n' "$package"
+            printf 'PRESENT             %s\n' "$package"
         else
             candidate="$(apt_candidate "$package")"
             [[ -n "$candidate" && "$candidate" != "(none)" ]] ||
                 die "No APT candidate is available for required package '$package'."
             missing_packages+=("$package")
-            printf 'PLANNED             %s (candidate %s)\\n' "$package" "$candidate"
+            printf 'PLANNED             %s (candidate %s)\n' "$package" "$candidate"
         fi
     done
 
     section "APT INSTALL SIMULATION"
     if (( ${#missing_packages[@]} == 0 )); then
-        printf 'Missing packages    none\\n'
+        printf 'Missing packages    none\n'
         log "All approved system prerequisites are already installed."
         return 0
     fi
 
-    printf 'Requested packages:\\n'
-    printf '  %s\\n' "${missing_packages[@]}"
+    printf 'Requested packages:\n'
+    printf '  %s\n' "${missing_packages[@]}"
     local simulation_output
     if ! simulation_output="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${missing_packages[@]}" 2>&1)"; then
-        printf '%s\\n' "$simulation_output" | sed -E 's#https?://[^ ]+# [repository URL redacted]#g'
+        printf '%s\n' "$simulation_output" | sed -E 's#https?://[^ ]+# [repository URL redacted]#g'
         die "APT prerequisite simulation failed. No packages were changed."
     fi
-    if printf '%s\\n' "$simulation_output" | grep -q '^Remv '; then
-        printf '%s\\n' "$simulation_output" | awk '/^Remv / {print "  " $0}'
+    if printf '%s\n' "$simulation_output" | grep -q '^Remv '; then
+        printf '%s\n' "$simulation_output" | awk '/^Remv / {print "  " $0}'
         die "APT proposes removing installed packages. System preparation is blocked."
     fi
-    if printf '%s\\n' "$simulation_output" | grep -Eq '^Inst [^ ]+ \\['; then
-        printf '%s\\n' "$simulation_output" | awk '/^Inst [^ ]+ \\[/ {print "  " $0}'
+    if printf '%s\n' "$simulation_output" | grep -Eq '^Inst [^ ]+ \\['; then
+        printf '%s\n' "$simulation_output" | awk '/^Inst [^ ]+ \\[/ {print "  " $0}'
         die "APT proposes upgrading an installed package. System preparation is blocked."
     fi
-    printf '%s\\n' "$simulation_output" | awk '
+    printf '%s\n' "$simulation_output" | awk '
         /^Inst / {print "INSTALL " $2}
         /^Conf / {print "CONFIG  " $2}
         /^[0-9]+ upgraded, / {print "SUMMARY " $0}
@@ -1264,34 +1264,34 @@ prepare_system() {
     local missing_packages=() package candidate
     for package in "${SYSTEM_PREREQUISITE_PACKAGES[@]}"; do
         if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == "installed" ]]; then
-            printf 'PRESENT             %s\\n' "$package"
+            printf 'PRESENT             %s\n' "$package"
         else
             candidate="$(apt_candidate "$package")"
             [[ -n "$candidate" && "$candidate" != "(none)" ]] ||
                 die "No APT candidate is available for required package '$package'."
             missing_packages+=("$package")
-            printf 'PLANNED             %s (candidate %s)\\n' "$package" "$candidate"
+            printf 'PLANNED             %s (candidate %s)\n' "$package" "$candidate"
         fi
     done
 
     if (( ${#missing_packages[@]} > 0 )); then
         section "SAFE APT INSTALL SIMULATION"
-        printf 'Requested packages:\\n'
-        printf '  %s\\n' "${missing_packages[@]}"
+        printf 'Requested packages:\n'
+        printf '  %s\n' "${missing_packages[@]}"
         local simulation_output
         if ! simulation_output="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${missing_packages[@]}" 2>&1)"; then
-            printf '%s\\n' "$simulation_output" | sed -E 's#https?://[^ ]+# [repository URL redacted]#g'
+            printf '%s\n' "$simulation_output" | sed -E 's#https?://[^ ]+# [repository URL redacted]#g'
             die "APT prerequisite simulation failed. No packages were installed."
         fi
-        if printf '%s\\n' "$simulation_output" | grep -q '^Remv '; then
-            printf '%s\\n' "$simulation_output" | awk '/^Remv / {print "  " $0}'
+        if printf '%s\n' "$simulation_output" | grep -q '^Remv '; then
+            printf '%s\n' "$simulation_output" | awk '/^Remv / {print "  " $0}'
             die "APT proposes removing installed packages. No installation was attempted."
         fi
-        if printf '%s\\n' "$simulation_output" | grep -Eq '^Inst [^ ]+ \\['; then
-            printf '%s\\n' "$simulation_output" | awk '/^Inst [^ ]+ \\[/ {print "  " $0}'
+        if printf '%s\n' "$simulation_output" | grep -Eq '^Inst [^ ]+ \\['; then
+            printf '%s\n' "$simulation_output" | awk '/^Inst [^ ]+ \\[/ {print "  " $0}'
             die "APT proposes upgrading an installed package. No installation was attempted."
         fi
-        printf '%s\\n' "$simulation_output" | awk '
+        printf '%s\n' "$simulation_output" | awk '
             /^Inst / {print "INSTALL " $2}
             /^Conf / {print "CONFIG  " $2}
             /^[0-9]+ upgraded, / {print "SUMMARY " $0}
@@ -1308,9 +1308,9 @@ prepare_system() {
     local failed=0
     for package in "${SYSTEM_PREREQUISITE_PACKAGES[@]}"; do
         if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == "installed" ]]; then
-            printf 'VERIFIED            %s\\n' "$package"
+            printf 'VERIFIED            %s\n' "$package"
         else
-            printf 'MISSING             %s\\n' "$package"
+            printf 'MISSING             %s\n' "$package"
             failed=1
         fi
     done
