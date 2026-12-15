@@ -1,0 +1,129 @@
+# SANA Installer Contract
+
+This document defines the agreed behavior of `scripts/sana_installer.sh`.
+The installer remains independent from `scripts/deploy_sana.sh` and
+`scripts/reset_sana_db.sh`; those scripts are reference material only and
+must not be modified by installer work.
+
+## Operating modes
+
+The normal installer entry point will determine whether to perform a fresh
+installation, resume an incomplete installation, or upgrade an existing
+installation. Administrators should not have to select these modes manually.
+
+- A fresh host starts the initial installation flow.
+- A saved incomplete state is checked against the real host state; completed
+  stages are revalidated before continuing.
+- A complete installation is checked for a newer stable GitHub Release and
+  upgraded when one is available.
+- An existing/manual installation without installer state is detected and
+  assessed first. The administrator must approve adopting it before the
+  installer creates authoritative state or changes it.
+
+The full automatic installation flow will ask only for information that
+cannot be discovered, such as the public domain, and secrets such as the
+initial `sana_user` password.
+
+## Release metadata
+
+The latest stable GitHub Release is the source of truth for the SANA version
+and its compatible component versions. The release manifest must eventually
+declare all required runtime and service components, including Traccar,
+Python, Node.js, PostgreSQL/PostGIS compatibility, and other dependencies.
+The installer must not infer missing version requirements. A missing,
+invalid, or unsupported manifest blocks installation or upgrade.
+
+Downloads are verified automatically using publisher-provided checksums or
+signatures where available. Invalid or incomplete artifacts are never used.
+
+## Reuse of existing components
+
+Installed components that satisfy the selected release manifest and pass
+health/compatibility checks are retained. They are not reinstalled merely
+because the installer is running. Only missing, incompatible, or explicitly
+changed components are installed or repaired.
+
+Traccar must use the exact version approved by the selected SANA release
+manifest. The current development baseline is Traccar 6.16.0.
+
+## Filesystem contract
+
+- `/opt/sana/releases/<version>`: immutable application release contents.
+- `/opt/sana/current`: pointer to the currently active release.
+- `/opt/sana/runtimes`: isolated language runtimes; never replace system
+  interpreters or alter system PATH/symlinks.
+- `/etc/sana/installer.conf`: non-secret installer and installation
+  configuration, created and progressively populated by the installer.
+- `/etc/sana/secrets.env`: secrets only, root-owned and mode 0600; never
+  committed to Git or written to logs.
+- `/var/lib/sana-installer/state.json`: machine-readable installation state.
+- `/var/log/sana-installer`: per-run logs, with restrictive permissions.
+- `/var/lib/sana`: persistent application data, separate from release code.
+
+Each SANA release has its own Python virtual environment (for example,
+`/opt/sana/releases/<version>/.venv`). Different releases must not share
+site-packages or a virtual environment. Compatible underlying Python
+runtimes may be shared.
+
+PostgreSQL and Traccar retain their own service/data locations; application
+release cleanup must never delete their data.
+
+## State and resumability
+
+The state file is separate from human-readable logs. It records the state
+schema version, installer version, installation/operation status, installed
+SANA and component versions, completed stages, and current stage.
+
+State updates must be atomic (write a temporary file, validate it, then
+rename). A saved completed stage is never trusted by itself: on a later run,
+the installer performs a bounded health/consistency check before continuing.
+A mismatch is reported and handled safely; the installer must not silently
+overwrite unknown data.
+
+## Logging and secrets
+
+Every mutating run receives its own log file. Logs include timestamps,
+stage transitions, actions, outcomes, and actionable error context.
+Passwords, tokens, private keys, and secret values must be redacted and must
+never be printed or stored in ordinary logs.
+
+## Concurrency
+
+Only one installer operation may run at a time. A process-wide lock prevents
+accidental duplicate invocations and is released automatically when the
+process exits.
+
+## Backups, activation, and rollback
+
+Before important changes, the installer automatically creates and verifies
+a recoverable backup of every component being changed, including the
+database when database changes are planned.
+
+The active application plus the two previous application releases are
+retained. A new release is prepared separately, with its own virtual
+environment, and is activated only after migrations and health checks pass.
+
+During an upgrade, user access remains in maintenance mode until the new
+release passes health checks. If activation or health checks fail, the
+installer automatically returns the application to the previous release.
+If the database must also be restored, the pre-upgrade database backup is
+restored as part of rollback while user access is still blocked; the installer
+must first ensure no user writes occurred after maintenance mode began.
+Failed release files and diagnostic logs are retained for investigation.
+If rollback itself fails, the system remains in maintenance mode and reports
+the recovery steps rather than reopening access.
+
+## Safety boundaries
+
+Routine, safe, and reversible operations are automated. Destructive,
+data-losing, or irreversible operations require explicit administrator
+approval. Existing application/database data is preserved by default.
+The installer must never silently reset, drop, or overwrite an existing
+database.
+
+## Development boundaries
+
+Installer implementation is staged on the dedicated installer branch and
+reviewed through its pull request. Do not modify the legacy deploy/reset
+scripts. Do not merge the installer pull request until all planned phases,
+tests, and final review are complete.
