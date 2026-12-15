@@ -4,7 +4,9 @@
 # Bootstrap phases: diagnostics, safe APT preparation, dependency planning, and isolated runtime installation.
 #
 # This script is intentionally separate from deploy_sana.sh and
-# reset_sana_db.sh. It must not modify the host or database in this phase.
+# reset_sana_db.sh. Bootstrap commands do not change application releases,
+# services, firewall rules, or databases. The explicit Python runtime install
+# may install missing build prerequisites and publish an isolated runtime.
 #
 set -Eeuo pipefail
 IFS=$'\n\t'
