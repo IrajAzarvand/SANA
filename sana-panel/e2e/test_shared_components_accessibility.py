@@ -145,6 +145,11 @@ class SharedComponentsAccessibilityE2ETests(unittest.TestCase):
             option.wait_for(state="visible", timeout=15000)
             username.press("ArrowDown")
             self.assertTrue(username.get_attribute("aria-activedescendant"))
+            self.assertEqual(
+                option.get_attribute("aria-selected"),
+                "false",
+                "Keyboard focus must not mark an unselected user as selected before Enter.",
+            )
             username.press("Enter")
             self.assertEqual(username.input_value(), "e2e-wizard-main-user")
             self.assertEqual(username.get_attribute("aria-expanded"), "false")
