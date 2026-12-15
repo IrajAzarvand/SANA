@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.19.3"
+readonly SCRIPT_VERSION="0.19.4"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -1119,18 +1119,29 @@ install_python_runtime() {
     local stage_root="$work_dir/destdir"
     local staged_prefix="$stage_root$runtime_prefix"
 
+    section "PYTHON SOURCE DOWNLOAD"
     log "Downloading the official Python source archive."
-    curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --output "$archive" "$source_url"
+    log "An interactive terminal will show a live curl progress bar; the archive is SHA-256 verified before extraction."
+    if ( : >/dev/tty ) 2>/dev/null; then
+        curl --fail --location --progress-bar --show-error --proto '=https' --tlsv1.2 \
+            --retry 3 --retry-delay 2 --output "$archive" --stderr /dev/tty "$source_url"
+    else
+        log "No interactive terminal is attached; download progress cannot be drawn, so curl will report errors normally."
+        curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+            --retry 3 --retry-delay 2 --output "$archive" "$source_url"
+    fi
     local actual_sha256
     actual_sha256="$(sha256sum "$archive" | awk '{print $1}')"
     [[ "$actual_sha256" == "$source_sha256" ]] ||
         die "Python source SHA-256 mismatch. Archive retained at $work_dir; nothing was extracted."
 
     log "SHA-256 verified. Extracting source archive."
+    section "PYTHON SOURCE EXTRACTION"
     tar -xJf "$archive" -C "$work_dir"
     [[ -d "$source_dir" ]] || die "Expected extracted Python source directory is missing. Build workspace retained: $work_dir"
 
     cd "$source_dir"
+    section "PYTHON SOURCE CONFIGURATION"
     log "Configuring Python $python_version for isolated prefix $runtime_prefix."
     ./configure --prefix="$runtime_prefix" --with-ensurepip=install
     local jobs
@@ -1138,9 +1149,11 @@ install_python_runtime() {
     [[ "$jobs" =~ ^[0-9]+$ ]] || jobs=1
     (( jobs > 2 )) && jobs=2
     (( jobs < 1 )) && jobs=1
-    log "Compiling Python using $jobs build job(s)."
+    section "PYTHON SOURCE COMPILATION"
+    log "Compiling Python using $jobs build job(s). Compiler commands are streamed as they run."
     make -j"$jobs"
 
+    section "PYTHON STAGED INSTALLATION"
     log "Installing into an isolated staging directory; final runtime path is not written yet."
     make DESTDIR="$stage_root" altinstall
     local staged_interpreter="$staged_prefix/bin/$interpreter"
