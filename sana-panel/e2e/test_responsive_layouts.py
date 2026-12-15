@@ -9,6 +9,7 @@ BASE_URL = os.environ.get("SANA_E2E_BASE_URL", "http://127.0.0.1:4173").rstrip("
 PASSWORD = "E2E-Test-Only-Password-123!"
 
 VIEWPORTS = (
+    ("mobile-narrow", 320, 720),
     ("mobile", 390, 844),
     ("tablet", 768, 1024),
     ("desktop", 1280, 900),
@@ -82,7 +83,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             with self.subTest(viewport=viewport_name):
                 context = self.browser.new_context(
                     viewport={"width": width, "height": height},
-                    is_mobile=viewport_name == "mobile",
+                    is_mobile=viewport_name in {"mobile", "mobile-narrow"},
                     has_touch=viewport_name != "desktop",
                 )
                 page = context.new_page()
@@ -90,7 +91,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                     self.login(page)
                     self.assert_no_horizontal_page_overflow(page, f"{viewport_name} dashboard")
 
-                    if viewport_name in {"mobile", "tablet"}:
+                    if viewport_name in {"mobile", "mobile-narrow", "tablet"}:
                         menu_button = page.get_by_role("button", name="باز کردن منو", exact=True)
                         menu_button.wait_for(state="visible", timeout=5000)
                         menu_button.click()
