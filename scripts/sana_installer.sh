@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.18.0"
+readonly SCRIPT_VERSION="0.19.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -142,6 +142,7 @@ Usage:
   $SCRIPT_NAME --plan-system-update
   $SCRIPT_NAME --refresh-package-index
   $SCRIPT_NAME --ensure-package-index
+  $SCRIPT_NAME --plan-system-prerequisites
   $SCRIPT_NAME --prepare-system
   $SCRIPT_NAME --help
   $SCRIPT_NAME --version
@@ -155,8 +156,10 @@ Options:
               Force-refresh APT package indexes without installing/upgrading packages.
   --ensure-package-index
               Refresh APT indexes automatically only when missing or older than 24 hours.
+  --plan-system-prerequisites
+              Simulate installation of base tools and Python source-build prerequisites.
   --prepare-system
-              Prepare the package manager for a future install/upgrade (refresh indexes if needed).
+              Install only missing base tools and Python source-build prerequisites safely.
   --check-dependencies
               Read-only audit of project manifests and required build/runtime commands.
   --plan-dependencies
@@ -1158,20 +1161,170 @@ PY
     log "No system Python, interpreter symlink, application release, service, firewall, or database was changed."
 }
 
-prepare_system() {
-    section "SYSTEM PREPARATION"
+system_prerequisite_packages() {
+    # Deliberately excludes product components such as PostgreSQL, PostGIS,
+    # Node.js, Java, Traccar, and Nginx. Those belong to later dedicated stages.
+    SYSTEM_PREREQUISITE_PACKAGES=(
+        curl
+        git
+        wget
+        ca-certificates
+        gnupg
+        unzip
+        xz-utils
+        build-essential
+        pkg-config
+        libssl-dev
+        zlib1g-dev
+        libbz2-dev
+        libreadline-dev
+        libsqlite3-dev
+        libffi-dev
+        liblzma-dev
+        libncurses-dev
+    )
+}
 
-    if ! command_exists apt-get; then
-        die "System preparation currently supports APT-based systems only. No changes were made."
+check_apt_locks_free() {
+    local lock_file
+    for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
+        if command_exists fuser && fuser "$lock_file" >/dev/null 2>&1; then
+            die "Package manager lock is busy ($lock_file). Wait for the active package operation to finish."
+        fi
+    done
+}
+
+plan_system_prerequisites() {
+    section "SYSTEM PREREQUISITES PLAN"
+    [[ "$EUID" -eq 0 ]] || die "Run this planning command with sudo/root."
+    command_exists apt-get || die "System preparation supports APT-based systems only."
+    for tool in apt-cache dpkg-query dpkg fuser; do
+        command_exists "$tool" || die "Required planning tool '$tool' is unavailable."
+    done
+
+    ensure_package_index_fresh
+    check_apt_locks_free
+    system_prerequisite_packages
+
+    local missing_packages=() package candidate
+    for package in "${SYSTEM_PREREQUISITE_PACKAGES[@]}"; do
+        if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == "installed" ]]; then
+            printf 'PRESENT             %s\\n' "$package"
+        else
+            candidate="$(apt_candidate "$package")"
+            [[ -n "$candidate" && "$candidate" != "(none)" ]] ||
+                die "No APT candidate is available for required package '$package'."
+            missing_packages+=("$package")
+            printf 'PLANNED             %s (candidate %s)\\n' "$package" "$candidate"
+        fi
+    done
+
+    section "APT INSTALL SIMULATION"
+    if (( ${#missing_packages[@]} == 0 )); then
+        printf 'Missing packages    none\\n'
+        log "All approved system prerequisites are already installed."
+        return 0
     fi
 
-    log "Checking package-index freshness before any future installation or upgrade."
-    ensure_package_index_fresh
+    printf 'Requested packages:\\n'
+    printf '  %s\\n' "${missing_packages[@]}"
+    local simulation_output
+    if ! simulation_output="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${missing_packages[@]}" 2>&1)"; then
+        printf '%s\\n' "$simulation_output" | sed -E 's#https?://[^ ]+# [repository URL redacted]#g'
+        die "APT prerequisite simulation failed. No packages were changed."
+    fi
+    if printf '%s\\n' "$simulation_output" | grep -q '^Remv '; then
+        printf '%s\\n' "$simulation_output" | awk '/^Remv / {print "  " $0}'
+        die "APT proposes removing installed packages. System preparation is blocked."
+    fi
+    if printf '%s\\n' "$simulation_output" | grep -Eq '^Inst [^ ]+ \\['; then
+        printf '%s\\n' "$simulation_output" | awk '/^Inst [^ ]+ \\[/ {print "  " $0}'
+        die "APT proposes upgrading an installed package. System preparation is blocked."
+    fi
+    printf '%s\\n' "$simulation_output" | awk '
+        /^Inst / {print "INSTALL " $2}
+        /^Conf / {print "CONFIG  " $2}
+        /^[0-9]+ upgraded, / {print "SUMMARY " $0}
+    '
+    log "Simulation passed: only missing prerequisites and their new dependencies may be installed."
+}
 
-    section "PREPARATION RESULT"
-    log "Package manager is ready for the next installer phase."
-    log "This preparation phase does not install, upgrade, remove, or configure packages."
-    log "No services, firewall rules, application files, or databases were changed."
+prepare_system() {
+    section "SYSTEM PREPARATION — STAGE 2"
+    [[ "$EUID" -eq 0 ]] || die "Run system preparation with sudo/root."
+    command_exists apt-get || die "System preparation supports APT-based systems only."
+    for tool in apt-cache dpkg-query dpkg fuser; do
+        command_exists "$tool" || die "Required installation tool '$tool' is unavailable."
+    done
+
+    ensure_package_index_fresh
+    check_apt_locks_free
+    system_prerequisite_packages
+
+    local missing_packages=() package candidate
+    for package in "${SYSTEM_PREREQUISITE_PACKAGES[@]}"; do
+        if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == "installed" ]]; then
+            printf 'PRESENT             %s\\n' "$package"
+        else
+            candidate="$(apt_candidate "$package")"
+            [[ -n "$candidate" && "$candidate" != "(none)" ]] ||
+                die "No APT candidate is available for required package '$package'."
+            missing_packages+=("$package")
+            printf 'PLANNED             %s (candidate %s)\\n' "$package" "$candidate"
+        fi
+    done
+
+    if (( ${#missing_packages[@]} > 0 )); then
+        section "SAFE APT INSTALL SIMULATION"
+        printf 'Requested packages:\\n'
+        printf '  %s\\n' "${missing_packages[@]}"
+        local simulation_output
+        if ! simulation_output="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${missing_packages[@]}" 2>&1)"; then
+            printf '%s\\n' "$simulation_output" | sed -E 's#https?://[^ ]+# [repository URL redacted]#g'
+            die "APT prerequisite simulation failed. No packages were installed."
+        fi
+        if printf '%s\\n' "$simulation_output" | grep -q '^Remv '; then
+            printf '%s\\n' "$simulation_output" | awk '/^Remv / {print "  " $0}'
+            die "APT proposes removing installed packages. No installation was attempted."
+        fi
+        if printf '%s\\n' "$simulation_output" | grep -Eq '^Inst [^ ]+ \\['; then
+            printf '%s\\n' "$simulation_output" | awk '/^Inst [^ ]+ \\[/ {print "  " $0}'
+            die "APT proposes upgrading an installed package. No installation was attempted."
+        fi
+        printf '%s\\n' "$simulation_output" | awk '
+            /^Inst / {print "INSTALL " $2}
+            /^Conf / {print "CONFIG  " $2}
+            /^[0-9]+ upgraded, / {print "SUMMARY " $0}
+        '
+
+        check_apt_locks_free
+        log "Installing missing prerequisites only; package upgrades and removals are disabled."
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "${missing_packages[@]}"
+    else
+        log "All approved system prerequisites are already installed; no APT installation is needed."
+    fi
+
+    section "POST-INSTALL VERIFICATION"
+    local failed=0
+    for package in "${SYSTEM_PREREQUISITE_PACKAGES[@]}"; do
+        if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == "installed" ]]; then
+            printf 'VERIFIED            %s\\n' "$package"
+        else
+            printf 'MISSING             %s\\n' "$package"
+            failed=1
+        fi
+    done
+    (( failed == 0 )) || die "One or more system prerequisites failed post-install verification."
+
+    for tool in curl git wget gpg unzip xz make gcc pkg-config; do
+        command_exists "$tool" || die "Expected command '$tool' is still unavailable after package preparation."
+    done
+
+    section "STAGE 2 RESULT"
+    log "System preparation completed: base tools and Python source-build prerequisites are installed and verified."
+    log "No installed package was upgraded or removed."
+    log "PostgreSQL/PostGIS, Node.js, Java, Traccar, and Nginx were not included in this stage."
+    log "No SANA application files, services, firewall rules, or databases were changed."
 }
 
 run_read_only_check() {
@@ -1268,19 +1421,25 @@ run_automatic_installer() {
     initialize_run_context
 
     section "AUTOMATIC INSTALLER — STAGE 1"
-    log "Starting the approved bootstrap and host-preparation phase."
+    log "Starting the approved bootstrap and host-diagnostics phase."
 
-    # Diagnostics are read-only. Validate the selected Release before making
-    # even the safe package-index refresh.
+    # Diagnostics are read-only. Validate the selected Release before any
+    # package-manager preparation.
     run_read_only_check
     check_dependencies
-    prepare_system
+    ensure_package_index_fresh
 
     section "STAGE 1 RESULT"
     log "Stage 1 completed: host diagnostics, Release manifest audit, and package-index preparation passed."
-    log "No packages were installed/upgraded/removed; no SANA configuration, secrets, or installation state were created."
-    log "No application release, service, firewall rule, or database was changed."
-    log "The next installer phase is not yet enabled; no SANA installation has started."
+
+    # Stage 2 installs only the explicitly approved base tools and Python
+    # source-build prerequisites. It never installs product components.
+    prepare_system
+
+    section "AUTOMATIC INSTALLER RESULT"
+    log "Stages 1 and 2 completed successfully."
+    log "No package upgrades/removals, SANA configuration/secrets/state, application release, service activation, firewall changes, or database changes occurred."
+    log "PostgreSQL/PostGIS, Node.js, Java, Traccar, Nginx, and the SANA application remain deferred to later stages."
 }
 
 main() {
@@ -1295,7 +1454,7 @@ main() {
     fi
 
     case "$1" in
-        --install-python-runtime|--prepare-system|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime)
+        --install-python-runtime|--prepare-system|--plan-system-prerequisites|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime)
             initialize_run_context
             ;;
     esac
@@ -1321,6 +1480,9 @@ main() {
             ;;
         --ensure-package-index)
             ensure_package_index_fresh
+            ;;
+        --plan-system-prerequisites)
+            plan_system_prerequisites
             ;;
         --prepare-system)
             prepare_system
