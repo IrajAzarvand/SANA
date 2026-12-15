@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.19.0"
+readonly SCRIPT_VERSION="0.19.1"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -180,7 +180,7 @@ EOF
 
 apt_candidate() {
     local package="$1"
-    apt-cache policy "$package" 2>/dev/null | awk '/Candidate:/ {print $2; exit}'
+    apt-cache policy "$package" 2>/dev/null | awk '/Candidate:/ {candidate=$2} END {if (candidate != "") print candidate}'
 }
 
 add_package_if_missing() {
