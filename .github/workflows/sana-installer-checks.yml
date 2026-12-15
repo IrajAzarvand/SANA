@@ -33,7 +33,7 @@ jobs:
         run: shellcheck --severity=warning scripts/sana_installer.sh
       - name: Validate command-line smoke checks
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.19.0"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.19.1"
           bash scripts/sana_installer.sh --help >/dev/null
       - name: Validate release manifest
         run: python3 -m json.tool release/manifest.json >/dev/null
