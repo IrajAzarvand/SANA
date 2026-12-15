@@ -82,7 +82,7 @@ path, installer_version = sys.argv[1:]
 state = {
     "schema_version": 1,
     "installer_version": installer_version,
-    "installation_status": "in_progress",
+    "installation_status": "initialized",
     "operation": "bootstrap",
     "sana_version": None,
     "components": {},
