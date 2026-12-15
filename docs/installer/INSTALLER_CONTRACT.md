@@ -130,10 +130,19 @@ manifest. The current development baseline is Traccar 6.16.0.
 - `/var/log/sana-installer`: per-run logs, with restrictive permissions.
 - `/var/lib/sana`: persistent application data, separate from release code.
 
-Each SANA release has its own Python virtual environment (for example,
-`/opt/sana/releases/<version>/.venv`). Different releases must not share
-site-packages or a virtual environment. Compatible underlying Python
-runtimes may be shared.
+The pinned Python interpreter is installed independently of Ubuntu's system
+Python under `/opt/sana/runtimes/python-<series>`. It is a shared base runtime
+when compatible with the selected SANA Release; it is not itself a virtual
+environment and it must never replace or relink the system interpreter.
+
+Each SANA release has its own Python virtual environment at
+`/opt/sana/releases/<version>/backend/.venv`. The installer creates it using
+the selected compatible runtime and installs that release's locked backend
+dependencies from `backend/requirements-production.lock`. Different releases
+must not share site-packages or a virtual environment. A release's Python
+environment is prepared before activation, validated independently, and
+retained with that release so rollback restores the matching application code
+and dependencies. Compatible underlying Python runtimes may be shared.
 
 PostgreSQL and Traccar retain their own service/data locations; application
 release cleanup must never delete their data.
