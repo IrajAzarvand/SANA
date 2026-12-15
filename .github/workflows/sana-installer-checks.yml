@@ -33,7 +33,7 @@ jobs:
         run: shellcheck --severity=warning scripts/sana_installer.sh
       - name: Validate command-line smoke checks
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.18.0"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.19.0"
           bash scripts/sana_installer.sh --help >/dev/null
       - name: Validate release manifest
         run: python3 -m json.tool release/manifest.json >/dev/null
@@ -59,7 +59,23 @@ jobs:
           latest_log="$(sudo find /var/log/sana-installer -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
           test -n "$latest_log"
           test "$(sudo stat -c '%a' "$latest_log")" = "600"
-      - name: Run APT dependency simulation
+      - name: Plan Stage 2 system prerequisites
+        run: |
+          sudo bash scripts/sana_installer.sh --plan-system-prerequisites
+          test ! -e /etc/sana/installer.conf
+          test ! -e /etc/sana/secrets.env
+          test ! -e /var/lib/sana-installer/state.json
+      - name: Install Stage 2 prerequisites and verify idempotence
+        run: |
+          sudo bash scripts/sana_installer.sh --prepare-system
+          sudo bash scripts/sana_installer.sh --prepare-system
+          for package in curl git wget ca-certificates gnupg unzip xz-utils build-essential pkg-config libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev libffi-dev liblzma-dev libncurses-dev; do
+            dpkg-query -W -f='${db:Status-Status}' "$package" | grep -qx installed
+          done
+          test ! -e /etc/sana/installer.conf
+          test ! -e /etc/sana/secrets.env
+          test ! -e /var/lib/sana-installer/state.json
+      - name: Run legacy APT dependency simulation
         run: sudo bash scripts/sana_installer.sh --plan-dependencies
       - name: Plan isolated Python runtime
         env:
@@ -103,6 +119,9 @@ jobs:
               "plan_python_runtime",
               "install_python_runtime",
               "prepare_system",
+              "plan_system_prerequisites",
+              "system_prerequisite_packages",
+              "check_apt_locks_free",
           }
           missing = sorted(required - definitions)
           if missing:
