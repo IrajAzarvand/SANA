@@ -1272,7 +1272,13 @@ if actual != expected:
 print(f"Release venv Python: {actual}")
 print(f"Venv executable: {sys.executable}")
 PY
+    # The release tree is owned by the deployment account (deploy_sana.sh uses the invoking user).
+    # Transfer the completed environment to that same owner before publication so the service
+    # account can traverse and execute it; keep the venv root non-writable to group/others.
+    chown -R --reference="$release_dir" "$staging_venv"
+    chmod 0750 "$staging_venv"
     mv -T -- "$staging_venv" "$venv_dir"
+    log "Release-local venv ownership and access match the release directory."
     log "Release-local venv published at $venv_dir."
     log "This environment is independent from every other SANA release."
 }
