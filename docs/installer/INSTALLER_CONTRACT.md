@@ -26,11 +26,34 @@ The currently completed Stage 1 performs these actions automatically:
    indexes are missing or at least 24 hours old.
 
 Stage 1 does not install, upgrade, or remove packages. It does not create
-installer configuration, secrets, or authoritative installation state, and
-does not modify application releases, services, firewall rules, or databases.
+installer configuration, secrets, or authoritative installation state.
 The lock is released automatically when the process exits. If the stable
 Release or its manifest is unavailable or invalid, the run stops safely
 before package-index preparation.
+
+## Stage 2 — base system prerequisites
+
+After Stage 1 succeeds, the same no-argument installer automatically performs
+Stage 2. It installs only missing packages from this fixed baseline list:
+
+- Download and trust tools: `curl`, `git`, `wget`, `ca-certificates`,
+  `gnupg`, `unzip`, and `xz-utils`.
+- Python source-build toolchain: `build-essential`, `pkg-config`,
+  `libssl-dev`, `zlib1g-dev`, `libbz2-dev`, `libreadline-dev`,
+  `libsqlite3-dev`, `libffi-dev`, `liblzma-dev`, and `libncurses-dev`.
+
+Before installation, APT simulates the exact missing-package request. The
+installer blocks if APT proposes any removal or upgrade of an installed
+package. It uses `--no-install-recommends --no-upgrade --no-remove`, checks
+package-manager locks, and verifies every requested package after installation.
+A second run is idempotent and installs nothing when the prerequisites are
+already present. No third-party APT source is added.
+
+PostgreSQL/PostGIS, Node.js/npm, Java, Traccar, Nginx, and SANA itself are
+explicitly excluded and remain for later dedicated stages. Stage 2 does not
+create SANA configuration, secrets, or authoritative installation state, and
+does not change application releases, service activation, firewall rules, or
+databases.
 
 The explicit `SANA_INSTALLER_MANIFEST_URL` override is reserved for
 controlled development and CI tests; normal production runs resolve the
