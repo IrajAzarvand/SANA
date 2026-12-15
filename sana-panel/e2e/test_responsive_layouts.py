@@ -95,6 +95,13 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         menu_button.wait_for(state="visible", timeout=5000)
                         menu_button.click()
                         sidebar = page.locator("aside").first
+                        page.wait_for_function(
+                            """() => {
+                                const box = document.querySelector("aside")?.getBoundingClientRect();
+                                return Boolean(box && box.left >= 0 && box.right <= window.innerWidth + 1);
+                            }""",
+                            timeout=5000,
+                        )
                         sidebar_box = sidebar.bounding_box()
                         self.assertIsNotNone(sidebar_box, "Mobile/tablet sidebar must be rendered.")
                         self.assertGreaterEqual(
@@ -108,6 +115,13 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         page.get_by_role("link", name="دستگاه‌ها", exact=True).click()
                         page.wait_for_url(f"{BASE_URL}/panel/devices", timeout=10000)
                         self.assert_no_horizontal_page_overflow(page, f"{viewport_name} devices")
+                        page.wait_for_function(
+                            """() => {
+                                const box = document.querySelector("aside")?.getBoundingClientRect();
+                                return Boolean(box && box.left >= window.innerWidth - 2);
+                            }""",
+                            timeout=5000,
+                        )
                         closed_box = sidebar.bounding_box()
                         self.assertIsNotNone(closed_box)
                         self.assertGreaterEqual(
