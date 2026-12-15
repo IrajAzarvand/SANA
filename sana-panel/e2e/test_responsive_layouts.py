@@ -112,7 +112,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                             sidebar_box["x"] + sidebar_box["width"], width + 1,
                             f"{viewport_name}: opened sidebar exceeds viewport width: {sidebar_box}",
                         )
-                        page.get_by_role("link", name="دستگاه‌ها", exact=True).click()
+                        page.get_by_role("link", name="همه دستگاه‌ها", exact=True).click()
                         page.wait_for_url(f"{BASE_URL}/panel/devices", timeout=10000)
                         self.assert_no_horizontal_page_overflow(page, f"{viewport_name} devices")
                         page.wait_for_function(
