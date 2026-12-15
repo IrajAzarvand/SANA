@@ -10,7 +10,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.14.0"
+readonly SCRIPT_VERSION="0.15.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -39,8 +39,7 @@ die() {
 initialize_run_context() {
     [[ "$EUID" -eq 0 ]] || die "This operation requires root. Run with sudo."
 
-    install -d -o root -g root -m 0755 "$CONFIG_ROOT" "$STATE_ROOT" "$LOG_ROOT" /run/lock
-    chmod 0700 "$CONFIG_ROOT" "$STATE_ROOT"
+    install -d -o root -g root -m 0755 "$LOG_ROOT" /run/lock
     chmod 0750 "$LOG_ROOT"
 
     exec 9>"$LOCK_FILE"
@@ -53,6 +52,13 @@ initialize_run_context() {
     chmod 0600 "$log_file"
     exec > >(tee -a "$log_file") 2>&1
     log "Run log: $log_file"
+}
+
+initialize_installation_metadata() {
+    # Call only after the administrator has accepted a real SANA installation
+    # or adoption. Diagnostic, planning, and runtime-bootstrap commands must
+    # never create authoritative installation state.
+    install -d -o root -g root -m 0700 "$CONFIG_ROOT" "$STATE_ROOT"
 
     if [[ ! -e "$CONFIG_FILE" ]]; then
         umask 077
@@ -82,21 +88,25 @@ path, installer_version = sys.argv[1:]
 state = {
     "schema_version": 1,
     "installer_version": installer_version,
-    "installation_status": "initialized",
-    "operation": "bootstrap",
+    "installation_status": "in_progress",
+    "operation": "install",
     "sana_version": None,
     "components": {},
     "completed_stages": [],
-    "current_stage": "bootstrap",
+    "current_stage": "accepted",
     "last_successful_operation": None
 }
 with open(path, "w", encoding="utf-8") as stream:
     json.dump(state, stream, indent=2)
-    stream.write("\n")
+    stream.write("\\n")
 os.chmod(path, 0o600)
 PY
+        python3 -m json.tool "$state_tmp" >/dev/null || {
+            rm -f -- "$state_tmp"
+            die "Initial installation state validation failed."
+        }
         mv -f "$state_tmp" "$STATE_FILE"
-        log "Created initial installer state at $STATE_FILE."
+        log "Created authoritative installation state at $STATE_FILE."
     fi
 }
 
@@ -1258,7 +1268,7 @@ main() {
     fi
 
     case "$1" in
-        --install-python-runtime|--prepare-system|--refresh-package-index|--ensure-package-index)
+        --install-python-runtime|--prepare-system|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime)
             initialize_run_context
             ;;
     esac
