@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.19.5"
+readonly SCRIPT_VERSION="0.19.6"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
