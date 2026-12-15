@@ -78,15 +78,15 @@ apt_candidate() {
 add_package_if_missing() {
     local package="$1"
     local candidate
-    if [[ "$(dpkg-query -W -f='\${db:Status-Status}' "$package" 2>/dev/null || true)" == "installed" ]]; then
-        printf 'PRESENT             %s\\n' "$package"
+    if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == "installed" ]]; then
+        printf 'PRESENT             %s\n' "$package"
         return 0
     fi
     candidate="$(apt_candidate "$package")"
     [[ -n "$candidate" && "$candidate" != "(none)" ]] ||
         die "No APT candidate is available for required package '$package'."
     packages+=("$package")
-    printf 'PLANNED             %s (candidate %s)\\n' "$package" "$candidate"
+    printf 'PLANNED             %s (candidate %s)\n' "$package" "$candidate"
 }
 
 command_exists() {
