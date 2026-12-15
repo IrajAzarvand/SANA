@@ -713,7 +713,8 @@ check_dependencies() {
         warn "The test manifest intentionally has no SANA archive checksum; package integrity is NOT verified and this manifest cannot authorize a package download or installation."
         printf '%s\n' "Pinned Python source checksum is present and validated."
     else
-        printf '%s\n' "SANA archive checksum and pinned Python source checksum are present in the manifest and validated."
+        printf '%s\n' "SANA archive checksum is declared and format-validated; the archive itself has not yet been downloaded or hashed."
+        printf '%s\n' "Pinned Python source checksum is present and format-validated."
     fi
     log "Read-only SANA Release manifest audit completed."
     log "No application package, repository clone, service, configuration, or database was changed."
