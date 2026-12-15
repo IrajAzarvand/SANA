@@ -689,7 +689,11 @@ check_dependencies() {
     printf 'Python source       %s\n' "${fields[4]}"
     printf 'Python SHA-256      %s\n' "${fields[5]}"
     printf 'SANA source package %s\n' "${fields[6]}"
-    printf 'Package SHA-256     %s\n' "${fields[7]}"
+    if [[ "${fields[7]}" == "None" ]]; then
+        printf 'Package SHA-256     NOT PROVIDED (test override only)\n'
+    else
+        printf 'Package SHA-256     %s\n' "${fields[7]}"
+    fi
 
     section "BOOTSTRAP TOOLS"
     local missing=0 tool
@@ -705,7 +709,12 @@ check_dependencies() {
 
     section "RELEASE COMPONENTS"
     printf '%s\n' "SANA source is distributed as a dedicated Release archive; the installer does not clone or download the full repository."
-    printf '%s\n' "The archive checksum and pinned Python source checksum are present and validated."
+    if [[ "${fields[7]}" == "None" ]]; then
+        warn "The test manifest intentionally has no SANA archive checksum; package integrity is NOT verified and this manifest cannot authorize a package download or installation."
+        printf '%s\n' "Pinned Python source checksum is present and validated."
+    else
+        printf '%s\n' "SANA archive checksum and pinned Python source checksum are present in the manifest and validated."
+    fi
     log "Read-only SANA Release manifest audit completed."
     log "No application package, repository clone, service, configuration, or database was changed."
 }
