@@ -31,7 +31,7 @@ jobs:
         run: shellcheck --severity=warning scripts/sana_installer.sh
       - name: Validate command-line smoke checks
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.14.0"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.15.0"
           bash scripts/sana_installer.sh --help >/dev/null
       - name: Validate release manifest
         run: python3 -m json.tool release/manifest.json >/dev/null
@@ -40,7 +40,11 @@ jobs:
       - name: Run APT dependency simulation
         run: bash scripts/sana_installer.sh --plan-dependencies
       - name: Plan isolated Python runtime
-        run: sudo bash scripts/sana_installer.sh --plan-python-runtime
+        run: |
+          sudo bash scripts/sana_installer.sh --plan-python-runtime
+          test ! -e /etc/sana/installer.conf
+          test ! -e /etc/sana/secrets.env
+          test ! -e /var/lib/sana-installer/state.json
       - name: Capture system Python before installation
         id: system-python
         run: echo "version=$(python3 --version)" >> "$GITHUB_OUTPUT"
