@@ -1238,7 +1238,7 @@ plan_system_prerequisites() {
         printf '%s\n' "$simulation_output" | awk '/^Remv / {print "  " $0}'
         die "APT proposes removing installed packages. System preparation is blocked."
     fi
-    if printf '%s\n' "$simulation_output" | grep -Eq '^Inst [^ ]+ \\['; then
+    if printf '%s\n' "$simulation_output" | grep -Eq '^Inst [^ ]+ \['; then
         printf '%s\n' "$simulation_output" | awk '/^Inst [^ ]+ \\[/ {print "  " $0}'
         die "APT proposes upgrading an installed package. System preparation is blocked."
     fi
@@ -1288,7 +1288,7 @@ prepare_system() {
             printf '%s\n' "$simulation_output" | awk '/^Remv / {print "  " $0}'
             die "APT proposes removing installed packages. No installation was attempted."
         fi
-        if printf '%s\n' "$simulation_output" | grep -Eq '^Inst [^ ]+ \\['; then
+        if printf '%s\n' "$simulation_output" | grep -Eq '^Inst [^ ]+ \['; then
             printf '%s\n' "$simulation_output" | awk '/^Inst [^ ]+ \\[/ {print "  " $0}'
             die "APT proposes upgrading an installed package. No installation was attempted."
         fi
