@@ -77,7 +77,9 @@ repository. A manifest URL
 override may be used for controlled development/CI tests; it must remain
 HTTPS and point to this repository's `release/manifest.json` on its raw-content
 host. Such a test override may omit the final package checksum/source commit;
-a published Release asset may not. If no stable Release
+the audit must label that checksum as absent and must not claim package
+integrity verification or authorize package download/installation. A published
+Release asset may not omit either value. If no stable Release
 exists or the manifest is missing/invalid, installation is blocked rather
 than silently falling back to a branch or local checkout.
 
