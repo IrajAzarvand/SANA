@@ -120,7 +120,7 @@ class SharedComponentsAccessibilityE2ETests(unittest.TestCase):
             # using only the keyboard, with the active descendant announced.
             page.goto(f"{BASE_URL}/panel/subscriptions/new", wait_until="domcontentloaded")
             page.get_by_role("button", name="مرحله بعد", exact=True).click()
-            username = page.get_by_label("نام کاربری", exact=False)
+            username = page.get_by_role("combobox", name="نام کاربری*", exact=True)
             username.wait_for(state="visible", timeout=10000)
             # Opening the combobox loads the account-type-scoped user list.
             # Verify the API fixture before asserting the rendered option so
