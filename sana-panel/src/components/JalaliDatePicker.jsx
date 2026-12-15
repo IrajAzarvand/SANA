@@ -383,7 +383,7 @@ export default function JalaliDatePicker({
       {label && (
         <label htmlFor={dateInputId} className="block text-sm text-text-secondary mb-2">
           {label}
-          {required && <span className="text-danger mr-1">*</span>}
+          {required && <span aria-hidden="true" className="text-danger mr-1">*</span>}
         </label>
       )}
 
