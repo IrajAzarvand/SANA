@@ -51,9 +51,9 @@ jobs:
           test ! -e /var/lib/sana-installer/state.json
           test -e /run/lock/sana-installer.lock
           test -d /var/log/sana-installer
-          latest_log="$(find /var/log/sana-installer -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+          latest_log="$(sudo find /var/log/sana-installer -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
           test -n "$latest_log"
-          test "$(stat -c '%a' "$latest_log")" = "600"
+          test "$(sudo stat -c '%a' "$latest_log")" = "600"
       - name: Run APT dependency simulation
         run: sudo bash scripts/sana_installer.sh --plan-dependencies
       - name: Plan isolated Python runtime
