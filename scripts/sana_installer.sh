@@ -1076,7 +1076,7 @@ install_python_runtime() {
     for package in "${build_packages[@]}"; do
         if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" != "installed" ]]; then
             local candidate
-            candidate="$(apt-cache policy "$package" 2>/dev/null | awk '/Candidate:/ {print $2; exit}')"
+            candidate="$(apt_candidate "$package")"
             [[ -n "$candidate" && "$candidate" != "(none)" ]] ||
                 die "No APT candidate for required build package '$package'."
             missing_packages+=("$package")
