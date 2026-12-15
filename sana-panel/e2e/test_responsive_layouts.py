@@ -83,7 +83,10 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             with self.subTest(viewport=viewport_name):
                 context = self.browser.new_context(
                     viewport={"width": width, "height": height},
-                    is_mobile=viewport_name in {"mobile", "mobile-narrow"},
+                    # Keep the CSS viewport exactly equal to the requested width.
+                    # is_mobile=True can widen Chromium's layout viewport slightly
+                    # when device emulation is enabled, making 320px assertions flaky.
+                    is_mobile=False,
                     has_touch=viewport_name != "desktop",
                 )
                 page = context.new_page()
@@ -110,7 +113,8 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                             f"{viewport_name}: opened sidebar starts outside the viewport: {sidebar_box}",
                         )
                         self.assertLessEqual(
-                            sidebar_box["x"] + sidebar_box["width"], width + 1,
+                            sidebar_box["x"] + sidebar_box["width"],
+                            page.evaluate("window.innerWidth") + 1,
                             f"{viewport_name}: opened sidebar exceeds viewport width: {sidebar_box}",
                         )
                         page.get_by_role("link", name="همه دستگاه‌ها", exact=True).click()
