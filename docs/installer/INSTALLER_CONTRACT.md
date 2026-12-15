@@ -74,6 +74,15 @@ The state file is separate from human-readable logs. It records the state
 schema version, installer version, installation/operation status, installed
 SANA and component versions, completed stages, and current stage.
 
+The bootstrap, diagnostic, dependency-planning, and isolated-runtime commands
+must not create `/etc/sana/installer.conf`, `/etc/sana/secrets.env`, or the
+authoritative `/var/lib/sana-installer/state.json`. They may create only the
+run-log directory and process lock needed for a mutating operation. The
+configuration, secrets file, and initial `in_progress` state are created only
+after the administrator accepts a real installation or explicitly approves
+adoption of an existing manual installation. A pre-install bootstrap run
+must therefore remain distinguishable from an incomplete SANA installation.
+
 State updates must be atomic (write a temporary file, validate it, then
 rename). A saved completed stage is never trusted by itself: on a later run,
 the installer performs a bounded health/consistency check before continuing.
@@ -82,7 +91,9 @@ overwrite unknown data.
 
 ## Logging and secrets
 
-Every mutating run receives its own log file. Logs include timestamps,
+Every mutating run, including commands that refresh APT indexes while planning,
+receives the global process lock and its own log file. Read-only diagnostics and
+status queries do not need the mutation lock. Logs include timestamps,
 stage transitions, actions, outcomes, and actionable error context.
 Passwords, tokens, private keys, and secret values must be redacted and must
 never be printed or stored in ordinary logs.
