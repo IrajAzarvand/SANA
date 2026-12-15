@@ -35,6 +35,10 @@ jobs:
           bash scripts/sana_installer.sh --help >/dev/null
       - name: Validate release manifest
         run: python3 -m json.tool release/manifest.json >/dev/null
+      - name: Run read-only dependency audit
+        run: bash scripts/sana_installer.sh --check-dependencies
+      - name: Run APT dependency simulation
+        run: bash scripts/sana_installer.sh --plan-dependencies
       - name: Verify installer command handlers
         run: |
           python3 - <<'PY'
