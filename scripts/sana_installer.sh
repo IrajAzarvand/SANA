@@ -1123,12 +1123,16 @@ install_python_runtime() {
     log "Downloading the official Python source archive."
     log "An interactive terminal will show a live curl progress bar; the archive is SHA-256 verified before extraction."
     if ( : >/dev/tty ) 2>/dev/null; then
-        curl --fail --location --progress-bar --show-error --proto '=https' --tlsv1.2 \
-            --retry 3 --retry-delay 2 --output "$archive" --stderr /dev/tty "$source_url"
+        if ! curl --fail --location --progress-bar --show-error --proto '=https' --tlsv1.2 \
+            --retry 3 --retry-delay 2 --output "$archive" --stderr /dev/tty "$source_url"; then
+            die "Python source download failed. Review curl's terminal message; partial archive retained at $work_dir."
+        fi
     else
         log "No interactive terminal is attached; download progress cannot be drawn, so curl will report errors normally."
-        curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
-            --retry 3 --retry-delay 2 --output "$archive" "$source_url"
+        if ! curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+            --retry 3 --retry-delay 2 --output "$archive" "$source_url"; then
+            die "Python source download failed. Partial archive retained at $work_dir."
+        fi
     fi
     local actual_sha256
     actual_sha256="$(sha256sum "$archive" | awk '{print $1}')"
