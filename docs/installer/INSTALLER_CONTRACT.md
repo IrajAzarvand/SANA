@@ -19,9 +19,9 @@ The currently completed Stage 1 performs these actions automatically:
 2. Creates a private per-run log and records the operation.
 3. Runs read-only host, resource, network, package-manager, firewall,
    service, filesystem, PostgreSQL, and listening-port diagnostics.
-4. Resolves the latest stable GitHub Release and downloads only its
-   `release/manifest.json`; validates the currently required bootstrap
-   metadata without cloning the repository.
+4. Resolves the latest stable GitHub Release through the GitHub API and downloads
+   only its `manifest.json` Release asset; validates the product version, source
+   package name/checksum, and pinned Python metadata without cloning the repository.
 5. Checks APT package-index age and runs `apt-get update` only when the
    indexes are missing or at least 24 hours old.
 
@@ -58,22 +58,26 @@ initial `sana_user` password.
 ## Release metadata
 
 The latest stable GitHub Release is the source of truth for the SANA version
-and its compatible component versions. The release manifest must eventually
-declare all required runtime and service components, including Traccar,
-Python, Node.js, PostgreSQL/PostGIS compatibility, and other dependencies.
-The installer must not infer missing version requirements. A missing,
-invalid, or unsupported manifest blocks installation or upgrade.
+and its compatible component versions. The product manifest declares the
+backend, panel, GPS worker, map, Traccar, Python, Node.js, Java, and
+PostgreSQL/PostGIS compatibility. The installer must not infer missing
+version requirements. A missing, invalid, or unsupported manifest blocks
+installation or upgrade.
 
 Downloads are verified automatically using publisher-provided checksums or
 signatures where available. Invalid or incomplete artifacts are never used.
 
 The installer is distributed as a standalone script. It must not clone the
 Git repository or download the full source tree merely to inspect dependencies.
-It resolves the latest stable GitHub Release, downloads that Release's
-`release/manifest.json`, validates it, and retrieves only the individual
-artifacts or files needed by the active installation stage. A manifest URL
+It resolves the latest stable GitHub Release using the GitHub Releases API,
+downloads that Release's `manifest.json` asset and validates it. The manifest
+contains the exact SANA source archive name and SHA-256; later stages download
+only that archive and other required component artifacts, never the full Git
+repository. A manifest URL
 override may be used for controlled development/CI tests; it must remain
-HTTPS and point to the repository's raw-content host. If no stable Release
+HTTPS and point to this repository's `release/manifest.json` on its raw-content
+host. Such a test override may omit the final package checksum/source commit;
+a published Release asset may not. If no stable Release
 exists or the manifest is missing/invalid, installation is blocked rather
 than silently falling back to a branch or local checkout.
 
