@@ -48,7 +48,7 @@ initialize_run_context() {
 
     local timestamp log_file
     timestamp="$(date -u '+%Y%m%dT%H%M%SZ')"
-    log_file="$LOG_ROOT/installer-$timestamp-$.log"
+    log_file="$LOG_ROOT/installer-$timestamp-$$.log"
     touch "$log_file"
     chmod 0600 "$log_file"
     exec > >(tee -a "$log_file") 2>&1
