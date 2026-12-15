@@ -1,0 +1,160 @@
+"""Responsive browser smoke tests for mobile, tablet, and desktop panel layouts."""
+import os
+import unittest
+
+from playwright.sync_api import sync_playwright
+
+
+BASE_URL = os.environ.get("SANA_E2E_BASE_URL", "http://127.0.0.1:4173").rstrip("/")
+PASSWORD = "E2E-Test-Only-Password-123!"
+
+VIEWPORTS = (
+    ("mobile-narrow", 320, 720),
+    ("mobile", 390, 844),
+    ("tablet", 768, 1024),
+    ("desktop", 1280, 900),
+)
+
+ROUTES = (
+    ("/panel/dashboard", "داشبورد"),
+    ("/panel/devices", "دستگاه‌ها"),
+    ("/panel/vehicles", "خودروها"),
+    ("/panel/reports", "گزارش‌ها"),
+    ("/panel/map", "نقشه"),
+)
+
+
+class ResponsivePanelE2ETests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.playwright = sync_playwright().start()
+        cls.browser = cls.playwright.chromium.launch(headless=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+
+    def login(self, page):
+        page.goto(f"{BASE_URL}/login", wait_until="domcontentloaded")
+        page.get_by_placeholder("نام کاربری خود را وارد کنید").fill("e2e-site-admin")
+        page.get_by_placeholder("رمز عبور خود را وارد کنید").fill(PASSWORD)
+        with page.expect_response(
+            lambda response: response.request.method == "POST"
+            and response.url.endswith("/auth/login/")
+        ) as response_info:
+            page.get_by_role("button", name="ورود", exact=True).click()
+        response = response_info.value
+        self.assertEqual(response.status, 200, response.text())
+        page.wait_for_url(f"{BASE_URL}/panel/dashboard", timeout=15000)
+        page.locator("header").first.wait_for(state="visible", timeout=10000)
+
+    def assert_no_horizontal_page_overflow(self, page, label):
+        measurements = page.evaluate(
+            """() => {
+                const main = document.querySelector("main");
+                return {
+                    viewport: window.innerWidth,
+                    document: document.documentElement.scrollWidth,
+                    body: document.body.scrollWidth,
+                    mainClient: main?.clientWidth ?? 0,
+                    mainScroll: main?.scrollWidth ?? 0,
+                };
+            }"""
+        )
+        self.assertLessEqual(
+            measurements["document"],
+            measurements["viewport"],
+            f"{label}: document overflowed horizontally: {measurements}",
+        )
+        self.assertLessEqual(
+            measurements["body"],
+            measurements["viewport"],
+            f"{label}: body overflowed horizontally: {measurements}",
+        )
+        self.assertLessEqual(
+            measurements["mainScroll"],
+            measurements["mainClient"] + 1,
+            f"{label}: main content overflowed instead of containing wide content: {measurements}",
+        )
+
+    def test_panel_routes_and_navigation_at_mobile_tablet_and_desktop_widths(self):
+        for viewport_name, width, height in VIEWPORTS:
+            with self.subTest(viewport=viewport_name):
+                context = self.browser.new_context(
+                    viewport={"width": width, "height": height},
+                    # Keep the CSS viewport exactly equal to the requested width.
+                    # is_mobile=True can widen Chromium's layout viewport slightly
+                    # when device emulation is enabled, making 320px assertions flaky.
+                    is_mobile=False,
+                    has_touch=viewport_name != "desktop",
+                )
+                page = context.new_page()
+                try:
+                    self.login(page)
+                    self.assert_no_horizontal_page_overflow(page, f"{viewport_name} dashboard")
+
+                    if viewport_name in {"mobile", "mobile-narrow", "tablet"}:
+                        menu_button = page.get_by_role("button", name="باز کردن منو", exact=True)
+                        menu_button.wait_for(state="visible", timeout=5000)
+                        menu_button.click()
+                        sidebar = page.locator("aside").first
+                        page.wait_for_function(
+                            """() => {
+                                const box = document.querySelector("aside")?.getBoundingClientRect();
+                                return Boolean(box && box.left >= 0 && box.right <= window.innerWidth + 1);
+                            }""",
+                            timeout=5000,
+                        )
+                        sidebar_box = sidebar.bounding_box()
+                        self.assertIsNotNone(sidebar_box, "Mobile/tablet sidebar must be rendered.")
+                        self.assertGreaterEqual(
+                            sidebar_box["x"], 0,
+                            f"{viewport_name}: opened sidebar starts outside the viewport: {sidebar_box}",
+                        )
+                        self.assertLessEqual(
+                            sidebar_box["x"] + sidebar_box["width"],
+                            page.evaluate("window.innerWidth") + 1,
+                            f"{viewport_name}: opened sidebar exceeds viewport width: {sidebar_box}",
+                        )
+                        page.get_by_role("link", name="همه دستگاه‌ها", exact=True).click()
+                        page.wait_for_url(f"{BASE_URL}/panel/devices", timeout=10000)
+                        self.assert_no_horizontal_page_overflow(page, f"{viewport_name} devices")
+                        page.wait_for_function(
+                            """() => {
+                                const box = document.querySelector("aside")?.getBoundingClientRect();
+                                return Boolean(box && box.left >= window.innerWidth - 2);
+                            }""",
+                            timeout=5000,
+                        )
+                        closed_box = sidebar.bounding_box()
+                        self.assertIsNotNone(closed_box)
+                        self.assertGreaterEqual(
+                            closed_box["x"], width - 2,
+                            f"{viewport_name}: sidebar did not close after navigation: {closed_box}",
+                        )
+                    else:
+                        page.get_by_role("button", name="باز کردن منو", exact=True).wait_for(
+                            state="hidden", timeout=5000
+                        )
+                        sidebar = page.locator("aside").first
+                        self.assertTrue(sidebar.is_visible())
+
+                    for route, heading in ROUTES:
+                        page.goto(f"{BASE_URL}{route}", wait_until="domcontentloaded")
+                        page.locator("header").first.wait_for(state="visible", timeout=10000)
+                        page.locator("main").first.wait_for(state="visible", timeout=10000)
+                        self.assert_no_horizontal_page_overflow(
+                            page, f"{viewport_name} {route}"
+                        )
+                        self.assertGreater(
+                            page.locator("main").first.bounding_box()["width"],
+                            0,
+                            f"{viewport_name}: main panel has no visible width on {route}",
+                        )
+                finally:
+                    context.close()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
