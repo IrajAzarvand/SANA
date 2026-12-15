@@ -36,6 +36,16 @@ invalid, or unsupported manifest blocks installation or upgrade.
 Downloads are verified automatically using publisher-provided checksums or
 signatures where available. Invalid or incomplete artifacts are never used.
 
+The installer is distributed as a standalone script. It must not clone the
+Git repository or download the full source tree merely to inspect dependencies.
+It resolves the latest stable GitHub Release, downloads that Release's
+`release/manifest.json`, validates it, and retrieves only the individual
+artifacts or files needed by the active installation stage. A manifest URL
+override may be used for controlled development/CI tests; it must remain
+HTTPS and point to the repository's raw-content host. If no stable Release
+exists or the manifest is missing/invalid, installation is blocked rather
+than silently falling back to a branch or local checkout.
+
 ## Reuse of existing components
 
 Installed components that satisfy the selected release manifest and pass
