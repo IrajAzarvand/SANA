@@ -21,7 +21,7 @@ permissions:
 jobs:
   installer-static:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,6 +39,22 @@ jobs:
         run: bash scripts/sana_installer.sh --check-dependencies
       - name: Run APT dependency simulation
         run: bash scripts/sana_installer.sh --plan-dependencies
+      - name: Plan isolated Python runtime
+        run: sudo bash scripts/sana_installer.sh --plan-python-runtime
+      - name: Capture system Python before installation
+        id: system-python
+        run: echo "version=$(python3 --version)" >> "$GITHUB_OUTPUT"
+      - name: Install isolated Python runtime in disposable CI runner
+        run: sudo bash scripts/sana_installer.sh --install-python-runtime
+      - name: Verify isolated runtime and unchanged system Python
+        env:
+          SYSTEM_PYTHON_VERSION: ${{ steps.system-python.outputs.version }}
+        run: |
+          test "$(python3 --version)" = "$SYSTEM_PYTHON_VERSION"
+          test -x /opt/sana/runtimes/python-3.12/bin/python3.12
+          /opt/sana/runtimes/python-3.12/bin/python3.12 -c 'import bz2, ctypes, lzma, readline, sqlite3, ssl, sys, venv; assert sys.version_info[:3] == (3, 12, 16)'
+          test ! -e /opt/sana/venvs/production
+          test -z "$(find /opt/sana/.staging -mindepth 1 -maxdepth 1 -print -quit)"
       - name: Verify installer command handlers
         run: |
           python3 - <<'PY'
