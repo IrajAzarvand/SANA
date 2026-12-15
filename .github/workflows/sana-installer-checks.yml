@@ -41,8 +41,8 @@ jobs:
           from pathlib import Path
 
           source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
-          expected = r"grep -Eq '^Inst [^ ]+ \\['"
-          invalid = r"grep -Eq '^Inst [^ ]+ \\\\['"
+          expected = r"grep -Eq '^Inst [^ ]+ \['"
+          invalid = r"grep -Eq '^Inst [^ ]+ \\['"
           if source.count(expected) != 5:
               raise SystemExit("Expected five valid APT upgrade-detection patterns")
           if invalid in source:
