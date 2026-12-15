@@ -33,7 +33,7 @@ jobs:
         run: shellcheck --severity=warning scripts/sana_installer.sh
       - name: Validate command-line smoke checks
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.17.0"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.18.0"
           bash scripts/sana_installer.sh --help >/dev/null
       - name: Validate release manifest
         run: python3 -m json.tool release/manifest.json >/dev/null
@@ -57,8 +57,10 @@ jobs:
       - name: Run APT dependency simulation
         run: sudo bash scripts/sana_installer.sh --plan-dependencies
       - name: Plan isolated Python runtime
+        env:
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/release/prepare-v0.0.1-manifest-assets/release/manifest.json
         run: |
-          sudo bash scripts/sana_installer.sh --plan-python-runtime
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --plan-python-runtime
           test ! -e /etc/sana/installer.conf
           test ! -e /etc/sana/secrets.env
           test ! -e /var/lib/sana-installer/state.json
@@ -66,7 +68,9 @@ jobs:
         id: system-python
         run: echo "version=$(python3 --version)" >> "$GITHUB_OUTPUT"
       - name: Install isolated Python runtime in disposable CI runner
-        run: sudo bash scripts/sana_installer.sh --install-python-runtime
+        env:
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/release/prepare-v0.0.1-manifest-assets/release/manifest.json
+        run: sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --install-python-runtime
       - name: Verify isolated runtime and unchanged system Python
         env:
           SYSTEM_PYTHON_VERSION: ${{ steps.system-python.outputs.version }}
