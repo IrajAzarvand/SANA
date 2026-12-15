@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.15.0"
+readonly SCRIPT_VERSION="0.16.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -558,25 +558,96 @@ ensure_package_index_fresh() {
 
 
 check_dependencies() {
-    local repo_root missing=0 manifest tool installed_node installed_npm
-    repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    local manifest_url manifest_tmp release_tag missing=0
+    local python_version python_series python_source python_sha256
 
-    section "PROJECT DEPENDENCY MANIFESTS"
-    for manifest in \
-        "$repo_root/sana-backend/requirements-production.lock" \
-        "$repo_root/sana-panel/package.json" \
-        "$repo_root/sana-panel/package-lock.json" \
-        "$repo_root/sana-gps/requirements.txt"; do
-        if [[ -s "$manifest" ]]; then
-            printf 'PRESENT             %s\n' "${manifest#"$repo_root"/}"
-        else
-            printf 'MISSING/EMPTY       %s\n' "${manifest#"$repo_root"/}"
-            missing=1
+    section "RELEASE DEPENDENCY MANIFEST"
+    if [[ -n "${SANA_INSTALLER_MANIFEST_URL:-}" ]]; then
+        manifest_url="$SANA_INSTALLER_MANIFEST_URL"
+        printf 'Manifest source     explicit URL (test/override)\n'
+    else
+        if ! command_exists curl || ! command_exists python3; then
+            die "curl and python3 are required to read the GitHub Release manifest. No changes were made."
         fi
-    done
+        local release_json
+        if ! release_json="$(curl --connect-timeout 8 --max-time 20 -fsS \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            https://api.github.com/repos/IrajAzarvand/SANA/releases/latest)"; then
+            die "Could not retrieve the latest stable GitHub Release. A published stable Release is required; no local repository checkout is used."
+        fi
+        release_tag="$(printf '%s' "$release_json" | python3 -c '
+import json, sys
+data=json.load(sys.stdin)
+if data.get("draft") or data.get("prerelease"):
+    raise SystemExit("latest endpoint returned a draft/prerelease")
+tag=data.get("tag_name", "")
+if not tag or any(c in tag for c in "/\\\\"):
+    raise SystemExit("invalid release tag")
+print(tag)
+')" || die "GitHub did not return a valid stable Release tag."
+        manifest_url="https://raw.githubusercontent.com/IrajAzarvand/SANA/$release_tag/release/manifest.json"
+        printf 'Stable release tag  %s\n' "$release_tag"
+    fi
 
-    section "BUILD TOOLS"
-    for tool in git python3 node npm curl; do
+    if [[ "$manifest_url" != https://raw.githubusercontent.com/* ]]; then
+        die "Manifest URL must use HTTPS on raw.githubusercontent.com. No changes were made."
+    fi
+    manifest_tmp="$(mktemp)"
+    if ! curl --connect-timeout 8 --max-time 30 --fail --location --silent --show-error \
+        --proto '=https' --tlsv1.2 --output "$manifest_tmp" "$manifest_url"; then
+        rm -f -- "$manifest_tmp"
+        die "Could not download the selected Release manifest. No changes were made."
+    fi
+
+    local metadata
+    if ! metadata="$(python3 - "$manifest_tmp" <<'PY'
+import json, re, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as stream:
+        data=json.load(stream)
+    if data.get("schema_version") != 1:
+        raise ValueError("unsupported schema_version")
+    runtime=data["runtime"]["python"]
+    series=runtime["series"]
+    version=runtime["version"]
+    source=runtime["source"]
+    url=source["url"]
+    digest=source["sha256"]
+    if not re.fullmatch(r"3\\.\\d+", series):
+        raise ValueError("invalid Python series")
+    if not re.fullmatch(re.escape(series) + r"\\.\\d+", version):
+        raise ValueError("Python version does not match declared series")
+    if not url.startswith("https://www.python.org/ftp/python/"):
+        raise ValueError("Python source is not hosted by python.org over HTTPS")
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("invalid Python SHA-256")
+    print(series)
+    print(version)
+    print(url)
+    print(digest)
+except Exception as exc:
+    print(f"Invalid Release manifest: {exc}", file=sys.stderr)
+    sys.exit(1)
+PY
+)"; then
+        rm -f -- "$manifest_tmp"
+        die "Release dependency manifest is invalid or incomplete. No changes were made."
+    fi
+    rm -f -- "$manifest_tmp"
+    mapfile -t metadata_fields <<< "$metadata"
+    (( ${#metadata_fields[@]} == 4 )) || die "Release manifest returned an unexpected Python metadata field count."
+    python_series="${metadata_fields[0]}"
+    python_version="${metadata_fields[1]}"
+    python_source="${metadata_fields[2]}"
+    python_sha256="${metadata_fields[3]}"
+
+    printf 'Python runtime      %s (series %s)\n' "$python_version" "$python_series"
+    printf 'Python source       %s\n' "$python_source"
+    printf 'SHA-256             %s\n' "$python_sha256"
+
+    section "BOOTSTRAP TOOLS"
+    for tool in curl python3; do
         if command_exists "$tool"; then
             printf 'AVAILABLE           %s\n' "$tool"
         else
@@ -585,50 +656,18 @@ check_dependencies() {
         fi
     done
 
-    if command_exists node; then
-        installed_node="$(node --version 2>/dev/null | sed 's/^v//' || true)"
-        if [[ "$installed_node" =~ ^([0-9]+)\.([0-9]+)\. ]]; then
-            local node_major="${BASH_REMATCH[1]}" node_minor="${BASH_REMATCH[2]}"
-            if (( (node_major == 20 && node_minor >= 19) || (node_major == 22 && node_minor >= 12) || node_major > 22 )); then
-                printf 'NODE VERSION        %s (Vite-compatible)\n' "$installed_node"
-            else
-                warn "Installed Node.js $installed_node does not satisfy Vite's engine requirement."
-                missing=1
-            fi
-        else
-            warn "Installed Node.js version could not be evaluated."
-            missing=1
-        fi
-    fi
-
-    if command_exists npm; then
-        installed_npm="$(npm --version 2>/dev/null || true)"
-        if [[ "$installed_npm" =~ ^([0-9]+)\. ]] && (( BASH_REMATCH[1] >= 9 )); then
-            printf 'NPM VERSION         %s (package-lock v3 compatible)\n' "$installed_npm"
-        else
-            warn "Installed npm version is below the required major version 9."
-            missing=1
-        fi
-    fi
-
-    section "SERVER COMPONENTS"
-    for tool in psql nginx; do
-        if command_exists "$tool"; then
-            printf 'AVAILABLE           %s\n' "$tool"
-        else
-            printf 'NOT INSTALLED       %s (planned separately)\n' "$tool"
-        fi
-    done
-    printf '%s\n' "Python 3.12 project runtime is checked separately with --plan-python-runtime."
-    printf '%s\n' "Java/Traccar and PostGIS compatibility are release-specific and are not changed by this check."
+    section "RELEASE-DECLARED COMPONENTS"
+    printf '%s\n' "Python: validated from the downloaded Release manifest."
+    printf '%s\n' "Node.js, npm, PostgreSQL/PostGIS, Java, Traccar, and Nginx are not yet declared in this bootstrap manifest; their compatibility checks remain deferred."
+    printf '%s\n' "No project source tree or Git clone is required for this audit."
 
     if (( missing > 0 )); then
-        warn "Dependency audit found missing or incompatible build requirements. No changes were made."
+        warn "One or more bootstrap tools are missing. No changes were made."
         return 1
     fi
-    log "Read-only dependency audit completed. No packages, services, configuration, or databases were changed."
+    log "Read-only Release manifest and bootstrap dependency audit completed."
+    log "No repository clone, packages, services, configuration, or databases were changed."
 }
-
 
 plan_dependencies() {
     ensure_package_index_fresh
