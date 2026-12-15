@@ -786,6 +786,7 @@ PY
     section "SOURCE-BUILD PREREQUISITES"
     printf '%s\n' "The project interpreter will be built into an isolated /opt/sana runtime prefix."
     printf '%s\n' "The Ubuntu system Python and its default interpreter links will remain untouched."
+    printf '%s\n' "This command does not change PATH; legacy deploy_sana.sh continues to use system python3.12."
     printf '%s\n' "The pinned Python patch release, official source URL, and SHA-256 were loaded and validated from release/manifest.json."
 
     local build_packages=(
@@ -1059,7 +1060,7 @@ PY
     rm -rf -- "$work_dir"
     log "Python $python_version is installed and verified at $runtime_prefix."
     log "Temporary source/build/staging files were removed after successful verification."
-    log "No system Python, production venv, application release, service, firewall, or database was changed."
+    log "No system Python, interpreter symlink, application release, service, firewall, or database was changed."
 }
 
 prepare_system() {
