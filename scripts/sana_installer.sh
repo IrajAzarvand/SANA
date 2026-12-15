@@ -1222,7 +1222,7 @@ prepare_release_python_environment() {
         dependency_plan="$("$venv_dir/bin/python" -m pip install --disable-pip-version-check --dry-run --no-deps -r "$requirements" 2>&1)" ||
             die "Could not verify existing release venv against its lockfile."
         if grep -q '^Would install ' <<< "$dependency_plan"; then
-            printf '%s\\n' "$dependency_plan"
+            printf '%s\n' "$dependency_plan"
             die "Existing release venv does not match its lockfile; it will not be modified automatically."
         fi
         "$venv_dir/bin/python" -m pip check
