@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.19.4"
+readonly SCRIPT_VERSION="0.19.5"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -1247,8 +1247,9 @@ prepare_release_python_environment() {
         return 0
     fi
 
-    local staging_venv="$backend_dir/.venv.staging.$"
-    [[ ! -e "$staging_venv" && ! -L "$staging_venv" ]] || die "Temporary venv path already exists."
+    local staging_venv
+    staging_venv="$(mktemp -d "$backend_dir/.venv.staging.XXXXXX")"
+    chmod 0700 "$staging_venv"
     log "Creating isolated venv for SANA release $release_name using Python $version."
     if ! "$interpreter" -m venv "$staging_venv"; then
         rm -rf -- "$staging_venv"
