@@ -9,10 +9,7 @@
     "release_channel": "stable"
   },
   "platform": {
-    "os": {
-      "family": "ubuntu",
-      "minimum_version": "24.04"
-    },
+    "os": {"family": "ubuntu", "minimum_version": "24.04"},
     "architecture": ["x86_64"]
   },
   "components": {
@@ -25,25 +22,18 @@
     "panel": {
       "version": "0.0.1",
       "framework": "React",
-      "framework_version": "19.2.8",
+      "framework_version": "19.3.0",
       "build_tool": "Vite",
       "build_tool_version": "8.3.8",
-      "node_series": "22",
-      "npm_version": "10.9.9"
+      "node_series": "22"
     },
     "gps_worker": {
       "version": "0.0.1",
       "python_series": "3.12",
       "requirements_file": "sana-gps/requirements.txt"
     },
-    "map": {
-      "version": "0.0.1",
-      "source_directory": "sana-map"
-    },
-    "traccar": {
-      "version": "6.16.0",
-      "source": "https://github.com/traccar/traccar"
-    }
+    "map": {"version": "0.0.1", "source_directory": "sana-map"},
+    "traccar": {"version": "6.16.0", "source": "https://github.com/traccar/traccar"}
   },
   "runtime": {
     "python": {
@@ -57,17 +47,9 @@
       },
       "install_prefix": "/opt/sana/runtimes/python-{series}"
     },
-    "node": {
-      "series": "22",
-      "npm_version": "10.9.9"
-    },
-    "java": {
-      "major": 21
-    },
-    "database": {
-      "postgresql_major": 16,
-      "postgis_series": "3.4"
-    }
+    "node": {"series": "22"},
+    "java": {"major": 21},
+    "database": {"postgresql_major": 16, "postgis_series": "3.4"}
   },
   "release_artifact": {
     "name": "sana-v0.0.1.tar.gz",
