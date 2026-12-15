@@ -959,7 +959,7 @@ plan_python_runtime() {
         if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == "installed" ]]; then
             printf 'PRESENT             %s\n' "$package"
         else
-            candidate="$(apt-cache policy "$package" 2>/dev/null | awk '/Candidate:/ {print $2; exit}')"
+            candidate="$(apt_candidate "$package")"
             [[ -n "$candidate" && "$candidate" != "(none)" ]] ||
                 die "No APT candidate is available for build prerequisite '$package'."
             missing_packages+=("$package")
@@ -1530,10 +1530,15 @@ run_automatic_installer() {
     # source-build prerequisites. It never installs product components.
     prepare_system
 
+    section "STAGE 3 — ISOLATED PYTHON RUNTIME"
+    install_python_runtime
+
     section "AUTOMATIC INSTALLER RESULT"
-    log "Stages 1 and 2 completed successfully."
-    log "No package upgrades/removals, SANA configuration/secrets/state, application release, service activation, firewall changes, or database changes occurred."
-    log "PostgreSQL/PostGIS, Node.js, Java, Traccar, Nginx, and the SANA application remain deferred to later stages."
+    log "Stages 1, 2, and 3 completed successfully."
+    log "The pinned Python runtime is installed under /opt/sana/runtimes; Ubuntu's system Python remains unchanged."
+    log "Release-local backend venvs are created later, after the verified SANA Release archive has been staged."
+    log "No SANA application release, service activation, firewall changes, or database changes occurred."
+    log "PostgreSQL/PostGIS, Node.js, Java, Traccar, Nginx, and SANA application activation remain deferred to later stages."
 }
 
 main() {
