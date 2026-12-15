@@ -148,6 +148,7 @@ jobs:
               "plan_dependencies",
               "plan_python_runtime",
               "install_python_runtime",
+              "prepare_release_python_environment",
               "prepare_system",
               "plan_system_prerequisites",
               "system_prerequisite_packages",
