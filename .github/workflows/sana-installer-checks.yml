@@ -60,6 +60,9 @@ jobs:
           grep -Fq 'Package SHA-256     NOT PROVIDED (test override only)' <<< "$audit_output"
           grep -Fq 'package integrity is NOT verified' <<< "$audit_output"
           ! grep -Fq 'SANA archive checksum is declared and format-validated' <<< "$audit_output"
+      - name: Capture system Python before automatic installation
+        id: system-python
+        run: echo "version=$(python3 --version)" >> "$GITHUB_OUTPUT"
       - name: Exercise automatic Stage 1 and Stage 2 entry point
         env:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
@@ -70,6 +73,8 @@ jobs:
           test ! -e /var/lib/sana-installer/state.json
           test -e /run/lock/sana-installer.lock
           test -d /var/log/sana-installer
+          test -x /opt/sana/runtimes/python-3.12/bin/python3.12
+          test "$(python3 --version)" = "${{ steps.system-python.outputs.version }}"
           latest_log="$(sudo find /var/log/sana-installer -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
           test -n "$latest_log"
           test "$(sudo stat -c '%a' "$latest_log")" = "600"
@@ -99,9 +104,6 @@ jobs:
           test ! -e /etc/sana/installer.conf
           test ! -e /etc/sana/secrets.env
           test ! -e /var/lib/sana-installer/state.json
-      - name: Capture system Python before installation
-        id: system-python
-        run: echo "version=$(python3 --version)" >> "$GITHUB_OUTPUT"
       - name: Install isolated Python runtime in disposable CI runner
         env:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/release/prepare-v0.0.1-manifest-assets/release/manifest.json
