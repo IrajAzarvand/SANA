@@ -242,7 +242,7 @@ export default function UserComboBox({
       {label && (
         <label id={labelId} htmlFor={inputId} className="block text-sm text-text-secondary mb-2">
           {label}
-          {required && <span className="text-danger mr-1">*</span>}
+          {required && <span aria-hidden="true" className="text-danger mr-1">*</span>}
         </label>
       )}
 
@@ -359,7 +359,7 @@ export default function UserComboBox({
                   type="button"
                   role="option"
                   tabIndex={-1}
-                  aria-selected={activeOption ? activeOption.id === u.id : u.id === selectedUserId}
+                  aria-selected={u.id === selectedUserId}
                   data-active={activeOption?.id === u.id ? 'true' : undefined}
                   data-user-combobox-option={u.username}
                   onClick={() => handleSelect(u)}
