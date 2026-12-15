@@ -1217,10 +1217,16 @@ prepare_release_python_environment() {
         local venv_version
         venv_version="$("$venv_dir/bin/python" -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || true)"
         [[ "$venv_version" == "$version" ]] || die "Existing release venv uses Python $venv_version, expected $version; refusing to overwrite it."
-        log "Existing release venv found; reconciling its locked dependencies."
-        "$venv_dir/bin/python" -m pip install --disable-pip-version-check --no-cache-dir -r "$requirements"
+        log "Existing release venv found; verifying it against the release lock without modifying it."
+        local dependency_plan
+        dependency_plan="$("$venv_dir/bin/python" -m pip install --disable-pip-version-check --dry-run --no-deps -r "$requirements" 2>&1)" ||
+            die "Could not verify existing release venv against its lockfile."
+        if grep -q '^Would install ' <<< "$dependency_plan"; then
+            printf '%s\\n' "$dependency_plan"
+            die "Existing release venv does not match its lockfile; it will not be modified automatically."
+        fi
         "$venv_dir/bin/python" -m pip check
-        log "Existing release venv passed Python and dependency verification."
+        log "Existing release venv passed Python, lockfile, and dependency verification without modification."
         return 0
     fi
 
