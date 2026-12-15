@@ -34,7 +34,7 @@ jobs:
       - name: Validate release manifest against pinned project dependencies
         run: |
           python - <<'PY'
-          import json, re
+          import json
           from pathlib import Path
           m = json.loads(Path("release/manifest.json").read_text())
           assert m["schema_version"] == 1
@@ -54,8 +54,8 @@ jobs:
           gps_requirements = Path("sana-gps/requirements.txt").read_text()
           assert "psycopg[binary]" in gps_requirements and "psycopg-pool" in gps_requirements
           lock = json.loads(Path("sana-panel/package-lock.json").read_text())
-          assert lock["packages"]["node_modules/react"]["version"] == "19.2.8"
-          assert lock["packages"]["node_modules/vite"]["version"] == "8.3.8"
+          assert lock["packages"]["node_modules/react"]["version"] == m["components"]["panel"]["framework_version"] == "19.3.0"
+          assert lock["packages"]["node_modules/vite"]["version"] == m["components"]["panel"]["build_tool_version"] == "8.3.8"
           assert m["components"]["panel"]["node_series"] == "22"
           assert m["release_artifact"]["sha256"] is None
           assert m["release_artifact"]["includes"] == ["sana-backend", "sana-gps", "sana-map", "sana-panel"]
