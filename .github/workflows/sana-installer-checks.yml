@@ -5,6 +5,7 @@ on:
     paths:
       - "scripts/sana_installer.sh"
       - "release/manifest.json"
+      - "docs/installer/INSTALLER_CONTRACT.md"
       - ".github/workflows/sana-installer-checks.yml"
   push:
     branches:
@@ -31,7 +32,7 @@ jobs:
         run: shellcheck --severity=warning scripts/sana_installer.sh
       - name: Validate command-line smoke checks
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.16.0"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.17.0"
           bash scripts/sana_installer.sh --help >/dev/null
       - name: Validate release manifest
         run: python3 -m json.tool release/manifest.json >/dev/null
@@ -39,6 +40,19 @@ jobs:
         env:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
         run: bash scripts/sana_installer.sh --check-dependencies
+      - name: Exercise automatic Stage 1 entry point
+        env:
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
+        run: |
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh
+          test ! -e /etc/sana/installer.conf
+          test ! -e /etc/sana/secrets.env
+          test ! -e /var/lib/sana-installer/state.json
+          test -e /run/lock/sana-installer.lock
+          test -d /var/log/sana-installer
+          latest_log="$(find /var/log/sana-installer -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+          test -n "$latest_log"
+          test "$(stat -c '%a' "$latest_log")" = "600"
       - name: Run APT dependency simulation
         run: sudo bash scripts/sana_installer.sh --plan-dependencies
       - name: Plan isolated Python runtime
