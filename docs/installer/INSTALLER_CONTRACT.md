@@ -365,10 +365,24 @@ overwrite unknown data.
 
 The currently implemented automatic bootstrap journals all three implemented
 stages: host diagnostics/Manifest audit, system prerequisites, and the isolated
-Python runtime. Each stage records its start and successful completion; a
-handled failures, unexpected command errors, and INT/TERM interruptions record
-the failed stage and a generic error code without recording secret values. The --status command reports the current stage,
-stage status, last successful operation, completed stages, and last error code.
+Python runtime. Each stage records its start and successful completion; handled
+failures, unexpected command errors, and INT/TERM interruptions record the
+failed stage and a generic error code without recording secret values. The
+`--status` command reports the current stage, stage status, last successful
+operation, completed stages, and last error code.
+
+Long-running Python-runtime operations (APT installation, source download,
+extraction, configure, compilation, and staged installation) run in dedicated
+sessions/process groups. On INT/TERM, the installer sends TERM to the active
+child process group, allows a short grace period, escalates to KILL if needed,
+and waits for the supervised command before journaling the interrupted stage.
+The installer tracks the exact root-owned `mktemp` workspace created for that
+Python build and removes it on handled interruption only after validating its
+path, parent directory, directory type, and ownership. Ordinary command failures
+continue to retain diagnostic workspaces. The final runtime is published only
+by an atomic directory rename after staged installation; a signal after
+publication does not delete the published runtime, which must pass verification
+on the next run before reuse.
 
 On every no-argument rerun, the installer first reconciles the complete
 metadata set, then reports the saved journal and re-evaluates host prerequisites
@@ -431,3 +445,20 @@ Installer implementation is staged on the dedicated installer branch and
 reviewed through its pull request. Do not modify the legacy deploy/reset
 scripts. Do not merge the installer pull request until all planned phases,
 tests, and final review are complete.
+
+
+## Interrupted child-process recovery (bootstrap implementation)
+
+The Python runtime build supervises its long-running external commands in
+separate process groups. A handled INT/TERM stops the active process group and
+waits for it before marking the current stage failed. Only the exact temporary
+workspace created by the current run is eligible for automatic cleanup; the
+installer does not recursively clean arbitrary files under `/opt/sana` and
+retains workspaces after ordinary failures for diagnosis. If the staged runtime
+has already been atomically published, it is retained for diagnosis and is
+reused only after version, standard-library, and pip checks pass on a later run.
+CI injects SIGTERM during an actual CPython compilation, verifies that the
+compiler process group is gone, verifies the interrupted workspace was removed,
+and then retries the installer to completion. This remains bounded recovery
+for the currently implemented bootstrap stages, not full product installation
+or upgrade recovery.
