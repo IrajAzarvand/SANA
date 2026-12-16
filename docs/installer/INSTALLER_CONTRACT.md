@@ -363,6 +363,25 @@ the installer performs a bounded health/consistency check before continuing.
 A mismatch is reported and handled safely; the installer must not silently
 overwrite unknown data.
 
+The currently implemented automatic bootstrap journals all three implemented
+stages: host diagnostics/Manifest audit, system prerequisites, and the isolated
+Python runtime. Each stage records its start and successful completion; a
+handled or unexpected failure records the failed stage and a generic error code
+without recording secret values. The --status command reports the current stage,
+stage status, last successful operation, completed stages, and last error code.
+
+On every no-argument rerun, the installer first reconciles the complete
+metadata set, then reports the saved journal and re-evaluates host prerequisites
+and the selected Release Manifest. The current bootstrap stages are designed
+to be safely repeatable: APT installs only missing approved packages, and the
+Python runtime is reused only after version, executable, standard-library, and
+pip verification. A stage is not skipped merely because State says it was
+completed; the current stage handlers perform their own checks. If a stage
+fails, the next run starts with host diagnostics and then safely re-runs the
+implemented bootstrap stages. This is a bounded recovery strategy for stages
+1–3, not yet a claim of full recovery for PostgreSQL, Node.js, Java, Traccar,
+Nginx, application activation, database migrations, or upgrade rollback.
+
 ## Logging and secrets
 
 Every mutating run, including commands that refresh APT indexes while planning,
