@@ -86,7 +86,8 @@ else:
     def test_decryption_failure_preserves_legacy_and_does_not_publish_final_file(self):
         encrypted = self.root / "secrets.env.cred"
         backup_dir = self.root / "backups"
-        marker = self.root / "decrypt-count"\n        os.environ["SANA_FAKE_FAIL_DECRYPT_MARKER"] = str(marker)
+        marker = self.root / "decrypt-count"
+        os.environ["SANA_FAKE_FAIL_DECRYPT_MARKER"] = str(marker)
         with self.assertRaises(secrets.SecretError):
             secrets.migrate_legacy(self.plain, encrypted, backup_dir, secrets.CREDENTIAL_NAME)
         self.assertTrue(self.plain.is_file())
