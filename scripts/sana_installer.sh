@@ -55,6 +55,18 @@ handle_unexpected_error() {
 }
 trap 'handle_unexpected_error "$LINENO" "$?"' ERR
 
+handle_interruption() {
+    local signal_name="$1" exit_status="$2" failed_stage="$JOURNAL_STAGE"
+    if [[ -n "$failed_stage" ]]; then
+        JOURNAL_STAGE=""
+        record_stage_failure "$failed_stage" || true
+        warn "Stage '$failed_stage' received $signal_name; the interruption was recorded for safe retry."
+    fi
+    exit "$exit_status"
+}
+trap 'handle_interruption INT 130' INT
+trap 'handle_interruption TERM 143' TERM
+
 initialize_run_context() {
     [[ "$EUID" -eq 0 ]] || die "This operation requires root. Run with sudo."
 
