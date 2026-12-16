@@ -478,6 +478,71 @@ jobs:
           sudo grep -Fq 'SANA_SECRETS_SCHEMA_VERSION=1' /etc/sana/secrets.env
           sudo grep -Fq 'DJANGO_SECRET_KEY="legacy-secret-value"' /etc/sana/secrets.env
 
+          # Reconcile older Manifest metadata to the currently selected Release.
+          sudo sed -i \
+            -e 's/^MANIFEST_SCHEMA_VERSION="2"$/MANIFEST_SCHEMA_VERSION="1"/' \
+            -e 's/^MANIFEST_METADATA_REVISION="2"$/MANIFEST_METADATA_REVISION="1"/' \
+            /etc/sana/installer.conf
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("/var/lib/sana-installer/state.json")
+          state = json.loads(path.read_text())
+          state["manifest_schema_version"] = 1
+          state["manifest_metadata_revision"] = 1
+          path.write_text(json.dumps(state) + "\\n")
+          path.chmod(0o600)
+          PY
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo grep -Fq 'MANIFEST_SCHEMA_VERSION="2"' /etc/sana/installer.conf
+          sudo grep -Fq 'MANIFEST_METADATA_REVISION="2"' /etc/sana/installer.conf
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = Path("/etc/sana/installer.conf").read_text()
+          secrets = Path("/etc/sana/secrets.env").read_text()
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert 'POSTGRES_PORT="5433"' in config
+          assert 'DJANGO_SECRET_KEY="legacy-secret-value"' in secrets
+          assert state["manifest_schema_version"] == 2
+          assert state["manifest_metadata_revision"] == 2
+          PY
+
+          # A corrupt state file is recovered from the complete validated snapshot.
+          printf 'CORRUPTED STATE JSON\\n' | sudo tee /var/lib/sana-installer/state.json >/dev/null
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert state["schema_version"] == 2
+          assert state["manifest_schema_version"] == 2
+          assert state["manifest_metadata_revision"] == 2
+          PY
+
+          # Secret sentinels must never be written to installer logs.
+          if sudo grep -R -Fq 'legacy-secret-value' /var/log/sana-installer; then
+            echo "Secret material was found in installer logs" >&2
+            exit 1
+          fi
+
+          # Future Manifest schemas and revisions fail closed without rewriting values.
+          sudo sed -i 's/^MANIFEST_SCHEMA_VERSION="2"$/MANIFEST_SCHEMA_VERSION="999"/' /etc/sana/installer.conf
+          if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation; then
+            echo "Future Manifest schema was unexpectedly accepted" >&2
+            exit 1
+          fi
+          sudo grep -Fq 'MANIFEST_SCHEMA_VERSION="999"' /etc/sana/installer.conf
+          sudo sed -i 's/^MANIFEST_SCHEMA_VERSION="999"$/MANIFEST_SCHEMA_VERSION="2"/' /etc/sana/installer.conf
+
+          sudo sed -i 's/^MANIFEST_METADATA_REVISION="2"$/MANIFEST_METADATA_REVISION="999"/' /etc/sana/installer.conf
+          if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation; then
+            echo "Future Manifest metadata revision was unexpectedly accepted" >&2
+            exit 1
+          fi
+          sudo grep -Fq 'MANIFEST_METADATA_REVISION="999"' /etc/sana/installer.conf
+          sudo sed -i 's/^MANIFEST_METADATA_REVISION="999"$/MANIFEST_METADATA_REVISION="2"/' /etc/sana/installer.conf
+
           # Never roll back a future schema automatically.
           sudo sed -i 's/^CONFIG_SCHEMA_VERSION="1"$/CONFIG_SCHEMA_VERSION="999"/' /etc/sana/installer.conf
           if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation; then
