@@ -252,8 +252,8 @@ manifest. The current development baseline is Traccar 6.16.0.
   interpreters or alter system PATH/symlinks.
 - `/etc/sana/installer.conf`: non-secret installer and installation
   configuration, created and progressively populated by the installer.
-- `/etc/sana/secrets.env`: secrets only, root-owned and mode 0600; never
-  committed to Git or written to logs.
+- `/etc/sana/secrets.env.cred`: encrypted secrets credential, root-owned
+  and mode 0600; plaintext secrets are never persisted here.
 - `/var/lib/sana-installer/state.json`: machine-readable installation state.
 - `/var/log/sana-installer`: per-run logs, with restrictive permissions.
 - `/var/lib/sana`: persistent application data, separate from release code.
@@ -275,6 +275,84 @@ and dependencies. Compatible underlying Python runtimes may be shared.
 PostgreSQL and Traccar retain their own service/data locations; application
 release cleanup must never delete their data.
 
+## Approved encryption baseline (Stage 0)
+
+The installer uses a deliberately simple first protection layer. It must not
+require an administrator to type a decryption passphrase after every reboot.
+
+### Secrets at rest
+
+- The persistent secrets file is
+  `/etc/sana/secrets.env.cred`, encrypted with `systemd-creds` using the
+  host key (`--with-key=host`). It is root-owned, mode 0600, and never
+  committed to Git or written to ordinary logs.
+- Plaintext secrets exist only transiently in a root-only directory under
+  `/run` (normally tmpfs), with mode 0600, while the installer creates,
+  updates, or validates credentials. Temporary plaintext is removed on both
+  success and handled failure.
+- systemd services consume the encrypted file through
+  `LoadCredentialEncrypted=` and read the resulting credential from
+  `$CREDENTIALS_DIRECTORY`. The application must parse the credential as
+  data; it must never `source`/execute it or put secret values in command-line
+  arguments, logs, status output, or world-readable environment files.
+- The host-key approach supports unattended service startup. It is intended
+  to prevent casual reading of the stored file and provide a basic at-rest
+  protection layer; it does not protect secrets from root or a fully
+  compromised running host, and it is not a substitute for full-disk
+  encryption.
+
+### Backup encryption and recovery
+
+- Backups containing configuration, credentials, or database contents are
+  encrypted before being copied to external or off-host storage.
+- Use `age` recipient-based encryption: the server stores only the public
+  recipient key; the corresponding private recovery key is kept off the
+  server in a separate safe location. The private key must never be placed
+  beside encrypted backups or in the installer secrets file.
+- The installer must verify that an encrypted backup can be decrypted and
+  validated before considering the backup complete. If no recovery recipient
+  is configured, off-host export of sensitive backups is blocked; local
+  protected backups may be retained according to the backup policy.
+- Recovery instructions must explain that restoring onto a replacement host
+  requires the off-host age private key and re-encryption of service
+  credentials for that host.
+
+### Transport, disk, and artifact integrity
+
+- Public panel/API traffic uses HTTPS. Traccar's management API and
+  PostgreSQL remain on loopback/private interfaces unless a later approved
+  topology explicitly requires remote access; remote database connections
+  must use TLS.
+- Full-disk LUKS encryption is optional and is not a default installer
+  requirement. It may be enabled by the server administrator separately.
+- SHA-256 checksums and detached signatures, when published, verify artifact
+  integrity/authenticity. They are not confidentiality encryption; the
+  installer must not describe them as such.
+- Release downloads continue to use HTTPS and the strict Manifest validation
+  rules above.
+
+### Safe migration and operational rules
+
+- The installer must detect legacy plaintext `/etc/sana/secrets.env` and
+  must not silently continue using it as the final storage format.
+- Before conversion, it creates and verifies a recoverable encrypted backup.
+  It then encrypts the credentials, verifies a decrypt/parse round trip, and
+  only then atomically switches services to the encrypted credential.
+- If encryption, backup verification, or credential round-trip validation
+  fails, the original file is retained and the installer stops without
+  changing service configuration. Plaintext legacy files are never copied
+  into ordinary persistent migration snapshots or logs.
+- The installer must not claim secure physical erasure of old plaintext
+  blocks on SSDs; after successful conversion it removes the legacy pathname
+  and restricts access to any remaining filesystem-level remnants.
+- Encryption/decryption commands must be supervised, errors must not echo
+  secret contents, and cleanup must run on normal exit, INT, TERM, and failure.
+
+This is the approved target contract. The current bootstrap implementation
+still has a plaintext legacy secrets-file path; the encrypted credential
+format and migration are implementation work and must be completed and tested
+before the installer creates or relies on production secrets.
+
 ## Versioned local metadata and safe migration
 
 The installer-local metadata is versioned independently from the Release
@@ -284,9 +362,10 @@ manifest:
   Manifest schema and metadata revision it was reconciled against. It remains
   a restricted `KEY=value` data file; the installer parses it with a
   non-executing parser and never evaluates or sources it as shell code.
-- `/etc/sana/secrets.env` uses the comment header
-  `# SANA_SECRETS_SCHEMA_VERSION=1`. Secret assignments are parsed as data,
-  never sourced, and their values are never printed in status output or logs.
+- The encrypted `/etc/sana/secrets.env.cred` payload contains the
+  logical secrets schema header `# SANA_SECRETS_SCHEMA_VERSION=1`.
+  Secret assignments are parsed as data after controlled decryption, never
+  sourced, and their values are never printed in status output or logs.
 - `/var/lib/sana-installer/state.json` uses state schema version 2 and records
   the Manifest schema/revision used for the installation.
 
