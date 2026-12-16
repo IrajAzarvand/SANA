@@ -88,7 +88,7 @@ jobs:
           set -Eeuo pipefail
           supervisor_functions="$(sed -n '/^terminate_tracked_child() {/,/^}/p; /^run_tracked_command() {/,/^}/p' scripts/sana_installer.sh)"
           test -n "$supervisor_functions"
-          pid_file="/tmp/sana-supervisor-launch-race.$"
+          pid_file="/tmp/sana-supervisor-launch-race.$BASHPID"
           rm -f "$pid_file"
           set +e
           bash -c '
@@ -98,7 +98,7 @@ jobs:
             die() { printf "%s\\n" "$*" >&2; exit 1; }
             eval "$1"
             trap '\''terminate_tracked_child; exit 143'\'' TERM
-            run_tracked_command bash -c '\''printf "%s %s\\n" "$" "$(ps -o pgid= -p "$" | tr -d " ")" > "$1"; kill -TERM "$PPID"; exec sleep 30'\'' _ "$2"
+            run_tracked_command bash -c '\''printf "%s %s\\n" "$BASHPID" "$(ps -o pgid= -p "$BASHPID" | tr -d " ")" > "$1"; kill -TERM "$PPID"; exec sleep 30'\'' _ "$2"
           ' _ "$supervisor_functions" "$pid_file"
           supervisor_status=$?
           set -e
