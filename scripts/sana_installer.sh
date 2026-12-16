@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.19.9"
+readonly SCRIPT_VERSION="0.20.0"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -56,74 +56,369 @@ initialize_run_context() {
     log "Run log: $log_file"
 }
 
-initialize_installation_metadata() {
-    # Call only after the administrator has accepted a real SANA installation
-    # or adoption. Diagnostic, planning, and runtime-bootstrap commands must
-    # never create authoritative installation state.
-    install -d -o root -g root -m 0700 "$CONFIG_ROOT" "$STATE_ROOT"
+run_metadata_manager() {
+    local action="$1"
+    python3 - "$action" "$CONFIG_ROOT" "$CONFIG_FILE" "$SECRETS_FILE" "$STATE_ROOT" "$STATE_FILE" "$SCRIPT_VERSION" <<'PY'
+import datetime
+import json
+import os
+import re
+import shutil
+import stat
+import sys
+import tempfile
+from pathlib import Path
 
-    if [[ ! -e "$CONFIG_FILE" ]]; then
-        umask 077
-        cat > "$CONFIG_FILE" <<'EOF'
-# SANA installer configuration.
-# Values are populated by the installer as installation decisions are made.
-SANA_DOMAIN=""
-SANA_INSTALL_ROOT="/opt/sana"
-SANA_DB_NAME="sana_db"
-SANA_DB_USER="sana_user"
-EOF
-        chmod 0600 "$CONFIG_FILE"
-        log "Created initial installer configuration at $CONFIG_FILE."
-    fi
+action, config_root_s, config_s, secrets_s, state_root_s, state_s, installer_version = sys.argv[1:]
+config_root, config_path, secrets_path = map(Path, (config_root_s, config_s, secrets_s))
+state_root, state_path = map(Path, (state_root_s, state_s))
+CONFIG_SCHEMA = 1
+SECRETS_SCHEMA = 1
+STATE_SCHEMA = 2
+MANIFEST_SCHEMA = 2
+MANIFEST_REVISION = 2
+FILES = (config_path, secrets_path, state_path)
 
-    if [[ ! -e "$SECRETS_FILE" ]]; then
-        install -o root -g root -m 0600 /dev/null "$SECRETS_FILE"
-        log "Created protected secrets file at $SECRETS_FILE."
-    fi
+def fail(message):
+    raise SystemExit("Metadata validation failed: " + message)
 
-    if [[ ! -e "$STATE_FILE" ]]; then
-        local state_tmp
-        state_tmp="$(mktemp "$STATE_ROOT/.state.XXXXXX")"
-        python3 - "$state_tmp" "$SCRIPT_VERSION" <<'PY'
-import json, os, sys
-path, installer_version = sys.argv[1:]
-state = {
-    "schema_version": 1,
-    "installer_version": installer_version,
-    "installation_status": "in_progress",
-    "operation": "install",
-    "sana_version": None,
-    "components": {},
-    "completed_stages": [],
-    "current_stage": "accepted",
-    "last_successful_operation": None
-}
-with open(path, "w", encoding="utf-8") as stream:
-    json.dump(state, stream, indent=2)
-    stream.write("\n")
-os.chmod(path, 0o600)
-PY
-        python3 -m json.tool "$state_tmp" >/dev/null || {
-            rm -f -- "$state_tmp"
-            die "Initial installation state validation failed."
+def ensure_directory(path, repair):
+    if not path.exists():
+        if action == "initialize":
+            path.mkdir(mode=0o700, parents=True, exist_ok=True)
+            os.chown(path, 0, 0)
+        else:
+            return
+    if path.is_symlink() or not path.is_dir():
+        fail(f"{path} is not a real directory")
+    info = path.stat()
+    if info.st_uid != 0:
+        fail(f"{path} is not owned by root")
+    if stat.S_IMODE(info.st_mode) & 0o077:
+        if repair:
+            os.chmod(path, 0o700)
+        else:
+            fail(f"{path} permissions are too broad; expected 0700")
+
+def secure_file(path, repair):
+    if path.is_symlink() or not path.is_file():
+        fail(f"{path} is not a regular non-symlink file")
+    info = path.stat()
+    if info.st_uid != 0:
+        fail(f"{path} is not owned by root; refusing to take ownership")
+    if stat.S_IMODE(info.st_mode) & 0o077:
+        if repair:
+            os.chmod(path, 0o600)
+        else:
+            fail(f"{path} permissions are too broad; expected 0600")
+
+def decode_value(raw, path, line_no):
+    raw = raw.strip()
+    if not raw:
+        return ""
+    if raw.startswith('"'):
+        try:
+            value = json.loads(raw)
+        except Exception as exc:
+            fail(f"{path}:{line_no} has an invalid quoted value ({exc})")
+        if not isinstance(value, str):
+            fail(f"{path}:{line_no} values must be strings")
+        return value
+    if raw.startswith("'"):
+        if len(raw) < 2 or not raw.endswith("'"):
+            fail(f"{path}:{line_no} has an unterminated single-quoted value")
+        return raw[1:-1]
+    return raw
+
+def parse_kv(path, secrets=False):
+    values = {}
+    schema = None
+    for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("#"):
+            match = re.fullmatch(r"# SANA_SECRETS_SCHEMA_VERSION=([0-9]+)", stripped)
+            if match:
+                if schema is not None:
+                    fail(f"{path} contains duplicate secrets schema headers")
+                schema = int(match.group(1))
+            continue
+        if "=" not in line:
+            fail(f"{path}:{line_no} is not a valid KEY=value entry")
+        key, raw = line.split("=", 1)
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,127}", key):
+            fail(f"{path}:{line_no} contains an invalid key name")
+        if key in values:
+            fail(f"{path}:{line_no} duplicates key {key}")
+        value = decode_value(raw, path, line_no)
+        if len(value) > (8192 if secrets else 4096) or "\x00" in value or "\n" in value or "\r" in value:
+            fail(f"{path}:{line_no} contains an invalid or oversized value")
+        values[key] = value
+    return values, schema
+
+def validate_config(values):
+    for key in ("CONFIG_SCHEMA_VERSION", "MANIFEST_SCHEMA_VERSION", "MANIFEST_METADATA_REVISION"):
+        if key in values and not re.fullmatch(r"[0-9]+", values[key]):
+            fail(f"{key} must be an integer")
+    config_version = int(values.get("CONFIG_SCHEMA_VERSION", "0"))
+    if config_version > CONFIG_SCHEMA:
+        fail(f"unsupported installer.conf schema {config_version}")
+    if config_version < 0:
+        fail("invalid installer.conf schema version")
+    manifest_version = int(values.get("MANIFEST_SCHEMA_VERSION", str(MANIFEST_SCHEMA)))
+    if manifest_version > MANIFEST_SCHEMA:
+        fail(f"installer.conf requires unsupported Manifest schema {manifest_version}")
+    if manifest_version < 1:
+        fail("invalid Manifest schema version in installer.conf")
+    for key in ("SANA_DB_NAME", "SANA_DB_USER"):
+        if key in values and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", values[key]):
+            fail(f"{key} contains unsupported PostgreSQL identifier characters")
+    if "SANA_INSTALL_ROOT" in values:
+        value = values["SANA_INSTALL_ROOT"]
+        if not value.startswith("/") or ".." in Path(value).parts:
+            fail("SANA_INSTALL_ROOT must be an absolute normalized path")
+    if values.get("SANA_DOMAIN"):
+        domain = values["SANA_DOMAIN"]
+        if len(domain) > 253 or not re.fullmatch(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*", domain):
+            fail("SANA_DOMAIN is not a valid hostname")
+    for key in ("POSTGRES_PORT", "BACKEND_PORT", "TRACCAR_PORT", "SSH_PORT", "NGINX_HTTP_PORT", "NGINX_HTTPS_PORT"):
+        if key in values:
+            if not re.fullmatch(r"[0-9]{1,5}", values[key]) or not 1 <= int(values[key]) <= 65535:
+                fail(f"{key} must be a TCP/UDP port between 1 and 65535")
+    values["CONFIG_SCHEMA_VERSION"] = str(CONFIG_SCHEMA)
+    values["MANIFEST_SCHEMA_VERSION"] = str(MANIFEST_SCHEMA)
+    values["MANIFEST_METADATA_REVISION"] = str(MANIFEST_REVISION)
+    return values
+
+def validate_secrets(values, schema):
+    if schema is not None and schema > SECRETS_SCHEMA:
+        fail(f"unsupported secrets.env schema {schema}")
+    if schema is not None and schema < 1:
+        fail("invalid secrets.env schema version")
+    return values, schema != SECRETS_SCHEMA
+
+def validate_state(state):
+    if not isinstance(state, dict):
+        fail("state.json root must be an object")
+    version = state.get("schema_version")
+    if not isinstance(version, int) or isinstance(version, bool) or version < 1:
+        fail("state.json has an invalid schema_version")
+    if version > STATE_SCHEMA:
+        fail(f"unsupported state.json schema {version}")
+    required = {
+        "installer_version": str,
+        "installation_status": str,
+        "operation": str,
+        "components": dict,
+        "completed_stages": list,
+    }
+    for key, expected in required.items():
+        if not isinstance(state.get(key), expected):
+            fail(f"state.json field {key} has an invalid type")
+    if state["installation_status"] not in {"in_progress", "complete", "failed", "maintenance"}:
+        fail("state.json installation_status is unsupported")
+    if state["operation"] not in {"install", "upgrade", "repair", "adopt"}:
+        fail("state.json operation is unsupported")
+    if state.get("sana_version") is not None and not isinstance(state.get("sana_version"), str):
+        fail("state.json sana_version must be a string or null")
+    if any(not isinstance(item, str) or not item for item in state["completed_stages"]):
+        fail("state.json completed_stages must contain non-empty strings")
+    if len(set(state["completed_stages"])) != len(state["completed_stages"]):
+        fail("state.json completed_stages contains duplicates")
+    current = state.get("current_stage")
+    if current is not None and not isinstance(current, str):
+        fail("state.json current_stage must be a string or null")
+    last = state.get("last_successful_operation")
+    if last is not None and not isinstance(last, str):
+        fail("state.json last_successful_operation must be a string or null")
+    if version == 1:
+        state["schema_version"] = STATE_SCHEMA
+        state["manifest_schema_version"] = MANIFEST_SCHEMA
+        state["manifest_metadata_revision"] = MANIFEST_REVISION
+    else:
+        for key in ("manifest_schema_version", "manifest_metadata_revision"):
+            value = state.get(key)
+            if not isinstance(value, int) or isinstance(value, bool):
+                fail(f"state.json field {key} is missing or invalid")
+        if state["manifest_schema_version"] > MANIFEST_SCHEMA:
+            fail("state.json was created for a newer Manifest schema")
+    return state, version != STATE_SCHEMA
+
+def kv_text(values, header=None):
+    lines = []
+    if header:
+        lines.append(header)
+    for key, value in values.items():
+        lines.append(f"{key}={json.dumps(value, ensure_ascii=False)}")
+    return "\n".join(lines) + "\n"
+
+def atomic_write(path, content):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix="." + path.name + ".tmp.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temp_name, 0o600)
+        os.chown(temp_name, 0, 0)
+        os.replace(temp_name, path)
+        dir_fd = os.open(path.parent, os.O_DIRECTORY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    finally:
+        if os.path.exists(temp_name):
+            os.unlink(temp_name)
+
+def backup_files(paths):
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    backups = {}
+    for path in paths:
+        backup = path.with_name(path.name + ".pre-schema-migration-" + stamp)
+        suffix = 0
+        while backup.exists():
+            suffix += 1
+            backup = path.with_name(path.name + f".pre-schema-migration-{stamp}-{suffix}")
+        shutil.copy2(path, backup)
+        os.chmod(backup, 0o600)
+        os.chown(backup, 0, 0)
+        backups[path] = backup
+    return backups
+
+def main():
+    if action not in {"initialize", "reconcile", "status"}:
+        fail("unknown metadata operation")
+    if action == "initialize":
+        ensure_directory(config_root, True)
+        ensure_directory(state_root, True)
+    else:
+        ensure_directory(config_root, action == "reconcile")
+        ensure_directory(state_root, action == "reconcile")
+
+    present = [path.exists() or path.is_symlink() for path in FILES]
+    if action == "initialize" and not any(present):
+        config = {
+            "SANA_DOMAIN": "",
+            "SANA_INSTALL_ROOT": "/opt/sana",
+            "SANA_DB_NAME": "sana_db",
+            "SANA_DB_USER": "sana_user",
+            "CONFIG_SCHEMA_VERSION": str(CONFIG_SCHEMA),
+            "MANIFEST_SCHEMA_VERSION": str(MANIFEST_SCHEMA),
+            "MANIFEST_METADATA_REVISION": str(MANIFEST_REVISION),
         }
-        mv -f "$state_tmp" "$STATE_FILE"
-        log "Created authoritative installation state at $STATE_FILE."
-    fi
+        state = {
+            "schema_version": STATE_SCHEMA,
+            "manifest_schema_version": MANIFEST_SCHEMA,
+            "manifest_metadata_revision": MANIFEST_REVISION,
+            "installer_version": installer_version,
+            "installation_status": "in_progress",
+            "operation": "install",
+            "sana_version": None,
+            "components": {},
+            "completed_stages": [],
+            "current_stage": "accepted",
+            "last_successful_operation": None,
+        }
+        atomic_write(config_path, kv_text(config, "# SANA installer configuration; do not source this file as shell."))
+        atomic_write(secrets_path, kv_text({}, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}"))
+        atomic_write(state_path, json.dumps(state, indent=2) + "\n")
+        print("Created versioned installer.conf, protected secrets.env, and state.json.")
+        return
+    if not any(present):
+        print("Installer metadata is not initialized; no files were created.")
+        return
+    if not all(present):
+        missing = [str(path) for path, exists in zip(FILES, present) if not exists]
+        fail("metadata set is incomplete; missing " + ", ".join(missing) + ". Refusing to recreate files automatically.")
+
+    repair_permissions = action == "reconcile"
+    for path in FILES:
+        secure_file(path, repair_permissions)
+
+    config, _ = parse_kv(config_path)
+    config_before = dict(config)
+    config = validate_config(config)
+
+    secrets, secrets_version = parse_kv(secrets_path, secrets=True)
+    secrets, secrets_changed = validate_secrets(secrets, secrets_version)
+
+    try:
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        fail(f"state.json is not valid JSON ({exc})")
+    state, state_changed = validate_state(state)
+    state["manifest_schema_version"] = MANIFEST_SCHEMA
+    state["manifest_metadata_revision"] = MANIFEST_REVISION
+
+    config_changed = config != config_before
+    if action == "status":
+        print("Metadata            valid")
+        print(f"Config schema       {config.get('CONFIG_SCHEMA_VERSION')}")
+        print(f"Secrets schema      {secrets_version or 'legacy (migration required)'}")
+        print(f"State schema        {state.get('schema_version')}")
+        print(f"Manifest schema     {config.get('MANIFEST_SCHEMA_VERSION')}")
+        print(f"State status        {state.get('installation_status')}")
+        print(f"Current stage       {state.get('current_stage')}")
+        return
+
+    if config_changed or secrets_changed or state_changed:
+        changed = []
+        if config_changed:
+            changed.append(config_path)
+        if secrets_changed:
+            changed.append(secrets_path)
+        if state_changed or state.get("manifest_metadata_revision") != MANIFEST_REVISION:
+            changed.append(state_path)
+        backups = backup_files(FILES)
+        staged = {}
+        try:
+            if config_changed:
+                staged[config_path] = kv_text(config, "# SANA installer configuration; do not source this file as shell.")
+            if secrets_changed:
+                staged[secrets_path] = kv_text(secrets, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}")
+            if state_changed or state.get("manifest_metadata_revision") != MANIFEST_REVISION:
+                staged[state_path] = json.dumps(state, indent=2) + "\n"
+            for path, content in staged.items():
+                atomic_write(path, content)
+        except Exception:
+            for path, backup in backups.items():
+                shutil.copy2(backup, path)
+                os.chmod(path, 0o600)
+                os.chown(path, 0, 0)
+            raise
+        print("Migrated metadata with protected backups:")
+        for path in backups.values():
+            print(f"  {path}")
+    else:
+        print("Existing metadata validated; no migration was needed.")
+    print("Configuration values and secret values were not displayed.")
+
+try:
+    main()
+except SystemExit:
+    raise
+except Exception as exc:
+    fail(str(exc))
+PY
+}
+
+initialize_installation_metadata() {
+    # This is called only after an administrator accepts installation/adoption.
+    run_metadata_manager initialize
 }
 
 show_installer_status() {
     printf 'Configuration      %s\n' "$([[ -f "$CONFIG_FILE" ]] && printf 'present' || printf 'not initialized')"
     printf 'Secrets             %s\n' "$([[ -f "$SECRETS_FILE" ]] && printf 'present' || printf 'not initialized')"
     printf 'State               %s\n' "$([[ -f "$STATE_FILE" ]] && printf 'present' || printf 'not initialized')"
-    if [[ -f "$STATE_FILE" ]]; then
-        python3 - "$STATE_FILE" <<'PY'
-import json, sys
-with open(sys.argv[1], encoding="utf-8") as stream:
-    state = json.load(stream)
-for key in ("installation_status", "operation", "sana_version", "current_stage", "completed_stages"):
-    print(f"{key:20} {state.get(key)}")
-PY
+    if [[ -e "$CONFIG_FILE" || -e "$SECRETS_FILE" || -e "$STATE_FILE" ]]; then
+        [[ "$EUID" -eq 0 ]] || die "Run --status with sudo to inspect protected installer metadata."
+        run_metadata_manager status
+    else
+        log "Installer metadata is not initialized."
     fi
 }
 
@@ -1681,6 +1976,7 @@ run_automatic_installer() {
     # package-manager preparation.
     run_read_only_check
     check_dependencies
+    run_metadata_manager reconcile
     ensure_package_index_fresh
 
     section "STAGE 1 RESULT"
