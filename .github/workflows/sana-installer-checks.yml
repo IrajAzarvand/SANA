@@ -34,7 +34,7 @@ jobs:
       - name: Validate command-line smoke checks
         # The metadata manager is embedded in the installer and must never source local files.
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.9"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.10"
           bash scripts/sana_installer.sh --help >/dev/null
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
@@ -42,7 +42,7 @@ jobs:
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
       - name: Validate versioned metadata manager contract
         run: |
-          grep -Fq 'readonly SCRIPT_VERSION="0.20.9"' scripts/sana_installer.sh
+          grep -Fq 'readonly SCRIPT_VERSION="0.20.10"' scripts/sana_installer.sh
           grep -Fq 'CONFIG_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'SECRETS_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'STATE_SCHEMA = 2' scripts/sana_installer.sh
@@ -70,6 +70,23 @@ jobs:
           grep -Fq '${SANA_CHILD_PID:-}' scripts/sana_installer.sh
           grep -Fq "terminate_tracked_child" scripts/sana_installer.sh
           grep -Fq "cleanup_interrupted_workspace" scripts/sana_installer.sh
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          def function_body(name):
+              return source.split(f"{name}() {{", 1)[1].split("\\n}", 1)[0]
+
+          refresh = function_body("run_package_index_refresh")
+          prepare = function_body("prepare_system")
+          assert "run_tracked_command apt-get update" in refresh
+          assert "run_tracked_command sudo apt-get update" in refresh
+          assert "run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get install" in prepare
+          assert "        apt-get update" not in refresh
+          assert "        sudo apt-get update" not in refresh
+          assert "        DEBIAN_FRONTEND=noninteractive apt-get install" not in prepare
+          print("All mutating APT operations use the supervised child-process runner.")
+          PY
           grep -Fq 'Stage status        ' scripts/sana_installer.sh
           grep -Fq 'Completed stages    ' scripts/sana_installer.sh
           grep -Fq 'complete_stage "system-prerequisites"' scripts/sana_installer.sh
@@ -193,7 +210,7 @@ jobs:
               "schema_version": 2,
               "manifest_schema_version": 2,
               "manifest_metadata_revision": 2,
-              "installer_version": "0.20.9",
+              "installer_version": "0.20.10",
               "installation_status": "in_progress",
               "operation": "install",
               "sana_version": None,
