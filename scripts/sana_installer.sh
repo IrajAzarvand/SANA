@@ -94,7 +94,10 @@ cleanup_interrupted_workspace() {
           -d "$path" && ! -L "$path" &&
           "$(dirname -- "$path")" == "/opt/sana/.staging" &&
           "$(stat -c '%u' -- "$path" 2>/dev/null || printf 'unknown')" == "0" ]]; then
-        rm -rf --one-file-system -- "$path"
+        if ! rm -rf --one-file-system -- "$path"; then
+            warn "Failed to remove the interrupted Python workspace; it was retained at $path."
+            return 1
+        fi
         log "Removed the incomplete Python build workspace created by this interrupted run."
     else
         warn "Could not safely identify the interrupted build workspace; it was retained at $path."
@@ -106,7 +109,7 @@ handle_interruption() {
     local signal_name="$1" exit_status="$2" failed_stage="$JOURNAL_STAGE"
     trap - INT TERM
     terminate_tracked_child
-    cleanup_interrupted_workspace
+    cleanup_interrupted_workspace || true
     if [[ -n "$failed_stage" ]]; then
         JOURNAL_STAGE=""
         record_stage_failure "$failed_stage" || true
