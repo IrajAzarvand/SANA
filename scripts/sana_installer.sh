@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.9"
+readonly SCRIPT_VERSION="0.20.10"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -1387,9 +1387,9 @@ run_package_index_refresh() {
 
     log "Starting automatic APT package-index refresh. No package installation or upgrade will be run."
     if [[ "$EUID" -eq 0 ]]; then
-        apt-get update
+        run_tracked_command apt-get update
     else
-        sudo apt-get update
+        run_tracked_command sudo apt-get update
     fi
 
     log "APT package-index refresh command completed successfully."
@@ -2431,7 +2431,7 @@ prepare_system() {
 
         check_apt_locks_free
         log "Installing missing prerequisites only; package upgrades and removals are disabled."
-        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "${missing_packages[@]}"
+        run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "${missing_packages[@]}"
     else
         log "All approved system prerequisites are already installed; no APT installation is needed."
     fi
