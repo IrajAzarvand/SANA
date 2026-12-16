@@ -372,6 +372,97 @@ jobs:
           test "$(sudo stat -c '%a' /etc/sana/installer.conf)" = "600"
           test "$(sudo stat -c '%a' /etc/sana/secrets.env)" = "600"
           test "$(sudo stat -c '%a' /var/lib/sana-installer/state.json)" = "600"
+
+          # Exercise a real legacy migration: no config schema, no secrets header,
+          # and state schema 1. Custom values and secret material must survive.
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config_values = {
+              "SANA_DOMAIN": "legacy.example.test",
+              "SANA_INSTALL_ROOT": "/opt/sana",
+              "SANA_DB_NAME": "legacy_sana",
+              "SANA_DB_USER": "legacy_role",
+              "POSTGRES_PORT": "5433",
+              "BACKEND_PORT": "8011",
+              "TRACCAR_PORT": "8083",
+              "SSH_PORT": "2222",
+              "NGINX_HTTP_PORT": "8080",
+              "NGINX_HTTPS_PORT": "8443",
+          }
+          config = "# Legacy SANA installer configuration\n" + "".join(
+              f"{key}={json.dumps(value)}\n" for key, value in config_values.items()
+          )
+          Path("/etc/sana/installer.conf").write_text(config)
+          Path("/etc/sana/secrets.env").write_text('DJANGO_SECRET_KEY="legacy-secret-value"\n')
+          state = {
+              "schema_version": 1,
+              "installer_version": "0.19.9",
+              "installation_status": "in_progress",
+              "operation": "adopt",
+              "sana_version": None,
+              "components": {},
+              "completed_stages": [],
+              "current_stage": "accepted",
+              "last_successful_operation": None,
+          }
+          Path("/var/lib/sana-installer/state.json").write_text(json.dumps(state) + "\n")
+          for path in (
+              Path("/etc/sana/installer.conf"),
+              Path("/etc/sana/secrets.env"),
+              Path("/var/lib/sana-installer/state.json"),
+          ):
+              path.chmod(0o600)
+          PY
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = dict(line.split("=", 1) for line in Path("/etc/sana/installer.conf").read_text().splitlines() if "=" in line and not line.startswith("#"))
+          secrets = Path("/etc/sana/secrets.env").read_text()
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert json.loads(config["POSTGRES_PORT"]) == "5433"
+          assert json.loads(config["BACKEND_PORT"]) == "8011"
+          assert json.loads(config["SANA_DB_NAME"]) == "legacy_sana"
+          assert "SANA_SECRETS_SCHEMA_VERSION=1" in secrets
+          assert 'DJANGO_SECRET_KEY="legacy-secret-value"' in secrets
+          assert state["schema_version"] == 2
+          assert state["manifest_schema_version"] == 2
+          assert state["manifest_metadata_revision"] == 2
+          PY
+          sudo python3 - <<'PY'
+          from pathlib import Path
+          config_backups = list(Path("/etc/sana").glob("installer.conf.pre-schema-migration-*"))
+          secret_backups = list(Path("/etc/sana").glob("secrets.env.pre-schema-migration-*"))
+          state_backups = list(Path("/var/lib/sana-installer").glob("state.json.pre-schema-migration-*"))
+          assert config_backups and secret_backups and state_backups
+          config_suffixes = {p.name.split(".pre-schema-migration-", 1)[1] for p in config_backups}
+          secret_suffixes = {p.name.split(".pre-schema-migration-", 1)[1] for p in secret_backups}
+          state_suffixes = {p.name.split(".pre-schema-migration-", 1)[1] for p in state_backups}
+          assert config_suffixes & secret_suffixes & state_suffixes
+          PY
+
+          # A corrupt file is restored only from a complete, validated snapshot.
+          printf 'CORRUPTED CONFIG\n' | sudo tee /etc/sana/installer.conf >/dev/null
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo grep -Fq 'CONFIG_SCHEMA_VERSION="1"' /etc/sana/installer.conf
+          sudo grep -Fq 'POSTGRES_PORT="5433"' /etc/sana/installer.conf
+
+          # A missing member of the metadata set is recovered from the same
+          # validated snapshot, then revalidated/migrated before use.
+          sudo rm /etc/sana/secrets.env
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo grep -Fq 'SANA_SECRETS_SCHEMA_VERSION=1' /etc/sana/secrets.env
+          sudo grep -Fq 'DJANGO_SECRET_KEY="legacy-secret-value"' /etc/sana/secrets.env
+
+          # Never roll back a future schema automatically.
+          sudo sed -i 's/^CONFIG_SCHEMA_VERSION="1"$/CONFIG_SCHEMA_VERSION="999"/' /etc/sana/installer.conf
+          if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation; then
+            echo "Future metadata schema was unexpectedly rolled back" >&2
+            exit 1
+          fi
+          sudo grep -Fq 'CONFIG_SCHEMA_VERSION="999"' /etc/sana/installer.conf
+
           sudo rm -rf /etc/sana /var/lib/sana-installer
           sudo rm -f /opt/traccar/tracker-server.jar
           if [[ "$traccar_dir_preexisting" == "0" ]]; then
