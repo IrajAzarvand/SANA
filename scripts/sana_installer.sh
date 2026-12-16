@@ -799,7 +799,11 @@ def main():
         fail("unknown metadata operation")
     if init_mode not in {"install", "adopt"}:
         fail("unknown metadata initialization mode")
-    migrate_legacy_secrets()
+    if action == "status" and (legacy_secrets_path.exists() or legacy_secrets_path.is_symlink()):
+        print("Legacy plaintext secrets detected; status is read-only and no migration was attempted.")
+        return
+    if action in {"reconcile", "initialize"}:
+        migrate_legacy_secrets()
     present = [path.exists() or path.is_symlink() for path in FILES]
     if action == "reconcile" and any(present):
         if current_metadata_needs_recovery(present):
