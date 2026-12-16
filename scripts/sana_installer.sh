@@ -44,6 +44,17 @@ die() {
     exit 1
 }
 
+handle_unexpected_error() {
+    local line="$1" status="$2" failed_stage="$JOURNAL_STAGE"
+    if [[ -n "$failed_stage" ]]; then
+        JOURNAL_STAGE=""
+        record_stage_failure "$failed_stage" || true
+        warn "Stage '$failed_stage' was interrupted by an unexpected command failure (line $line, exit $status); the failure was recorded for safe retry."
+    fi
+    return "$status"
+}
+trap 'handle_unexpected_error "$LINENO" "$?"' ERR
+
 initialize_run_context() {
     [[ "$EUID" -eq 0 ]] || die "This operation requires root. Run with sudo."
 
