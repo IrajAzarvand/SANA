@@ -457,7 +457,7 @@ schema version, installer version, installation/operation status, installed
 SANA and component versions, completed stages, and current stage.
 
 The bootstrap, diagnostic, dependency-planning, and isolated-runtime commands
-must not create `/etc/sana/installer.conf`, `/etc/sana/secrets.env`, or the
+must not create `/etc/sana/installer.conf`, `/etc/sana/secrets.env.cred`, or the
 authoritative `/var/lib/sana-installer/state.json`. They may create only the
 run-log directory and process lock needed for a mutating operation. The
 configuration, secrets file, and initial `in_progress` state are created only
