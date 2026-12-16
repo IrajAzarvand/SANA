@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.11"
+readonly SCRIPT_VERSION="0.20.12"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -105,15 +105,17 @@ run_tracked_command() {
 cleanup_interrupted_workspace() {
     local path="${ACTIVE_WORK_DIR:-}"
     [[ -n "$path" ]] || return 0
-    if [[ "$path" == /opt/sana/.staging/python-*.???????? &&
+    if [[ ( "$path" == /opt/sana/.staging/python-*.???????? ||
+            "$path" == /run/sana-installer-encryption.???????? ) &&
           -d "$path" && ! -L "$path" &&
-          "$(dirname -- "$path")" == "/opt/sana/.staging" &&
+          ( "$(dirname -- "$path")" == "/opt/sana/.staging" ||
+            "$(dirname -- "$path")" == "/run" ) &&
           "$(stat -c '%u' -- "$path" 2>/dev/null || printf 'unknown')" == "0" ]]; then
         if ! rm -rf --one-file-system -- "$path"; then
             warn "Failed to remove the interrupted Python workspace; it was retained at $path."
             return 1
         fi
-        log "Removed the incomplete Python build workspace created by this interrupted run."
+        log "Removed the interrupted installer temporary workspace created by this run."
     else
         warn "Could not safely identify the interrupted build workspace; it was retained at $path."
     fi
@@ -990,6 +992,51 @@ show_installer_status() {
     fi
 }
 
+check_encryption_support() {
+    [[ "$EUID" -eq 0 ]] || die "Encryption capability check requires root. Run with sudo."
+    command_exists systemd-creds || die "systemd-creds is required; no plaintext secrets fallback is permitted."
+
+    local version_output major tmpdir
+    version_output="$(systemd-creds --version 2>&1)" || die "Could not query systemd-creds version."
+    major="$(sed -nE 's/.*systemd ([0-9]+).*/\1/p' <<< "$version_output")"
+    [[ "$major" =~ ^[0-9]+$ ]] && (( major >= 250 )) ||
+        die "systemd-creds version 250 or newer is required for encrypted credentials."
+
+    tmpdir="$(mktemp -d /run/sana-installer-encryption.XXXXXXXX)" ||
+        die "Could not create a private encryption self-test workspace under /run."
+    chmod 0700 "$tmpdir"
+    ACTIVE_WORK_DIR="$tmpdir"
+
+    printf 'SANA installer encryption self-test sentinel\n' > "$tmpdir/plain"
+    chmod 0600 "$tmpdir/plain"
+
+    if ! run_tracked_command systemd-creds --with-key=host --name=sana-installer-selftest encrypt "$tmpdir/plain" "$tmpdir/encrypted"; then
+        rm -rf --one-file-system -- "$tmpdir"
+        ACTIVE_WORK_DIR=""
+        die "systemd-creds could not encrypt a test credential with the host key."
+    fi
+    if ! run_tracked_command systemd-creds --name=sana-installer-selftest decrypt "$tmpdir/encrypted" "$tmpdir/decrypted"; then
+        rm -rf --one-file-system -- "$tmpdir"
+        ACTIVE_WORK_DIR=""
+        die "systemd-creds could not decrypt its test credential with the host key."
+    fi
+    if ! cmp -s "$tmpdir/plain" "$tmpdir/decrypted"; then
+        rm -rf --one-file-system -- "$tmpdir"
+        ACTIVE_WORK_DIR=""
+        die "systemd-creds encryption round-trip verification failed."
+    fi
+    if cmp -s "$tmpdir/plain" "$tmpdir/encrypted"; then
+        rm -rf --one-file-system -- "$tmpdir"
+        ACTIVE_WORK_DIR=""
+        die "systemd-creds output did not differ from plaintext; refusing to accept encryption support."
+    fi
+
+    rm -rf --one-file-system -- "$tmpdir"
+    ACTIVE_WORK_DIR=""
+    log "Encryption capability verified: systemd-creds >= 250, host-key encryption, decryption, and round-trip integrity passed."
+    log "Only a temporary non-secret self-test value was used; no SANA configuration, secrets, services, or databases were changed."
+}
+
 usage() {
     cat <<EOF
 $SCRIPT_NAME v$SCRIPT_VERSION
@@ -998,6 +1045,7 @@ Usage:
   $SCRIPT_NAME                 Run all completed installer phases automatically.
   $SCRIPT_NAME --check
   $SCRIPT_NAME --status
+  $SCRIPT_NAME --check-encryption
   $SCRIPT_NAME --initialize-installation
   $SCRIPT_NAME --adopt-installation
   $SCRIPT_NAME --check-dependencies
@@ -1016,6 +1064,7 @@ Usage:
 Options:
   --check     Run read-only host, resources, network, package and SANA diagnostics.
   --status    Show installer configuration and saved installation state.
+  --check-encryption  Verify encrypted-credential support without creating SANA metadata.
   --initialize-installation
               Explicitly accept a fresh installation and create protected metadata.
   --adopt-installation
@@ -2627,7 +2676,7 @@ main() {
     fi
 
     case "$1" in
-        --install-python-runtime|--prepare-release-venv|--prepare-system|--plan-system-prerequisites|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime)
+        --install-python-runtime|--prepare-release-venv|--prepare-system|--plan-system-prerequisites|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime|--check-encryption)
             initialize_run_context
             ;;
     esac
@@ -2650,6 +2699,10 @@ main() {
             ;;
         --status)
             show_installer_status
+            ;;
+        --check-encryption)
+            initialize_run_context
+            check_encryption_support
             ;;
         --plan-system-update)
             run_system_update_plan
