@@ -216,19 +216,23 @@ jobs:
               pending = list(responses)
               transcript = ""
               deadline = time.monotonic() + 240
+              eof = False
               try:
                   while True:
                       if time.monotonic() > deadline:
                           raise TimeoutError(f"{mode} timed out; transcript tail: {transcript[-3000:]}")
-                      ready, _, _ = select.select([master], [], [], 1)
-                      if ready:
-                          try:
-                              chunk = os.read(master, 4096).decode(errors="replace")
-                          except OSError:
-                              break
-                          if not chunk:
-                              break
-                          transcript += chunk
+                      if not eof:
+                          ready, _, _ = select.select([master], [], [], 1)
+                          if ready:
+                              try:
+                                  chunk = os.read(master, 4096).decode(errors="replace")
+                              except OSError:
+                                  eof = True
+                                  chunk = ""
+                              if not chunk:
+                                  eof = True
+                              else:
+                                  transcript += chunk
                           while pending and pending[0][0] in transcript:
                               marker, answer = pending.pop(0)
                               os.write(master, (answer + "\n").encode())
@@ -311,19 +315,23 @@ jobs:
           pending = list(responses)
           transcript = ""
           deadline = time.monotonic() + 240
+          eof = False
           try:
               while True:
                   if time.monotonic() > deadline:
                       raise TimeoutError("adoption timed out; transcript tail: " + transcript[-3000:])
-                  ready, _, _ = select.select([master], [], [], 1)
-                  if ready:
-                      try:
-                          chunk = os.read(master, 4096).decode(errors="replace")
-                      except OSError:
-                          break
-                      if not chunk:
-                          break
-                      transcript += chunk
+                  if not eof:
+                      ready, _, _ = select.select([master], [], [], 1)
+                      if ready:
+                          try:
+                              chunk = os.read(master, 4096).decode(errors="replace")
+                          except OSError:
+                              eof = True
+                              chunk = ""
+                          if not chunk:
+                              eof = True
+                          else:
+                              transcript += chunk
                       while pending and pending[0][0] in transcript:
                           marker, answer = pending.pop(0)
                           os.write(master, (answer + "\n").encode())
