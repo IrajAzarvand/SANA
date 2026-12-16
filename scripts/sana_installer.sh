@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.5"
+readonly SCRIPT_VERSION="0.20.6"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -668,7 +668,11 @@ def main():
         print(f"Manifest schema     {config.get('MANIFEST_SCHEMA_VERSION')}")
         print(f"State status        {state.get('installation_status')}")
         print(f"Current stage       {state.get('current_stage')}")
-        print(f"Migration required  {'yes' if migration_needed else 'no'}")
+        print(f"Stage status        {state.get('stage_status', 'not recorded')}")
+        print(f"Last successful     {state.get('last_successful_operation') or 'none'}")
+        print(f"Completed stages    {', '.join(state.get('completed_stages', [])) or 'none'}")
+        print(f"Last error code     {state.get('last_error_code') or 'none'}")
+        print(f"Migration required  {'yes' if migration_needed else 'no'}
         return
 
     if config_changed or secrets_changed or state_changed:
@@ -2469,17 +2473,26 @@ run_automatic_installer() {
     section "AUTOMATIC INSTALLER — STAGE 1"
     log "Starting the approved bootstrap and host-diagnostics phase."
 
-    # Diagnostics are read-only. Validate the selected Release before any
-    # package-manager preparation.
+    # Reconcile the complete metadata set before trusting any saved progress.
+    # The stages below are deliberately idempotent: on every invocation we
+    # re-check host reality and safely re-run a stage whose prior completion
+    # cannot be proven from both State and the host.
     run_metadata_manager reconcile
     [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]] ||
         die "Initialize or adopt SANA metadata before running the automatic installer. No installation stages were started."
+    load_installer_configuration
+    section "RECOVERY / RESUME ASSESSMENT"
+    run_metadata_manager status
+    log "The installer will verify actual host state and safely re-run incomplete or unverified bootstrap stages; completed stages are not blindly trusted."
+
+    begin_stage "host-diagnostics"
     check_dependencies
     run_read_only_check
     ensure_package_index_fresh
+    complete_stage "host-diagnostics"
 
     section "STAGE 1 RESULT"
-    log "Stage 1 completed: host diagnostics, Release manifest audit, and package-index preparation passed."
+    log "Stage 1 completed: host diagnostics, Release manifest audit, and package-index preparation passed and were journaled."
 
     # Stage 2 installs only the explicitly approved base tools and Python
     # source-build prerequisites. It never installs product components.
