@@ -1443,8 +1443,8 @@ fetch_release_manifest() {
 
     if [[ -n "${SANA_INSTALLER_MANIFEST_URL:-}" ]]; then
         manifest_url="$SANA_INSTALLER_MANIFEST_URL"
-        [[ "$manifest_url" == https://raw.githubusercontent.com/IrajAzarvand/SANA/*/release/manifest.json ]] ||
-            die "Test manifest override must point to the SANA release/manifest.json on raw.githubusercontent.com."
+        [[ "$manifest_url" =~ ^https://raw\.githubusercontent\.com/IrajAzarvand/SANA/[0-9a-f]{40}/release/manifest\.json$ ]] ||
+            die "Test manifest override must point to a commit-pinned SANA release/manifest.json on raw.githubusercontent.com."
         printf 'Manifest source     explicit test override\n'
     else
         if ! release_json="$(curl --connect-timeout 8 --max-time 20 -fsS \
@@ -1503,17 +1503,52 @@ def require(condition, message):
     if not condition:
         raise ValueError(message)
 
+def reject_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+def reject_nonstandard_constant(value):
+    raise ValueError(f"non-standard JSON constant: {value}")
+
 def valid_https_url(value, host, path=None):
+    if type(value) is not str:
+        return False
     parsed = urlparse(value)
-    return (parsed.scheme == "https" and parsed.hostname == host
-            and (path is None or parsed.path == path))
+    try:
+        port = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme == "https"
+        and parsed.hostname == host
+        and parsed.username is None
+        and parsed.password is None
+        and port is None
+        and (path is None or parsed.path == path)
+        and not parsed.params
+        and not parsed.query
+        and not parsed.fragment
+    )
 
 try:
-    with open(sys.argv[1], encoding="utf-8") as stream:
-        data = json.load(stream)
+    manifest_path = sys.argv[1]
+    require(os.path.getsize(manifest_path) <= 256 * 1024, "manifest exceeds the 256 KiB safety limit")
+    with open(manifest_path, encoding="utf-8") as stream:
+        data = json.load(
+            stream,
+            object_pairs_hook=reject_duplicate_keys,
+            parse_constant=reject_nonstandard_constant,
+        )
 
-    require(data.get("schema_version") == 2, "unsupported schema_version; expected 2")
-    require(data.get("metadata_revision") == 2, "unsupported metadata_revision")
+    require(type(data) is dict, "manifest root must be a JSON object")
+    require(type(data.get("schema_version")) is int and data["schema_version"] == 2,
+            "unsupported schema_version; expected integer 2")
+    require(type(data.get("metadata_revision")) is int and data["metadata_revision"] == 2,
+            "unsupported metadata_revision; expected integer 2")
     product = data["product"]
     tag, version = product["release_tag"], product["version"]
     require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag) and tag == "v" + version,
@@ -1529,7 +1564,10 @@ try:
             "invalid minimum Ubuntu version format")
     require(tuple(map(int, minimum_os_version.split("."))) >= (24, 4),
             "manifest minimum Ubuntu version must be 24.04 or newer")
-    require("x86_64" in platform["architecture"], "x86_64 platform support is missing")
+    require(type(platform["architecture"]) is list
+            and all(type(item) is str for item in platform["architecture"])
+            and "x86_64" in platform["architecture"],
+            "x86_64 platform support is missing or architecture list is invalid")
 
     components = data["components"]
     for name in ("backend", "panel", "gps_worker", "map", "traccar",
@@ -1548,9 +1586,16 @@ try:
     traccar_asset = traccar["linux_x86_64"]
     require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", traccar["version"]),
             "invalid Traccar version")
-    require(valid_https_url(traccar_asset["url"], "github.com")
-            and traccar_asset["url"].endswith("/" + traccar_asset["asset"]),
-            "invalid Traccar release asset URL")
+    expected_traccar_asset = f"traccar-linux-64-{traccar['version']}.zip"
+    require(type(traccar_asset["asset"]) is str
+            and traccar_asset["asset"] == expected_traccar_asset,
+            "unexpected Traccar asset filename")
+    require(valid_https_url(
+                traccar_asset["url"],
+                "github.com",
+                f"/traccar/traccar/releases/download/v{traccar['version']}/{expected_traccar_asset}",
+            ),
+            "invalid or non-canonical Traccar release asset URL")
     require(re.fullmatch(r"[0-9a-f]{64}", traccar_asset["sha256"]),
             "invalid Traccar SHA-256")
 
@@ -1565,10 +1610,19 @@ try:
     require(valid_https_url(url, "www.python.org",
             f"/ftp/python/{py_version}/Python-{py_version}.tar.xz"),
             "Python source is not the expected official Python.org archive")
+    require(source.get("archive") == "tar.xz", "unsupported Python source archive format")
+    require(valid_https_url(
+                source["checksum_source"],
+                "www.python.org",
+                f"/downloads/release/python-{series.replace('.', '')}{py_version.split('.')[-1]}/",
+            ),
+            "Python checksum source is not the expected official Python.org release page")
+    require(python["install_prefix"] == "/opt/sana/runtimes/python-{series}",
+            "Python install prefix must use the managed SANA runtime directory")
     require(re.fullmatch(r"[0-9a-f]{64}", digest), "invalid Python SHA-256")
     require(runtime["node"]["series"] == components["panel"]["node_series"],
             "Node.js runtime and panel series do not match")
-    require(isinstance(runtime["java"]["major"], int) and runtime["java"]["major"] >= 17,
+    require(type(runtime["java"]["major"]) is int and runtime["java"]["major"] >= 17,
             "invalid Java major version")
     database = runtime["database"]
     require(database["postgresql_major"] == components["postgresql"]["major"],
@@ -1604,7 +1658,7 @@ try:
     for name in ("postgresql", "sana_backend", "traccar"):
         service = services[name]
         port = service["default_port"]
-        require(isinstance(port, int) and 1 <= port <= 65535, f"invalid default port: {name}")
+        require(type(port) is int and 1 <= port <= 65535, f"invalid default port: {name}")
         require(service["protocol"] == "tcp" and service["public_exposure"] is False,
                 f"internal service must not be public: {name}")
         require(service["preserve_existing_port"] is True,
@@ -1613,7 +1667,8 @@ try:
             "backend must bind to loopback by default")
     require(services["traccar"]["bind_address"] == "127.0.0.1",
             "Traccar management endpoint must bind to loopback by default")
-    require(services["nginx"]["public_ports"] == [80, 443]
+    require(type(services["nginx"]["public_ports"]) is list
+            and services["nginx"]["public_ports"] == [80, 443]
             and services["nginx"]["public_exposure"] is True,
             "invalid public reverse-proxy ports")
     require(services["ssh"]["never_assume_default_port"] is True
@@ -1625,7 +1680,9 @@ try:
                 "protect_active_ssh_access", "backup_before_changes",
                 "verify_management_access_after_changes", "rollback_on_failed_verification"):
         require(firewall.get(key) is True, f"unsafe or missing firewall policy: {key}")
-    require(set(firewall["deny_public_access_to"]) >=
+    require(type(firewall["deny_public_access_to"]) is list
+            and all(type(item) is str for item in firewall["deny_public_access_to"])
+            and set(firewall["deny_public_access_to"]) >=
             {"postgresql", "sana_backend", "traccar"},
             "internal services are not all protected from public exposure")
     require(firewall["policy"] == "least-privilege", "unsupported firewall policy")
@@ -1655,13 +1712,23 @@ try:
     name, artifact_digest = artifact["name"], artifact["sha256"]
     require(re.fullmatch(r"sana-" + re.escape(tag) + r"\.tar\.gz", name),
             "invalid SANA source package filename")
-    test_override = bool(os.environ.get("SANA_INSTALLER_MANIFEST_URL"))
-    if artifact_digest is None and test_override and product.get("source_commit") == "resolved-from-release-tag":
-        pass
+    override_url = os.environ.get("SANA_INSTALLER_MANIFEST_URL", "")
+    test_override = bool(re.fullmatch(
+        r"https://raw\.githubusercontent\.com/IrajAzarvand/SANA/[0-9a-f]{40}/release/manifest\.json",
+        override_url,
+    ))
+    if artifact_digest is None:
+        require(test_override and product.get("source_commit") == "resolved-from-release-tag",
+                "a missing SANA archive checksum is allowed only for a commit-pinned test manifest")
     else:
-        require(re.fullmatch(r"[0-9a-f]{64}", artifact_digest or ""),
-                "invalid or missing SANA source package SHA-256")
+        require(type(artifact_digest) is str
+                and re.fullmatch(r"[0-9a-f]{64}", artifact_digest),
+                "invalid SANA source package SHA-256")
     require(artifact.get("format") == "tar.gz", "unsupported SANA source package format")
+    require(artifact.get("checksum_file") == "SHA256SUMS",
+            "unexpected SANA checksum filename")
+    require(artifact.get("generated_by") == ".github/workflows/sana-release.yml",
+            "unexpected SANA release artifact builder")
     require(artifact.get("includes") == ["sana-backend", "sana-gps", "sana-map", "sana-panel"],
             "unexpected SANA source package component list")
     source_commit = product.get("source_commit", "")
