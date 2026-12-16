@@ -37,6 +37,7 @@ jobs:
           bash scripts/sana_installer.sh --help >/dev/null
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
+          ! grep -Fq 'An interactive terminal will show a live curl progress bar' scripts/sana_installer.sh
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
       - name: Validate APT upgrade-detection patterns
         run: |
