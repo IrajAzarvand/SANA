@@ -33,7 +33,7 @@ jobs:
         run: shellcheck --severity=warning scripts/sana_installer.sh
       - name: Validate command-line smoke checks
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.19.7"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.19.8"
           bash scripts/sana_installer.sh --help >/dev/null
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
@@ -53,8 +53,28 @@ jobs:
               raise SystemExit("Invalid over-escaped APT upgrade-detection pattern remains")
           print("All APT upgrade-detection patterns are valid.")
           PY
-      - name: Validate release manifest
-        run: python3 -m json.tool release/manifest.json >/dev/null
+      - name: Validate release manifest schema v2
+        run: |
+          python3 -m json.tool release/manifest.json >/dev/null
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          manifest = json.loads(Path("release/manifest.json").read_text(encoding="utf-8"))
+          assert manifest["schema_version"] == 2
+          assert manifest["metadata_revision"] == 2
+          assert manifest["runtime"]["python"]["version"] == "3.12.16"
+          assert manifest["components"]["traccar"]["version"] == "6.16.0"
+          assert manifest["components"]["postgresql"]["major"] == 16
+          assert manifest["components"]["postgis"]["version_series"] == "3.4"
+          assert manifest["services"]["ssh"]["never_assume_default_port"] is True
+          assert manifest["services"]["postgresql"]["public_exposure"] is False
+          assert manifest["services"]["sana_backend"]["public_exposure"] is False
+          assert manifest["services"]["traccar"]["public_exposure"] is False
+          assert manifest["firewall"]["preserve_existing_rules"] is True
+          assert manifest["installation"]["recovery"]["prefer_resume_or_repair_over_reinstall"] is True
+          print("Release manifest schema v2 and safety policies are valid.")
+          PY
       - name: Run read-only dependency audit
         env:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
@@ -102,7 +122,7 @@ jobs:
         run: sudo bash scripts/sana_installer.sh --plan-dependencies
       - name: Plan isolated Python runtime
         env:
-          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/release/prepare-v0.0.1-manifest-assets/release/manifest.json
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/${{ github.sha }}/release/manifest.json
         run: |
           sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --plan-python-runtime
           test ! -e /etc/sana/installer.conf
@@ -110,7 +130,7 @@ jobs:
           test ! -e /var/lib/sana-installer/state.json
       - name: Install isolated Python runtime in disposable CI runner
         env:
-          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/release/prepare-v0.0.1-manifest-assets/release/manifest.json
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/${{ github.sha }}/release/manifest.json
         run: sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --install-python-runtime
       - name: Verify isolated runtime and unchanged system Python
         env:
@@ -123,7 +143,7 @@ jobs:
           test -z "$(find /opt/sana/.staging -mindepth 1 -maxdepth 1 -print -quit)"
       - name: Create and verify isolated per-release Python venvs
         env:
-          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/release/prepare-v0.0.1-manifest-assets/release/manifest.json
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/${{ github.sha }}/release/manifest.json
         run: |
           for release in ci-venv-0.0.1 ci-venv-0.0.2; do
             sudo mkdir -p "/opt/sana/releases/$release/backend"
