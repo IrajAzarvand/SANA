@@ -672,7 +672,7 @@ def main():
         print(f"Last successful     {state.get('last_successful_operation') or 'none'}")
         print(f"Completed stages    {', '.join(state.get('completed_stages', [])) or 'none'}")
         print(f"Last error code     {state.get('last_error_code') or 'none'}")
-        print(f"Migration required  {'yes' if migration_needed else 'no'}
+        print(f"Migration required  {'yes' if migration_needed else 'no'}")
         return
 
     if config_changed or secrets_changed or state_changed:
