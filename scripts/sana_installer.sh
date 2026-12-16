@@ -59,7 +59,8 @@ initialize_run_context() {
 run_metadata_manager() {
     local action="$1"
     local init_mode="${2:-install}"
-    local init_config_json="${3:-{}}"
+    local init_config_json="${3-}"
+    [[ -n "$init_config_json" ]] || init_config_json='{}'
     python3 - "$action" "$CONFIG_ROOT" "$CONFIG_FILE" "$SECRETS_FILE" "$STATE_ROOT" "$STATE_FILE" "$SCRIPT_VERSION" "$init_mode" "$init_config_json" <<'PY'
 import datetime
 import json
