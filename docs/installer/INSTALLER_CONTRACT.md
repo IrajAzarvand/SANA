@@ -296,6 +296,39 @@ accepted. Creation is all-or-nothing; a failed initialization removes any
 partial files it created. `--status` validates and reports schema/status
 information without displaying configuration values or secrets.
 
+## Explicit metadata acceptance commands (current bootstrap implementation)
+
+The versioned metadata manager is exposed through two explicit, root-only
+commands so that its initialization function cannot remain unreachable:
+
+- `sudo bash scripts/sana_installer.sh --initialize-installation` is for a
+  genuinely fresh host. It validates the selected Release manifest, performs
+  read-only host diagnostics, checks for existing SANA/Traccar footprints,
+  and requires the administrator to type `INITIALIZE SANA` in an interactive
+  terminal before creating metadata.
+- `sudo bash scripts/sana_installer.sh --adopt-installation` is for an
+  existing manual SANA/Traccar installation without installer metadata. It
+  requires a detected SANA release/Traccar path or matching service unit,
+  asks the administrator to verify the domain, database/role, PostgreSQL,
+  backend, Traccar, SSH, and Nginx ports, runs read-only diagnostics using
+  those selected values, and requires the exact phrase `ADOPT SANA` before
+  creating metadata. Adoption records `operation=adopt`; it does not install,
+  rewrite, restart, or remove application components.
+- Adoption requires explicit values for every currently supported service
+  port and the database/role identifiers. The installer validates these
+  values and refuses to guess them from manifest defaults.
+- If any metadata file already exists, either command validates/reconciles the
+  complete metadata set and does not initialize or overwrite it. Partial,
+  corrupt, unsafe, or unsupported metadata still stops safely.
+- Both commands require a controlling terminal for acceptance. Non-interactive
+  execution or a mismatched confirmation stops before metadata creation.
+- Metadata creation remains all-or-nothing with root-owned, mode-0600 files.
+  The initial state records either `install` or `adopt`.
+
+These commands currently establish and validate the initial metadata contract.
+They do not yet make the no-argument automatic installer perform a complete
+application installation or replace the later host-reconciliation stages.
+
 ## State and resumability
 
 The state file is separate from human-readable logs. It records the state
