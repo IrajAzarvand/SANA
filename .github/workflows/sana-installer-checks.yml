@@ -180,7 +180,7 @@ jobs:
           # Interrupt the real Python build while make is running.
           # The installer must stop its child process group, clean only this
           # incomplete workspace, and persist a retryable failed stage.
-          sudo bash -c 'echo "$" > /tmp/sana-installer-interrupt.pid; exec env SANA_INSTALLER_MANIFEST_URL="$1" bash "$2"' _ "$SANA_INSTALLER_MANIFEST_URL" "$GITHUB_WORKSPACE/scripts/sana_installer.sh" >/tmp/sana-installer-interrupt.log 2>&1 &
+          sudo bash -c 'echo "${BASHPID}" > /tmp/sana-installer-interrupt.pid; exec env SANA_INSTALLER_MANIFEST_URL="$1" bash "$2"' _ "$SANA_INSTALLER_MANIFEST_URL" "$GITHUB_WORKSPACE/scripts/sana_installer.sh" >/tmp/sana-installer-interrupt.log 2>&1 &
           launcher_pid=$!
           make_pid=""
           for attempt in $(seq 1 240); do
