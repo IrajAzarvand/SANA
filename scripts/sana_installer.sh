@@ -322,9 +322,17 @@ def main():
             "current_stage": "accepted",
             "last_successful_operation": None,
         }
-        atomic_write(config_path, kv_text(config, "# SANA installer configuration; do not source this file as shell."))
-        atomic_write(secrets_path, kv_text({}, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}"))
-        atomic_write(state_path, json.dumps(state, indent=2) + "\n")
+        try:
+            atomic_write(config_path, kv_text(config, "# SANA installer configuration; do not source this file as shell."))
+            atomic_write(secrets_path, kv_text({}, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}"))
+            atomic_write(state_path, json.dumps(state, indent=2) + "\n")
+        except Exception:
+            for path in FILES:
+                try:
+                    path.unlink()
+                except FileNotFoundError:
+                    pass
+            raise
         print("Created versioned installer.conf, protected secrets.env, and state.json.")
         return
     if not any(present):
