@@ -37,8 +37,9 @@ warn() {
 die() {
     printf '[%s] ERROR: %s\n' "$SCRIPT_NAME" "$*" >&2
     if [[ -n "$JOURNAL_STAGE" ]]; then
-        record_stage_failure "$JOURNAL_STAGE" || true
+        local failed_stage="$JOURNAL_STAGE"
         JOURNAL_STAGE=""
+        record_stage_failure "$failed_stage" || true
     fi
     exit 1
 }
@@ -249,6 +250,13 @@ def validate_state(state):
     last = state.get("last_successful_operation")
     if last is not None and not isinstance(last, str):
         fail("state.json last_successful_operation must be a string or null")
+    stage_status = state.get("stage_status")
+    if stage_status is not None and stage_status not in {"running", "completed", "failed"}:
+        fail("state.json stage_status is unsupported")
+    for key in ("stage_started_at", "stage_finished_at", "last_error_code"):
+        value = state.get(key)
+        if value is not None and not isinstance(value, str):
+            fail(f"state.json field {key} must be a string or null")
     if version == 1:
         state["schema_version"] = STATE_SCHEMA
         state["manifest_schema_version"] = MANIFEST_SCHEMA
