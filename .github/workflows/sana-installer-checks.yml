@@ -490,7 +490,7 @@ jobs:
           state = json.loads(path.read_text())
           state["manifest_schema_version"] = 1
           state["manifest_metadata_revision"] = 1
-          path.write_text(json.dumps(state) + "\\n")
+          path.write_text(json.dumps(state) + "\n")
           path.chmod(0o600)
           PY
           sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
@@ -509,7 +509,7 @@ jobs:
           PY
 
           # A corrupt state file is recovered from the complete validated snapshot.
-          printf 'CORRUPTED STATE JSON\\n' | sudo tee /var/lib/sana-installer/state.json >/dev/null
+          printf 'CORRUPTED STATE JSON\n' | sudo tee /var/lib/sana-installer/state.json >/dev/null
           sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
           sudo python3 - <<'PY'
           import json
