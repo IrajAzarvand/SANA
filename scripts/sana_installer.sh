@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.4"
+readonly SCRIPT_VERSION="0.20.5"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -706,14 +706,23 @@ record_stage_state() {
 
 begin_stage() {
     local stage="$1"
-    record_stage_state stage-start "$stage"
-    JOURNAL_STAGE="$stage"
+    if [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]]; then
+        record_stage_state stage-start "$stage"
+        JOURNAL_STAGE="$stage"
+    elif has_installer_metadata; then
+        die "Installer metadata is incomplete; refusing to run an unjournaled installation stage."
+    else
+        warn "No accepted installer metadata exists; this explicitly invoked bootstrap stage will run without persistent stage journaling."
+        JOURNAL_STAGE=""
+    fi
 }
 
 complete_stage() {
     local stage="$1"
-    record_stage_state stage-complete "$stage"
-    JOURNAL_STAGE=""
+    if [[ "$JOURNAL_STAGE" == "$stage" ]]; then
+        record_stage_state stage-complete "$stage"
+        JOURNAL_STAGE=""
+    fi
 }
 
 record_stage_failure() {
@@ -2451,8 +2460,10 @@ run_automatic_installer() {
 
     # Diagnostics are read-only. Validate the selected Release before any
     # package-manager preparation.
-    check_dependencies
     run_metadata_manager reconcile
+    [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]] ||
+        die "Initialize or adopt SANA metadata before running the automatic installer. No installation stages were started."
+    check_dependencies
     run_read_only_check
     ensure_package_index_fresh
 
