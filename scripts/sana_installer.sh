@@ -349,29 +349,28 @@ def main():
         state = json.loads(state_path.read_text(encoding="utf-8"))
     except Exception as exc:
         fail(f"state.json is not valid JSON ({exc})")
+    state_schema_report = state.get("schema_version")
+    state_before = dict(state)
     state, state_changed = validate_state(state)
     state["manifest_schema_version"] = MANIFEST_SCHEMA
     state["manifest_metadata_revision"] = MANIFEST_REVISION
+    state_changed = state_changed or state != state_before
 
     config_changed = config != config_before
+    config_schema_report = config_before.get("CONFIG_SCHEMA_VERSION", "legacy")
     if action == "status":
+        migration_needed = config_changed or secrets_changed or state_changed
         print("Metadata            valid")
-        print(f"Config schema       {config.get('CONFIG_SCHEMA_VERSION')}")
-        print(f"Secrets schema      {secrets_version or 'legacy (migration required)'}")
-        print(f"State schema        {state.get('schema_version')}")
+        print(f"Config schema       {config_schema_report}")
+        print(f"Secrets schema      {secrets_version or 'legacy'}")
+        print(f"State schema        {state_schema_report}")
         print(f"Manifest schema     {config.get('MANIFEST_SCHEMA_VERSION')}")
         print(f"State status        {state.get('installation_status')}")
         print(f"Current stage       {state.get('current_stage')}")
+        print(f"Migration required  {'yes' if migration_needed else 'no'}")
         return
 
     if config_changed or secrets_changed or state_changed:
-        changed = []
-        if config_changed:
-            changed.append(config_path)
-        if secrets_changed:
-            changed.append(secrets_path)
-        if state_changed or state.get("manifest_metadata_revision") != MANIFEST_REVISION:
-            changed.append(state_path)
         backups = backup_files(FILES)
         staged = {}
         try:
@@ -379,7 +378,7 @@ def main():
                 staged[config_path] = kv_text(config, "# SANA installer configuration; do not source this file as shell.")
             if secrets_changed:
                 staged[secrets_path] = kv_text(secrets, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}")
-            if state_changed or state.get("manifest_metadata_revision") != MANIFEST_REVISION:
+            if state_changed:
                 staged[state_path] = json.dumps(state, indent=2) + "\n"
             for path, content in staged.items():
                 atomic_write(path, content)
