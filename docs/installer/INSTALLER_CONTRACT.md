@@ -271,17 +271,25 @@ Restrictive file permissions may be tightened only for root-owned regular
 files with a single hard link. Existing directory permissions are never
 changed automatically because /etc/sana may also contain files consumed by
 running services; group/other-writable metadata directories are rejected for
-manual review. Symlinks, non-root ownership, corrupt data, unsupported future
-schemas, or incomplete metadata sets stop the run without replacing files.
+manual review. Symlinks, non-root ownership, hard links, and unsupported future
+schemas are never overwritten or rolled back automatically.
 
 Legacy metadata without schema markers is migrated in place only after all
-three files validate. Existing values and secret contents are preserved.
-Before migration, protected same-directory backups are created with root-only
-permissions; writes use staged temporary files and atomic replacement. If a
-migration write fails, the original files are restored from those backups.
-The installer does not silently recreate a missing secrets or state file,
-because doing so could conceal lost credentials or interrupted installation
-history. Such partial metadata requires diagnosis rather than guessing.
+three files validate. This includes legacy config without a config schema,
+secrets without a schema header, and state schema 1. Existing values and secret
+contents are preserved. Before migration, a complete three-file snapshot is
+created with one shared timestamp and root-only permissions; writes use staged
+temporary files and atomic replacement. If a migration write fails, the
+original files are restored from that snapshot.
+
+During reconciliation, a missing or structurally corrupt metadata member may
+be recovered only from a complete, matching, protected backup snapshot created
+by the installer. The entire snapshot is validated before any live file is
+replaced, then the restored set is validated and migrated normally. The newest
+valid complete snapshot is preferred; incomplete, unsafe, or invalid snapshots
+are skipped. If no valid snapshot exists, the installer stops without
+recreating files or guessing secret values. A detected future schema always
+causes a safe stop and is never silently downgraded.
 
 Validated non-secret settings are loaded as data, not evaluated. The bootstrap
 diagnostics use the configured PostgreSQL database and role names rather than
@@ -317,9 +325,10 @@ commands so that its initialization function cannot remain unreachable:
 - Adoption requires explicit values for every currently supported service
   port and the database/role identifiers. The installer validates these
   values and refuses to guess them from manifest defaults.
-- If any metadata file already exists, either command validates/reconciles the
-  complete metadata set and does not initialize or overwrite it. Partial,
-  corrupt, unsafe, or unsupported metadata still stops safely.
+- If any metadata file already exists, either command reconciles rather
+  than reinitializing it. A missing or corrupt member is restored only from a
+  complete, validated installer backup snapshot; unsafe paths and unsupported
+  future schemas still stop safely.
 - Both commands require a controlling terminal for acceptance. Non-interactive
   execution or a mismatched confirmation stops before metadata creation.
 - Metadata creation remains all-or-nothing with root-owned, mode-0600 files.
