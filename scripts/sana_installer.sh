@@ -165,15 +165,20 @@ def validate_config(values):
         if key in values and not re.fullmatch(r"[0-9]+", values[key]):
             fail(f"{key} must be an integer")
     config_version = int(values.get("CONFIG_SCHEMA_VERSION", "0"))
+    if "CONFIG_SCHEMA_VERSION" in values and config_version < 1:
+        fail("invalid installer.conf schema version")
     if config_version > CONFIG_SCHEMA:
         fail(f"unsupported installer.conf schema {config_version}")
-    if config_version < 0:
-        fail("invalid installer.conf schema version")
     manifest_version = int(values.get("MANIFEST_SCHEMA_VERSION", str(MANIFEST_SCHEMA)))
     if manifest_version > MANIFEST_SCHEMA:
         fail(f"installer.conf requires unsupported Manifest schema {manifest_version}")
     if manifest_version < 1:
         fail("invalid Manifest schema version in installer.conf")
+    revision = int(values.get("MANIFEST_METADATA_REVISION", str(MANIFEST_REVISION)))
+    if revision > MANIFEST_REVISION:
+        fail(f"installer.conf requires unsupported Manifest metadata revision {revision}")
+    if revision < 1:
+        fail("invalid Manifest metadata revision in installer.conf")
     for key in ("SANA_DB_NAME", "SANA_DB_USER"):
         if key in values and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", values[key]):
             fail(f"{key} contains unsupported PostgreSQL identifier characters")
@@ -244,8 +249,10 @@ def validate_state(state):
             value = state.get(key)
             if not isinstance(value, int) or isinstance(value, bool):
                 fail(f"state.json field {key} is missing or invalid")
-        if state["manifest_schema_version"] > MANIFEST_SCHEMA:
-            fail("state.json was created for a newer Manifest schema")
+        if not 1 <= state["manifest_schema_version"] <= MANIFEST_SCHEMA:
+            fail("state.json has an unsupported Manifest schema version")
+        if not 1 <= state["manifest_metadata_revision"] <= MANIFEST_REVISION:
+            fail("state.json has an unsupported Manifest metadata revision")
     return state, version != STATE_SCHEMA
 
 def kv_text(values, header=None):
