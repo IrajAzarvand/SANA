@@ -34,7 +34,7 @@ jobs:
       - name: Validate command-line smoke checks
         # The metadata manager is embedded in the installer and must never source local files.
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.5"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.6"
           bash scripts/sana_installer.sh --help >/dev/null
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
@@ -42,7 +42,7 @@ jobs:
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
       - name: Validate versioned metadata manager contract
         run: |
-          grep -Fq 'readonly SCRIPT_VERSION="0.20.5"' scripts/sana_installer.sh
+          grep -Fq 'readonly SCRIPT_VERSION="0.20.6"' scripts/sana_installer.sh
           grep -Fq 'CONFIG_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'SECRETS_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'STATE_SCHEMA = 2' scripts/sana_installer.sh
@@ -145,7 +145,7 @@ jobs:
               "schema_version": 2,
               "manifest_schema_version": 2,
               "manifest_metadata_revision": 2,
-              "installer_version": "0.20.5",
+              "installer_version": "0.20.6",
               "installation_status": "in_progress",
               "operation": "install",
               "sana_version": None,
@@ -173,6 +173,37 @@ jobs:
           assert state["last_successful_operation"] == "python-runtime"
           assert {"system-prerequisites", "python-runtime"}.issubset(set(state["completed_stages"]))
           assert state["stage_started_at"] and state["stage_finished_at"]
+          assert {"host-diagnostics", "system-prerequisites", "python-runtime"}.issubset(set(state["completed_stages"]))
+          assert state["current_stage"] == "python-runtime"
+          PY
+
+          # Force a deterministic Stage 1 failure after journaling starts. The
+          # failed stage must be recorded, and a valid rerun must reconcile and
+          # complete the same stages without damaging the already-built runtime.
+          if sudo env SANA_INSTALLER_MANIFEST_URL=http://127.0.0.1:1/manifest.json bash scripts/sana_installer.sh; then
+            echo "Automatic installer unexpectedly accepted an unreachable Manifest URL" >&2
+            exit 1
+          fi
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert state["current_stage"] == "host-diagnostics"
+          assert state["stage_status"] == "failed"
+          assert state["installation_status"] == "failed"
+          assert state["last_error_code"] == "stage_failed"
+          PY
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert state["stage_status"] == "completed"
+          assert state["installation_status"] == "in_progress"
+          assert state["current_stage"] == "python-runtime"
+          assert state["last_successful_operation"] == "python-runtime"
+          assert {"host-diagnostics", "system-prerequisites", "python-runtime"}.issubset(set(state["completed_stages"]))
+          assert state["last_error_code"] is None
           PY
           test -e /run/lock/sana-installer.lock
           test -d /var/log/sana-installer
