@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.19.6"
+readonly SCRIPT_VERSION="0.19.7"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -1121,7 +1121,6 @@ install_python_runtime() {
 
     section "PYTHON SOURCE DOWNLOAD"
     log "Downloading the official Python source archive."
-    log "An interactive terminal will show a live curl progress bar; the archive is SHA-256 verified before extraction."
     if ( : >/dev/tty ) 2>/dev/null; then
         if ! curl --fail --location --progress-bar --show-error --proto '=https' --tlsv1.2 \
             --retry 3 --retry-delay 2 --output "$archive" --stderr /dev/tty "$source_url"; then
