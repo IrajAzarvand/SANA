@@ -172,6 +172,105 @@ jobs:
           assert manifest["installation"]["recovery"]["prefer_resume_or_repair_over_reinstall"] is True
           print("Release manifest schema v2 and safety policies are valid.")
           PY
+      - name: Exercise strict Manifest validator against hostile inputs
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          match = re.search(
+              r'python3 - "\$manifest_file" <<\x27PY\x27\n(.*?)\nPY\n}',
+              source,
+              re.S,
+          )
+          if not match:
+              raise SystemExit("Could not extract the embedded Release Manifest validator")
+          validator = match.group(1)
+          base = json.loads(Path("release/manifest.json").read_text(encoding="utf-8"))
+          test_url = (
+              "https://raw.githubusercontent.com/IrajAzarvand/SANA/"
+              "0123456789abcdef0123456789abcdef01234567/release/manifest.json"
+          )
+
+          def run_case(label, mutate=None, *, env_url=test_url, raw=None, expect=True):
+              data = json.loads(json.dumps(base))
+              if mutate:
+                  mutate(data)
+              with tempfile.NamedTemporaryFile("w", encoding="utf-8") as stream:
+                  if raw is not None:
+                      stream.write(raw)
+                  else:
+                      json.dump(data, stream)
+                  stream.flush()
+                  env = os.environ.copy()
+                  if env_url is None:
+                      env.pop("SANA_INSTALLER_MANIFEST_URL", None)
+                  else:
+                      env["SANA_INSTALLER_MANIFEST_URL"] = env_url
+                  result = subprocess.run(
+                      ["python3", "-c", validator, stream.name],
+                      text=True,
+                      capture_output=True,
+                      env=env,
+                  )
+              passed = result.returncode == 0
+              if passed != expect:
+                  raise SystemExit(
+                      f"{label}: expected {'accept' if expect else 'reject'}, "
+                      f"got return={result.returncode}; stderr={result.stderr}"
+                  )
+              print(f"PASS {label}")
+
+          run_case("valid commit-pinned test manifest")
+          run_case(
+              "reject URL with nonstandard port",
+              lambda d: d["components"]["traccar"]["linux_x86_64"].update(
+                  url="https://github.com:444/traccar/traccar/releases/download/v6.16.0/"
+                      "traccar-linux-64-6.16.0.zip"
+              ),
+              expect=False,
+          )
+          run_case(
+              "reject URL userinfo authority confusion",
+              lambda d: d["runtime"]["python"]["source"].update(
+                  url="https://www.python.org@evil.example/ftp/python/3.12.16/Python-3.12.16.tar.xz"
+              ),
+              expect=False,
+          )
+          run_case(
+              "reject boolean used as TCP port",
+              lambda d: d["services"]["sana_backend"].update(default_port=True),
+              expect=False,
+          )
+          run_case(
+              "reject noncanonical Traccar asset filename",
+              lambda d: d["components"]["traccar"]["linux_x86_64"].update(
+                  asset="../traccar-linux-64-6.16.0.zip"
+              ),
+              expect=False,
+          )
+          run_case(
+              "reject missing archive checksum without test override",
+              env_url=None,
+              expect=False,
+          )
+          run_case(
+              "reject unpinned test override URL",
+              env_url="https://raw.githubusercontent.com/IrajAzarvand/SANA/main/release/manifest.json",
+              expect=False,
+          )
+          run_case(
+              "reject duplicate JSON keys",
+              raw='{"schema_version":2,"schema_version":2}',
+              expect=False,
+          )
+          print("All strict Manifest validation cases passed.")
+          PY
       - name: Run read-only dependency audit
         env:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
