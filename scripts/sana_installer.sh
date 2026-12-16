@@ -82,7 +82,7 @@ FILES = (config_path, secrets_path, state_path)
 def fail(message):
     raise SystemExit("Metadata validation failed: " + message)
 
-def ensure_directory(path, repair):
+def ensure_directory(path):
     if path.is_symlink():
         fail(f"{path} is a symlink; refusing to follow it")
     if not path.exists():
@@ -96,11 +96,8 @@ def ensure_directory(path, repair):
     info = path.stat()
     if info.st_uid != 0:
         fail(f"{path} is not owned by root")
-    if stat.S_IMODE(info.st_mode) & 0o077:
-        if repair:
-            os.chmod(path, 0o700)
-        else:
-            fail(f"{path} permissions are too broad; expected 0700")
+    if stat.S_IMODE(info.st_mode) & 0o022:
+        fail(f"{path} is writable by group or others; refusing to change directory permissions")
 
 def secure_file(path, repair):
     if path.is_symlink() or not path.is_file():
@@ -108,6 +105,8 @@ def secure_file(path, repair):
     info = path.stat()
     if info.st_uid != 0:
         fail(f"{path} is not owned by root; refusing to take ownership")
+    if info.st_nlink != 1:
+        fail(f"{path} has multiple hard links; refusing to modify it")
     if stat.S_IMODE(info.st_mode) & 0o077:
         if repair:
             os.chmod(path, 0o600)
@@ -302,11 +301,11 @@ def main():
     if action not in {"initialize", "reconcile", "status"}:
         fail("unknown metadata operation")
     if action == "initialize":
-        ensure_directory(config_root, True)
-        ensure_directory(state_root, True)
+        ensure_directory(config_root)
+        ensure_directory(state_root)
     else:
-        ensure_directory(config_root, action == "reconcile")
-        ensure_directory(state_root, action == "reconcile")
+        ensure_directory(config_root)
+        ensure_directory(state_root)
 
     present = [path.exists() or path.is_symlink() for path in FILES]
     if action == "initialize" and not any(present):
