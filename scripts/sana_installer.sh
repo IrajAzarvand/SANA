@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.0"
+readonly SCRIPT_VERSION="0.20.1"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -58,7 +58,9 @@ initialize_run_context() {
 
 run_metadata_manager() {
     local action="$1"
-    python3 - "$action" "$CONFIG_ROOT" "$CONFIG_FILE" "$SECRETS_FILE" "$STATE_ROOT" "$STATE_FILE" "$SCRIPT_VERSION" <<'PY'
+    local init_mode="${2:-install}"
+    local init_config_json="${3:-{}}"
+    python3 - "$action" "$CONFIG_ROOT" "$CONFIG_FILE" "$SECRETS_FILE" "$STATE_ROOT" "$STATE_FILE" "$SCRIPT_VERSION" "$init_mode" "$init_config_json" <<'PY'
 import datetime
 import json
 import os
@@ -69,7 +71,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-action, config_root_s, config_s, secrets_s, state_root_s, state_s, installer_version = sys.argv[1:]
+action, config_root_s, config_s, secrets_s, state_root_s, state_s, installer_version, init_mode, init_config_json = sys.argv[1:]
 config_root, config_path, secrets_path = map(Path, (config_root_s, config_s, secrets_s))
 state_root, state_path = map(Path, (state_root_s, state_s))
 CONFIG_SCHEMA = 1
@@ -302,6 +304,8 @@ def backup_files(paths):
 def main():
     if action not in {"initialize", "reconcile", "status", "load"}:
         fail("unknown metadata operation")
+    if init_mode not in {"install", "adopt"}:
+        fail("unknown metadata initialization mode")
     present = [path.exists() or path.is_symlink() for path in FILES]
     if not any(present) and action != "initialize":
         if config_root.is_symlink() or state_root.is_symlink():
@@ -323,13 +327,40 @@ def main():
             "MANIFEST_SCHEMA_VERSION": str(MANIFEST_SCHEMA),
             "MANIFEST_METADATA_REVISION": str(MANIFEST_REVISION),
         }
+        try:
+            supplied_config = json.loads(init_config_json)
+        except Exception as exc:
+            fail(f"initialization settings are invalid JSON ({exc})")
+        if not isinstance(supplied_config, dict) or any(
+            not isinstance(key, str) or not isinstance(value, str)
+            for key, value in supplied_config.items()
+        ):
+            fail("initialization settings must be a JSON object of string values")
+        allowed_init_keys = {
+            "SANA_DOMAIN", "SANA_INSTALL_ROOT", "SANA_DB_NAME", "SANA_DB_USER",
+            "POSTGRES_PORT", "BACKEND_PORT", "TRACCAR_PORT", "SSH_PORT",
+            "NGINX_HTTP_PORT", "NGINX_HTTPS_PORT",
+        }
+        unknown_keys = set(supplied_config) - allowed_init_keys
+        if unknown_keys:
+            fail("unsupported initialization setting(s): " + ", ".join(sorted(unknown_keys)))
+        config.update(supplied_config)
+        config = validate_config(config)
+        if init_mode == "adopt":
+            required_adoption_keys = {
+                "SANA_DB_NAME", "SANA_DB_USER", "POSTGRES_PORT", "BACKEND_PORT",
+                "TRACCAR_PORT", "SSH_PORT", "NGINX_HTTP_PORT", "NGINX_HTTPS_PORT",
+            }
+            missing_adoption_keys = sorted(required_adoption_keys - set(supplied_config))
+            if missing_adoption_keys:
+                fail("adoption requires explicitly verified settings: " + ", ".join(missing_adoption_keys))
         state = {
             "schema_version": STATE_SCHEMA,
             "manifest_schema_version": MANIFEST_SCHEMA,
             "manifest_metadata_revision": MANIFEST_REVISION,
             "installer_version": installer_version,
             "installation_status": "in_progress",
-            "operation": "install",
+            "operation": init_mode,
             "sana_version": None,
             "components": {},
             "completed_stages": [],
@@ -347,7 +378,8 @@ def main():
                 except FileNotFoundError:
                     pass
             raise
-        print("Created versioned installer.conf, protected secrets.env, and state.json.")
+        print(f"Created versioned installer metadata for {init_mode}.")
+        print("Configuration values and secret values were not displayed.")
         return
     if not all(present):
         missing = [str(path) for path, exists in zip(FILES, present) if not exists]
@@ -476,6 +508,101 @@ load_installer_configuration() {
     done <<< "$output"
 }
 
+has_installer_metadata() {
+    [[ -e "$CONFIG_FILE" || -L "$CONFIG_FILE" || -e "$SECRETS_FILE" || -L "$SECRETS_FILE" || -e "$STATE_FILE" || -L "$STATE_FILE" ]]
+}
+
+detect_sana_installation_footprint() {
+    [[ -e "$APP_ROOT/current" || -L "$APP_ROOT/current" || -d "$APP_ROOT/releases" || -d "$TRACCAR_ROOT" ]] && return 0
+    if command_exists systemctl; then
+        if systemctl list-unit-files --no-legend 'sana-*.service' 2>/dev/null | grep -q .; then
+            return 0
+        fi
+        if systemctl list-unit-files --no-legend 'traccar.service' 2>/dev/null | grep -q .; then
+            return 0
+        fi
+    fi
+    return 1
+}
+
+require_typed_confirmation() {
+    local expected="$1"
+    local response
+    [[ -r /dev/tty && -w /dev/tty ]] || die "This operation requires an interactive terminal; no metadata was changed."
+    printf 'Type exactly "%s" to continue: ' "$expected" > /dev/tty
+    IFS= read -r response < /dev/tty || die "Could not read confirmation; no metadata was changed."
+    [[ "$response" == "$expected" ]] || die "Confirmation did not match; no metadata was changed."
+}
+
+prompt_adoption_settings() {
+    local domain db_name db_user postgres_port backend_port traccar_port ssh_port nginx_http_port nginx_https_port
+    printf '\nExisting SANA-related files or services were detected. Verify these values from the current host configuration.\n'
+    printf 'SANA domain (leave empty if not configured): ' > /dev/tty
+    IFS= read -r domain < /dev/tty || die "Could not read adoption settings."
+    printf 'PostgreSQL database name: ' > /dev/tty
+    IFS= read -r db_name < /dev/tty || die "Could not read adoption settings."
+    printf 'PostgreSQL role/user: ' > /dev/tty
+    IFS= read -r db_user < /dev/tty || die "Could not read adoption settings."
+    printf 'PostgreSQL port: ' > /dev/tty
+    IFS= read -r postgres_port < /dev/tty || die "Could not read adoption settings."
+    printf 'SANA backend port: ' > /dev/tty
+    IFS= read -r backend_port < /dev/tty || die "Could not read adoption settings."
+    printf 'Traccar API/web port: ' > /dev/tty
+    IFS= read -r traccar_port < /dev/tty || die "Could not read adoption settings."
+    printf 'Active SSH port: ' > /dev/tty
+    IFS= read -r ssh_port < /dev/tty || die "Could not read adoption settings."
+    printf 'Nginx HTTP port: ' > /dev/tty
+    IFS= read -r nginx_http_port < /dev/tty || die "Could not read adoption settings."
+    printf 'Nginx HTTPS port: ' > /dev/tty
+    IFS= read -r nginx_https_port < /dev/tty || die "Could not read adoption settings."
+
+    SANA_INIT_CONFIG_JSON="$(python3 - "$domain" "$db_name" "$db_user" "$postgres_port" "$backend_port" "$traccar_port" "$ssh_port" "$nginx_http_port" "$nginx_https_port" <<'PY'
+import json
+import sys
+keys = (
+    "SANA_DOMAIN", "SANA_DB_NAME", "SANA_DB_USER", "POSTGRES_PORT",
+    "BACKEND_PORT", "TRACCAR_PORT", "SSH_PORT", "NGINX_HTTP_PORT", "NGINX_HTTPS_PORT",
+)
+print(json.dumps(dict(zip(keys, sys.argv[1:])), ensure_ascii=False))
+PY
+)"
+}
+
+initialize_installation() {
+    local mode="$1"
+    [[ "$EUID" -eq 0 ]] || die "This operation requires root. Run with sudo."
+    initialize_run_context
+
+    if has_installer_metadata; then
+        log "Installer metadata already exists; validating it without reinitializing."
+        run_metadata_manager reconcile
+        log "No metadata initialization or overwrite was performed."
+        return 0
+    fi
+
+    if [[ "$mode" == "install" ]]; then
+        if detect_sana_installation_footprint; then
+            die "An existing SANA/Traccar footprint was detected. Use --adopt-installation after verifying its settings."
+        fi
+        section "ACCEPT NEW SANA INSTALLATION"
+        log "No existing SANA/Traccar installation footprint was detected."
+        require_typed_confirmation "INITIALIZE SANA"
+        initialize_installation_metadata install
+    else
+        if ! detect_sana_installation_footprint; then
+            die "No existing SANA/Traccar installation footprint was detected. Use --initialize-installation for a new installation."
+        fi
+        section "ADOPT EXISTING SANA INSTALLATION"
+        log "An existing SANA/Traccar footprint was detected. No existing files or services will be changed."
+        prompt_adoption_settings
+        require_typed_confirmation "ADOPT SANA"
+        run_metadata_manager initialize adopt "$SANA_INIT_CONFIG_JSON"
+    fi
+
+    run_metadata_manager status
+    log "Installer metadata initialization completed. No packages, services, firewall rules, application files, or databases were changed."
+}
+
 show_installer_status() {
     [[ "$EUID" -eq 0 ]] || die "Run --status with sudo to inspect protected installer metadata."
     printf 'Configuration      %s\n' "$([[ -f "$CONFIG_FILE" ]] && printf 'present' || printf 'not initialized')"
@@ -496,6 +623,8 @@ Usage:
   $SCRIPT_NAME                 Run all completed installer phases automatically.
   $SCRIPT_NAME --check
   $SCRIPT_NAME --status
+  $SCRIPT_NAME --initialize-installation
+  $SCRIPT_NAME --adopt-installation
   $SCRIPT_NAME --check-dependencies
   $SCRIPT_NAME --plan-dependencies
   $SCRIPT_NAME --plan-python-runtime
@@ -512,6 +641,10 @@ Usage:
 Options:
   --check     Run read-only host, resources, network, package and SANA diagnostics.
   --status    Show installer configuration and saved installation state.
+  --initialize-installation
+              Explicitly accept a fresh installation and create protected metadata.
+  --adopt-installation
+              Explicitly adopt an existing SANA/Traccar installation after verifying its settings.
   --plan-system-update
               Simulate APT package upgrades without changing the system.
   --refresh-package-index
@@ -2090,6 +2223,12 @@ main() {
     case "$1" in
         --help|-h)
             usage
+            ;;
+        --initialize-installation)
+            initialize_installation install
+            ;;
+        --adopt-installation)
+            initialize_installation adopt
             ;;
         --version|-V)
             printf '%s %s\n' "$SCRIPT_NAME" "$SCRIPT_VERSION"
