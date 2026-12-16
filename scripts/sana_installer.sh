@@ -455,7 +455,23 @@ load_installer_configuration() {
 
     local output key value
     output="$(run_metadata_manager load)"
-    while IFS=    printf 'Configuration      %s\n' "$([[ -f "$CONFIG_FILE" ]] && printf 'present' || printf 'not initialized')"
+    while IFS=$'\t' read -r key value; do
+        case "$key" in
+            SANA_INSTALL_ROOT)
+                [[ "$value" == "/opt/sana" ]] || die "Unsupported SANA installation root in installer.conf."
+                ;;
+            SANA_DB_NAME)
+                SANA_DB_NAME="$value"
+                ;;
+            SANA_DB_USER)
+                SANA_DB_USER="$value"
+                ;;
+        esac
+    done <<< "$output"
+}
+
+show_installer_status() {
+    printf 'Configuration      %s\n' "$([[ -f "$CONFIG_FILE" ]] && printf 'present' || printf 'not initialized')"
     printf 'Secrets             %s\n' "$([[ -f "$SECRETS_FILE" ]] && printf 'present' || printf 'not initialized')"
     printf 'State               %s\n' "$([[ -f "$STATE_FILE" ]] && printf 'present' || printf 'not initialized')"
     if [[ -e "$CONFIG_FILE" || -e "$SECRETS_FILE" || -e "$STATE_FILE" ]]; then
