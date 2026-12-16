@@ -513,7 +513,13 @@ has_installer_metadata() {
 }
 
 detect_sana_installation_footprint() {
-    [[ -e "$APP_ROOT/current" || -L "$APP_ROOT/current" || -d "$APP_ROOT/releases" || -d "$TRACCAR_ROOT" ]] && return 0
+    [[ -e "$APP_ROOT/current" || -L "$APP_ROOT/current" ]] && return 0
+    if [[ -d "$APP_ROOT/releases" ]] && find "$APP_ROOT/releases" -mindepth 1 -maxdepth 1 -type d -print -quit | grep -q .; then
+        return 0
+    fi
+    if [[ -f "$TRACCAR_ROOT/tracker-server.jar" || -f "$TRACCAR_ROOT/conf/traccar.xml" ]]; then
+        return 0
+    fi
     if command_exists systemctl; then
         if systemctl list-unit-files --no-legend 'sana-*.service' 2>/dev/null | grep -q .; then
             return 0
