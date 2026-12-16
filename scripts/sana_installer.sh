@@ -337,7 +337,7 @@ def validate_backup_snapshot(snapshot_paths):
     validate_state(backup_state)
 
 def backup_suffix_sort_key(suffix):
-    match = re.fullmatch(r"(\\d{8}T\\d{6})(\\d{0,6})Z(?:-(\\d+))?", suffix)
+    match = re.fullmatch(r"(\d{8}T\d{6})(\d{0,6})Z(?:-(\d+))?", suffix)
     if not match:
         return (datetime.datetime.min.replace(tzinfo=datetime.timezone.utc), 0, 0)
     moment = datetime.datetime.strptime(match.group(1), "%Y%m%dT%H%M%S").replace(tzinfo=datetime.timezone.utc)
