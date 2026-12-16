@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.7"
+readonly SCRIPT_VERSION="0.20.8"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -25,6 +25,8 @@ readonly STATE_FILE="$STATE_ROOT/state.json"
 readonly LOG_ROOT="/var/log/sana-installer"
 readonly LOCK_FILE="/run/lock/sana-installer.lock"
 JOURNAL_STAGE=""
+ACTIVE_CHILD_PID=""
+ACTIVE_WORK_DIR=""
 
 log() {
     printf '[%s] %s\n' "$SCRIPT_NAME" "$*"
@@ -55,12 +57,60 @@ handle_unexpected_error() {
 }
 trap 'handle_unexpected_error "$LINENO" "$?"' ERR
 
+terminate_tracked_child() {
+    local pid="${ACTIVE_CHILD_PID:-}" pgid=""
+    [[ -n "$pid" ]] || return 0
+    pgid="$pid"
+    if kill -0 -- "-$pgid" 2>/dev/null; then
+        kill -TERM -- "-$pgid" 2>/dev/null || true
+    else
+        kill -TERM "$pid" 2>/dev/null || true
+    fi
+    local attempt
+    for attempt in {1..20}; do
+        kill -0 -- "-$pgid" 2>/dev/null || break
+        sleep 0.1
+    done
+    kill -KILL -- "-$pgid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    ACTIVE_CHILD_PID=""
+}
+
+run_tracked_command() {
+    # Isolate each long-running operation so interruption stops its subprocess tree.
+    command_exists setsid || die "setsid is required for safely supervised installer operations."
+    setsid -- "$@" &
+    ACTIVE_CHILD_PID=$!
+    local status=0
+    wait "$ACTIVE_CHILD_PID" || status=$?
+    ACTIVE_CHILD_PID=""
+    return "$status"
+}
+
+cleanup_interrupted_workspace() {
+    local path="${ACTIVE_WORK_DIR:-}"
+    [[ -n "$path" ]] || return 0
+    if [[ "$path" == /opt/sana/.staging/python-*.???????? &&
+          -d "$path" && ! -L "$path" &&
+          "$(dirname -- "$path")" == "/opt/sana/.staging" &&
+          "$(stat -c '%u' -- "$path" 2>/dev/null || printf 'unknown')" == "0" ]]; then
+        rm -rf --one-file-system -- "$path"
+        log "Removed the incomplete Python build workspace created by this interrupted run."
+    else
+        warn "Could not safely identify the interrupted build workspace; it was retained at $path."
+    fi
+    ACTIVE_WORK_DIR=""
+}
+
 handle_interruption() {
     local signal_name="$1" exit_status="$2" failed_stage="$JOURNAL_STAGE"
+    trap - INT TERM
+    terminate_tracked_child
+    cleanup_interrupted_workspace
     if [[ -n "$failed_stage" ]]; then
         JOURNAL_STAGE=""
         record_stage_failure "$failed_stage" || true
-        warn "Stage '$failed_stage' received $signal_name; the interruption was recorded for safe retry."
+        warn "Stage '$failed_stage' received $signal_name; child processes were stopped, interrupted workspace cleanup was attempted, and the failure was recorded for safe retry."
     fi
     exit "$exit_status"
 }
@@ -1941,7 +1991,7 @@ install_python_runtime() {
     begin_stage "python-runtime"
     section "INSTALL ISOLATED PYTHON RUNTIME"
     [[ "$EUID" -eq 0 ]] || die "Run this explicit installation command with sudo/root. No changes were made."
-    for tool in python3 apt-get apt-cache dpkg-query dpkg fuser stat curl sha256sum tar make flock getconf install mv mktemp chmod grep sort tail awk sed find date; do
+    for tool in python3 apt-get apt-cache dpkg-query dpkg fuser stat curl sha256sum tar make flock getconf install mv mktemp chmod grep sort tail awk sed find date setsid dirname sleep; do
         command_exists "$tool" || die "Required installation tool '$tool' is unavailable. No changes were made."
     done
 
@@ -2041,7 +2091,7 @@ install_python_runtime() {
             fuser "$lock_file" >/dev/null 2>&1 && die "Package manager lock became busy ($lock_file)."
         done
         log "Installing only missing Python build prerequisites; no upgrades/removals are permitted."
-        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "${missing_packages[@]}"
+        run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "${missing_packages[@]}"
     else
         log "All required Python build prerequisites are already installed."
     fi
@@ -2050,6 +2100,7 @@ install_python_runtime() {
 
     local work_dir
     work_dir="$(mktemp -d "$work_parent/python-${python_version}.XXXXXXXX")"
+    ACTIVE_WORK_DIR="$work_dir"
     chmod 0700 "$work_dir"
     local archive="$work_dir/Python-${python_version}.tar.xz"
     local source_dir="$work_dir/Python-${python_version}"
@@ -2059,13 +2110,13 @@ install_python_runtime() {
     section "PYTHON SOURCE DOWNLOAD"
     log "Downloading the official Python source archive."
     if ( : >/dev/tty ) 2>/dev/null; then
-        if ! curl --fail --location --progress-bar --show-error --proto '=https' --tlsv1.2 \
+        if ! run_tracked_command curl --fail --location --progress-bar --show-error --proto '=https' --tlsv1.2 \
             --retry 3 --retry-delay 2 --output "$archive" --stderr /dev/tty "$source_url"; then
             die "Python source download failed. Review curl's terminal message; partial archive retained at $work_dir."
         fi
     else
         log "No interactive terminal is attached; download progress cannot be drawn, so curl will report errors normally."
-        if ! curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+        if ! run_tracked_command curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
             --retry 3 --retry-delay 2 --output "$archive" "$source_url"; then
             die "Python source download failed. Partial archive retained at $work_dir."
         fi
@@ -2077,13 +2128,13 @@ install_python_runtime() {
 
     log "SHA-256 verified. Extracting source archive."
     section "PYTHON SOURCE EXTRACTION"
-    tar -xJf "$archive" -C "$work_dir"
+    run_tracked_command tar -xJf "$archive" -C "$work_dir"
     [[ -d "$source_dir" ]] || die "Expected extracted Python source directory is missing. Build workspace retained: $work_dir"
 
     cd "$source_dir"
     section "PYTHON SOURCE CONFIGURATION"
     log "Configuring Python $python_version for isolated prefix $runtime_prefix."
-    ./configure --prefix="$runtime_prefix" --with-ensurepip=install
+    run_tracked_command ./configure --prefix="$runtime_prefix" --with-ensurepip=install
     local jobs
     jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null || printf '1')"
     [[ "$jobs" =~ ^[0-9]+$ ]] || jobs=1
@@ -2091,11 +2142,11 @@ install_python_runtime() {
     (( jobs < 1 )) && jobs=1
     section "PYTHON SOURCE COMPILATION"
     log "Compiling Python using $jobs build job(s). Compiler commands are streamed as they run."
-    make -j"$jobs"
+    run_tracked_command make -j"$jobs"
 
     section "PYTHON STAGED INSTALLATION"
     log "Installing into an isolated staging directory; final runtime path is not written yet."
-    make DESTDIR="$stage_root" altinstall
+    run_tracked_command make DESTDIR="$stage_root" altinstall
     local staged_interpreter="$staged_prefix/bin/$interpreter"
     [[ -x "$staged_interpreter" && -d "$staged_prefix/lib/$interpreter" ]] ||
         die "Staged interpreter or standard library is missing. Build workspace retained: $work_dir"
@@ -2125,6 +2176,7 @@ PY
         die "Python runtime passed module checks but pip verification failed. Runtime retained for diagnosis."
 
     rm -rf -- "$work_dir"
+    ACTIVE_WORK_DIR=""
     log "Python $python_version is installed and verified at $runtime_prefix."
     log "Temporary source/build/staging files were removed after successful verification."
     log "No system Python, interpreter symlink, application release, service, firewall, or database was changed."
