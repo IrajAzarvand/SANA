@@ -575,12 +575,23 @@ def backup_files(paths):
     if suffix:
         stamp = f"{stamp}-{suffix}"
     backups = {}
-    for path in paths:
-        backup = path.with_name(path.name + ".pre-schema-migration-" + stamp)
-        shutil.copy2(path, backup)
-        os.chmod(backup, 0o600)
-        os.chown(backup, 0, 0)
-        backups[path] = backup
+    try:
+        for path in paths:
+            backup = path.with_name(path.name + ".pre-schema-migration-" + stamp)
+            shutil.copy2(path, backup)
+            os.chmod(backup, 0o600)
+            os.chown(backup, 0, 0)
+            backups[path] = backup
+        # A snapshot is not considered complete until every member decrypts/parses
+        # and the full config/secrets/state set passes validation.
+        validate_backup_snapshot([backups[path] for path in paths])
+    except Exception:
+        for backup in backups.values():
+            try:
+                backup.unlink()
+            except FileNotFoundError:
+                pass
+        raise
     return backups
 
 def backup_suffixes(path):
