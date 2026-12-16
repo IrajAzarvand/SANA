@@ -476,7 +476,7 @@ def current_metadata_needs_recovery(present):
     return False
 
 def main():
-    if action not in {"initialize", "reconcile", "status", "load"}:
+    if action not in {"initialize", "reconcile", "status", "load", "stage-start", "stage-complete", "stage-fail"}:
         fail("unknown metadata operation")
     if init_mode not in {"install", "adopt"}:
         fail("unknown metadata initialization mode")
@@ -609,6 +609,37 @@ def main():
             if key in config:
                 print(f"{key}\t{config[key]}")
         return
+    if action in {"stage-start", "stage-complete", "stage-fail"}:
+        if not all(present):
+            fail("stage journaling requires a complete initialized metadata set")
+        stage_name = os.environ.get("SANA_INSTALLER_STAGE_NAME", "")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", stage_name):
+            fail("stage journal name is invalid")
+        now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        state["current_stage"] = stage_name
+        if action == "stage-start":
+            state["installation_status"] = "in_progress"
+            state["stage_status"] = "running"
+            state["stage_started_at"] = now
+            state["stage_finished_at"] = None
+            state["last_error_code"] = None
+        elif action == "stage-complete":
+            state["installation_status"] = "in_progress"
+            state["stage_status"] = "completed"
+            state["stage_finished_at"] = now
+            state["last_successful_operation"] = stage_name
+            if stage_name not in state["completed_stages"]:
+                state["completed_stages"].append(stage_name)
+            state["last_error_code"] = None
+        else:
+            state["installation_status"] = "failed"
+            state["stage_status"] = "failed"
+            state["stage_finished_at"] = now
+            state["last_error_code"] = "stage_failed"
+        backup_files(FILES)
+        atomic_write(state_path, json.dumps(state, indent=2) + "\n")
+        print(f"Recorded stage status: {stage_name} ({action[6:]}).")
+        return
     if action == "status":
         migration_needed = config_changed or secrets_changed or state_changed
         print("Metadata            valid")
@@ -655,6 +686,31 @@ except SystemExit:
 except Exception as exc:
     fail(str(exc))
 PY
+}
+
+record_stage_state() {
+    local action="$1" stage="$2"
+    [[ "$EUID" -eq 0 ]] || die "Stage journaling requires root."
+    [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]] ||
+        die "Installer metadata must be initialized before mutating installation stages."
+    SANA_INSTALLER_STAGE_NAME="$stage" run_metadata_manager "$action"
+}
+
+begin_stage() {
+    local stage="$1"
+    record_stage_state stage-start "$stage"
+    JOURNAL_STAGE="$stage"
+}
+
+complete_stage() {
+    local stage="$1"
+    record_stage_state stage-complete "$stage"
+    JOURNAL_STAGE=""
+}
+
+record_stage_failure() {
+    local stage="$1"
+    record_stage_state stage-fail "$stage"
 }
 
 initialize_installation_metadata() {
