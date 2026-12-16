@@ -42,7 +42,7 @@ jobs:
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
       - name: Validate versioned metadata manager contract
         run: |
-          grep -Fq 'readonly SCRIPT_VERSION="0.20.4"' scripts/sana_installer.sh
+          grep -Fq 'readonly SCRIPT_VERSION="0.20.5"' scripts/sana_installer.sh
           grep -Fq 'CONFIG_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'SECRETS_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'STATE_SCHEMA = 2' scripts/sana_installer.sh
@@ -52,6 +52,12 @@ jobs:
           grep -Fq 'run_metadata_manager reconcile' scripts/sana_installer.sh
           grep -Fq 'load_installer_configuration()' scripts/sana_installer.sh
           grep -Fq 'run_metadata_manager load' scripts/sana_installer.sh
+          grep -Fq 'def record_stage_state' scripts/sana_installer.sh
+          grep -Fq 'def begin_stage' scripts/sana_installer.sh
+          grep -Fq 'trap \'handle_unexpected_error' scripts/sana_installer.sh
+          grep -Fq 'complete_stage "system-prerequisites"' scripts/sana_installer.sh
+          grep -Fq 'complete_stage "python-runtime"' scripts/sana_installer.sh
+          grep -Fq 'Initialize or adopt SANA metadata before running the automatic installer' scripts/sana_installer.sh
           grep -Fq 'initialize_installation()' scripts/sana_installer.sh
           grep -Fq 'prompt_adoption_settings()' scripts/sana_installer.sh
           grep -Fq 'require_typed_confirmation "INITIALIZE SANA"' scripts/sana_installer.sh
