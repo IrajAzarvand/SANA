@@ -534,36 +534,36 @@ detect_sana_installation_footprint() {
 require_typed_confirmation() {
     local expected="$1"
     local response
-    [[ -t 0 && -t 1 ]] || die "This operation requires an interactive terminal; no metadata was changed."
-    printf 'Type exactly "%s" to continue: ' "$expected"
-    IFS= read -r response || die "Could not read confirmation; no metadata was changed."
+    [[ -r /dev/tty && -w /dev/tty ]] || die "This operation requires an interactive terminal; no metadata was changed."
+    printf 'Type exactly "%s" to continue: ' "$expected" > /dev/tty
+    IFS= read -r response < /dev/tty || die "Could not read confirmation; no metadata was changed."
     [[ "$response" == "$expected" ]] || die "Confirmation did not match; no metadata was changed."
 }
 
 prompt_adoption_settings() {
     local domain db_name db_user postgres_port backend_port traccar_port ssh_port nginx_http_port nginx_https_port
-    printf '\nExisting SANA-related files or services were detected. Verify these values from the current host configuration.\n'
-    printf 'SANA domain (leave empty if not configured): '
-    IFS= read -r domain || die "Could not read adoption settings."
-    printf 'PostgreSQL database name: '
-    IFS= read -r db_name || die "Could not read adoption settings."
+    printf '\nExisting SANA-related files or services were detected. Verify these values from the current host configuration.\n' > /dev/tty
+    printf 'SANA domain (leave empty if not configured): ' > /dev/tty
+    IFS= read -r domain < /dev/tty || die "Could not read adoption settings."
+    printf 'PostgreSQL database name: ' > /dev/tty
+    IFS= read -r db_name < /dev/tty || die "Could not read adoption settings."
     SANA_DB_NAME="$db_name"
-    printf 'PostgreSQL role/user: '
-    IFS= read -r db_user || die "Could not read adoption settings."
+    printf 'PostgreSQL role/user: ' > /dev/tty
+    IFS= read -r db_user < /dev/tty || die "Could not read adoption settings."
     SANA_DB_USER="$db_user"
-    printf 'PostgreSQL port: '
-    IFS= read -r postgres_port || die "Could not read adoption settings."
+    printf 'PostgreSQL port: ' > /dev/tty
+    IFS= read -r postgres_port < /dev/tty || die "Could not read adoption settings."
     POSTGRES_PORT="$postgres_port"
-    printf 'SANA backend port: '
-    IFS= read -r backend_port || die "Could not read adoption settings."
-    printf 'Traccar API/web port: '
-    IFS= read -r traccar_port || die "Could not read adoption settings."
-    printf 'Active SSH port: '
-    IFS= read -r ssh_port || die "Could not read adoption settings."
-    printf 'Nginx HTTP port: '
-    IFS= read -r nginx_http_port || die "Could not read adoption settings."
-    printf 'Nginx HTTPS port: '
-    IFS= read -r nginx_https_port || die "Could not read adoption settings."
+    printf 'SANA backend port: ' > /dev/tty
+    IFS= read -r backend_port < /dev/tty || die "Could not read adoption settings."
+    printf 'Traccar API/web port: ' > /dev/tty
+    IFS= read -r traccar_port < /dev/tty || die "Could not read adoption settings."
+    printf 'Active SSH port: ' > /dev/tty
+    IFS= read -r ssh_port < /dev/tty || die "Could not read adoption settings."
+    printf 'Nginx HTTP port: ' > /dev/tty
+    IFS= read -r nginx_http_port < /dev/tty || die "Could not read adoption settings."
+    printf 'Nginx HTTPS port: ' > /dev/tty
+    IFS= read -r nginx_https_port < /dev/tty || die "Could not read adoption settings."
 
     SANA_INIT_CONFIG_JSON="$(python3 - "$domain" "$db_name" "$db_user" "$postgres_port" "$backend_port" "$traccar_port" "$ssh_port" "$nginx_http_port" "$nginx_https_port" <<'PY'
 import json
@@ -589,7 +589,7 @@ initialize_installation() {
         return 0
     fi
 
-    [[ -t 0 && -t 1 ]] || die "This operation requires an interactive terminal; no metadata was changed."
+    [[ -r /dev/tty && -w /dev/tty ]] || die "This operation requires an interactive terminal; no metadata was changed."
 
     section "READ-ONLY PRE-INITIALIZATION AUDIT"
     check_dependencies
