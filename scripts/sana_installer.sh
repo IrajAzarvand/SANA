@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.2"
+readonly SCRIPT_VERSION="0.20.3"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -531,10 +531,16 @@ detect_sana_installation_footprint() {
     return 1
 }
 
+require_interactive_terminal() {
+    local tty_fd
+    { exec {tty_fd}<>/dev/tty; } 2>/dev/null || die "This operation requires an interactive terminal; no metadata was changed."
+    exec {tty_fd}>&-
+}
+
 require_typed_confirmation() {
     local expected="$1"
     local response
-    [[ -r /dev/tty && -w /dev/tty ]] || die "This operation requires an interactive terminal; no metadata was changed."
+    require_interactive_terminal
     printf 'Type exactly "%s" to continue: ' "$expected" > /dev/tty
     IFS= read -r response < /dev/tty || die "Could not read confirmation; no metadata was changed."
     [[ "$response" == "$expected" ]] || die "Confirmation did not match; no metadata was changed."
@@ -589,7 +595,7 @@ initialize_installation() {
         return 0
     fi
 
-    [[ -r /dev/tty && -w /dev/tty ]] || die "This operation requires an interactive terminal; no metadata was changed."
+    require_interactive_terminal
 
     section "READ-ONLY PRE-INITIALIZATION AUDIT"
     check_dependencies
