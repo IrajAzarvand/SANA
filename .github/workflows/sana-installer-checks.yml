@@ -261,7 +261,7 @@ jobs:
           config = Path("/etc/sana/installer.conf").read_text()
           secrets = Path("/etc/sana/secrets.env").read_text()
           state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
-          assert "CONFIG_SCHEMA_VERSION=1" in config
+          assert 'CONFIG_SCHEMA_VERSION="1"' in config
           assert 'SANA_DB_NAME="sana_db"' in config
           assert "SANA_SECRETS_SCHEMA_VERSION=1" in secrets
           assert state["operation"] == "install"
