@@ -1733,97 +1733,32 @@ check_dependencies() {
 plan_dependencies() {
     ensure_package_index_fresh
 
-    local repo_root python_version
-    local backend_lock frontend_manifest frontend_lock gps_requirements
-    local node_major node_minor
+    local release_manifest metadata
+    local fields=()
     local packages=()
-    repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-    backend_lock="$repo_root/sana-backend/requirements-production.lock"
-    frontend_manifest="$repo_root/sana-panel/package.json"
-    frontend_lock="$repo_root/sana-panel/package-lock.json"
-    gps_requirements="$repo_root/sana-gps/requirements.txt"
+    release_manifest="$(mktemp)"
+    fetch_release_manifest "$release_manifest"
+    metadata="$(validate_release_manifest "$release_manifest")"
+    rm -f -- "$release_manifest"
 
-    section "PROJECT DEPENDENCY MANIFESTS"
-    for manifest in "$backend_lock" "$frontend_manifest" "$frontend_lock" "$gps_requirements"; do
-        if [[ -s "$manifest" ]]; then
-            printf 'PRESENT             %s\n' "${manifest#"$repo_root"/}"
-        else
-            printf 'MISSING/EMPTY       %s\n' "${manifest#"$repo_root"/}"
-        fi
-    done
+    mapfile -t fields <<< "$metadata"
+    (( ${#fields[@]} == 8 )) || die "Release manifest returned an unexpected metadata field count."
 
-    section "BUILD / SOURCE TOOLS"
-    for tool in git node npm curl; do
-        if command_exists "$tool"; then
-            printf 'AVAILABLE           %s\n' "$tool"
-        else
-            printf 'MISSING             %s\n' "$tool"
-        fi
-    done
-
-    section "BACKEND DEPLOYMENT TOOLCHAIN"
-    printf '%s\n' "Project Python runtime is planned separately with --plan-python-runtime (isolated under /opt/sana)."
-
-    local node_needed=0 installed_node node_candidate candidate_node_version
-    if command_exists node; then
-        installed_node="$(node --version 2>/dev/null | sed 's/^v//' || true)"
-        if [[ "$installed_node" =~ ^([0-9]+)\.([0-9]+)\. ]]; then
-            local node_major="${BASH_REMATCH[1]}" node_minor="${BASH_REMATCH[2]}"
-            if (( (node_major == 20 && node_minor >= 19) || (node_major == 22 && node_minor >= 12) || node_major > 22 )); then
-                printf 'PRESENT             nodejs (%s; Vite-compatible)\n' "$installed_node"
-            else
-                node_needed=1
-                warn "Installed Node.js $installed_node does not satisfy Vite's engine requirement."
-            fi
-        else
-            die "Installed Node.js version could not be evaluated safely."
-        fi
+    section "VALIDATED RELEASE ARTIFACT"
+    printf 'Product release     %s (%s)\n' "${fields[0]}" "${fields[1]}"
+    printf 'Python runtime      %s (series %s)\n' "${fields[3]}" "${fields[2]}"
+    printf 'SANA release archive %s\n' "${fields[6]}"
+    if [[ "${fields[7]}" == "None" ]]; then
+        warn "The test manifest has no SANA archive checksum; it cannot authorize an application download or installation."
     else
-        node_needed=1
+        printf 'Archive SHA-256     %s (declared; archive not downloaded in planning mode)\n' "${fields[7]}"
     fi
-    if (( node_needed == 1 )); then
-        node_candidate="$(apt_candidate nodejs)"
-        [[ -n "$node_candidate" && "$node_candidate" != "(none)" ]] ||
-            die "No APT candidate for Node.js. A compatible source must be configured deliberately; no repository will be added automatically."
-        candidate_node_version="${node_candidate#*:}"
-        if [[ ! "$candidate_node_version" =~ ^([0-9]+\.[0-9]+\.[0-9]+) ]]; then
-            die "Cannot evaluate APT Node.js candidate version '$node_candidate'."
-        fi
-        candidate_node_version="${BASH_REMATCH[1]}"
-        if ! { dpkg --compare-versions "$candidate_node_version" ge 22.12.0 ||
-               { dpkg --compare-versions "$candidate_node_version" ge 20.19.0 &&
-                 dpkg --compare-versions "$candidate_node_version" lt 21.0.0; }; }; then
-            die "APT Node.js candidate ($node_candidate) is outside Vite's supported range (^20.19.0 or >=22.12.0). No repository will be added automatically."
-        fi
-        packages+=(nodejs)
-        printf 'PLANNED             nodejs (candidate %s; Vite-compatible)\n' "$node_candidate"
-    fi
+    printf '%s\n' "Dependency planning uses the validated Release contract; a full development checkout is not required on the target server."
 
-    local installed_npm npm_candidate
-    if command_exists npm; then
-        installed_npm="$(npm --version 2>/dev/null || true)"
-        if [[ "$installed_npm" =~ ^([0-9]+)\. ]] && (( BASH_REMATCH[1] >= 9 )); then
-            printf 'PRESENT             npm (%s; package-lock v3 compatible)\n' "$installed_npm"
-        else
-            npm_candidate="$(apt_candidate npm)"
-            [[ -n "$npm_candidate" && "$npm_candidate" != "(none)" ]] || die "No APT candidate for npm."
-            local candidate_npm_version="${npm_candidate#*:}"
-            [[ "$candidate_npm_version" =~ ^([0-9]+)\.[0-9]+ ]] || die "Cannot evaluate APT npm candidate version '$npm_candidate'."
-            local candidate_npm_major="${BASH_REMATCH[1]}"
-            (( candidate_npm_major >= 9 )) || die "APT npm candidate ($npm_candidate) is below the package-lock v3 baseline (>=9)."
-            packages+=(npm)
-            printf 'PLANNED             npm (candidate %s)\n' "$npm_candidate"
-        fi
-    else
-        npm_candidate="$(apt_candidate npm)"
-        [[ -n "$npm_candidate" && "$npm_candidate" != "(none)" ]] || die "No APT candidate for npm."
-        local candidate_npm_version="${npm_candidate#*:}"
-        [[ "$candidate_npm_version" =~ ^([0-9]+)\.[0-9]+ ]] || die "Cannot evaluate APT npm candidate version '$npm_candidate'."
-        local candidate_npm_major="${BASH_REMATCH[1]}"
-        (( candidate_npm_major >= 9 )) || die "APT npm candidate ($npm_candidate) is below the package-lock v3 baseline (>=9)."
-        packages+=(npm)
-        printf 'PLANNED             npm (candidate %s)\n' "$npm_candidate"
-    fi
+    section "TARGET-SERVER RUNTIME"
+    printf '%s\n' "Python runtime is planned separately with --plan-python-runtime (isolated under /opt/sana)."
+    printf '%s\n' "PostgreSQL and Nginx are target-server packages and are evaluated below."
+    printf '%s\n' "Node.js/npm are frontend BUILD dependencies for the Release pipeline, not target-server runtime dependencies; they will not be installed on this host."
 
     add_package_if_missing nginx
     add_package_if_missing postgresql
@@ -1863,8 +1798,8 @@ plan_dependencies() {
 
     section "PLAN SAFETY SUMMARY"
     log "Dependency plan completed; no packages were installed, upgraded, removed, or configured."
-    log "Compatible installed packages are preserved; only missing baseline packages were considered."
-    log "No package source, firewall, network, service, application configuration, or database was changed."
+    log "Compatible installed packages are preserved; only missing target-server runtime packages were considered."
+    log "No source checkout, build toolchain, package source, firewall, network, service, application configuration, or database was changed."
     log "This option simulates package installation only; stale APT indexes may have been refreshed automatically."
 }
 
