@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "metadata_revision": 1,
+  "schema_version": 2,
+  "metadata_revision": 2,
   "product": {
     "name": "SANA",
     "version": "0.0.1",
@@ -22,7 +22,11 @@
       "version": "0.0.1",
       "framework": "Django",
       "framework_version": "6.1.1",
-      "requirements_file": "sana-backend/requirements-production.lock"
+      "requirements_file": "sana-backend/requirements-production.lock",
+      "depends_on": [
+        "python",
+        "postgresql"
+      ]
     },
     "panel": {
       "version": "0.0.1",
@@ -30,12 +34,19 @@
       "framework_version": "19.3.0",
       "build_tool": "Vite",
       "build_tool_version": "8.3.8",
-      "node_series": "22"
+      "node_series": "22",
+      "depends_on": [
+        "node"
+      ]
     },
     "gps_worker": {
       "version": "0.0.1",
       "python_series": "3.12",
-      "requirements_file": "sana-gps/requirements.txt"
+      "requirements_file": "sana-gps/requirements.txt",
+      "depends_on": [
+        "python",
+        "postgresql"
+      ]
     },
     "map": {
       "version": "0.0.1",
@@ -48,7 +59,29 @@
         "asset": "traccar-linux-64-6.16.0.zip",
         "url": "https://github.com/traccar/traccar/releases/download/v6.16.0/traccar-linux-64-6.16.0.zip",
         "sha256": "377802780847894bf40dce2eec3f02313844960028324994c17ba9420a19ec89"
-      }
+      },
+      "depends_on": [
+        "java"
+      ]
+    },
+    "postgresql": {
+      "version_policy": "distribution-major",
+      "major": 16,
+      "package_source": "ubuntu-apt",
+      "data_policy": "preserve-existing"
+    },
+    "postgis": {
+      "version_series": "3.4",
+      "compatible_postgresql_major": 16,
+      "package_source": "ubuntu-apt",
+      "depends_on": [
+        "postgresql"
+      ]
+    },
+    "nginx": {
+      "version_policy": "distribution-managed",
+      "package_source": "ubuntu-apt",
+      "purpose": "public-reverse-proxy"
     }
   },
   "runtime": {
@@ -86,5 +119,121 @@
     "sha256": null,
     "checksum_file": "SHA256SUMS",
     "generated_by": ".github/workflows/sana-release.yml"
+  },
+  "dependencies": {
+    "backend": [
+      "python",
+      "postgresql"
+    ],
+    "panel_build": [
+      "node"
+    ],
+    "gps_worker": [
+      "python",
+      "postgresql"
+    ],
+    "traccar": [
+      "java"
+    ],
+    "postgis": [
+      "postgresql"
+    ],
+    "nginx": [
+      "backend",
+      "panel",
+      "traccar"
+    ]
+  },
+  "services": {
+    "postgresql": {
+      "component": "postgresql",
+      "default_port": 5432,
+      "protocol": "tcp",
+      "bind_policy": "loopback-or-private",
+      "public_exposure": false,
+      "preserve_existing_port": true
+    },
+    "sana_backend": {
+      "component": "backend",
+      "default_port": 8001,
+      "protocol": "tcp",
+      "bind_address": "127.0.0.1",
+      "public_exposure": false,
+      "preserve_existing_port": true
+    },
+    "traccar": {
+      "component": "traccar",
+      "default_port": 8082,
+      "protocol": "tcp",
+      "bind_address": "127.0.0.1",
+      "public_exposure": false,
+      "preserve_existing_port": true,
+      "note": "Web/API management endpoint; device protocol ports are configured separately and must not be opened by default."
+    },
+    "nginx": {
+      "component": "nginx",
+      "public_ports": [
+        80,
+        443
+      ],
+      "protocol": "tcp",
+      "bind_address": "0.0.0.0",
+      "public_exposure": true,
+      "preserve_existing_port": true
+    },
+    "ssh": {
+      "component": "system",
+      "port_policy": "detect-active-listener-and-preserve",
+      "public_exposure": "preserve-existing",
+      "never_assume_default_port": true
+    }
+  },
+  "firewall": {
+    "policy": "least-privilege",
+    "detect_active_manager": [
+      "ufw",
+      "firewalld",
+      "nftables"
+    ],
+    "preserve_existing_rules": true,
+    "never_flush_existing_rules": true,
+    "never_enable_or_disable_manager_without_explicit_plan": true,
+    "protect_active_ssh_access": true,
+    "public_ports_from_services_only": true,
+    "deny_public_access_to": [
+      "postgresql",
+      "sana_backend",
+      "traccar"
+    ],
+    "backup_before_changes": true,
+    "verify_management_access_after_changes": true,
+    "rollback_on_failed_verification": true
+  },
+  "installation": {
+    "package_manager": {
+      "type": "apt",
+      "install_missing_only": true,
+      "allow_unrelated_upgrades": false,
+      "allow_package_removals": false,
+      "add_third_party_repositories_only_when_manifest_declares_them": true
+    },
+    "existing_components": {
+      "detect_before_install": true,
+      "reuse_if_compatible_and_healthy": true,
+      "preserve_user_configuration": true,
+      "preserve_application_and_database_data": true,
+      "do_not_overwrite_unknown_files": true
+    },
+    "recovery": {
+      "inspect_actual_host_before_recovery": true,
+      "verify_recorded_state_against_actual_host": true,
+      "prefer_resume_or_repair_over_reinstall": true,
+      "backup_before_irreversible_or_high_impact_changes": true,
+      "require_explicit_approval_for_data_loss": true,
+      "keep_failed_release_and_logs": true
+    },
+    "release_retention": {
+      "keep_active_and_previous_releases": 3
+    }
   }
 }
