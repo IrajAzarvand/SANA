@@ -1889,6 +1889,7 @@ plan_python_runtime() {
 
 
 install_python_runtime() {
+    begin_stage "python-runtime"
     section "INSTALL ISOLATED PYTHON RUNTIME"
     [[ "$EUID" -eq 0 ]] || die "Run this explicit installation command with sudo/root. No changes were made."
     for tool in python3 apt-get apt-cache dpkg-query dpkg fuser stat curl sha256sum tar make flock getconf install mv mktemp chmod grep sort tail awk sed find date; do
@@ -1937,6 +1938,7 @@ install_python_runtime() {
         "$runtime_prefix/bin/$interpreter" -m pip --version >/dev/null ||
             die "Existing isolated runtime has no working pip installation."
         log "Pinned Python $python_version already exists and passed verification; source build skipped."
+        complete_stage "python-runtime"
         return 0
     fi
 
@@ -2077,6 +2079,7 @@ PY
     log "Python $python_version is installed and verified at $runtime_prefix."
     log "Temporary source/build/staging files were removed after successful verification."
     log "No system Python, interpreter symlink, application release, service, firewall, or database was changed."
+    complete_stage "python-runtime"
 }
 
 
@@ -2259,6 +2262,7 @@ plan_system_prerequisites() {
 }
 
 prepare_system() {
+    begin_stage "system-prerequisites"
     section "SYSTEM PREPARATION — STAGE 2"
     [[ "$EUID" -eq 0 ]] || die "Run system preparation with sudo/root."
     command_exists apt-get || die "System preparation supports APT-based systems only."
@@ -2334,6 +2338,7 @@ prepare_system() {
     log "No installed package was upgraded or removed."
     log "PostgreSQL/PostGIS, Node.js, Java, Traccar, and Nginx were not included in this stage."
     log "No SANA application files, services, firewall rules, or databases were changed."
+    complete_stage "system-prerequisites"
 }
 
 run_read_only_check() {
