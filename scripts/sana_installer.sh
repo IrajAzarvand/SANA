@@ -362,6 +362,15 @@ def reject_duplicate_json_keys(pairs):
     return result
 
 def current_metadata_needs_recovery(present):
+    # Never replace symlinks, non-regular files, foreign-owned files, or
+    # hard-linked files as an automatic recovery shortcut.
+    for path, exists in zip(FILES, present):
+        if exists:
+            if path.is_symlink() or not path.is_file():
+                fail(f"{path} is not a regular non-symlink file; refusing automatic recovery")
+            info = path.stat()
+            if info.st_uid != 0 or info.st_nlink != 1:
+                fail(f"{path} has unsafe ownership or hard links; refusing automatic recovery")
     # A future schema is never rolled back automatically, even if another
     # member of the metadata set is missing.
     if present[0]:
