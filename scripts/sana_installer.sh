@@ -589,6 +589,8 @@ initialize_installation() {
         return 0
     fi
 
+    [[ -r /dev/tty && -w /dev/tty ]] || die "This operation requires an interactive terminal; no metadata was changed."
+
     section "READ-ONLY PRE-INITIALIZATION AUDIT"
     check_dependencies
 
