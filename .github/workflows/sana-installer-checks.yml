@@ -188,7 +188,7 @@ jobs:
           test "$(readlink -f /opt/sana/releases/ci-venv-0.0.1/backend/.venv)" != "$(readlink -f /opt/sana/releases/ci-venv-0.0.2/backend/.venv)"
       - name: Exercise explicit metadata initialization and adoption
         env:
-          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/\${{ github.repository }}/\${{ github.sha }}/release/manifest.json
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
         run: |
           # A non-interactive request must fail closed and leave metadata absent.
           if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation </dev/null; then
