@@ -208,7 +208,7 @@ jobs:
           secrets = Path("/etc/sana/secrets.env").read_text()
           state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
           assert "CONFIG_SCHEMA_VERSION=1" in config
-          assert "SANA_DB_NAME=sana_db" in config
+          assert 'SANA_DB_NAME="sana_db"' in config
           assert "SANA_SECRETS_SCHEMA_VERSION=1" in secrets
           assert state["operation"] == "install"
           assert state["installation_status"] == "in_progress"
@@ -219,7 +219,7 @@ jobs:
 
           # Re-running acceptance validates existing metadata and does not prompt or overwrite it.
           sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
-          sudo grep -Fq 'SANA_DB_NAME=sana_db' /etc/sana/installer.conf
+          sudo grep -Fq 'SANA_DB_NAME="sana_db"' /etc/sana/installer.conf
 
           # Simulate an existing manual installation, then verify explicit adoption preserves host choices.
           sudo rm -rf /etc/sana /var/lib/sana-installer
