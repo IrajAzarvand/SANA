@@ -280,7 +280,11 @@ secrets without a schema header, and state schema 1. Existing values and secret
 contents are preserved. Before migration, a complete three-file snapshot is
 created with one shared timestamp and root-only permissions; writes use staged
 temporary files and atomic replacement. If a migration write fails, the
-original files are restored from that snapshot.
+original files are restored from that snapshot. After successful
+reconciliation, the installer also refreshes a complete protected snapshot
+whenever validated metadata differs from the latest valid snapshot. This
+captures administrator-edited settings before subsequent installer operations
+and avoids duplicate snapshots for unchanged metadata.
 
 During reconciliation, a missing or structurally corrupt metadata member may
 be recovered only from a complete, matching, protected backup snapshot created
