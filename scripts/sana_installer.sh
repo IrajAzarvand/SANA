@@ -734,8 +734,13 @@ record_stage_state() {
 begin_stage() {
     local stage="$1"
     if [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]]; then
-        record_stage_state stage-start "$stage"
+        # Arm the interruption handler before persisting stage-start so a signal
+        # cannot land in the gap and leave an unjournaled active stage.
         JOURNAL_STAGE="$stage"
+        if ! record_stage_state stage-start "$stage"; then
+            JOURNAL_STAGE=""
+            return 1
+        fi
     elif has_installer_metadata; then
         die "Installer metadata is incomplete; refusing to run an unjournaled installation stage."
     else
