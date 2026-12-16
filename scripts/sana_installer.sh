@@ -87,15 +87,16 @@ run_tracked_command() {
     exec {output_fd}>&1
     exec {error_fd}>&2
     coproc SANA_CHILD {
-        exec setsid -- "$@" </dev/null >&"$output_fd" 2>&"$error_fd"
+        exec setsid -- "$@" </dev/null 1>&"$output_fd" 2>&"$error_fd"
     }
     child_pid="${SANA_CHILD_PID:-}"
     [[ -n "$child_pid" ]] || die "Bash did not expose the supervised child PID."
     ACTIVE_CHILD_PID="$child_pid"
     exec {output_fd}>&-
     exec {error_fd}>&-
-    exec {SANA_CHILD[0]}<&- || true
-    exec {SANA_CHILD[1]}>&- || true
+    local coproc_read_fd="${SANA_CHILD[0]}" coproc_write_fd="${SANA_CHILD[1]}"
+    exec {coproc_read_fd}<&- || true
+    exec {coproc_write_fd}>&- || true
     wait "$child_pid" || status=$?
     ACTIVE_CHILD_PID=""
     return "$status"
