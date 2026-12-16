@@ -283,6 +283,14 @@ The installer does not silently recreate a missing secrets or state file,
 because doing so could conceal lost credentials or interrupted installation
 history. Such partial metadata requires diagnosis rather than guessing.
 
+Validated non-secret settings are loaded as data, not evaluated. The bootstrap
+diagnostics use the configured PostgreSQL database and role names rather than
+assuming defaults. The current manifest and runtime layout require
+`SANA_INSTALL_ROOT=/opt/sana`; a different saved root is preserved and causes
+a safe stop rather than being silently replaced or ignored. Other saved port
+and domain choices are validated and preserved for the later service/network
+stages; those stages do not yet install or reconfigure services.
+
 The initial metadata set is created only after installation/adoption has been
 accepted. Creation is all-or-nothing; a failed initialization removes any
 partial files it created. `--status` validates and reports schema/status
