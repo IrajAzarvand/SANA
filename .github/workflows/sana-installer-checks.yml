@@ -200,7 +200,7 @@ jobs:
           test ! -e /var/lib/sana-installer/state.json
 
           # Run the PTY harness as root so its child inherits a controlling terminal without nested sudo.
-          sudo python3 - <<'PY'
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" python3 - <<'PY'
           import os
           import pty
           import select
@@ -289,7 +289,7 @@ jobs:
           test ! -e /opt/traccar/tracker-server.jar
           sudo mkdir -p /opt/traccar
           sudo touch /opt/traccar/tracker-server.jar
-          sudo python3 - <<'PY'
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" python3 - <<'PY'
           import os
           import pty
           import select
