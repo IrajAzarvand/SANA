@@ -556,19 +556,14 @@ prompt_adoption_settings() {
     POSTGRES_PORT="$postgres_port"
     printf 'SANA backend port: ' > /dev/tty
     IFS= read -r backend_port < /dev/tty || die "Could not read adoption settings."
-    BACKEND_PORT="$backend_port"
     printf 'Traccar API/web port: ' > /dev/tty
     IFS= read -r traccar_port < /dev/tty || die "Could not read adoption settings."
-    TRACCAR_PORT="$traccar_port"
     printf 'Active SSH port: ' > /dev/tty
     IFS= read -r ssh_port < /dev/tty || die "Could not read adoption settings."
-    SSH_PORT="$ssh_port"
     printf 'Nginx HTTP port: ' > /dev/tty
     IFS= read -r nginx_http_port < /dev/tty || die "Could not read adoption settings."
-    NGINX_HTTP_PORT="$nginx_http_port"
     printf 'Nginx HTTPS port: ' > /dev/tty
     IFS= read -r nginx_https_port < /dev/tty || die "Could not read adoption settings."
-    NGINX_HTTPS_PORT="$nginx_https_port"
 
     SANA_INIT_CONFIG_JSON="$(python3 - "$domain" "$db_name" "$db_user" "$postgres_port" "$backend_port" "$traccar_port" "$ssh_port" "$nginx_http_port" "$nginx_https_port" <<'PY'
 import json
