@@ -290,17 +290,138 @@ def atomic_write(path, content):
 def backup_files(paths):
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     backups = {}
+    while any(
+        path.with_name(path.name + ".pre-schema-migration-" + stamp).exists()
+        for path in paths
+    ):
+        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     for path in paths:
         backup = path.with_name(path.name + ".pre-schema-migration-" + stamp)
-        suffix = 0
-        while backup.exists():
-            suffix += 1
-            backup = path.with_name(path.name + f".pre-schema-migration-{stamp}-{suffix}")
         shutil.copy2(path, backup)
         os.chmod(backup, 0o600)
         os.chown(backup, 0, 0)
         backups[path] = backup
     return backups
+
+def backup_suffixes(path):
+    prefix = path.name + ".pre-schema-migration-"
+    if not path.parent.is_dir():
+        return set()
+    return {
+        item.name[len(prefix):]
+        for item in path.parent.glob(prefix + "*")
+        if item.name.startswith(prefix)
+    }
+
+def validate_backup_snapshot(snapshot_paths):
+    for path in snapshot_paths:
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"backup {path} is not a regular file")
+        info = path.stat()
+        if info.st_uid != 0 or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) & 0o077:
+            raise ValueError(f"backup {path} has unsafe ownership, links, or permissions")
+    backup_config, _ = parse_kv(snapshot_paths[0])
+    validate_config(dict(backup_config))
+    backup_secrets, backup_secrets_schema = parse_kv(snapshot_paths[1], secrets=True)
+    validate_secrets(backup_secrets, backup_secrets_schema)
+    try:
+        backup_state = json.loads(
+            snapshot_paths[2].read_text(encoding="utf-8"),
+            object_pairs_hook=reject_duplicate_json_keys,
+        )
+    except Exception as exc:
+        raise ValueError(f"backup state is invalid JSON ({exc})") from exc
+    validate_state(backup_state)
+
+def restore_metadata_snapshot():
+    suffix_sets = [backup_suffixes(path) for path in FILES]
+    common = set.intersection(*suffix_sets) if suffix_sets else set()
+    for suffix in sorted(common, reverse=True):
+        snapshot_paths = [
+            path.with_name(path.name + ".pre-schema-migration-" + suffix)
+            for path in FILES
+        ]
+        try:
+            validate_backup_snapshot(snapshot_paths)
+        except Exception:
+            continue
+        # Validate the complete three-file snapshot before replacing any live file.
+        for path, backup in zip(FILES, snapshot_paths):
+            atomic_write(path, backup.read_text(encoding="utf-8"))
+        print("Recovered installer metadata from a validated protected backup snapshot.")
+        print("Configuration values and secret values were not displayed.")
+        return True
+    fail("metadata is missing or corrupt and no complete, valid protected backup snapshot is available; no files were recreated")
+
+def reject_duplicate_json_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+def current_metadata_needs_recovery(present):
+    # A future schema is never rolled back automatically, even if another
+    # member of the metadata set is missing.
+    if present[0]:
+        try:
+            current_config, _ = parse_kv(config_path)
+            if int(current_config.get("CONFIG_SCHEMA_VERSION", "0")) > CONFIG_SCHEMA:
+                fail(f"unsupported installer.conf schema {current_config['CONFIG_SCHEMA_VERSION']}")
+            if int(current_config.get("MANIFEST_SCHEMA_VERSION", str(MANIFEST_SCHEMA))) > MANIFEST_SCHEMA:
+                fail("installer.conf requires unsupported Manifest schema")
+            if int(current_config.get("MANIFEST_METADATA_REVISION", str(MANIFEST_REVISION))) > MANIFEST_REVISION:
+                fail("installer.conf requires unsupported Manifest metadata revision")
+        except SystemExit:
+            raise
+        except Exception:
+            pass
+    if present[1]:
+        try:
+            _, current_secrets_schema = parse_kv(secrets_path, secrets=True)
+            if current_secrets_schema is not None and current_secrets_schema > SECRETS_SCHEMA:
+                fail(f"unsupported secrets.env schema {current_secrets_schema}")
+        except SystemExit:
+            raise
+        except Exception:
+            pass
+    if present[2]:
+        try:
+            current_state = json.loads(state_path.read_text(encoding="utf-8"))
+            current_state_schema = current_state.get("schema_version")
+            if isinstance(current_state_schema, int) and current_state_schema > STATE_SCHEMA:
+                fail(f"unsupported state.json schema {current_state_schema}")
+        except SystemExit:
+            raise
+        except Exception:
+            pass
+    if not all(present):
+        return True
+    for path in FILES:
+        if path.is_symlink() or not path.is_file():
+            fail(f"{path} is not a regular non-symlink file; refusing automatic recovery")
+        info = path.stat()
+        if info.st_uid != 0 or info.st_nlink != 1:
+            fail(f"{path} has unsafe ownership or hard links; refusing automatic recovery")
+    try:
+        candidate_config, _ = parse_kv(config_path)
+        validate_config(dict(candidate_config))
+        candidate_secrets, candidate_secrets_schema = parse_kv(secrets_path, secrets=True)
+        validate_secrets(candidate_secrets, candidate_secrets_schema)
+        candidate_state = json.loads(
+            state_path.read_text(encoding="utf-8"),
+            object_pairs_hook=reject_duplicate_json_keys,
+        )
+        validate_state(candidate_state)
+    except SystemExit as exc:
+        message = str(exc)
+        if "unsupported" in message or "requires unsupported" in message:
+            raise
+        return True
+    except Exception:
+        return True
+    return False
 
 def main():
     if action not in {"initialize", "reconcile", "status", "load"}:
@@ -308,6 +429,10 @@ def main():
     if init_mode not in {"install", "adopt"}:
         fail("unknown metadata initialization mode")
     present = [path.exists() or path.is_symlink() for path in FILES]
+    if action == "reconcile" and any(present):
+        if current_metadata_needs_recovery(present):
+            restore_metadata_snapshot()
+            present = [path.exists() or path.is_symlink() for path in FILES]
     if not any(present) and action != "initialize":
         if config_root.is_symlink() or state_root.is_symlink():
             fail("installer metadata directory is a symlink; refusing to follow it")
