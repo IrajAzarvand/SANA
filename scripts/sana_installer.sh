@@ -541,20 +541,28 @@ prompt_adoption_settings() {
     IFS= read -r domain < /dev/tty || die "Could not read adoption settings."
     printf 'PostgreSQL database name: ' > /dev/tty
     IFS= read -r db_name < /dev/tty || die "Could not read adoption settings."
+    SANA_DB_NAME="$db_name"
     printf 'PostgreSQL role/user: ' > /dev/tty
     IFS= read -r db_user < /dev/tty || die "Could not read adoption settings."
+    SANA_DB_USER="$db_user"
     printf 'PostgreSQL port: ' > /dev/tty
     IFS= read -r postgres_port < /dev/tty || die "Could not read adoption settings."
+    POSTGRES_PORT="$postgres_port"
     printf 'SANA backend port: ' > /dev/tty
     IFS= read -r backend_port < /dev/tty || die "Could not read adoption settings."
+    BACKEND_PORT="$backend_port"
     printf 'Traccar API/web port: ' > /dev/tty
     IFS= read -r traccar_port < /dev/tty || die "Could not read adoption settings."
+    TRACCAR_PORT="$traccar_port"
     printf 'Active SSH port: ' > /dev/tty
     IFS= read -r ssh_port < /dev/tty || die "Could not read adoption settings."
+    SSH_PORT="$ssh_port"
     printf 'Nginx HTTP port: ' > /dev/tty
     IFS= read -r nginx_http_port < /dev/tty || die "Could not read adoption settings."
+    NGINX_HTTP_PORT="$nginx_http_port"
     printf 'Nginx HTTPS port: ' > /dev/tty
     IFS= read -r nginx_https_port < /dev/tty || die "Could not read adoption settings."
+    NGINX_HTTPS_PORT="$nginx_https_port"
 
     SANA_INIT_CONFIG_JSON="$(python3 - "$domain" "$db_name" "$db_user" "$postgres_port" "$backend_port" "$traccar_port" "$ssh_port" "$nginx_http_port" "$nginx_https_port" <<'PY'
 import json
@@ -580,10 +588,14 @@ initialize_installation() {
         return 0
     fi
 
+    section "READ-ONLY PRE-INITIALIZATION AUDIT"
+    check_dependencies
+
     if [[ "$mode" == "install" ]]; then
         if detect_sana_installation_footprint; then
             die "An existing SANA/Traccar footprint was detected. Use --adopt-installation after verifying its settings."
         fi
+        run_read_only_check
         section "ACCEPT NEW SANA INSTALLATION"
         log "No existing SANA/Traccar installation footprint was detected."
         require_typed_confirmation "INITIALIZE SANA"
@@ -595,6 +607,7 @@ initialize_installation() {
         section "ADOPT EXISTING SANA INSTALLATION"
         log "An existing SANA/Traccar footprint was detected. No existing files or services will be changed."
         prompt_adoption_settings
+        run_read_only_check
         require_typed_confirmation "ADOPT SANA"
         run_metadata_manager initialize adopt "$SANA_INIT_CONFIG_JSON"
     fi
