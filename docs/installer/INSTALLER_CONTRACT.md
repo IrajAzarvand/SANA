@@ -246,6 +246,45 @@ and dependencies. Compatible underlying Python runtimes may be shared.
 PostgreSQL and Traccar retain their own service/data locations; application
 release cleanup must never delete their data.
 
+## Versioned local metadata and safe migration
+
+The installer-local metadata is versioned independently from the Release
+manifest:
+
+- `/etc/sana/installer.conf` uses `CONFIG_SCHEMA_VERSION=1` and records the
+  Manifest schema and metadata revision it was reconciled against. It remains
+  a restricted `KEY=value` data file; the installer parses it with a
+  non-executing parser and never evaluates or sources it as shell code.
+- `/etc/sana/secrets.env` uses the comment header
+  `# SANA_SECRETS_SCHEMA_VERSION=1`. Secret assignments are parsed as data,
+  never sourced, and their values are never printed in status output or logs.
+- `/var/lib/sana-installer/state.json` uses state schema version 2 and records
+  the Manifest schema/revision used for the installation.
+
+Every normal automatic install/resume/upgrade run validates an existing
+metadata set before continuing. A completely uninitialized host remains
+uninitialized; diagnostics and bootstrap phases do not create metadata.
+A complete existing set is checked for file type, symlinks, root ownership,
+restrictive permissions, schema support, duplicate keys, value syntax,
+PostgreSQL identifiers, domain syntax, port ranges, and state structure.
+Safe permission tightening is allowed only for root-owned regular files and
+directories. Symlinks, non-root ownership, corrupt data, unsupported future
+schemas, or incomplete metadata sets stop the run without replacing files.
+
+Legacy metadata without schema markers is migrated in place only after all
+three files validate. Existing values and secret contents are preserved.
+Before migration, protected same-directory backups are created with root-only
+permissions; writes use staged temporary files and atomic replacement. If a
+migration write fails, the original files are restored from those backups.
+The installer does not silently recreate a missing secrets or state file,
+because doing so could conceal lost credentials or interrupted installation
+history. Such partial metadata requires diagnosis rather than guessing.
+
+The initial metadata set is created only after installation/adoption has been
+accepted. Creation is all-or-nothing; a failed initialization removes any
+partial files it created. `--status` validates and reports schema/status
+information without displaying configuration values or secrets.
+
 ## State and resumability
 
 The state file is separate from human-readable logs. It records the state
