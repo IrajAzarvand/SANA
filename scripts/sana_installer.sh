@@ -24,6 +24,7 @@ readonly STATE_ROOT="/var/lib/sana-installer"
 readonly STATE_FILE="$STATE_ROOT/state.json"
 readonly LOG_ROOT="/var/log/sana-installer"
 readonly LOCK_FILE="/run/lock/sana-installer.lock"
+JOURNAL_STAGE=""
 
 log() {
     printf '[%s] %s\n' "$SCRIPT_NAME" "$*"
@@ -35,6 +36,10 @@ warn() {
 
 die() {
     printf '[%s] ERROR: %s\n' "$SCRIPT_NAME" "$*" >&2
+    if [[ -n "$JOURNAL_STAGE" ]]; then
+        record_stage_failure "$JOURNAL_STAGE" || true
+        JOURNAL_STAGE=""
+    fi
     exit 1
 }
 
