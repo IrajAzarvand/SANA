@@ -231,7 +231,7 @@ jobs:
                           transcript += chunk
                           while pending and pending[0][0] in transcript:
                               marker, answer = pending.pop(0)
-                              os.write(master, (answer + "\\n").encode())
+                              os.write(master, (answer + "\n").encode())
                       waited, status = os.waitpid(pid, os.WNOHANG)
                       if waited:
                           if status != 0:
@@ -326,7 +326,7 @@ jobs:
                       transcript += chunk
                       while pending and pending[0][0] in transcript:
                           marker, answer = pending.pop(0)
-                          os.write(master, (answer + "\\n").encode())
+                          os.write(master, (answer + "\n").encode())
                   waited, status = os.waitpid(pid, os.WNOHANG)
                   if waited:
                       if status != 0:
