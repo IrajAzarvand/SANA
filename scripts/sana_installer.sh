@@ -489,6 +489,7 @@ def migrate_legacy_snapshots():
 
 def migrate_legacy_secrets():
     if not legacy_secrets_path.exists() and not legacy_secrets_path.is_symlink():
+        migrate_legacy_snapshots()
         return
     if secrets_path.exists() or secrets_path.is_symlink():
         fail("both legacy plaintext and encrypted secrets exist; refusing ambiguous migration")
@@ -505,6 +506,17 @@ def migrate_legacy_secrets():
             fail("legacy metadata has unsafe ownership or hard links; refusing automatic migration")
     if legacy_secrets_path.is_symlink() or not legacy_secrets_path.is_file():
         fail("legacy secrets path is not a regular file")
+    for unit_root in (Path("/etc/systemd/system"), Path("/run/systemd/system"), Path("/usr/lib/systemd/system"), Path("/lib/systemd/system")):
+        if unit_root.is_dir() and not unit_root.is_symlink():
+            for unit_file in unit_root.glob("*.service"):
+                if unit_file.is_symlink() or not unit_file.is_file():
+                    continue
+                try:
+                    unit_text = unit_file.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+                if "/etc/sana/secrets.env" in unit_text:
+                    fail(f"{unit_file} references the legacy plaintext secrets path; service migration is required before converting it")
     info = legacy_secrets_path.stat()
     if info.st_uid != 0 or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) & 0o077:
         fail("legacy secrets file has unsafe ownership, links, or permissions")
