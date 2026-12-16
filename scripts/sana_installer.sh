@@ -345,7 +345,7 @@ def backup_suffix_sort_key(suffix):
     ordinal = int(match.group(3) or "0")
     return (moment, micros, ordinal)
 
-def restore_metadata_snapshot():
+def latest_valid_snapshot_matches_current():
     suffix_sets = [backup_suffixes(path) for path in FILES]
     common = set.intersection(*suffix_sets) if suffix_sets else set()
     for suffix in sorted(common, key=backup_suffix_sort_key, reverse=True):
@@ -357,9 +357,33 @@ def restore_metadata_snapshot():
             validate_backup_snapshot(snapshot_paths)
         except (Exception, SystemExit):
             continue
+        return all(
+            path.read_bytes() == backup.read_bytes()
+            for path, backup in zip(FILES, snapshot_paths)
+        )
+    return False
+
+def ensure_current_metadata_snapshot():
+    if not latest_valid_snapshot_matches_current():
+        backup_files(FILES)
+        print("Created a protected recovery snapshot of the validated metadata set.")
+
+def restore_metadata_snapshot():
+    suffix_sets = [backup_suffixes(path) for path in FILES]
+    common = set.intersection(*suffix_sets) if suffix_sets else set()
+    for suffix in sorted(common, key=backup_suffix_sort_key, reverse=True):
+        snapshot_paths = [
+            path.with_name(path.name + ".pre-schema-migration-" + suffix)
+            for path in FILES
+        ]
+        try:
+            validate_backup_snapshot(snapshot_paths)
+            snapshot_contents = [backup.read_text(encoding="utf-8") for backup in snapshot_paths]
+        except (Exception, SystemExit):
+            continue
         # Validate the complete three-file snapshot before replacing any live file.
-        for path, backup in zip(FILES, snapshot_paths):
-            atomic_write(path, backup.read_text(encoding="utf-8"))
+        for path, content in zip(FILES, snapshot_contents):
+            atomic_write(path, content)
         print("Recovered installer metadata from a validated protected backup snapshot.")
         print("Configuration values and secret values were not displayed.")
         return True
@@ -615,6 +639,8 @@ def main():
             print(f"  {path}")
     else:
         print("Existing metadata validated; no migration was needed.")
+    if action == "reconcile":
+        ensure_current_metadata_snapshot()
     print("Configuration values and secret values were not displayed.")
 
 try:
