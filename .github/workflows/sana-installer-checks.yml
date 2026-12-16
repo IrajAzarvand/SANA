@@ -280,11 +280,11 @@ jobs:
           sudo grep -Fq 'SANA_DB_NAME="sana_db"' /etc/sana/installer.conf
 
           # A valid reconciliation snapshots administrator-edited settings.
-          printf 'POSTGRES_PORT="5433"\\n' | sudo tee -a /etc/sana/installer.conf >/dev/null
+          printf 'POSTGRES_PORT="5433"\n' | sudo tee -a /etc/sana/installer.conf >/dev/null
           sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
           sudo sed -i 's/^POSTGRES_PORT="5433"$/POSTGRES_PORT="5434"/' /etc/sana/installer.conf
           sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
-          printf 'CORRUPTED CONFIG AFTER CUSTOMIZATION\\n' | sudo tee /etc/sana/installer.conf >/dev/null
+          printf 'CORRUPTED CONFIG AFTER CUSTOMIZATION\n' | sudo tee /etc/sana/installer.conf >/dev/null
           sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
           sudo grep -Fq 'POSTGRES_PORT="5434"' /etc/sana/installer.conf
 
@@ -292,7 +292,7 @@ jobs:
           # and must not silently recreate or replace the damaged file.
           sudo find /etc/sana /var/lib/sana-installer -maxdepth 1 -type f -name '*.pre-schema-migration-*' -delete
           sudo cp -a /etc/sana/installer.conf /tmp/installer.conf.no-backup-valid
-          printf 'CORRUPTED WITHOUT BACKUP\\n' | sudo tee /etc/sana/installer.conf >/dev/null
+          printf 'CORRUPTED WITHOUT BACKUP\n' | sudo tee /etc/sana/installer.conf >/dev/null
           if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation; then
             echo "Corrupt metadata without a backup was unexpectedly accepted" >&2
             exit 1
