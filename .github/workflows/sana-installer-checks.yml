@@ -54,7 +54,7 @@ jobs:
           grep -Fq 'run_metadata_manager load' scripts/sana_installer.sh
           grep -Fq 'record_stage_state()' scripts/sana_installer.sh
           grep -Fq 'begin_stage()' scripts/sana_installer.sh
-          grep -Fq 'trap \'handle_unexpected_error' scripts/sana_installer.sh
+          grep -Fq "trap 'handle_unexpected_error" scripts/sana_installer.sh
           grep -Fq 'complete_stage "system-prerequisites"' scripts/sana_installer.sh
           grep -Fq 'complete_stage "python-runtime"' scripts/sana_installer.sh
           grep -Fq 'Initialize or adopt SANA metadata before running the automatic installer' scripts/sana_installer.sh
