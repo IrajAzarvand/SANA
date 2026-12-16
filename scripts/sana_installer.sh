@@ -2026,9 +2026,7 @@ run_read_only_check() {
 
     section "LISTENING TCP PORTS"
     if command_exists ss; then
-        local listen_pattern
-        listen_pattern=":(${POSTGRES_PORT:-5432}|${TRACCAR_PORT:-8082}|${BACKEND_PORT:-8001}|8000|${SSH_PORT:-22}|${NGINX_HTTP_PORT:-80}|${NGINX_HTTPS_PORT:-443})([[:space:]]|$)"
-        ss -lnt 2>/dev/null | awk -v pattern="$listen_pattern" 'NR == 1 || $4 ~ pattern'
+        ss -lntp 2>/dev/null
     else
         warn "ss is unavailable; listening ports were not checked."
     fi
