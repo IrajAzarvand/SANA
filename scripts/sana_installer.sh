@@ -67,7 +67,7 @@ terminate_tracked_child() {
         kill -TERM "$pid" 2>/dev/null || true
     fi
     local attempt
-    for attempt in {1..20}; do
+    for ((attempt = 0; attempt < 20; attempt++)); do
         kill -0 -- "-$pgid" 2>/dev/null || break
         sleep 0.1
     done
