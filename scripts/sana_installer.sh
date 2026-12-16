@@ -402,6 +402,11 @@ def atomic_write(path, content):
             os.unlink(temp_name)
 
 def private_workspace():
+    run_root = Path("/run")
+    if run_root.is_symlink() or not run_root.is_dir() or run_root.stat().st_uid != 0:
+        fail("/run is not a trusted root-owned directory")
+    if stat.S_IMODE(run_root.stat().st_mode) & 0o022:
+        fail("/run has unsafe write permissions")
     path = Path(tempfile.mkdtemp(prefix="sana-secrets-", dir="/run"))
     os.chown(path, 0, 0)
     os.chmod(path, 0o700)
@@ -409,12 +414,20 @@ def private_workspace():
     return path
 
 def cleanup_workspace(path):
-    shutil.rmtree(path, ignore_errors=True)
+    try:
+        shutil.rmtree(path)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        fail("could not securely clean the temporary secrets workspace")
     ACTIVE_WORKSPACES.discard(path)
 
 def cleanup_on_signal(signum, _frame):
     for workspace in list(ACTIVE_WORKSPACES):
-        shutil.rmtree(workspace, ignore_errors=True)
+        try:
+            shutil.rmtree(workspace)
+        except OSError:
+            os.write(2, b"WARNING: temporary secrets workspace cleanup failed under /run\\n")
     raise SystemExit(128 + signum)
 
 signal.signal(signal.SIGINT, cleanup_on_signal)
@@ -468,6 +481,12 @@ def parse_encrypted_secrets(path):
     return decrypt_secret_file(path)
 
 def migrate_legacy_snapshots():
+    if config_root.is_symlink():
+        fail("installer configuration directory is a symlink; refusing legacy snapshot migration")
+    if not config_root.exists():
+        return
+    if not config_root.is_dir() or config_root.stat().st_uid != 0:
+        fail("installer configuration directory is not a trusted root-owned directory")
     prefix = "secrets.env.pre-schema-migration-"
     for old_backup in sorted(config_root.glob(prefix + "*")):
         if old_backup.is_symlink() or not old_backup.is_file():
