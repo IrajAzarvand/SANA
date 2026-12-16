@@ -366,8 +366,8 @@ overwrite unknown data.
 The currently implemented automatic bootstrap journals all three implemented
 stages: host diagnostics/Manifest audit, system prerequisites, and the isolated
 Python runtime. Each stage records its start and successful completion; a
-handled or unexpected failure records the failed stage and a generic error code
-without recording secret values. The --status command reports the current stage,
+handled failures, unexpected command errors, and INT/TERM interruptions record
+the failed stage and a generic error code without recording secret values. The --status command reports the current stage,
 stage status, last successful operation, completed stages, and last error code.
 
 On every no-argument rerun, the installer first reconciles the complete
