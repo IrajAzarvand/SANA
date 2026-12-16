@@ -199,8 +199,62 @@ jobs:
           test ! -e /etc/sana/secrets.env
           test ! -e /var/lib/sana-installer/state.json
 
-          # Accept a clean installation through a real pseudo-terminal.
-          printf 'INITIALIZE SANA\n' | sudo timeout 120s script -q -e -c "env SANA_INSTALLER_MANIFEST_URL='$SANA_INSTALLER_MANIFEST_URL' bash scripts/sana_installer.sh --initialize-installation" /dev/null
+          # Drive the installer through a real controlling PTY. Respond only after each prompt appears.
+          python3 - <<'PY'
+          import os
+          import pty
+          import select
+          import signal
+          import time
+
+          manifest = os.environ["SANA_INSTALLER_MANIFEST_URL"]
+
+          def run_interactive(mode, responses):
+              pid, master = pty.fork()
+              if pid == 0:
+                  os.execvp("sudo", ["sudo", "env", f"SANA_INSTALLER_MANIFEST_URL={manifest}", "bash", "scripts/sana_installer.sh", mode])
+              pending = list(responses)
+              transcript = ""
+              deadline = time.monotonic() + 240
+              try:
+                  while True:
+                      if time.monotonic() > deadline:
+                          raise TimeoutError(f"{mode} timed out; transcript tail: {transcript[-3000:]}")
+                      ready, _, _ = select.select([master], [], [], 1)
+                      if ready:
+                          try:
+                              chunk = os.read(master, 4096).decode(errors="replace")
+                          except OSError:
+                              break
+                          if not chunk:
+                              break
+                          transcript += chunk
+                          while pending and pending[0][0] in transcript:
+                              marker, answer = pending.pop(0)
+                              os.write(master, (answer + "\\n").encode())
+                      waited, status = os.waitpid(pid, os.WNOHANG)
+                      if waited:
+                          if status != 0:
+                              raise RuntimeError(f"{mode} exited with status {status}; transcript tail: {transcript[-3000:]}")
+                          break
+                  if pending:
+                      raise AssertionError(f"{mode} did not reach expected prompts: {[x[0] for x in pending]}; transcript tail: {transcript[-3000:]}")
+              finally:
+                  try:
+                      os.close(master)
+                  except OSError:
+                      pass
+                  try:
+                      os.kill(pid, signal.SIGTERM)
+                  except ProcessLookupError:
+                      pass
+              print(f"{mode}: all interactive prompts answered.")
+              return transcript
+
+          run_interactive("--initialize-installation", [
+              ('Type exactly "INITIALIZE SANA" to continue:', "INITIALIZE SANA"),
+          ])
+          PY
           sudo python3 - <<'PY'
           import json
           from pathlib import Path
@@ -231,8 +285,66 @@ jobs:
           test ! -e /opt/traccar/tracker-server.jar
           sudo mkdir -p /opt/traccar
           sudo touch /opt/traccar/tracker-server.jar
-          printf 'example.test\nsana_prod\nsana_role\n5433\n8011\n8083\n2222\n8080\n8443\nADOPT SANA\n' \
-            | sudo timeout 120s script -q -e -c "env SANA_INSTALLER_MANIFEST_URL='$SANA_INSTALLER_MANIFEST_URL' bash scripts/sana_installer.sh --adopt-installation" /dev/null
+          python3 - <<'PY'
+          import os
+          import pty
+          import select
+          import signal
+          import time
+
+          manifest = os.environ["SANA_INSTALLER_MANIFEST_URL"]
+          responses = [
+              ("SANA domain (leave empty if not configured):", "example.test"),
+              ("PostgreSQL database name:", "sana_prod"),
+              ("PostgreSQL role/user:", "sana_role"),
+              ("PostgreSQL port:", "5433"),
+              ("SANA backend port:", "8011"),
+              ("Traccar API/web port:", "8083"),
+              ("Active SSH port:", "2222"),
+              ("Nginx HTTP port:", "8080"),
+              ("Nginx HTTPS port:", "8443"),
+              ('Type exactly "ADOPT SANA" to continue:', "ADOPT SANA"),
+          ]
+          pid, master = pty.fork()
+          if pid == 0:
+              os.execvp("sudo", ["sudo", "env", f"SANA_INSTALLER_MANIFEST_URL={manifest}", "bash", "scripts/sana_installer.sh", "--adopt-installation"])
+          pending = list(responses)
+          transcript = ""
+          deadline = time.monotonic() + 240
+          try:
+              while True:
+                  if time.monotonic() > deadline:
+                      raise TimeoutError("adoption timed out; transcript tail: " + transcript[-3000:])
+                  ready, _, _ = select.select([master], [], [], 1)
+                  if ready:
+                      try:
+                          chunk = os.read(master, 4096).decode(errors="replace")
+                      except OSError:
+                          break
+                      if not chunk:
+                          break
+                      transcript += chunk
+                      while pending and pending[0][0] in transcript:
+                          marker, answer = pending.pop(0)
+                          os.write(master, (answer + "\\n").encode())
+                  waited, status = os.waitpid(pid, os.WNOHANG)
+                  if waited:
+                      if status != 0:
+                          raise RuntimeError(f"adoption exited with status {status}; transcript tail: {transcript[-3000:]}")
+                      break
+              if pending:
+                  raise AssertionError(f"adoption did not reach prompts: {[x[0] for x in pending]}; transcript tail: {transcript[-3000:]}")
+          finally:
+              try:
+                  os.close(master)
+              except OSError:
+                  pass
+              try:
+                  os.kill(pid, signal.SIGTERM)
+              except ProcessLookupError:
+                  pass
+          print("adoption: all interactive prompts answered.")
+          PY
           sudo python3 - <<'PY'
           import json
           from pathlib import Path
