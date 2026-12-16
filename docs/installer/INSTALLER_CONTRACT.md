@@ -376,23 +376,41 @@ require an administrator to type a decryption passphrase after every reboot.
 
 - The installer must detect legacy plaintext `/etc/sana/secrets.env` and
   must not silently continue using it as the final storage format.
-- Before conversion, it creates and verifies a recoverable encrypted backup.
-  It then encrypts the credentials, verifies a decrypt/parse round trip, and
-  only then atomically switches services to the encrypted credential.
+- Before conversion, the installer creates and verifies a recoverable
+  encrypted copy, then creates the canonical encrypted credential and verifies
+  a decrypt/parse round trip. Only after both encrypted copies validate may the
+  legacy pathname be removed.
+- Before conversion, systemd unit files are checked for references to the
+  legacy plaintext path. If a service still references it, migration stops
+  before changing either file; service definitions must first be converted to
+  `LoadCredentialEncrypted=`. New SANA service units must use the encrypted
+  credential contract from their first installation.
 - If encryption, backup verification, or credential round-trip validation
   fails, the original file is retained and the installer stops without
-  changing service configuration. Plaintext legacy files are never copied
-  into ordinary persistent migration snapshots or logs.
+  changing service configuration. Legacy plaintext secrets snapshots are
+  converted to encrypted snapshots before the corresponding plaintext
+  snapshots are removed. Plaintext legacy files are never copied into new
+  persistent migration snapshots or logs.
 - The installer must not claim secure physical erasure of old plaintext
   blocks on SSDs; after successful conversion it removes the legacy pathname
   and restricts access to any remaining filesystem-level remnants.
 - Encryption/decryption commands must be supervised, errors must not echo
   secret contents, and cleanup must run on normal exit, INT, TERM, and failure.
 
-This is the approved target contract. The current bootstrap implementation
-still has a plaintext legacy secrets-file path; the encrypted credential
-format and migration are implementation work and must be completed and tested
-before the installer creates or relies on production secrets.
+Implementation status at installer 0.20.13: the metadata manager stores
+the canonical secrets payload in `/etc/sana/secrets.env.cred` using
+`systemd-creds --with-key=host`, decrypts only into a private `/run`
+workspace, verifies every encryption round trip, and keeps metadata recovery
+snapshots encrypted. Legacy plaintext secrets and legacy plaintext metadata
+snapshots are converted only after encrypted recovery copies validate. If a
+systemd unit still references the legacy path, conversion stops without
+changing the service or removing the original file.
+
+The installer does not yet generate the final SANA systemd service units.
+When those units are implemented in the services/web stage, they must use
+`LoadCredentialEncrypted=` and read the credential from
+`$CREDENTIALS_DIRECTORY`; this integration remains a required follow-up
+before production services consume application secrets.
 
 ## Versioned local metadata and safe migration
 
