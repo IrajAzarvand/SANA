@@ -382,8 +382,9 @@ def current_metadata_needs_recovery(present):
                 fail("installer.conf requires unsupported Manifest schema")
             if int(current_config.get("MANIFEST_METADATA_REVISION", str(MANIFEST_REVISION))) > MANIFEST_REVISION:
                 fail("installer.conf requires unsupported Manifest metadata revision")
-        except SystemExit:
-            raise
+        except SystemExit as exc:
+            if "unsupported" in str(exc) or "requires unsupported" in str(exc):
+                raise
         except Exception:
             pass
     if present[1]:
@@ -391,8 +392,9 @@ def current_metadata_needs_recovery(present):
             _, current_secrets_schema = parse_kv(secrets_path, secrets=True)
             if current_secrets_schema is not None and current_secrets_schema > SECRETS_SCHEMA:
                 fail(f"unsupported secrets.env schema {current_secrets_schema}")
-        except SystemExit:
-            raise
+        except SystemExit as exc:
+            if "unsupported" in str(exc) or "requires unsupported" in str(exc):
+                raise
         except Exception:
             pass
     if present[2]:
