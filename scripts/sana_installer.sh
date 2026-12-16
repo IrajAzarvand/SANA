@@ -343,7 +343,7 @@ def restore_metadata_snapshot():
         ]
         try:
             validate_backup_snapshot(snapshot_paths)
-        except Exception:
+        except (Exception, SystemExit):
             continue
         # Validate the complete three-file snapshot before replacing any live file.
         for path, backup in zip(FILES, snapshot_paths):
