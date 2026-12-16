@@ -34,7 +34,7 @@ jobs:
       - name: Validate command-line smoke checks
         # The metadata manager is embedded in the installer and must never source local files.
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.7"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.8"
           bash scripts/sana_installer.sh --help >/dev/null
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
@@ -42,7 +42,7 @@ jobs:
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
       - name: Validate versioned metadata manager contract
         run: |
-          grep -Fq 'readonly SCRIPT_VERSION="0.20.7"' scripts/sana_installer.sh
+          grep -Fq 'readonly SCRIPT_VERSION="0.20.8"' scripts/sana_installer.sh
           grep -Fq 'CONFIG_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'SECRETS_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'STATE_SCHEMA = 2' scripts/sana_installer.sh
@@ -64,6 +64,10 @@ jobs:
           grep -Fq "trap 'handle_unexpected_error" scripts/sana_installer.sh
           grep -Fq "trap 'handle_interruption INT 130'" scripts/sana_installer.sh
           grep -Fq "trap 'handle_interruption TERM 143'" scripts/sana_installer.sh
+          grep -Fq "run_tracked_command()" scripts/sana_installer.sh
+          grep -Fq 'setsid -- "$@" &' scripts/sana_installer.sh
+          grep -Fq "terminate_tracked_child" scripts/sana_installer.sh
+          grep -Fq "cleanup_interrupted_workspace" scripts/sana_installer.sh
           grep -Fq 'Stage status        ' scripts/sana_installer.sh
           grep -Fq 'Completed stages    ' scripts/sana_installer.sh
           grep -Fq 'complete_stage "system-prerequisites"' scripts/sana_installer.sh
@@ -156,7 +160,7 @@ jobs:
               "schema_version": 2,
               "manifest_schema_version": 2,
               "manifest_metadata_revision": 2,
-              "installer_version": "0.20.7",
+              "installer_version": "0.20.8",
               "installation_status": "in_progress",
               "operation": "install",
               "sana_version": None,
@@ -173,11 +177,60 @@ jobs:
           ):
               path.chmod(0o600)
           PY
+          # Interrupt the real Python build while make is running.
+          # The installer must stop its child process group, clean only this
+          # incomplete workspace, and persist a retryable failed stage.
+          sudo bash -c 'echo "$" > /tmp/sana-installer-interrupt.pid; exec env SANA_INSTALLER_MANIFEST_URL="$1" bash "$2"' _ "$SANA_INSTALLER_MANIFEST_URL" "$GITHUB_WORKSPACE/scripts/sana_installer.sh" >/tmp/sana-installer-interrupt.log 2>&1 &
+          launcher_pid=$!
+          make_pid=""
+          for attempt in $(seq 1 240); do
+            make_pid="$(sudo pgrep -f '^make -j[0-9]+' | head -n 1 || true)"
+            [[ -n "$make_pid" ]] && break
+            if ! kill -0 "$launcher_pid" 2>/dev/null; then
+              cat /tmp/sana-installer-interrupt.log
+              echo "Installer exited before the Python compilation interruption point" >&2
+              exit 1
+            fi
+            sleep 1
+          done
+          test -n "$make_pid"
+          make_pgid="$(ps -o pgid= -p "$make_pid" | tr -d ' ')"
+          test -n "$make_pgid"
+          installer_pid="$(sudo cat /tmp/sana-installer-interrupt.pid)"
+          sudo kill -TERM "$installer_pid"
+          if wait "$launcher_pid"; then
+            echo "SIGTERM unexpectedly produced a successful installer exit" >&2
+            exit 1
+          else
+            interrupt_status=$?
+            test "$interrupt_status" -ne 0
+          fi
+          if sudo kill -0 -- "-$make_pgid" 2>/dev/null; then
+            echo "Python build process group survived installer SIGTERM" >&2
+            exit 1
+          fi
+          if sudo find /opt/sana/.staging -mindepth 1 -maxdepth 1 -type d -name 'python-3.12.16.*' -print -quit | grep -q .; then
+            echo "Interrupted Python workspace was not cleaned" >&2
+            exit 1
+          fi
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert state["current_stage"] == "python-runtime"
+          assert state["stage_status"] == "failed"
+          assert state["installation_status"] == "failed"
+          assert state["last_error_code"] == "stage_failed"
+          PY
+          grep -Fq 'child processes were stopped' /tmp/sana-installer-interrupt.log
+
+          # A valid retry must rebuild from a clean workspace and finish.
           sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh
           sudo python3 - <<'PY'
           import json
           from pathlib import Path
           state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+
           assert state["stage_status"] == "completed"
           assert state["installation_status"] == "in_progress"
           assert state["current_stage"] == "python-runtime"
