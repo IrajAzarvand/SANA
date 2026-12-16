@@ -490,6 +490,14 @@ jobs:
           test -z "$(find /opt/sana/releases -type d -name '.venv.staging.*' -print -quit)"
           grep -Fq 'mktemp -d "$backend_dir/.venv.staging.XXXXXX"' scripts/sana_installer.sh
           test "$(readlink -f /opt/sana/releases/ci-venv-0.0.1/backend/.venv)" != "$(readlink -f /opt/sana/releases/ci-venv-0.0.2/backend/.venv)"
+      - name: Verify systemd encrypted-credential capability
+        run: |
+          sudo bash scripts/sana_installer.sh --check-encryption
+          test ! -e /etc/sana/installer.conf
+          test ! -e /etc/sana/secrets.env
+          test ! -e /etc/sana/secrets.env.cred
+          test ! -e /var/lib/sana-installer/state.json
+          test -f /var/lib/systemd/credential.secret
       - name: Exercise explicit metadata initialization and adoption
         env:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
