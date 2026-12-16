@@ -75,7 +75,7 @@ jobs:
 
           source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
           def function_body(name):
-              return source.split(f"{name}() {{", 1)[1].split("\\n}", 1)[0]
+              return source.split(f"{name}() {{", 1)[1].split("\n}", 1)[0]
 
           refresh = function_body("run_package_index_refresh")
           prepare = function_body("prepare_system")
