@@ -480,23 +480,39 @@ def encrypt_secret_content(content, destination):
 def parse_encrypted_secrets(path):
     return decrypt_secret_file(path)
 
-def validate_existing_nonsecret_metadata():
+def validate_existing_nonsecret_metadata(strict=True):
     if config_path.exists() or config_path.is_symlink():
         if config_path.is_symlink() or not config_path.is_file():
             fail("installer.conf is not a regular file; refusing secret migration")
-        existing_config, _ = parse_kv(config_path)
-        validate_config(dict(existing_config))
-    if state_path.exists() or state_path.is_symlink():
-        if state_path.is_symlink() or not state_path.is_file() or state_path.stat().st_size > 4 * 1024 * 1024:
-            fail("state.json is not a valid regular metadata file; refusing secret migration")
         try:
-            existing_state = json.loads(
-                state_path.read_text(encoding="utf-8"),
-                object_pairs_hook=reject_duplicate_json_keys,
-            )
+            existing_config, _ = parse_kv(config_path)
+            validate_config(dict(existing_config))
+        except SystemExit as exc:
+            if "unsupported" in str(exc) or strict:
+                raise
         except Exception:
-            fail("state.json is invalid; refusing secret migration")
-        validate_state(existing_state)
+            if strict:
+                fail("installer.conf is invalid; refusing secret migration")
+    if state_path.exists() or state_path.is_symlink():
+        if state_path.is_symlink() or not state_path.is_file():
+            if strict:
+                fail("state.json is not a valid regular metadata file; refusing secret migration")
+        elif state_path.stat().st_size > 4 * 1024 * 1024:
+            if strict:
+                fail("state.json is oversized; refusing secret migration")
+        else:
+            try:
+                existing_state = json.loads(
+                    state_path.read_text(encoding="utf-8"),
+                    object_pairs_hook=reject_duplicate_json_keys,
+                )
+                validate_state(existing_state)
+            except SystemExit as exc:
+                if "unsupported" in str(exc) or strict:
+                    raise
+            except Exception:
+                if strict:
+                    fail("state.json is invalid; refusing secret migration")
 
 def migrate_legacy_snapshots():
     if config_root.is_symlink():
@@ -505,7 +521,7 @@ def migrate_legacy_snapshots():
         return
     if not config_root.is_dir() or config_root.stat().st_uid != 0:
         fail("installer configuration directory is not a trusted root-owned directory")
-    validate_existing_nonsecret_metadata()
+    validate_existing_nonsecret_metadata(strict=False)
     prefix = "secrets.env.pre-schema-migration-"
     for old_backup in sorted(config_root.glob(prefix + "*")):
         if old_backup.is_symlink() or not old_backup.is_file():
@@ -536,6 +552,7 @@ def migrate_legacy_secrets():
     root_info = config_root.stat()
     if root_info.st_uid != 0 or stat.S_IMODE(root_info.st_mode) & 0o022:
         fail("legacy secrets directory has unsafe ownership or permissions")
+    validate_existing_nonsecret_metadata(strict=True)
     for metadata_path in (config_path, state_path):
         if metadata_path.is_symlink() or not metadata_path.is_file():
             fail("legacy plaintext secrets were found without a complete regular metadata set; refusing automatic migration")
