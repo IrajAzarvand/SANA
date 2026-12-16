@@ -5,6 +5,47 @@ The installer remains independent from `scripts/deploy_sana.sh` and
 `scripts/reset_sana_db.sh`; those scripts are reference material only and
 must not be modified by installer work.
 
+## Canonical installation roadmap (Stages 0–12)
+
+The following numbering is the authoritative project roadmap and must be used
+in plans, status reports, logs, state metadata, and user-facing progress.
+Internal bootstrap implementation phases use separate identifiers (B1, B2,
+B3, ...) and must never be presented as replacements for these official stages.
+
+0. Design and installation contract: configuration, paths, logging, recovery,
+   safety boundaries, metadata, and encryption policy.
+1. Initial server inspection: operating system, architecture, resources,
+   network/DNS, ports, services, packages, and existing installations;
+   read-only.
+2. System preparation: APT indexes, base tools, and required dependencies,
+   without unintended upgrades or removals.
+3. Service account and filesystem layout: SANA paths, service users/groups,
+   ownership, and permissions.
+4. Application runtimes: isolated Python, Python dependencies, and controlled
+   Node.js runtime/tooling at the appropriate build/target boundary.
+5. Database: PostgreSQL/PostGIS, database role, database, and access; never
+   reset or delete an existing database.
+6. Traccar: exact Manifest-approved version (currently 6.16.0), database
+   connection, service, ports, and API.
+7. GPS service: isolated Python environment/dependencies, Traccar connection,
+   and `sana-gps` systemd service.
+8. SANA release acquisition and preparation: download, integrity/version
+   validation, dependencies, frontend build/artifacts, and staged release.
+9. Application/database configuration: environment and encrypted secrets,
+   migration audit, and execution of approved migrations only.
+10. Services and web access: Gunicorn, Nginx, systemd, domain, TLS, and
+    firewall.
+11. Startup and final health checks: API, panel, database, Traccar, GPS,
+    permissions, and service health.
+12. Installation maintenance: upgrade, repair, status, backups, restore, and
+    controlled uninstall.
+
+Current bootstrap implementation maps as follows: B1 contributes to official
+Stage 1; B2 contributes to official Stage 2; B3 is only part of official
+Stage 4. Manifest/release preparation contributes to official Stage 8.
+These partial contributions do not mean the corresponding official stages
+are complete.
+
 ## Automatic entry point and completed phases
 
 Running `sudo bash scripts/sana_installer.sh` without arguments is the
@@ -13,7 +54,7 @@ phase that has been implemented, in the agreed order. As later phases are
 designed, approved, and implemented, they are added to this same flow; the
 administrator must not manually chain diagnostic commands.
 
-The currently completed Stage 1 performs these actions automatically:
+The currently completed bootstrap phase B1 (host diagnostics and Manifest audit) performs these actions automatically:
 
 1. Requires root and acquires the global installer lock.
 2. Creates a private per-run log and records the operation.
@@ -25,16 +66,16 @@ The currently completed Stage 1 performs these actions automatically:
 5. Checks APT package-index age and runs `apt-get update` only when the
    indexes are missing or at least 24 hours old.
 
-Stage 1 does not install, upgrade, or remove packages. It does not create
+Bootstrap phase B1 does not install, upgrade, or remove packages. It does not create
 installer configuration, secrets, or authoritative installation state.
 The lock is released automatically when the process exits. If the stable
 Release or its manifest is unavailable or invalid, the run stops safely
 before package-index preparation.
 
-## Stage 2 — base system prerequisites
+## Bootstrap phase B2 — base system prerequisites (official Stage 2 contribution)
 
-After Stage 1 succeeds, the same no-argument installer automatically performs
-Stage 2. It installs only missing packages from this fixed baseline list:
+After bootstrap phase B1 succeeds, the same no-argument installer automatically performs
+bootstrap phase B2. It installs only missing packages from this fixed baseline list:
 
 - Download and trust tools: `curl`, `git`, `wget`, `ca-certificates`,
   `gnupg`, `unzip`, and `xz-utils`.
@@ -55,9 +96,9 @@ create SANA configuration, secrets, or authoritative installation state, and
 does not change application releases, service activation, firewall rules, or
 databases.
 
-## Stage 3 — isolated Python runtime
+## Bootstrap phase B3 — isolated Python runtime (official Stage 4 contribution)
 
-The no-argument installer continues automatically after Stage 2 and installs
+The no-argument installer continues automatically after bootstrap phase B2 and installs
 the exact Python patch version pinned by the selected stable Release manifest.
 It downloads the official Python.org source archive, verifies its SHA-256,
 builds it under a temporary staging directory, verifies the interpreter,
