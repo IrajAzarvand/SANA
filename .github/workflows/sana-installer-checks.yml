@@ -223,6 +223,12 @@ jobs:
 
           # Simulate an existing manual installation, then verify explicit adoption preserves host choices.
           sudo rm -rf /etc/sana /var/lib/sana-installer
+          if [[ -d /opt/traccar ]]; then
+            traccar_dir_preexisting=1
+          else
+            traccar_dir_preexisting=0
+          fi
+          test ! -e /opt/traccar/tracker-server.jar
           sudo mkdir -p /opt/traccar
           sudo touch /opt/traccar/tracker-server.jar
           printf 'example.test\nsana_prod\nsana_role\n5433\n8011\n8083\n2222\n8080\n8443\nADOPT SANA\n' \
@@ -246,7 +252,11 @@ jobs:
           test "$(sudo stat -c '%a' /etc/sana/installer.conf)" = "600"
           test "$(sudo stat -c '%a' /etc/sana/secrets.env)" = "600"
           test "$(sudo stat -c '%a' /var/lib/sana-installer/state.json)" = "600"
-          sudo rm -rf /etc/sana /var/lib/sana-installer /opt/traccar
+          sudo rm -rf /etc/sana /var/lib/sana-installer
+          sudo rm -f /opt/traccar/tracker-server.jar
+          if [[ "$traccar_dir_preexisting" == "0" ]]; then
+            sudo rmdir /opt/traccar
+          fi
       - name: Verify installer command handlers
         run: |
           python3 - <<'PY'
