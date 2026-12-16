@@ -471,11 +471,11 @@ load_installer_configuration() {
 }
 
 show_installer_status() {
+    [[ "$EUID" -eq 0 ]] || die "Run --status with sudo to inspect protected installer metadata."
     printf 'Configuration      %s\n' "$([[ -f "$CONFIG_FILE" ]] && printf 'present' || printf 'not initialized')"
     printf 'Secrets             %s\n' "$([[ -f "$SECRETS_FILE" ]] && printf 'present' || printf 'not initialized')"
     printf 'State               %s\n' "$([[ -f "$STATE_FILE" ]] && printf 'present' || printf 'not initialized')"
     if [[ -e "$CONFIG_FILE" || -e "$SECRETS_FILE" || -e "$STATE_FILE" ]]; then
-        [[ "$EUID" -eq 0 ]] || die "Run --status with sudo to inspect protected installer metadata."
         run_metadata_manager status
     else
         log "Installer metadata is not initialized."
@@ -2036,9 +2036,9 @@ run_automatic_installer() {
 
     # Diagnostics are read-only. Validate the selected Release before any
     # package-manager preparation.
-    run_read_only_check
     check_dependencies
     run_metadata_manager reconcile
+    run_read_only_check
     ensure_package_index_fresh
 
     section "STAGE 1 RESULT"
