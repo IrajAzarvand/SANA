@@ -2701,7 +2701,6 @@ main() {
             show_installer_status
             ;;
         --check-encryption)
-            initialize_run_context
             check_encryption_support
             ;;
         --plan-system-update)
