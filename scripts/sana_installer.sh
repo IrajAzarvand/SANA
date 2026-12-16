@@ -457,6 +457,8 @@ def migrate_legacy_secrets():
         return
     if secrets_path.exists() or secrets_path.is_symlink():
         fail("both legacy plaintext and encrypted secrets exist; refusing ambiguous migration")
+    if not config_path.is_file() or not state_path.is_file():
+        fail("legacy plaintext secrets were found without a complete metadata set; refusing automatic migration")
     if legacy_secrets_path.is_symlink() or not legacy_secrets_path.is_file():
         fail("legacy secrets path is not a regular file")
     info = legacy_secrets_path.stat()
@@ -653,7 +655,7 @@ def current_metadata_needs_recovery(present):
     try:
         candidate_config, _ = parse_kv(config_path)
         validate_config(dict(candidate_config))
-        candidate_secrets, candidate_secrets_schema = parse_kv(secrets_path, secrets=True)
+        candidate_secrets, candidate_secrets_schema = parse_encrypted_secrets(secrets_path)
         validate_secrets(candidate_secrets, candidate_secrets_schema)
         candidate_state = json.loads(
             state_path.read_text(encoding="utf-8"),
@@ -961,7 +963,7 @@ load_installer_configuration() {
 }
 
 has_installer_metadata() {
-    [[ -e "$CONFIG_FILE" || -L "$CONFIG_FILE" || -e "$SECRETS_FILE" || -L "$SECRETS_FILE" || -e "$STATE_FILE" || -L "$STATE_FILE" ]]
+    [[ -e "$CONFIG_FILE" || -L "$CONFIG_FILE" || -e "$SECRETS_FILE" || -L "$SECRETS_FILE" || -e "$LEGACY_SECRETS_FILE" || -L "$LEGACY_SECRETS_FILE" || -e "$STATE_FILE" || -L "$STATE_FILE" ]]
 }
 
 detect_sana_installation_footprint() {
@@ -1080,9 +1082,9 @@ initialize_installation() {
 show_installer_status() {
     [[ "$EUID" -eq 0 ]] || die "Run --status with sudo to inspect protected installer metadata."
     printf 'Configuration      %s\n' "$([[ -f "$CONFIG_FILE" ]] && printf 'present' || printf 'not initialized')"
-    printf 'Secrets             %s\n' "$([[ -f "$SECRETS_FILE" ]] && printf 'present' || printf 'not initialized')"
+    printf 'Secrets             %s\n' "$([[ -f "$SECRETS_FILE" ]] && printf 'encrypted' || { [[ -f "$LEGACY_SECRETS_FILE" ]] && printf 'legacy plaintext pending migration' || printf 'not initialized'; })"
     printf 'State               %s\n' "$([[ -f "$STATE_FILE" ]] && printf 'present' || printf 'not initialized')"
-    if [[ -e "$CONFIG_FILE" || -e "$SECRETS_FILE" || -e "$STATE_FILE" ]]; then
+    if [[ -e "$CONFIG_FILE" || -e "$SECRETS_FILE" || -e "$LEGACY_SECRETS_FILE" || -e "$STATE_FILE" ]]; then
         run_metadata_manager status
     else
         log "Installer metadata is not initialized."
