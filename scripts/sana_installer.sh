@@ -391,7 +391,11 @@ def main():
     config_changed = config != config_before
     config_schema_report = config_before.get("CONFIG_SCHEMA_VERSION", "legacy")
     if action == "load":
-        for key in ("SANA_INSTALL_ROOT", "SANA_DB_NAME", "SANA_DB_USER"):
+        for key in (
+            "SANA_INSTALL_ROOT", "SANA_DB_NAME", "SANA_DB_USER",
+            "POSTGRES_PORT", "BACKEND_PORT", "TRACCAR_PORT",
+            "SSH_PORT", "NGINX_HTTP_PORT", "NGINX_HTTPS_PORT",
+        ):
             if key in config:
                 print(f"{key}\t{config[key]}")
         return
@@ -464,6 +468,9 @@ load_installer_configuration() {
                 ;;
             SANA_DB_USER)
                 SANA_DB_USER="$value"
+                ;;
+            POSTGRES_PORT|BACKEND_PORT|TRACCAR_PORT|SSH_PORT|NGINX_HTTP_PORT|NGINX_HTTPS_PORT)
+                printf -v "$key" '%s' "$value"
                 ;;
         esac
     done <<< "$output"
@@ -588,8 +595,11 @@ show_unit_state() {
 run_postgres_diagnostics() {
     local db_name="$1"
     local db_role="$2"
+    local db_port="${3:-}"
     local sql
     local psql_output
+    local psql_port_args=()
+    [[ -z "$db_port" ]] || psql_port_args=(-p "$db_port")
 
     if ! command_exists psql; then
         warn "psql is unavailable; PostgreSQL database details were not checked."
@@ -614,12 +624,12 @@ run_postgres_diagnostics() {
             warn "runuser is unavailable; cannot safely query PostgreSQL as its service account."
             return 0
         fi
-        if ! psql_output="$(runuser -u postgres -- psql -X -A -t -v ON_ERROR_STOP=1 -d postgres -c "$sql" 2>&1)"; then
+        if ! psql_output="$(runuser -u postgres -- psql "${psql_port_args[@]}" -X -A -t -v ON_ERROR_STOP=1 -d postgres -c "$sql" 2>&1)"; then
             warn "Could not query PostgreSQL database metadata: $psql_output"
             return 0
         fi
     elif command_exists sudo; then
-        if ! psql_output="$(sudo -u postgres psql -X -A -t -v ON_ERROR_STOP=1 -d postgres -c "$sql" 2>&1)"; then
+        if ! psql_output="$(sudo -u postgres psql "${psql_port_args[@]}" -X -A -t -v ON_ERROR_STOP=1 -d postgres -c "$sql" 2>&1)"; then
             warn "Could not query PostgreSQL database metadata: $psql_output"
             return 0
         fi
@@ -642,9 +652,9 @@ run_postgres_diagnostics() {
         local role_sql role_output
         role_sql="SELECT rolname || E'\\t' || rolcanlogin::text || E'\\t' || has_database_privilege(rolname, '$db_name', 'CONNECT')::text FROM pg_roles WHERE rolname = '$db_role';"
         if [[ "$EUID" -eq 0 ]]; then
-            role_output="$(runuser -u postgres -- psql -X -A -t -v ON_ERROR_STOP=1 -d postgres -c "$role_sql" 2>/dev/null || true)"
+            role_output="$(runuser -u postgres -- psql "${psql_port_args[@]}" -X -A -t -v ON_ERROR_STOP=1 -d postgres -c "$role_sql" 2>/dev/null || true)"
         else
-            role_output="$(sudo -u postgres psql -X -A -t -v ON_ERROR_STOP=1 -d postgres -c "$role_sql" 2>/dev/null || true)"
+            role_output="$(sudo -u postgres psql "${psql_port_args[@]}" -X -A -t -v ON_ERROR_STOP=1 -d postgres -c "$role_sql" 2>/dev/null || true)"
         fi
 
         if [[ -n "$role_output" ]]; then
@@ -1942,6 +1952,7 @@ run_read_only_check() {
     local os_version="unknown"
     local db_name="${SANA_DB_NAME:-$DEFAULT_DB_NAME}"
     local db_role="${SANA_DB_USER:-$DEFAULT_DB_ROLE}"
+    local db_port="${POSTGRES_PORT:-}"
 
     section "OPERATING SYSTEM"
     if [[ -r /etc/os-release ]]; then
@@ -2010,11 +2021,14 @@ run_read_only_check() {
     section "POSTGRESQL DATABASE"
     printf 'Expected database  %s\n' "$db_name"
     printf 'Expected role      %s\n' "$db_role"
-    run_postgres_diagnostics "$db_name" "$db_role"
+    printf 'Expected DB port   %s\n' "${db_port:-default}"
+    run_postgres_diagnostics "$db_name" "$db_role" "$db_port"
 
     section "LISTENING TCP PORTS"
     if command_exists ss; then
-        ss -lnt 2>/dev/null | awk 'NR == 1 || /:5432([[:space:]]|$)|:8082([[:space:]]|$)|:8000([[:space:]]|$)|:8001([[:space:]]|$)|:80([[:space:]]|$)|:443([[:space:]]|$)/'
+        local listen_pattern
+        listen_pattern=":(${POSTGRES_PORT:-5432}|${TRACCAR_PORT:-8082}|${BACKEND_PORT:-8001}|8000|${SSH_PORT:-22}|${NGINX_HTTP_PORT:-80}|${NGINX_HTTPS_PORT:-443})([[:space:]]|$)"
+        ss -lnt 2>/dev/null | awk -v pattern="$listen_pattern" 'NR == 1 || $4 ~ pattern'
     else
         warn "ss is unavailable; listening ports were not checked."
     fi
