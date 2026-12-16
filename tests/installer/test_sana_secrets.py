@@ -23,9 +23,13 @@ class EncryptedSecretsTests(unittest.TestCase):
         fake.write_text("""#!/usr/bin/env python3
 import os, pathlib, sys
 args = sys.argv[1:]
-if os.environ.get("SANA_FAKE_FAIL_DECRYPT") and "decrypt" in args:
-    raise SystemExit(9)
 command = "encrypt" if "encrypt" in args else "decrypt"
+if command == "decrypt" and os.environ.get("SANA_FAKE_FAIL_DECRYPT_MARKER"):
+    marker = pathlib.Path(os.environ["SANA_FAKE_FAIL_DECRYPT_MARKER"])
+    count = int(marker.read_text()) if marker.exists() else 0
+    marker.write_text(str(count + 1))
+    if count >= 1:
+        raise SystemExit(9)
 idx = args.index(command)
 source, target = pathlib.Path(args[idx + 1]), pathlib.Path(args[idx + 2])
 data = source.read_bytes()
@@ -51,7 +55,7 @@ else:
     def tearDown(self):
         self.patcher.stop()
         os.environ["PATH"] = self.old_path
-        os.environ.pop("SANA_FAKE_FAIL_DECRYPT", None)
+        os.environ.pop("SANA_FAKE_FAIL_DECRYPT_MARKER", None)
         self.temp.cleanup()
 
     def _workspace(self):
@@ -82,7 +86,7 @@ else:
     def test_decryption_failure_preserves_legacy_and_does_not_publish_final_file(self):
         encrypted = self.root / "secrets.env.cred"
         backup_dir = self.root / "backups"
-        os.environ["SANA_FAKE_FAIL_DECRYPT"] = "1"
+        marker = self.root / "decrypt-count"\n        os.environ["SANA_FAKE_FAIL_DECRYPT_MARKER"] = str(marker)
         with self.assertRaises(secrets.SecretError):
             secrets.migrate_legacy(self.plain, encrypted, backup_dir, secrets.CREDENTIAL_NAME)
         self.assertTrue(self.plain.is_file())
