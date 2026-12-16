@@ -492,8 +492,17 @@ def migrate_legacy_secrets():
         return
     if secrets_path.exists() or secrets_path.is_symlink():
         fail("both legacy plaintext and encrypted secrets exist; refusing ambiguous migration")
-    if not config_path.is_file() or not state_path.is_file():
-        fail("legacy plaintext secrets were found without a complete metadata set; refusing automatic migration")
+    if config_root.is_symlink() or not config_root.is_dir():
+        fail("legacy secrets directory is not a real directory")
+    root_info = config_root.stat()
+    if root_info.st_uid != 0 or stat.S_IMODE(root_info.st_mode) & 0o022:
+        fail("legacy secrets directory has unsafe ownership or permissions")
+    for metadata_path in (config_path, state_path):
+        if metadata_path.is_symlink() or not metadata_path.is_file():
+            fail("legacy plaintext secrets were found without a complete regular metadata set; refusing automatic migration")
+        metadata_info = metadata_path.stat()
+        if metadata_info.st_uid != 0 or metadata_info.st_nlink != 1:
+            fail("legacy metadata has unsafe ownership or hard links; refusing automatic migration")
     if legacy_secrets_path.is_symlink() or not legacy_secrets_path.is_file():
         fail("legacy secrets path is not a regular file")
     info = legacy_secrets_path.stat()
