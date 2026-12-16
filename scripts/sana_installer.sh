@@ -12,14 +12,15 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.12"
+readonly SCRIPT_VERSION="0.20.13"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
 readonly TRACCAR_ROOT="/opt/traccar"
 readonly CONFIG_ROOT="/etc/sana"
 readonly CONFIG_FILE="$CONFIG_ROOT/installer.conf"
-readonly SECRETS_FILE="$CONFIG_ROOT/secrets.env"
+readonly SECRETS_FILE="$CONFIG_ROOT/secrets.env.cred"
+readonly LEGACY_SECRETS_FILE="$CONFIG_ROOT/secrets.env"
 readonly STATE_ROOT="/var/lib/sana-installer"
 readonly STATE_FILE="$STATE_ROOT/state.json"
 readonly LOG_ROOT="/var/log/sana-installer"
@@ -167,12 +168,15 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 action, config_root_s, config_s, secrets_s, state_root_s, state_s, installer_version, init_mode, init_config_json = sys.argv[1:]
 config_root, config_path, secrets_path = map(Path, (config_root_s, config_s, secrets_s))
+legacy_secrets_path = config_root / "secrets.env"
+CREDENTIAL_NAME = "sana-secrets"
 state_root, state_path = map(Path, (state_root_s, state_s))
 CONFIG_SCHEMA = 1
 SECRETS_SCHEMA = 1
@@ -377,7 +381,9 @@ def atomic_write(path, content):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(prefix="." + path.name + ".tmp.", dir=path.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        mode = "wb" if isinstance(content, bytes) else "w"
+        kwargs = {} if mode == "wb" else {"encoding": "utf-8"}
+        with os.fdopen(fd, mode, **kwargs) as stream:
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
@@ -392,6 +398,93 @@ def atomic_write(path, content):
     finally:
         if os.path.exists(temp_name):
             os.unlink(temp_name)
+
+def private_workspace():
+    path = Path(tempfile.mkdtemp(prefix="sana-secrets-", dir="/run"))
+    os.chown(path, 0, 0)
+    os.chmod(path, 0o700)
+    return path
+
+def run_creds(args):
+    try:
+        result = subprocess.run(
+            ["systemd-creds", *args], stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+        )
+    except OSError:
+        fail("systemd-creds is unavailable")
+    if result.returncode:
+        fail("encrypted credential operation failed")
+
+def decrypt_secret_file(path):
+    if path.is_symlink() or not path.is_file():
+        fail(f"{path} is not a regular encrypted credential")
+    info = path.stat()
+    if info.st_uid != 0 or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) & 0o077:
+        fail(f"{path} has unsafe ownership, links, or permissions")
+    workspace = private_workspace()
+    try:
+        plaintext = workspace / "secrets.env"
+        run_creds([f"--name={CREDENTIAL_NAME}", "decrypt", str(path), str(plaintext)])
+        os.chmod(plaintext, 0o600)
+        os.chown(plaintext, 0, 0)
+        return parse_kv(plaintext, secrets=True)
+    finally:
+        shutil.rmtree(workspace, ignore_errors=True)
+
+def encrypt_secret_content(content, destination):
+    workspace = private_workspace()
+    try:
+        plaintext = workspace / "secrets.env"
+        plaintext.write_text(content, encoding="utf-8")
+        os.chmod(plaintext, 0o600)
+        os.chown(plaintext, 0, 0)
+        encrypted = workspace / "secrets.env.cred"
+        run_creds(["--with-key=host", f"--name={CREDENTIAL_NAME}", "encrypt", str(plaintext), str(encrypted)])
+        restored = workspace / "roundtrip"
+        run_creds([f"--name={CREDENTIAL_NAME}", "decrypt", str(encrypted), str(restored)])
+        if restored.read_bytes() != plaintext.read_bytes() or encrypted.read_bytes() == plaintext.read_bytes():
+            fail("encrypted credential round-trip verification failed")
+        atomic_write(destination, encrypted.read_bytes())
+    finally:
+        shutil.rmtree(workspace, ignore_errors=True)
+
+def parse_encrypted_secrets(path):
+    return decrypt_secret_file(path)
+
+def migrate_legacy_secrets():
+    if not legacy_secrets_path.exists() and not legacy_secrets_path.is_symlink():
+        return
+    if secrets_path.exists() or secrets_path.is_symlink():
+        fail("both legacy plaintext and encrypted secrets exist; refusing ambiguous migration")
+    if legacy_secrets_path.is_symlink() or not legacy_secrets_path.is_file():
+        fail("legacy secrets path is not a regular file")
+    info = legacy_secrets_path.stat()
+    if info.st_uid != 0 or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) & 0o077:
+        fail("legacy secrets file has unsafe ownership, links, or permissions")
+    values, schema = parse_kv(legacy_secrets_path, secrets=True)
+    validate_secrets(values, schema)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    recovery = config_root / f"secrets.env.legacy-{stamp}.cred"
+    encrypt_secret_content(kv_text(values, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}"), recovery)
+    recovered, recovered_schema = parse_encrypted_secrets(recovery)
+    if recovered != values or recovered_schema != SECRETS_SCHEMA:
+        fail("encrypted legacy recovery copy failed validation; original plaintext was preserved")
+    encrypt_secret_content(kv_text(values, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}"), secrets_path)
+    final_values, final_schema = parse_encrypted_secrets(secrets_path)
+    if final_values != values or final_schema != SECRETS_SCHEMA:
+        try:
+            secrets_path.unlink()
+        except FileNotFoundError:
+            pass
+        fail("new encrypted secrets failed validation; original plaintext was preserved")
+    legacy_secrets_path.unlink()
+    dir_fd = os.open(config_root, os.O_DIRECTORY)
+    try:
+        os.fsync(dir_fd)
+    finally:
+        os.close(dir_fd)
+    print("Migrated legacy secrets to encrypted storage; verified encrypted recovery copy retained.")
 
 def backup_files(paths):
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
@@ -431,7 +524,7 @@ def validate_backup_snapshot(snapshot_paths):
             raise ValueError(f"backup {path} has unsafe ownership, links, or permissions")
     backup_config, _ = parse_kv(snapshot_paths[0])
     validate_config(dict(backup_config))
-    backup_secrets, backup_secrets_schema = parse_kv(snapshot_paths[1], secrets=True)
+    backup_secrets, backup_secrets_schema = parse_encrypted_secrets(snapshot_paths[1])
     validate_secrets(backup_secrets, backup_secrets_schema)
     try:
         backup_state = json.loads(
@@ -484,7 +577,7 @@ def restore_metadata_snapshot():
         ]
         try:
             validate_backup_snapshot(snapshot_paths)
-            snapshot_contents = [backup.read_text(encoding="utf-8") for backup in snapshot_paths]
+            snapshot_contents = [backup.read_bytes() if backup == snapshot_paths[1] else backup.read_text(encoding="utf-8") for backup in snapshot_paths]
         except (Exception, SystemExit):
             continue
         # Validate the complete three-file snapshot before replacing any live file.
@@ -531,7 +624,7 @@ def current_metadata_needs_recovery(present):
             pass
     if present[1]:
         try:
-            _, current_secrets_schema = parse_kv(secrets_path, secrets=True)
+            _, current_secrets_schema = parse_encrypted_secrets(secrets_path)
             if current_secrets_schema is not None and current_secrets_schema > SECRETS_SCHEMA:
                 fail(f"unsupported secrets.env schema {current_secrets_schema}")
         except SystemExit as exc:
@@ -581,6 +674,7 @@ def main():
         fail("unknown metadata operation")
     if init_mode not in {"install", "adopt"}:
         fail("unknown metadata initialization mode")
+    migrate_legacy_secrets()
     present = [path.exists() or path.is_symlink() for path in FILES]
     if action == "reconcile" and any(present):
         if current_metadata_needs_recovery(present):
@@ -648,7 +742,7 @@ def main():
         }
         try:
             atomic_write(config_path, kv_text(config, "# SANA installer configuration; do not source this file as shell."))
-            atomic_write(secrets_path, kv_text({}, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}"))
+            encrypt_secret_content(kv_text({}, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}"), secrets_path)
             atomic_write(state_path, json.dumps(state, indent=2) + "\n")
         except Exception:
             for path in FILES:
@@ -672,7 +766,7 @@ def main():
     config_before = dict(config)
     config = validate_config(config)
 
-    secrets, secrets_version = parse_kv(secrets_path, secrets=True)
+    secrets, secrets_version = parse_encrypted_secrets(secrets_path)
     secrets, secrets_changed = validate_secrets(secrets, secrets_version)
 
     def reject_duplicate_json_keys(pairs):
@@ -768,7 +862,10 @@ def main():
             if state_changed:
                 staged[state_path] = json.dumps(state, indent=2) + "\n"
             for path, content in staged.items():
-                atomic_write(path, content)
+                if path == secrets_path:
+                    encrypt_secret_content(content, path)
+                else:
+                    atomic_write(path, content)
         except Exception:
             for path, backup in backups.items():
                 shutil.copy2(backup, path)
