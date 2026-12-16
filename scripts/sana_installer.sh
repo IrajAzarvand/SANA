@@ -288,13 +288,16 @@ def atomic_write(path, content):
             os.unlink(temp_name)
 
 def backup_files(paths):
-    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    backups = {}
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    suffix = 0
     while any(
-        path.with_name(path.name + ".pre-schema-migration-" + stamp).exists()
+        path.with_name(path.name + ".pre-schema-migration-" + (stamp if suffix == 0 else f"{stamp}-{suffix}")).exists()
         for path in paths
     ):
-        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        suffix += 1
+    if suffix:
+        stamp = f"{stamp}-{suffix}"
+    backups = {}
     for path in paths:
         backup = path.with_name(path.name + ".pre-schema-migration-" + stamp)
         shutil.copy2(path, backup)
@@ -333,10 +336,19 @@ def validate_backup_snapshot(snapshot_paths):
         raise ValueError(f"backup state is invalid JSON ({exc})") from exc
     validate_state(backup_state)
 
+def backup_suffix_sort_key(suffix):
+    match = re.fullmatch(r"(\\d{8}T\\d{6})(\\d{0,6})Z(?:-(\\d+))?", suffix)
+    if not match:
+        return (datetime.datetime.min.replace(tzinfo=datetime.timezone.utc), 0, 0)
+    moment = datetime.datetime.strptime(match.group(1), "%Y%m%dT%H%M%S").replace(tzinfo=datetime.timezone.utc)
+    micros = int((match.group(2) or "0").ljust(6, "0"))
+    ordinal = int(match.group(3) or "0")
+    return (moment, micros, ordinal)
+
 def restore_metadata_snapshot():
     suffix_sets = [backup_suffixes(path) for path in FILES]
     common = set.intersection(*suffix_sets) if suffix_sets else set()
-    for suffix in sorted(common, reverse=True):
+    for suffix in sorted(common, key=backup_suffix_sort_key, reverse=True):
         snapshot_paths = [
             path.with_name(path.name + ".pre-schema-migration-" + suffix)
             for path in FILES
