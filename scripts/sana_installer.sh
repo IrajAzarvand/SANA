@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.8"
+readonly SCRIPT_VERSION="0.20.9"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -58,7 +58,9 @@ handle_unexpected_error() {
 trap 'handle_unexpected_error "$LINENO" "$?"' ERR
 
 terminate_tracked_child() {
-    local pid="${ACTIVE_CHILD_PID:-}" pgid=""
+    # Bash registers COPROC_PID as part of the coproc command. This fallback
+    # closes the signal window before ACTIVE_CHILD_PID is copied below.
+    local pid="${ACTIVE_CHILD_PID:-${SANA_CHILD_PID:-}}" pgid=""
     [[ -n "$pid" ]] || return 0
     pgid="$pid"
     if kill -0 -- "-$pgid" 2>/dev/null; then
@@ -77,12 +79,24 @@ terminate_tracked_child() {
 }
 
 run_tracked_command() {
-    # Isolate each long-running operation so interruption stops its subprocess tree.
+    # A named coprocess makes its PID available to the signal handler as soon
+    # as Bash has created it; the handler can therefore stop it even before
+    # ACTIVE_CHILD_PID is assigned in the next statement.
     command_exists setsid || die "setsid is required for safely supervised installer operations."
-    setsid -- "$@" &
-    ACTIVE_CHILD_PID=$!
-    local status=0
-    wait "$ACTIVE_CHILD_PID" || status=$?
+    local output_fd error_fd child_pid status=0
+    exec {output_fd}>&1
+    exec {error_fd}>&2
+    coproc SANA_CHILD {
+        exec setsid -- "$@" </dev/null >&"$output_fd" 2>&"$error_fd"
+    }
+    child_pid="${SANA_CHILD_PID:-}"
+    [[ -n "$child_pid" ]] || die "Bash did not expose the supervised child PID."
+    ACTIVE_CHILD_PID="$child_pid"
+    exec {output_fd}>&-
+    exec {error_fd}>&-
+    exec {SANA_CHILD[0]}<&- || true
+    exec {SANA_CHILD[1]}>&- || true
+    wait "$child_pid" || status=$?
     ACTIVE_CHILD_PID=""
     return "$status"
 }
