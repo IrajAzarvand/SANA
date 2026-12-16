@@ -1,0 +1,4 @@
+# Exact runtime dependency set for the SANA GPS service.
+psycopg==3.3.6
+psycopg-binary==3.3.6
+psycopg-pool==3.3.3
