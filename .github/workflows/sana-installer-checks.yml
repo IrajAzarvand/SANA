@@ -224,6 +224,7 @@ jobs:
           # Simulate an existing manual installation, then verify explicit adoption preserves host choices.
           sudo rm -rf /etc/sana /var/lib/sana-installer
           sudo mkdir -p /opt/traccar
+          sudo touch /opt/traccar/tracker-server.jar
           printf 'example.test\nsana_prod\nsana_role\n5433\n8011\n8083\n2222\n8080\n8443\nADOPT SANA\n' \
             | sudo script -q -e -c "env SANA_INSTALLER_MANIFEST_URL='$SANA_INSTALLER_MANIFEST_URL' bash scripts/sana_installer.sh --adopt-installation" /dev/null
           sudo python3 - <<'PY'
