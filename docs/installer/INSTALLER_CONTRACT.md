@@ -267,8 +267,11 @@ uninitialized; diagnostics and bootstrap phases do not create metadata.
 A complete existing set is checked for file type, symlinks, root ownership,
 restrictive permissions, schema support, duplicate keys, value syntax,
 PostgreSQL identifiers, domain syntax, port ranges, and state structure.
-Safe permission tightening is allowed only for root-owned regular files and
-directories. Symlinks, non-root ownership, corrupt data, unsupported future
+Restrictive file permissions may be tightened only for root-owned regular
+files with a single hard link. Existing directory permissions are never
+changed automatically because /etc/sana may also contain files consumed by
+running services; group/other-writable metadata directories are rejected for
+manual review. Symlinks, non-root ownership, corrupt data, unsupported future
 schemas, or incomplete metadata sets stop the run without replacing files.
 
 Legacy metadata without schema markers is migrated in place only after all
