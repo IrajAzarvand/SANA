@@ -124,6 +124,71 @@ installation or upgrade.
 Downloads are verified automatically using publisher-provided checksums or
 signatures where available. Invalid or incomplete artifacts are never used.
 
+### Manifest schema v2
+
+The Release manifest uses schema version 2. In addition to immutable release
+and artifact metadata, it declares the component dependency graph, supported
+runtime/database versions, service endpoints and default ports, exposure
+intent, firewall safety policy, package-manager policy, existing-component
+reuse policy, and recovery policy. The installer validates these declarations
+before it plans or performs installation work. Unknown or unsupported schema
+versions are rejected; the installer must not guess missing compatibility or
+network requirements.
+
+The manifest describes defaults and product policy, not the live server's
+chosen settings. For example, PostgreSQL's declared default port is 5432, but
+the installer must discover and preserve an existing configured port when it
+is compatible. The same applies to application paths, service bindings,
+existing SSH ports, and firewall rules. Actual per-host values belong in the
+server-local installer configuration and observed state, never in the
+published Release manifest.
+
+Internal services (PostgreSQL, the SANA backend, and Traccar's management
+endpoint) are not public endpoints by default. Nginx is the public reverse
+proxy. SSH is discovered from the active host and must never be assumed to
+use port 22. Device-protocol ports for Traccar are separate from its web/API
+management endpoint and must not be opened merely because Traccar is installed.
+The firewall policy is least-privilege: preserve existing rules, never flush
+rules, protect active SSH access, back up before changes, verify access after
+changes, and roll back a failed firewall change.
+
+### Autonomous diagnosis and recovery
+
+The installer must make decisions from observed reality, not from a single
+state file or an assumed clean host. Before continuing, repairing, adopting,
+or upgrading, it inventories relevant services, processes, package versions,
+ports/listeners, configuration files, filesystem paths, database presence,
+firewall manager/rules, and SANA release directories. It compares those
+observations with the selected Release manifest, local configuration, and
+saved installation state.
+
+The decision engine chooses the least disruptive valid path:
+- reuse a compatible, healthy component without reinstalling it;
+- resume a verified incomplete stage;
+- repair a missing or damaged generated artifact when its source and recovery
+  procedure are known;
+- adopt an existing manual installation only after explicit approval;
+- prepare a side-by-side replacement when an incompatible version must change
+  and parallel installation is supported;
+- stop and explain the conflict when safe automated reconciliation cannot be
+  established.
+
+A failed stage must leave enough evidence to classify the failure and choose
+a retry, repair, resume, or rollback path. Before retrying, the installer
+checks whether the previous attempt partially changed the host. It must not
+repeat a non-idempotent operation blindly. It verifies each action's outcome,
+updates state atomically only after successful validation, and rechecks the
+real host before trusting a recorded completion.
+
+The installer should recover automatically from ordinary transient failures
+(network timeouts, interrupted downloads, stale package indexes, incomplete
+temporary build directories, and interrupted staging) when it can safely
+retry or rebuild without overwriting user data. It should retain logs and
+failed artifacts needed for diagnosis. If it encounters ambiguous ownership,
+unknown configuration, incompatible data formats, possible data loss, or a
+firewall change that could cut off administrator access, it stops before the
+risky action and requests approval or provides a precise recovery plan.
+
 The installer is distributed as a standalone script. It must not clone the
 Git repository or download the full source tree merely to inspect dependencies.
 It resolves the latest stable GitHub Release using the GitHub Releases API,
