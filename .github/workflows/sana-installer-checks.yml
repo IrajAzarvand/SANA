@@ -34,8 +34,9 @@ jobs:
       - name: Validate command-line smoke checks
         # The metadata manager is embedded in the installer and must never source local files.
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.11"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.12"
           bash scripts/sana_installer.sh --help >/dev/null
+grep -Fq -- "--check-encryption" <(bash scripts/sana_installer.sh --help)
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
           ! grep -Fq 'An interactive terminal will show a live curl progress bar' scripts/sana_installer.sh
