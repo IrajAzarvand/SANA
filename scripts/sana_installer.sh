@@ -302,14 +302,17 @@ def backup_files(paths):
 def main():
     if action not in {"initialize", "reconcile", "status", "load"}:
         fail("unknown metadata operation")
-    if action == "initialize":
-        ensure_directory(config_root)
-        ensure_directory(state_root)
-    else:
-        ensure_directory(config_root)
-        ensure_directory(state_root)
-
     present = [path.exists() or path.is_symlink() for path in FILES]
+    if not any(present) and action != "initialize":
+        if config_root.is_symlink() or state_root.is_symlink():
+            fail("installer metadata directory is a symlink; refusing to follow it")
+        if action != "load":
+            print("Installer metadata is not initialized; no files were created.")
+        return
+
+    ensure_directory(config_root)
+    ensure_directory(state_root)
+
     if action == "initialize" and not any(present):
         config = {
             "SANA_DOMAIN": "",
@@ -345,10 +348,6 @@ def main():
                     pass
             raise
         print("Created versioned installer.conf, protected secrets.env, and state.json.")
-        return
-    if not any(present):
-        if action != "load":
-            print("Installer metadata is not initialized; no files were created.")
         return
     if not all(present):
         missing = [str(path) for path, exists in zip(FILES, present) if not exists]
