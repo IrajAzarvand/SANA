@@ -200,7 +200,7 @@ jobs:
           test ! -e /var/lib/sana-installer/state.json
 
           # Accept a clean installation through a real pseudo-terminal.
-          printf 'INITIALIZE SANA\n' | sudo script -q -e -c "env SANA_INSTALLER_MANIFEST_URL='$SANA_INSTALLER_MANIFEST_URL' bash scripts/sana_installer.sh --initialize-installation" /dev/null
+          printf 'INITIALIZE SANA\n' | sudo script --stdin -q -e -c "env SANA_INSTALLER_MANIFEST_URL='$SANA_INSTALLER_MANIFEST_URL' bash scripts/sana_installer.sh --initialize-installation" /dev/null
           sudo python3 - <<'PY'
           import json
           from pathlib import Path
@@ -226,7 +226,7 @@ jobs:
           sudo mkdir -p /opt/traccar
           sudo touch /opt/traccar/tracker-server.jar
           printf 'example.test\nsana_prod\nsana_role\n5433\n8011\n8083\n2222\n8080\n8443\nADOPT SANA\n' \
-            | sudo script -q -e -c "env SANA_INSTALLER_MANIFEST_URL='$SANA_INSTALLER_MANIFEST_URL' bash scripts/sana_installer.sh --adopt-installation" /dev/null
+            | sudo script --stdin -q -e -c "env SANA_INSTALLER_MANIFEST_URL='$SANA_INSTALLER_MANIFEST_URL' bash scripts/sana_installer.sh --adopt-installation" /dev/null
           sudo python3 - <<'PY'
           import json
           from pathlib import Path
