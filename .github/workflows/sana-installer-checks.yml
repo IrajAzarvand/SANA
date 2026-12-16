@@ -121,7 +121,7 @@ jobs:
         run: echo "version=$(python3 --version)" >> "$GITHUB_OUTPUT"
       - name: Exercise automatic Stage 1 through Stage 3 with persistent state
         env:
-          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/\${{ github.repository }}/\${{ github.sha }}/release/manifest.json
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
         run: |
           sudo install -d -o root -g root -m 0700 /etc/sana /var/lib/sana-installer
           sudo python3 - <<'PY'
@@ -177,7 +177,7 @@ jobs:
           test -e /run/lock/sana-installer.lock
           test -d /var/log/sana-installer
           test -x /opt/sana/runtimes/python-3.12/bin/python3.12
-          test "$(python3 --version)" = "\${{ steps.system-python.outputs.version }}"
+          test "$(python3 --version)" = "${{ steps.system-python.outputs.version }}"
           latest_log="$(sudo find /var/log/sana-installer -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
           test -n "$latest_log"
           test "$(sudo stat -c '%a' "$latest_log")" = "600"
