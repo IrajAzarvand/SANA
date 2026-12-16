@@ -167,6 +167,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -177,6 +178,7 @@ action, config_root_s, config_s, secrets_s, state_root_s, state_s, installer_ver
 config_root, config_path, secrets_path = map(Path, (config_root_s, config_s, secrets_s))
 legacy_secrets_path = config_root / "secrets.env"
 CREDENTIAL_NAME = "sana-secrets"
+ACTIVE_WORKSPACES = set()
 state_root, state_path = map(Path, (state_root_s, state_s))
 CONFIG_SCHEMA = 1
 SECRETS_SCHEMA = 1
@@ -403,7 +405,20 @@ def private_workspace():
     path = Path(tempfile.mkdtemp(prefix="sana-secrets-", dir="/run"))
     os.chown(path, 0, 0)
     os.chmod(path, 0o700)
+    ACTIVE_WORKSPACES.add(path)
     return path
+
+def cleanup_workspace(path):
+    shutil.rmtree(path, ignore_errors=True)
+    ACTIVE_WORKSPACES.discard(path)
+
+def cleanup_on_signal(signum, _frame):
+    for workspace in list(ACTIVE_WORKSPACES):
+        shutil.rmtree(workspace, ignore_errors=True)
+    raise SystemExit(128 + signum)
+
+signal.signal(signal.SIGINT, cleanup_on_signal)
+signal.signal(signal.SIGTERM, cleanup_on_signal)
 
 def run_creds(args):
     try:
@@ -430,7 +445,7 @@ def decrypt_secret_file(path):
         os.chown(plaintext, 0, 0)
         return parse_kv(plaintext, secrets=True)
     finally:
-        shutil.rmtree(workspace, ignore_errors=True)
+        cleanup_workspace(workspace)
 
 def encrypt_secret_content(content, destination):
     workspace = private_workspace()
@@ -447,10 +462,30 @@ def encrypt_secret_content(content, destination):
             fail("encrypted credential round-trip verification failed")
         atomic_write(destination, encrypted.read_bytes())
     finally:
-        shutil.rmtree(workspace, ignore_errors=True)
+        cleanup_workspace(workspace)
 
 def parse_encrypted_secrets(path):
     return decrypt_secret_file(path)
+
+def migrate_legacy_snapshots():
+    prefix = "secrets.env.pre-schema-migration-"
+    for old_backup in sorted(config_root.glob(prefix + "*")):
+        if old_backup.is_symlink() or not old_backup.is_file():
+            fail("legacy plaintext secrets snapshot is not a regular file")
+        info = old_backup.stat()
+        if info.st_uid != 0 or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) & 0o077:
+            fail("legacy plaintext secrets snapshot has unsafe ownership, links, or permissions")
+        suffix = old_backup.name[len(prefix):]
+        encrypted_backup = config_root / f"secrets.env.cred.pre-schema-migration-{suffix}"
+        if encrypted_backup.exists() or encrypted_backup.is_symlink():
+            fail("both plaintext and encrypted copies of a legacy secrets snapshot exist")
+        values, schema = parse_kv(old_backup, secrets=True)
+        validate_secrets(values, schema)
+        encrypt_secret_content(kv_text(values, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}"), encrypted_backup)
+        recovered, recovered_schema = parse_encrypted_secrets(encrypted_backup)
+        if recovered != values or recovered_schema != SECRETS_SCHEMA:
+            fail("legacy encrypted snapshot verification failed; plaintext snapshot was preserved")
+        old_backup.unlink()
 
 def migrate_legacy_secrets():
     if not legacy_secrets_path.exists() and not legacy_secrets_path.is_symlink():
@@ -466,6 +501,7 @@ def migrate_legacy_secrets():
         fail("legacy secrets file has unsafe ownership, links, or permissions")
     values, schema = parse_kv(legacy_secrets_path, secrets=True)
     validate_secrets(values, schema)
+    migrate_legacy_snapshots()
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     recovery = config_root / f"secrets.env.legacy-{stamp}.cred"
     encrypt_secret_content(kv_text(values, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}"), recovery)
@@ -1053,6 +1089,7 @@ initialize_installation() {
 
     section "READ-ONLY PRE-INITIALIZATION AUDIT"
     check_dependencies
+    check_encryption_support
 
     if [[ "$mode" == "install" ]]; then
         if detect_sana_installation_footprint; then
