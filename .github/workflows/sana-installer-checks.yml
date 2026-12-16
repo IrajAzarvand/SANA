@@ -34,7 +34,7 @@ jobs:
       - name: Validate command-line smoke checks
         # The metadata manager is embedded in the installer and must never source local files.
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.4"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.5"
           bash scripts/sana_installer.sh --help >/dev/null
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
@@ -113,21 +113,69 @@ jobs:
       - name: Capture system Python before automatic installation
         id: system-python
         run: echo "version=$(python3 --version)" >> "$GITHUB_OUTPUT"
-      - name: Exercise automatic Stage 1 and Stage 2 entry point
+      - name: Exercise automatic Stage 1 through Stage 3 with persistent state
         env:
-          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/\${{ github.repository }}/\${{ github.sha }}/release/manifest.json
         run: |
+          sudo install -d -o root -g root -m 0700 /etc/sana /var/lib/sana-installer
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = {
+              "SANA_DOMAIN": "",
+              "SANA_INSTALL_ROOT": "/opt/sana",
+              "SANA_DB_NAME": "sana_db",
+              "SANA_DB_USER": "sana_user",
+              "CONFIG_SCHEMA_VERSION": "1",
+              "MANIFEST_SCHEMA_VERSION": "2",
+              "MANIFEST_METADATA_REVISION": "2",
+          }
+          Path("/etc/sana/installer.conf").write_text(
+              "# SANA installer configuration; do not source this file as shell.\n" +
+              "".join(f"{key}={json.dumps(value)}\n" for key, value in config.items())
+          )
+          Path("/etc/sana/secrets.env").write_text("# SANA_SECRETS_SCHEMA_VERSION=1\n")
+          state = {
+              "schema_version": 2,
+              "manifest_schema_version": 2,
+              "manifest_metadata_revision": 2,
+              "installer_version": "0.20.5",
+              "installation_status": "in_progress",
+              "operation": "install",
+              "sana_version": None,
+              "components": {},
+              "completed_stages": [],
+              "current_stage": "accepted",
+              "last_successful_operation": None,
+          }
+          Path("/var/lib/sana-installer/state.json").write_text(json.dumps(state) + "\n")
+          for path in (
+              Path("/etc/sana/installer.conf"),
+              Path("/etc/sana/secrets.env"),
+              Path("/var/lib/sana-installer/state.json"),
+          ):
+              path.chmod(0o600)
+          PY
           sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh
-          test ! -e /etc/sana/installer.conf
-          test ! -e /etc/sana/secrets.env
-          test ! -e /var/lib/sana-installer/state.json
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert state["stage_status"] == "completed"
+          assert state["installation_status"] == "in_progress"
+          assert state["current_stage"] == "python-runtime"
+          assert state["last_successful_operation"] == "python-runtime"
+          assert {"system-prerequisites", "python-runtime"}.issubset(set(state["completed_stages"]))
+          assert state["stage_started_at"] and state["stage_finished_at"]
+          PY
           test -e /run/lock/sana-installer.lock
           test -d /var/log/sana-installer
           test -x /opt/sana/runtimes/python-3.12/bin/python3.12
-          test "$(python3 --version)" = "${{ steps.system-python.outputs.version }}"
+          test "$(python3 --version)" = "\${{ steps.system-python.outputs.version }}"
           latest_log="$(sudo find /var/log/sana-installer -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
           test -n "$latest_log"
           test "$(sudo stat -c '%a' "$latest_log")" = "600"
+          sudo rm -rf /etc/sana /var/lib/sana-installer
       - name: Plan Stage 2 system prerequisites
         run: |
           sudo bash scripts/sana_installer.sh --plan-system-prerequisites
