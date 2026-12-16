@@ -33,7 +33,7 @@ jobs:
         run: shellcheck --severity=warning scripts/sana_installer.sh
       - name: Validate command-line smoke checks
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.19.8"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.19.9"
           bash scripts/sana_installer.sh --help >/dev/null
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
@@ -63,6 +63,11 @@ jobs:
           manifest = json.loads(Path("release/manifest.json").read_text(encoding="utf-8"))
           assert manifest["schema_version"] == 2
           assert manifest["metadata_revision"] == 2
+          minimum_os = tuple(map(int, manifest["platform"]["os"]["minimum_version"].split(".")))
+          assert minimum_os >= (24, 4), "Manifest must require Ubuntu 24.04 or newer"
+          installer = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          assert 'minimum_os_version.split("."))) >= (24, 4)' in installer
+          assert 'minimum Ubuntu version must be 24.04 or newer' in installer
           assert manifest["runtime"]["python"]["version"] == "3.12.16"
           assert manifest["components"]["traccar"]["version"] == "6.16.0"
           assert manifest["components"]["postgresql"]["major"] == 16
