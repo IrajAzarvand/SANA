@@ -343,8 +343,14 @@ jobs:
           test ! -e /etc/sana/installer.conf
           test ! -e /etc/sana/secrets.env
           test ! -e /var/lib/sana-installer/state.json
-      - name: Run legacy APT dependency simulation
-        run: sudo bash scripts/sana_installer.sh --plan-dependencies
+      - name: Run Release-aware target dependency simulation
+        env:
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/${{ github.sha }}/release/manifest.json
+        run: |
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --plan-dependencies
+          test ! -e /etc/sana/installer.conf
+          test ! -e /etc/sana/secrets.env
+          test ! -e /var/lib/sana-installer/state.json
       - name: Plan isolated Python runtime
         env:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/${{ github.sha }}/release/manifest.json
