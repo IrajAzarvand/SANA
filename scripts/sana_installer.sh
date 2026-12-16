@@ -519,7 +519,7 @@ def migrate_legacy_snapshots():
         fail("installer configuration directory is a symlink; refusing legacy snapshot migration")
     if not config_root.exists():
         return
-    if not config_root.is_dir() or config_root.stat().st_uid != 0:
+    if not config_root.is_dir() or config_root.stat().st_uid != 0 or stat.S_IMODE(config_root.stat().st_mode) & 0o022:
         fail("installer configuration directory is not a trusted root-owned directory")
     validate_existing_nonsecret_metadata(strict=False)
     prefix = "secrets.env.pre-schema-migration-"
@@ -557,8 +557,8 @@ def migrate_legacy_secrets():
         if metadata_path.is_symlink() or not metadata_path.is_file():
             fail("legacy plaintext secrets were found without a complete regular metadata set; refusing automatic migration")
         metadata_info = metadata_path.stat()
-        if metadata_info.st_uid != 0 or metadata_info.st_nlink != 1:
-            fail("legacy metadata has unsafe ownership or hard links; refusing automatic migration")
+        if metadata_info.st_uid != 0 or metadata_info.st_nlink != 1 or stat.S_IMODE(metadata_info.st_mode) & 0o077:
+            fail("legacy metadata has unsafe ownership, links, or permissions; refusing automatic migration")
     if legacy_secrets_path.is_symlink() or not legacy_secrets_path.is_file():
         fail("legacy secrets path is not a regular file")
     for unit_root in (Path("/etc/systemd/system"), Path("/run/systemd/system"), Path("/usr/lib/systemd/system"), Path("/lib/systemd/system")):
