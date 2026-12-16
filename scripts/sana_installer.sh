@@ -653,7 +653,7 @@ try:
     require(platform["os"]["family"] == "ubuntu", "unsupported operating-system family")
     minimum_os_version = platform["os"]["minimum_version"]
     require(isinstance(minimum_os_version, str)
-            and re.fullmatch(r"[0-9]+\\.[0-9]+", minimum_os_version),
+            and re.fullmatch(r"[0-9]+\.[0-9]+", minimum_os_version),
             "invalid minimum Ubuntu version format")
     require(tuple(map(int, minimum_os_version.split("."))) >= (24, 4),
             "manifest minimum Ubuntu version must be 24.04 or newer")
