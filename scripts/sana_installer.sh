@@ -438,7 +438,10 @@ def run_creds(args):
         result = subprocess.run(
             ["systemd-creds", *args], stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+            timeout=30,
         )
+    except subprocess.TimeoutExpired:
+        fail("systemd-creds operation timed out; temporary credential workspace will be cleaned")
     except OSError:
         fail("systemd-creds is unavailable")
     if result.returncode:
