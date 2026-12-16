@@ -82,9 +82,9 @@ jobs:
           assert "run_tracked_command apt-get update" in refresh
           assert "run_tracked_command sudo apt-get update" in refresh
           assert "run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get install" in prepare
-          assert "        apt-get update" not in refresh
-          assert "        sudo apt-get update" not in refresh
-          assert "        DEBIAN_FRONTEND=noninteractive apt-get install" not in prepare
+          assert not any(line.strip() == "apt-get update" for line in refresh.splitlines())
+          assert not any(line.strip() == "sudo apt-get update" for line in refresh.splitlines())
+          assert not any(line.strip().startswith("DEBIAN_FRONTEND=noninteractive apt-get install") for line in prepare.splitlines())
           print("All mutating APT operations use the supervised child-process runner.")
           PY
           grep -Fq 'Stage status        ' scripts/sana_installer.sh
