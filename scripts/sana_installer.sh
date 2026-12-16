@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.19.7"
+readonly SCRIPT_VERSION="0.19.8"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -624,48 +624,175 @@ except Exception as exc:
 validate_release_manifest() {
     local manifest_file="$1"
     python3 - "$manifest_file" <<'PY'
-import json, re, sys
+import json, os, re, sys
 from urllib.parse import urlparse
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+def valid_https_url(value, host, path=None):
+    parsed = urlparse(value)
+    return (parsed.scheme == "https" and parsed.hostname == host
+            and (path is None or parsed.path == path))
+
 try:
     with open(sys.argv[1], encoding="utf-8") as stream:
         data = json.load(stream)
-    if data.get("schema_version") != 1:
-        raise ValueError("unsupported schema_version")
+
+    require(data.get("schema_version") == 2, "unsupported schema_version; expected 2")
+    require(data.get("metadata_revision") == 2, "unsupported metadata_revision")
     product = data["product"]
     tag, version = product["release_tag"], product["version"]
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag) or tag != "v" + version:
-        raise ValueError("product version and release tag do not match")
-    if product.get("release_channel") != "stable":
-        raise ValueError("only stable product Releases are accepted")
-    runtime = data["runtime"]["python"]
-    series, py_version = runtime["series"], runtime["version"]
-    source = runtime["source"]
+    require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag) and tag == "v" + version,
+            "product version and release tag do not match")
+    require(product.get("name") == "SANA", "unexpected product name")
+    require(product.get("release_channel") == "stable", "only stable product Releases are accepted")
+
+    platform = data["platform"]
+    require(platform["os"]["family"] == "ubuntu", "unsupported operating-system family")
+    require(tuple(map(int, platform["os"]["minimum_version"].split("."))) <= (24, 4),
+            "invalid minimum Ubuntu version")
+    require("x86_64" in platform["architecture"], "x86_64 platform support is missing")
+
+    components = data["components"]
+    for name in ("backend", "panel", "gps_worker", "map", "traccar",
+                 "postgresql", "postgis", "nginx"):
+        require(isinstance(components.get(name), dict), f"missing component: {name}")
+    require(components["backend"]["framework"] == "Django"
+            and components["backend"]["framework_version"], "invalid backend framework metadata")
+    require(components["panel"]["framework"] == "React"
+            and components["panel"]["build_tool"] == "Vite", "invalid panel metadata")
+    require(re.fullmatch(r"[0-9]+", str(components["panel"]["node_series"])),
+            "invalid Node.js series")
+    require(components["gps_worker"]["python_series"] == data["runtime"]["python"]["series"],
+            "GPS worker and shared Python series do not match")
+
+    traccar = components["traccar"]
+    traccar_asset = traccar["linux_x86_64"]
+    require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", traccar["version"]),
+            "invalid Traccar version")
+    require(valid_https_url(traccar_asset["url"], "github.com")
+            and traccar_asset["url"].endswith("/" + traccar_asset["asset"]),
+            "invalid Traccar release asset URL")
+    require(re.fullmatch(r"[0-9a-f]{64}", traccar_asset["sha256"]),
+            "invalid Traccar SHA-256")
+
+    runtime = data["runtime"]
+    python = runtime["python"]
+    series, py_version = python["series"], python["version"]
+    source = python["source"]
     url, digest = source["url"], source["sha256"]
-    if not re.fullmatch(r"3\.\d+", series):
-        raise ValueError("invalid Python series")
-    if not re.fullmatch(re.escape(series) + r"\.\d+", py_version):
-        raise ValueError("Python version does not match declared series")
-    parsed = urlparse(url)
-    if parsed.scheme != "https" or parsed.hostname != "www.python.org" or parsed.path != f"/ftp/python/{py_version}/Python-{py_version}.tar.xz":
-        raise ValueError("Python source is not the expected official Python.org archive")
-    if not re.fullmatch(r"[0-9a-f]{64}", digest):
-        raise ValueError("invalid Python SHA-256")
+    require(re.fullmatch(r"3\.\d+", series), "invalid Python series")
+    require(re.fullmatch(re.escape(series) + r"\.\d+", py_version),
+            "Python version does not match declared series")
+    require(valid_https_url(url, "www.python.org",
+            f"/ftp/python/{py_version}/Python-{py_version}.tar.xz"),
+            "Python source is not the expected official Python.org archive")
+    require(re.fullmatch(r"[0-9a-f]{64}", digest), "invalid Python SHA-256")
+    require(runtime["node"]["series"] == components["panel"]["node_series"],
+            "Node.js runtime and panel series do not match")
+    require(isinstance(runtime["java"]["major"], int) and runtime["java"]["major"] >= 17,
+            "invalid Java major version")
+    database = runtime["database"]
+    require(database["postgresql_major"] == components["postgresql"]["major"],
+            "PostgreSQL major version mismatch")
+    require(database["postgis_series"] == components["postgis"]["version_series"],
+            "PostGIS version mismatch")
+    require(components["postgis"]["compatible_postgresql_major"] == database["postgresql_major"],
+            "PostGIS/PostgreSQL compatibility mismatch")
+
+    dependencies = data["dependencies"]
+    expected_dependencies = {
+        "backend": ["python", "postgresql"],
+        "panel_build": ["node"],
+        "gps_worker": ["python", "postgresql"],
+        "traccar": ["java"],
+        "postgis": ["postgresql"],
+        "nginx": ["backend", "panel", "traccar"],
+    }
+    require(dependencies == expected_dependencies, "dependency graph is missing, unexpected, or inconsistent")
+    for name, expected in {
+        "backend": ["python", "postgresql"],
+        "panel": ["node"],
+        "gps_worker": ["python", "postgresql"],
+        "traccar": ["java"],
+        "postgis": ["postgresql"],
+    }.items():
+        require(components[name].get("depends_on") == expected,
+                f"component dependency declaration mismatch: {name}")
+
+    services = data["services"]
+    for name in ("postgresql", "sana_backend", "traccar", "nginx", "ssh"):
+        require(isinstance(services.get(name), dict), f"missing service definition: {name}")
+    for name in ("postgresql", "sana_backend", "traccar"):
+        service = services[name]
+        port = service["default_port"]
+        require(isinstance(port, int) and 1 <= port <= 65535, f"invalid default port: {name}")
+        require(service["protocol"] == "tcp" and service["public_exposure"] is False,
+                f"internal service must not be public: {name}")
+        require(service["preserve_existing_port"] is True,
+                f"existing service port must be preserved: {name}")
+    require(services["sana_backend"]["bind_address"] == "127.0.0.1",
+            "backend must bind to loopback by default")
+    require(services["traccar"]["bind_address"] == "127.0.0.1",
+            "Traccar management endpoint must bind to loopback by default")
+    require(services["nginx"]["public_ports"] == [80, 443]
+            and services["nginx"]["public_exposure"] is True,
+            "invalid public reverse-proxy ports")
+    require(services["ssh"]["never_assume_default_port"] is True
+            and services["ssh"]["port_policy"] == "detect-active-listener-and-preserve",
+            "SSH port must be detected and preserved")
+
+    firewall = data["firewall"]
+    for key in ("preserve_existing_rules", "never_flush_existing_rules",
+                "protect_active_ssh_access", "backup_before_changes",
+                "verify_management_access_after_changes", "rollback_on_failed_verification"):
+        require(firewall.get(key) is True, f"unsafe or missing firewall policy: {key}")
+    require(set(firewall["deny_public_access_to"]) >=
+            {"postgresql", "sana_backend", "traccar"},
+            "internal services are not all protected from public exposure")
+    require(firewall["policy"] == "least-privilege", "unsupported firewall policy")
+
+    installation = data["installation"]
+    package_policy = installation["package_manager"]
+    require(package_policy["install_missing_only"] is True
+            and package_policy["allow_unrelated_upgrades"] is False
+            and package_policy["allow_package_removals"] is False,
+            "unsafe package-manager policy")
+    existing = installation["existing_components"]
+    require(all(existing.get(key) is True for key in
+            ("detect_before_install", "reuse_if_compatible_and_healthy",
+             "preserve_user_configuration", "preserve_application_and_database_data",
+             "do_not_overwrite_unknown_files")),
+            "unsafe existing-component policy")
+    recovery = installation["recovery"]
+    require(all(recovery.get(key) is True for key in
+            ("inspect_actual_host_before_recovery", "verify_recorded_state_against_actual_host",
+             "prefer_resume_or_repair_over_reinstall", "backup_before_irreversible_or_high_impact_changes",
+             "require_explicit_approval_for_data_loss", "keep_failed_release_and_logs")),
+            "unsafe recovery policy")
+    require(installation["release_retention"]["keep_active_and_previous_releases"] == 3,
+            "unexpected release retention policy")
+
     artifact = data["release_artifact"]
     name, artifact_digest = artifact["name"], artifact["sha256"]
-    if not re.fullmatch(r"sana-" + re.escape(tag) + r"\.tar\.gz", name):
-        raise ValueError("invalid SANA source package filename")
-    test_override = bool(__import__("os").environ.get("SANA_INSTALLER_MANIFEST_URL"))
+    require(re.fullmatch(r"sana-" + re.escape(tag) + r"\.tar\.gz", name),
+            "invalid SANA source package filename")
+    test_override = bool(os.environ.get("SANA_INSTALLER_MANIFEST_URL"))
     if artifact_digest is None and test_override and product.get("source_commit") == "resolved-from-release-tag":
         pass
-    elif not re.fullmatch(r"[0-9a-f]{64}", artifact_digest or ""):
-        raise ValueError("invalid SANA source package SHA-256")
-    if artifact.get("format") != "tar.gz":
-        raise ValueError("unsupported SANA source package format")
-    if artifact.get("includes") != ["sana-backend", "sana-gps", "sana-map", "sana-panel"]:
-        raise ValueError("unexpected SANA source package component list")
+    else:
+        require(re.fullmatch(r"[0-9a-f]{64}", artifact_digest or ""),
+                "invalid or missing SANA source package SHA-256")
+    require(artifact.get("format") == "tar.gz", "unsupported SANA source package format")
+    require(artifact.get("includes") == ["sana-backend", "sana-gps", "sana-map", "sana-panel"],
+            "unexpected SANA source package component list")
     source_commit = product.get("source_commit", "")
-    if not (test_override and source_commit == "resolved-from-release-tag") and not re.fullmatch(r"[0-9a-f]{40}", source_commit):
-        raise ValueError("invalid source commit in Release manifest")
+    require((test_override and source_commit == "resolved-from-release-tag")
+            or re.fullmatch(r"[0-9a-f]{40}", source_commit),
+            "invalid source commit in Release manifest")
+
     print(tag)
     print(version)
     print(series)
