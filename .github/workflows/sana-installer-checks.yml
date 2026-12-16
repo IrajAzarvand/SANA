@@ -32,13 +32,25 @@ jobs:
       - name: Validate ShellCheck
         run: shellcheck --severity=warning scripts/sana_installer.sh
       - name: Validate command-line smoke checks
+        # The metadata manager is embedded in the installer and must never source local files.
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.19.9"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.0"
           bash scripts/sana_installer.sh --help >/dev/null
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
           ! grep -Fq 'An interactive terminal will show a live curl progress bar' scripts/sana_installer.sh
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
+      - name: Validate versioned metadata manager contract
+        run: |
+          grep -Fq 'readonly SCRIPT_VERSION="0.20.0"' scripts/sana_installer.sh
+          grep -Fq 'CONFIG_SCHEMA = 1' scripts/sana_installer.sh
+          grep -Fq 'SECRETS_SCHEMA = 1' scripts/sana_installer.sh
+          grep -Fq 'STATE_SCHEMA = 2' scripts/sana_installer.sh
+          grep -Fq 'def backup_files(paths):' scripts/sana_installer.sh
+          grep -Fq 'Refusing to recreate files automatically' scripts/sana_installer.sh
+          grep -Fq 'do not source this file as shell' scripts/sana_installer.sh
+          grep -Fq 'run_metadata_manager reconcile' scripts/sana_installer.sh
+          ! grep -Eq '(^|[[:space:]])(source|\.)[[:space:]].*installer\.conf|(^|[[:space:]])(source|\.)[[:space:]].*secrets\.env' scripts/sana_installer.sh
       - name: Validate APT upgrade-detection patterns
         run: |
           python3 - <<'PY'
