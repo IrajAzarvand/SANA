@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.19.8"
+readonly SCRIPT_VERSION="0.19.9"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -651,8 +651,12 @@ try:
 
     platform = data["platform"]
     require(platform["os"]["family"] == "ubuntu", "unsupported operating-system family")
-    require(tuple(map(int, platform["os"]["minimum_version"].split("."))) <= (24, 4),
-            "invalid minimum Ubuntu version")
+    minimum_os_version = platform["os"]["minimum_version"]
+    require(isinstance(minimum_os_version, str)
+            and re.fullmatch(r"[0-9]+\\.[0-9]+", minimum_os_version),
+            "invalid minimum Ubuntu version format")
+    require(tuple(map(int, minimum_os_version.split("."))) >= (24, 4),
+            "manifest minimum Ubuntu version must be 24.04 or newer")
     require("x86_64" in platform["architecture"], "x86_64 platform support is missing")
 
     components = data["components"]
