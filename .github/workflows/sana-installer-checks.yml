@@ -279,6 +279,19 @@ jobs:
           sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
           sudo grep -Fq 'SANA_DB_NAME="sana_db"' /etc/sana/installer.conf
 
+          # With no installer-created backup, corruption must fail closed and
+          # must not silently recreate or replace the damaged file.
+          sudo cp -a /etc/sana/installer.conf /tmp/installer.conf.no-backup-valid
+          printf 'CORRUPTED WITHOUT BACKUP\\n' | sudo tee /etc/sana/installer.conf >/dev/null
+          if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation; then
+            echo "Corrupt metadata without a backup was unexpectedly accepted" >&2
+            exit 1
+          fi
+          sudo grep -Fq 'CORRUPTED WITHOUT BACKUP' /etc/sana/installer.conf
+          sudo cp -a /tmp/installer.conf.no-backup-valid /etc/sana/installer.conf
+          sudo rm -f /tmp/installer.conf.no-backup-valid
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --status
+
           # Simulate an existing manual installation, then verify explicit adoption preserves host choices.
           sudo rm -rf /etc/sana /var/lib/sana-installer
           if [[ -d /opt/traccar ]]; then
