@@ -83,6 +83,37 @@ jobs:
           grep -Fq -- '--initialize-installation' scripts/sana_installer.sh
           grep -Fq -- '--adopt-installation' scripts/sana_installer.sh
           ! grep -Eq '(^|[[:space:]])(source|\.)[[:space:]].*installer\.conf|(^|[[:space:]])(source|\.)[[:space:]].*secrets\.env' scripts/sana_installer.sh
+      - name: Exercise child supervisor launch-time signal handling
+        run: |
+          set -Eeuo pipefail
+          supervisor_functions="$(sed -n '/^terminate_tracked_child() {/,/^}/p; /^run_tracked_command() {/,/^}/p' scripts/sana_installer.sh)"
+          test -n "$supervisor_functions"
+          pid_file="/tmp/sana-supervisor-launch-race.$"
+          rm -f "$pid_file"
+          set +e
+          bash -c '
+            set -Eeuo pipefail
+            ACTIVE_CHILD_PID=""
+            command_exists() { command -v "$1" >/dev/null 2>&1; }
+            die() { printf "%s\\n" "$*" >&2; exit 1; }
+            eval "$1"
+            trap '\''terminate_tracked_child; exit 143'\'' TERM
+            run_tracked_command bash -c '\''printf "%s %s\\n" "$" "$(ps -o pgid= -p "$" | tr -d " ")" > "$1"; kill -TERM "$PPID"; exec sleep 30'\'' _ "$2"
+          ' _ "$supervisor_functions" "$pid_file"
+          supervisor_status=$?
+          set -e
+          test "$supervisor_status" -eq 143
+          test -s "$pid_file"
+          read -r child_pid child_pgid < "$pid_file"
+          for attempt in $(seq 1 50); do
+            kill -0 -- "-$child_pgid" 2>/dev/null || break
+            sleep 0.1
+          done
+          if kill -0 -- "-$child_pgid" 2>/dev/null; then
+            echo "A child process group survived a signal delivered during coprocess startup" >&2
+            exit 1
+          fi
+          rm -f "$pid_file"
       - name: Validate APT upgrade-detection patterns
         run: |
           python3 - <<'PY'
