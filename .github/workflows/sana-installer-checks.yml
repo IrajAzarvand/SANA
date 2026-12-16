@@ -713,8 +713,10 @@ jobs:
           test "$(sudo stat -c '%a' /etc/sana/secrets.env.cred)" = "600"
           test "$(sudo stat -c '%a' /var/lib/sana-installer/state.json)" = "600"
 
-          # Exercise a real legacy migration: no config schema, no secrets header,
+          # Exercise a real legacy migration: remove the encrypted current value,
+          # then create a legacy metadata set with no config schema, no secrets header,
           # and state schema 1. Custom values and secret material must survive.
+          sudo rm -f /etc/sana/secrets.env.cred
           sudo python3 - <<'PY'
           import json
           from pathlib import Path
