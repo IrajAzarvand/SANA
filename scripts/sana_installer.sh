@@ -1445,6 +1445,7 @@ fetch_release_manifest() {
         manifest_url="$SANA_INSTALLER_MANIFEST_URL"
         [[ "$manifest_url" =~ ^https://raw\.githubusercontent\.com/IrajAzarvand/SANA/[0-9a-f]{40}/release/manifest\.json$ ]] ||
             die "Test manifest override must point to a commit-pinned SANA release/manifest.json on raw.githubusercontent.com."
+        unset SANA_INSTALLER_EXPECTED_RELEASE_TAG
         printf 'Manifest source     explicit test override\n'
     else
         if ! release_json="$(curl --connect-timeout 8 --max-time 20 -fsS \
@@ -1470,8 +1471,15 @@ try:
     url = manifest.get("browser_download_url", "")
     parsed = urlparse(url)
     expected = f"/IrajAzarvand/SANA/releases/download/{tag}/manifest.json"
-    if parsed.scheme != "https" or parsed.hostname != "github.com" or parsed.path != expected:
-        raise ValueError("manifest URL is not the expected official SANA Release asset")
+    try:
+        port = parsed.port
+    except ValueError:
+        port = -1
+    if (parsed.scheme != "https" or parsed.hostname != "github.com"
+            or parsed.username is not None or parsed.password is not None
+            or port is not None or parsed.path != expected
+            or parsed.params or parsed.query or parsed.fragment):
+        raise ValueError("manifest URL is not the canonical official SANA Release asset")
     print(tag)
     print(url)
 except Exception as exc:
@@ -1484,6 +1492,7 @@ except Exception as exc:
         mapfile -t release_fields <<< "$release_metadata"
         (( ${#release_fields[@]} == 2 )) || die "Unexpected GitHub Release metadata format."
         printf 'Stable release tag  %s\n' "${release_fields[0]}"
+        export SANA_INSTALLER_EXPECTED_RELEASE_TAG="${release_fields[0]}"
         manifest_url="${release_fields[1]}"
         printf 'Manifest source     GitHub Release asset\n'
     fi
@@ -1555,6 +1564,10 @@ try:
             "product version and release tag do not match")
     require(product.get("name") == "SANA", "unexpected product name")
     require(product.get("release_channel") == "stable", "only stable product Releases are accepted")
+    expected_release_tag = os.environ.get("SANA_INSTALLER_EXPECTED_RELEASE_TAG")
+    if expected_release_tag:
+        require(tag == expected_release_tag,
+                "Manifest release tag does not match the selected GitHub Release")
 
     platform = data["platform"]
     require(platform["os"]["family"] == "ubuntu", "unsupported operating-system family")
@@ -1577,7 +1590,8 @@ try:
             and components["backend"]["framework_version"], "invalid backend framework metadata")
     require(components["panel"]["framework"] == "React"
             and components["panel"]["build_tool"] == "Vite", "invalid panel metadata")
-    require(re.fullmatch(r"[0-9]+", str(components["panel"]["node_series"])),
+    require(type(components["panel"]["node_series"]) is str
+            and re.fullmatch(r"[0-9]+", components["panel"]["node_series"]),
             "invalid Node.js series")
     require(components["gps_worker"]["python_series"] == data["runtime"]["python"]["series"],
             "GPS worker and shared Python series do not match")
@@ -1586,6 +1600,8 @@ try:
     traccar_asset = traccar["linux_x86_64"]
     require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", traccar["version"]),
             "invalid Traccar version")
+    require(valid_https_url(traccar["source"], "github.com", "/traccar/traccar"),
+            "invalid Traccar upstream source URL")
     expected_traccar_asset = f"traccar-linux-64-{traccar['version']}.zip"
     require(type(traccar_asset["asset"]) is str
             and traccar_asset["asset"] == expected_traccar_asset,
@@ -1620,7 +1636,8 @@ try:
     require(python["install_prefix"] == "/opt/sana/runtimes/python-{series}",
             "Python install prefix must use the managed SANA runtime directory")
     require(re.fullmatch(r"[0-9a-f]{64}", digest), "invalid Python SHA-256")
-    require(runtime["node"]["series"] == components["panel"]["node_series"],
+    require(type(runtime["node"]["series"]) is str
+            and runtime["node"]["series"] == components["panel"]["node_series"],
             "Node.js runtime and panel series do not match")
     require(type(runtime["java"]["major"]) is int and runtime["java"]["major"] >= 17,
             "invalid Java major version")
