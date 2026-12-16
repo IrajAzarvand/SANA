@@ -83,13 +83,15 @@ def fail(message):
     raise SystemExit("Metadata validation failed: " + message)
 
 def ensure_directory(path, repair):
+    if path.is_symlink():
+        fail(f"{path} is a symlink; refusing to follow it")
     if not path.exists():
         if action == "initialize":
             path.mkdir(mode=0o700, parents=True, exist_ok=True)
             os.chown(path, 0, 0)
         else:
             return
-    if path.is_symlink() or not path.is_dir():
+    if not path.is_dir():
         fail(f"{path} is not a real directory")
     info = path.stat()
     if info.st_uid != 0:
@@ -113,8 +115,7 @@ def secure_file(path, repair):
             fail(f"{path} permissions are too broad; expected 0600")
 
 def decode_value(raw, path, line_no):
-    raw = raw.strip()
-    if not raw:
+    if raw == "":
         return ""
     if raw.startswith('"'):
         try:
@@ -133,6 +134,8 @@ def decode_value(raw, path, line_no):
 def parse_kv(path, secrets=False):
     values = {}
     schema = None
+    if path.stat().st_size > (1024 * 1024):
+        fail(f"{path} exceeds the 1 MiB safety limit")
     for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         stripped = line.strip()
         if not stripped:
@@ -353,8 +356,21 @@ def main():
     secrets, secrets_version = parse_kv(secrets_path, secrets=True)
     secrets, secrets_changed = validate_secrets(secrets, secrets_version)
 
+    def reject_duplicate_json_keys(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"duplicate JSON key: {key}")
+            result[key] = value
+        return result
+
     try:
-        state = json.loads(state_path.read_text(encoding="utf-8"))
+        if state_path.stat().st_size > 4 * 1024 * 1024:
+            fail("state.json exceeds the 4 MiB safety limit")
+        state = json.loads(
+            state_path.read_text(encoding="utf-8"),
+            object_pairs_hook=reject_duplicate_json_keys,
+        )
     except Exception as exc:
         fail(f"state.json is not valid JSON ({exc})")
     state_schema_report = state.get("schema_version")
