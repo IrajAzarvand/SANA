@@ -373,9 +373,12 @@ operation, completed stages, and last error code.
 
 Long-running Python-runtime operations (APT installation, source download,
 extraction, configure, compilation, and staged installation) run in dedicated
-sessions/process groups. On INT/TERM, the installer sends TERM to the active
-child process group, allows a short grace period, escalates to KILL if needed,
-and waits for the supervised command before journaling the interrupted stage.
+sessions/process groups. The command is launched as a named Bash coprocess, so
+Bash exposes its PID as part of coprocess creation; the signal handler can use
+that PID even before the normal active-child variable assignment occurs. On
+INT/TERM, the installer sends TERM to the active child process group, allows a
+short grace period, escalates to KILL if needed, and waits for the supervised
+command before journaling the interrupted stage.
 The installer tracks the exact root-owned `mktemp` workspace created for that
 Python build and removes it on handled interruption only after validating its
 path, parent directory, directory type, and ownership. Ordinary command failures
