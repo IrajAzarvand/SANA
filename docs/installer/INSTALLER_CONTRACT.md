@@ -93,6 +93,35 @@ The explicit `SANA_INSTALLER_MANIFEST_URL` override is reserved for
 controlled development and CI tests; normal production runs resolve the
 latest stable GitHub Release themselves.
 
+### Release Manifest validation and trust boundary
+
+The installer treats the Release Manifest as untrusted input until validation
+has completed. Manifest schema v2 validation must:
+
+- Reject duplicate JSON keys, non-standard JSON constants, non-object roots,
+  invalid UTF-8/JSON, and files larger than 256 KiB.
+- Require exact JSON types for security-sensitive integer, Boolean, list, and
+  string fields; Boolean values must not be accepted as integer ports.
+- Accept only canonical HTTPS URLs for the expected upstream hosts and paths.
+  URLs containing credentials, explicit ports, parameters, queries, or
+  fragments are rejected.
+- Bind the downloaded Manifest's `product.release_tag` to the stable Release
+  tag selected through the GitHub Releases API.
+- Validate the exact Traccar release asset name and URL, Python source archive,
+  checksum page, managed runtime prefix, and SHA-256 formats.
+- Permit a missing SANA archive checksum only for an explicitly selected,
+  commit-pinned development/CI Manifest whose source commit is the documented
+  test sentinel. A normal GitHub Release must always provide a valid SHA-256.
+- Fail closed on every missing, malformed, unsupported, or inconsistent field.
+
+The test override must reference a full 40-character commit SHA under the
+official SANA repository. It is not a production Release selector. Release
+Manifest and artifact downloads use HTTPS; artifact checksums protect the
+downloaded payload against corruption or substitution relative to the selected
+Manifest. If a detached Manifest signature is introduced by the Release
+pipeline, the installer must verify it against a separately pinned trust key
+before accepting the Manifest; HTTPS alone is not a detached signature.
+
 ## Operating modes
 
 The normal installer entry point will determine whether to perform a fresh
