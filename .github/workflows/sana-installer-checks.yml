@@ -50,6 +50,8 @@ jobs:
           grep -Fq 'Refusing to recreate files automatically' scripts/sana_installer.sh
           grep -Fq 'do not source this file as shell' scripts/sana_installer.sh
           grep -Fq 'run_metadata_manager reconcile' scripts/sana_installer.sh
+          grep -Fq 'load_installer_configuration()' scripts/sana_installer.sh
+          grep -Fq 'run_metadata_manager load' scripts/sana_installer.sh
           ! grep -Eq '(^|[[:space:]])(source|\.)[[:space:]].*installer\.conf|(^|[[:space:]])(source|\.)[[:space:]].*secrets\.env' scripts/sana_installer.sh
       - name: Validate APT upgrade-detection patterns
         run: |
