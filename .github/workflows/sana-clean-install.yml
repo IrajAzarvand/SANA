@@ -66,7 +66,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version-file: sana-panel/.nvmrc
+          node-version: 22
           cache: npm
           cache-dependency-path: sana-panel/package-lock.json
 
@@ -165,72 +165,3 @@ jobs:
         run: |
           npm run lint
           npm run build
-
-  generate-python-lock-hashes:
-    name: Generate SHA256 hashes for Python dependency locks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install pinned lock compiler
-        run: |
-          python -m pip install --upgrade pip pip-tools==7.7.0
-          pip-compile --version
-
-      - name: Generate hashed lockfiles from the committed exact pins
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          output_dir="$RUNNER_TEMP/sana-hashed-locks"
-          mkdir -p "$output_dir"
-          cleanup() {
-            rm -f \
-              sana-backend/.requirements-production.hash.in \
-              sana-backend/.requirements-test.hash.in \
-              sana-gps/.requirements-runtime.hash.in \
-              sana-gps/.requirements-test.hash.in
-          }
-          trap cleanup EXIT
-
-          cp sana-backend/requirements-production.lock sana-backend/.requirements-production.hash.in
-          cp sana-backend/requirements-test.lock sana-backend/.requirements-test.hash.in
-          cp sana-gps/requirements-runtime.lock sana-gps/.requirements-runtime.hash.in
-          cp sana-gps/requirements-test.lock sana-gps/.requirements-test.hash.in
-
-          pip-compile --resolver=backtracking --generate-hashes --allow-unsafe \
-            --no-emit-index-url --no-emit-trusted-host \
-            --output-file="$output_dir/backend-production.lock" \
-            sana-backend/.requirements-production.hash.in
-
-          pip-compile --resolver=backtracking --generate-hashes --allow-unsafe \
-            --no-emit-index-url --no-emit-trusted-host \
-            --output-file="$output_dir/backend-test.lock" \
-            sana-backend/.requirements-test.hash.in
-
-          pip-compile --resolver=backtracking --generate-hashes --allow-unsafe \
-            --no-emit-index-url --no-emit-trusted-host \
-            --output-file="$output_dir/gps-runtime.lock" \
-            sana-gps/.requirements-runtime.hash.in
-
-          pip-compile --resolver=backtracking --generate-hashes --allow-unsafe \
-            --no-emit-index-url --no-emit-trusted-host \
-            --output-file="$output_dir/gps-test.lock" \
-            sana-gps/.requirements-test.hash.in
-
-          echo "Generated lock files:"
-          ls -lh "$output_dir"
-
-      - name: Upload generated lockfiles
-        uses: actions/upload-artifact@v4
-        with:
-          name: sana-python-hashed-locks
-          path: ${{ runner.temp }}/sana-hashed-locks/
-          if-no-files-found: error
-          retention-days: 1
