@@ -82,7 +82,7 @@ jobs:
         working-directory: sana-backend
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements-production.lock
+          python -m pip install --require-hashes -r requirements-production.lock
 
       - name: Provision a fresh least-privilege application database
         env:
