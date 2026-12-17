@@ -882,7 +882,9 @@ def main():
             "sana_version": None,
             "components": {},
             "completed_stages": [],
+            "completed_stage_numbers": [],
             "current_stage": "accepted",
+            "current_stage_number": 0,
             "last_successful_operation": None,
         }
         try:
@@ -2335,7 +2337,7 @@ plan_python_runtime() {
 
 install_python_runtime() {
     begin_stage "python-runtime"
-    section "INSTALL ISOLATED PYTHON RUNTIME"
+    section "STAGE 4 — ISOLATED PYTHON RUNTIME"
     [[ "$EUID" -eq 0 ]] || die "Run this explicit installation command with sudo/root. No changes were made."
     for tool in python3 apt-get apt-cache dpkg-query dpkg fuser stat curl sha256sum tar make flock getconf install mv mktemp chmod grep sort tail awk sed find date setsid dirname sleep; do
         command_exists "$tool" || die "Required installation tool '$tool' is unavailable. No changes were made."
