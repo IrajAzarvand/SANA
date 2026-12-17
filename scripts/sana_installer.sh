@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.14"
+readonly SCRIPT_VERSION="0.20.15"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -1158,10 +1158,23 @@ require_interactive_terminal() {
 require_typed_confirmation() {
     local expected="$1"
     local response
-    require_interactive_terminal
-    printf 'Type exactly "%s" to continue: ' "$expected" > /dev/tty
-    IFS= read -r response < /dev/tty || die "Could not read confirmation; no metadata was changed."
-    [[ "$response" == "$expected" ]] || die "Confirmation did not match; no metadata was changed."
+    local tty_fd
+
+    # Keep one controlling-terminal descriptor for both prompt and input.
+    # Print the prompt to stderr so it remains in the same captured/visible
+    # output stream as the preceding audit instead of appearing out of order.
+    { exec {tty_fd}<>/dev/tty; } 2>/dev/null ||
+        die "This operation requires an interactive terminal; no metadata was changed."
+
+    printf '\nConfirmation required.\nType exactly "%s" to continue: ' "$expected" >&2
+    if ! IFS= read -r -u "$tty_fd" response; then
+        exec {tty_fd}>&-
+        die "Could not read confirmation from the terminal; no metadata was changed."
+    fi
+    exec {tty_fd}>&-
+
+    [[ "$response" == "$expected" ]] ||
+        die "Confirmation did not match; no metadata was changed."
 }
 
 prompt_adoption_settings() {
