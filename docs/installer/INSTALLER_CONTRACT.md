@@ -574,8 +574,8 @@ Python runtime is reused only after version, executable, standard-library, and
 pip verification. A stage is not skipped merely because State says it was
 completed; the current stage handlers perform their own checks. If a stage
 fails, the next run starts with host diagnostics and then safely re-runs the
-implemented bootstrap stages. This is a bounded recovery strategy for stages
-1–3, not yet a claim of full recovery for PostgreSQL, Node.js, Java, Traccar,
+implemented bootstrap stages. This is a bounded recovery strategy for official stages
+1, 2, and 4, not yet a claim of full recovery for PostgreSQL, Node.js, Java, Traccar,
 Nginx, application activation, database migrations, or upgrade rollback.
 
 ## Logging and secrets
