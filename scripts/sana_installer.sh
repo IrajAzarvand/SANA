@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.13"
+readonly SCRIPT_VERSION="0.20.14"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -141,8 +141,9 @@ trap 'handle_interruption TERM 143' TERM
 initialize_run_context() {
     [[ "$EUID" -eq 0 ]] || die "This operation requires root. Run with sudo."
 
-    install -d -o root -g root -m 0755 "$LOG_ROOT" /run/lock
-    chmod 0750 "$LOG_ROOT"
+    install -d -o root -g root -m 0700 "$LOG_ROOT"
+    chmod 0700 "$LOG_ROOT"
+    install -d -o root -g root -m 0755 /run/lock
 
     exec 9>"$LOCK_FILE"
     flock -n 9 || die "Another SANA installer operation is already running. No changes were made."
@@ -204,8 +205,8 @@ def ensure_directory(path):
     info = path.stat()
     if info.st_uid != 0:
         fail(f"{path} is not owned by root")
-    if stat.S_IMODE(info.st_mode) & 0o022:
-        fail(f"{path} is writable by group or others; refusing to change directory permissions")
+    if stat.S_IMODE(info.st_mode) != 0o700:
+        fail(f"{path} must have mode 0700; refusing to change existing directory permissions automatically")
 
 def secure_file(path, repair):
     if path.is_symlink() or not path.is_file():
@@ -356,6 +357,18 @@ def validate_state(state):
         value = state.get(key)
         if value is not None and not isinstance(value, str):
             fail(f"state.json field {key} must be a string or null")
+    current_stage_number = state.get("current_stage_number")
+    if current_stage_number is not None and (
+        not isinstance(current_stage_number, int) or isinstance(current_stage_number, bool)
+        or not 0 <= current_stage_number <= 12
+    ):
+        fail("state.json current_stage_number must be an official stage number from 0 to 12")
+    completed_stage_numbers = state.get("completed_stage_numbers", [])
+    if (not isinstance(completed_stage_numbers, list)
+            or any(not isinstance(item, int) or isinstance(item, bool) or not 0 <= item <= 12
+                   for item in completed_stage_numbers)
+            or len(set(completed_stage_numbers)) != len(completed_stage_numbers)):
+        fail("state.json completed_stage_numbers must contain unique official stage numbers from 0 to 12")
     if version == 1:
         state["schema_version"] = STATE_SCHEMA
         state["manifest_schema_version"] = MANIFEST_SCHEMA
@@ -943,7 +956,14 @@ def main():
         if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", stage_name):
             fail("stage journal name is invalid")
         now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        official_stage_numbers = {
+            "host-diagnostics": 1,
+            "system-prerequisites": 2,
+            "python-runtime": 4,
+        }
+        official_stage_number = official_stage_numbers.get(stage_name)
         state["current_stage"] = stage_name
+        state["current_stage_number"] = official_stage_number
         if action == "stage-start":
             state["installation_status"] = "in_progress"
             state["stage_status"] = "running"
@@ -957,6 +977,11 @@ def main():
             state["last_successful_operation"] = stage_name
             if stage_name not in state["completed_stages"]:
                 state["completed_stages"].append(stage_name)
+            if official_stage_number is not None:
+                completed_numbers = state.setdefault("completed_stage_numbers", [])
+                if official_stage_number not in completed_numbers:
+                    completed_numbers.append(official_stage_number)
+                completed_numbers.sort()
             state["last_error_code"] = None
         else:
             state["installation_status"] = "failed"
@@ -976,7 +1001,9 @@ def main():
         print(f"Manifest schema     {config.get('MANIFEST_SCHEMA_VERSION')}")
         print(f"State status        {state.get('installation_status')}")
         print(f"Current stage       {state.get('current_stage')}")
+        print(f"Official stage      {state.get('current_stage_number') if state.get('current_stage_number') is not None else 'not mapped'}")
         print(f"Stage status        {state.get('stage_status', 'not recorded')}")
+        print(f"Completed official  {', '.join(map(str, state.get('completed_stage_numbers', []))) or 'none'}")
         print(f"Last successful     {state.get('last_successful_operation') or 'none'}")
         print(f"Completed stages    {', '.join(state.get('completed_stages', [])) or 'none'}")
         print(f"Last error code     {state.get('last_error_code') or 'none'}")
@@ -1169,8 +1196,11 @@ PY
 
 initialize_installation() {
     local mode="$1"
+    local context_ready="${2:-false}"
     [[ "$EUID" -eq 0 ]] || die "This operation requires root. Run with sudo."
-    initialize_run_context
+    if [[ "$context_ready" != "true" ]]; then
+        initialize_run_context
+    fi
 
     if has_installer_metadata; then
         log "Installer metadata already exists; validating it without reinitializing."
@@ -2862,9 +2892,19 @@ run_automatic_installer() {
     # The stages below are deliberately idempotent: on every invocation we
     # re-check host reality and safely re-run a stage whose prior completion
     # cannot be proven from both State and the host.
+    if ! has_installer_metadata; then
+        if detect_sana_installation_footprint; then
+            log "An existing manual SANA/Traccar footprint was detected; explicit adoption is required."
+            initialize_installation adopt true
+        else
+            log "No existing SANA/Traccar footprint was detected; starting the accepted fresh-install flow."
+            initialize_installation install true
+        fi
+    fi
+    # Reconcile the accepted metadata set before trusting any saved progress.
     run_metadata_manager reconcile
     [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]] ||
-        die "Initialize or adopt SANA metadata before running the automatic installer. No installation stages were started."
+        die "Installer metadata could not be initialized or recovered safely. No installation stages were started."
     load_installer_configuration
     section "RECOVERY / RESUME ASSESSMENT"
     run_metadata_manager status
@@ -2873,21 +2913,21 @@ run_automatic_installer() {
     begin_stage "host-diagnostics"
     check_dependencies
     run_read_only_check
-    ensure_package_index_fresh
     complete_stage "host-diagnostics"
 
     section "STAGE 1 RESULT"
-    log "Stage 1 completed: host diagnostics, Release manifest audit, and package-index preparation passed and were journaled."
+    log "Official Stage 1 completed: read-only host diagnostics and Release Manifest audit passed and were journaled."
+    log "No APT indexes, packages, services, firewall rules, or databases were changed in Stage 1."
 
     # Stage 2 installs only the explicitly approved base tools and Python
     # source-build prerequisites. It never installs product components.
     prepare_system
 
-    section "STAGE 3 — ISOLATED PYTHON RUNTIME"
+    section "STAGE 4 — ISOLATED PYTHON RUNTIME"
     install_python_runtime
 
     section "AUTOMATIC INSTALLER RESULT"
-    log "Stages 1, 2, and 3 completed successfully."
+    log "Official stages 1, 2, and 4 completed successfully."
     log "The pinned Python runtime is installed under /opt/sana/runtimes; Ubuntu's system Python remains unchanged."
     log "Release-local backend venvs are created later, after the verified SANA Release archive has been staged."
     log "No SANA application release, service activation, firewall changes, or database changes occurred."
