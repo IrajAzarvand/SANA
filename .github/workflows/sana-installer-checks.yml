@@ -300,7 +300,7 @@ jobs:
       - name: Capture system Python before automatic installation
         id: system-python
         run: echo "version=$(python3 --version)" >> "$GITHUB_OUTPUT"
-      - name: Exercise automatic Stage 1 through Stage 3 with persistent state
+      - name: Exercise automatic bootstrap through official Stage 4 with persistent state
         env:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
         run: |
