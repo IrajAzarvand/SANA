@@ -42,9 +42,11 @@ B3, ...) and must never be presented as replacements for these official stages.
 
 Current bootstrap implementation maps as follows: B1 contributes to official
 Stage 1; B2 contributes to official Stage 2; B3 is only part of official
-Stage 4. Manifest/release preparation contributes to official Stage 8.
-These partial contributions do not mean the corresponding official stages
-are complete.
+Stage 4. The persistent State retains stable internal stage identifiers and
+also records the corresponding official stage number (`current_stage_number`
+and `completed_stage_numbers`). Manifest/release preparation contributes to
+official Stage 8. These partial contributions do not mean the corresponding
+official stages are complete.
 
 ## Automatic entry point and completed phases
 
@@ -63,14 +65,15 @@ The currently completed bootstrap phase B1 (host diagnostics and Manifest audit)
 4. Resolves the latest stable GitHub Release through the GitHub API and downloads
    only its `manifest.json` Release asset; validates the product version, source
    package name/checksum, and pinned Python metadata without cloning the repository.
-5. Checks APT package-index age and runs `apt-get update` only when the
-   indexes are missing or at least 24 hours old.
 
-Bootstrap phase B1 does not install, upgrade, or remove packages. It does not create
-installer configuration, secrets, or authoritative installation state.
-The lock is released automatically when the process exits. If the stable
-Release or its manifest is unavailable or invalid, the run stops safely
-before package-index preparation.
+Bootstrap phase B1 is strictly read-only with respect to the host: it does not
+refresh APT indexes, install/upgrade/remove packages, or change services,
+firewall rules, databases, or application files. After the administrator
+accepts a fresh installation or explicitly approves adoption, it creates the
+initial installer metadata required for safe stage journaling. APT index
+freshness is checked and refreshed only in official Stage 2. The lock is
+released automatically when the process exits. If the stable Release or its
+manifest is unavailable or invalid, the run stops safely before Stage 2.
 
 ## Bootstrap phase B2 — base system prerequisites (official Stage 2 contribution)
 
@@ -98,8 +101,9 @@ databases.
 
 ## Bootstrap phase B3 — isolated Python runtime (official Stage 4 contribution)
 
-The no-argument installer continues automatically after bootstrap phase B2 and installs
-the exact Python patch version pinned by the selected stable Release manifest.
+The no-argument installer continues automatically after official Stage 2 and
+installs the exact Python patch version pinned by the selected stable Release
+manifest. This is bootstrap phase B3 and contributes to official Stage 4.
 It downloads the official Python.org source archive, verifies its SHA-256,
 builds it under a temporary staging directory, verifies the interpreter,
 standard-library modules, and pip, then atomically publishes it under
@@ -293,6 +297,10 @@ manifest. The current development baseline is Traccar 6.16.0.
   interpreters or alter system PATH/symlinks.
 - `/etc/sana/installer.conf`: non-secret installer and installation
   configuration, created and progressively populated by the installer.
+- Installer-owned metadata directories `/etc/sana` and
+  `/var/lib/sana-installer` must be root-owned and mode 0700. Existing
+  directory permissions are validated but never silently changed; an unsafe
+  mode stops the installer for explicit administrator review.
 - `/etc/sana/secrets.env.cred`: encrypted secrets credential, root-owned
   and mode 0600; plaintext secrets are never persisted here.
 - `/var/lib/sana-installer/state.json`: machine-readable installation state.
@@ -397,7 +405,7 @@ require an administrator to type a decryption passphrase after every reboot.
 - Encryption/decryption commands must be supervised, errors must not echo
   secret contents, and cleanup must run on normal exit, INT, TERM, and failure.
 
-Implementation status at installer 0.20.13: the metadata manager stores
+Implementation status at installer 0.20.14: the metadata manager stores
 the canonical secrets payload in `/etc/sana/secrets.env.cred` using
 `systemd-creds --with-key=host`, decrypts only into a private `/run`
 workspace, verifies every encryption round trip, and keeps metadata recovery
@@ -505,9 +513,13 @@ commands so that its initialization function cannot remain unreachable:
 - Metadata creation remains all-or-nothing with root-owned, mode-0600 files.
   The initial state records either `install` or `adopt`.
 
-These commands currently establish and validate the initial metadata contract.
-They do not yet make the no-argument automatic installer perform a complete
-application installation or replace the later host-reconciliation stages.
+The no-argument entry point uses the same guarded acceptance flow automatically:
+when no installer metadata exists, it detects whether the host is fresh or has
+an existing SANA/Traccar footprint, then invokes the corresponding fresh-install
+or adoption confirmation before creating metadata. Existing metadata is
+reconciled and recovered only under the protected-snapshot rules. These
+acceptance steps do not bypass the later host-reconciliation or application
+installation stages.
 
 ## State and resumability
 
