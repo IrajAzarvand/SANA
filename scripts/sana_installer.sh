@@ -819,6 +819,11 @@ def main():
         print("Legacy plaintext secrets detected; status is read-only and no migration was attempted.")
         return
     if action in {"reconcile", "initialize"}:
+        # Validate existing metadata-directory ownership and mode before any
+        # legacy secret conversion or snapshot migration can mutate files.
+        for metadata_dir in (config_root, state_root):
+            if metadata_dir.exists() or metadata_dir.is_symlink() or action == "initialize":
+                ensure_directory(metadata_dir)
         migrate_legacy_secrets()
     present = [path.exists() or path.is_symlink() for path in FILES]
     if action == "reconcile" and any(present):
