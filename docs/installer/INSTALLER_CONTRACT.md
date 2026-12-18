@@ -907,18 +907,31 @@ or upgrade recovery.
 ## Traccar archive download recovery
 
 The Stage 6 Traccar archive download uses a bounded retry policy for transient
-network failures. It resumes a partial archive with HTTP byte ranges when the
-release server supports them. If the server rejects range requests, the
-installer removes only the partial file in its private run workspace and
-restarts that download from byte zero. Connection timeouts and prolonged
-low-throughput transfers are bounded per attempt; retries use increasing
-delays and report the current attempt. Interactive terminals receive curl's
-native byte-progress display through the supervised child's inherited terminal
-stderr descriptor. The installer does not ask curl to reopen a parent
-`/proc/<pid>/fd` path, avoiding procfs descriptor-open failures. Non-interactive
-runs retain the installer activity indicator and log messages.
+network failures. Its partial archive is stored under
+`/var/lib/sana-installer/downloads/`, beneath the root-protected installer
+state directory, with a filename bound to the Traccar version and manifest
+SHA256. The directory is mode 0700 and partial files are mode 0600. A later
+installer invocation reuses only the matching manifest-specific partial file
+and resumes it with HTTP byte ranges. If the release server rejects range
+requests, that partial file is truncated and restarted from byte zero. A
+network failure or interrupted installer process preserves the partial file
+for the next invocation; it is not treated as a completed artifact and is not
+extracted. This is resume-on-next-run recovery, not an unattended background
+download after an SSH session ends.
+
+Each curl attempt may run for up to 7200 seconds. A transfer below 1 KiB/s for
+300 consecutive seconds is treated as stalled. Up to five outer attempts are
+made for transient network failures, with exponential delays capped at 60
+seconds; curl also performs its bounded internal retries. Interactive
+terminals receive curl's native byte-progress display through the supervised
+child's inherited terminal stderr descriptor. The installer does not ask curl
+to reopen a parent `/proc/<pid>/fd` path, avoiding procfs descriptor-open
+failures. Non-interactive runs retain the installer activity indicator and
+log messages.
 
 The installer must verify the complete archive against the SHA256 value in the
-release manifest before testing or extracting it. A failed, incomplete, or
-checksum-mismatched archive is never passed to the Traccar installer. Download
-retries do not relax TLS verification or the manifest checksum requirement.
+release manifest before moving it into the private extraction workspace,
+testing it, or extracting it. A failed, incomplete, or checksum-mismatched
+archive is never passed to the Traccar installer. A checksum mismatch causes
+the invalid partial file to be discarded. Download retries do not relax TLS
+verification or the manifest checksum requirement.
