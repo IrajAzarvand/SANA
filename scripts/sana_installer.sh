@@ -37,6 +37,7 @@ ACTIVE_WORK_DIR=""
 ACTIVE_WORK_DIR=""
 
 TRACCAR_ROLLBACK_ACTIVE=false
+TRACCAR_FRESH_INSTALL_ACTIVE=false
 TRACCAR_ROLLBACK_ARCHIVE=""
 TRACCAR_ROLLBACK_UNIT_PATH=""
 TRACCAR_ROLLBACK_UNIT_TARGET=""
@@ -44,10 +45,23 @@ TRACCAR_ROLLBACK_UNIT_LINK=""
 TRACCAR_ROLLBACK_UNIT_BACKUP=""
 
 rollback_traccar_upgrade() {
-    [[ "$TRACCAR_ROLLBACK_ACTIVE" == true ]] || return 0
+    [[ "$TRACCAR_ROLLBACK_ACTIVE" == true || "$TRACCAR_FRESH_INSTALL_ACTIVE" == true ]] || return 0
+    local fresh_unit
     TRACCAR_ROLLBACK_ACTIVE=false
-    warn "Traccar upgrade did not pass all health checks; restoring the previous installation."
+    TRACCAR_FRESH_INSTALL_ACTIVE=false
+    warn "Traccar installation did not pass all health checks; rolling back the changed installation."
     systemctl stop traccar.service >/dev/null 2>&1 || true
+    if [[ -z "$TRACCAR_ROLLBACK_ARCHIVE" ]]; then
+        systemctl disable traccar.service >/dev/null 2>&1 || true
+        rm -rf --one-file-system "$TRACCAR_ROOT" || warn "Could not remove the failed fresh Traccar installation."
+        fresh_unit="$(systemctl show -p FragmentPath --value traccar.service 2>/dev/null || true)"
+        if [[ "$fresh_unit" == /etc/systemd/system/* || "$fresh_unit" == /lib/systemd/system/* || "$fresh_unit" == /usr/lib/systemd/system/* ]]; then
+            rm -f -- "$fresh_unit"
+        fi
+        systemctl daemon-reload >/dev/null 2>&1 || warn "systemd daemon-reload failed after fresh-install rollback."
+        log "Failed fresh Traccar installation was removed; no pre-existing Traccar data or configuration was changed."
+        return 0
+    fi
     if [[ -n "$TRACCAR_ROLLBACK_ARCHIVE" && -s "$TRACCAR_ROLLBACK_ARCHIVE" ]]; then
         rm -rf --one-file-system "$TRACCAR_ROOT" || warn "Could not remove the failed Traccar tree."
         if ! tar -C /opt -xzf "$TRACCAR_ROLLBACK_ARCHIVE"; then
@@ -3193,6 +3207,9 @@ PY
             cmp -s -- "$TRACCAR_ROLLBACK_UNIT_TARGET" "$TRACCAR_ROLLBACK_UNIT_BACKUP" ||
                 die "Traccar systemd unit backup failed verification."
         fi
+        if [[ ! -d "$TRACCAR_ROOT" ]]; then
+            TRACCAR_FRESH_INSTALL_ACTIVE=true
+        fi
         if ! run_tracked_command "$workspace/traccar.run"; then
             rollback_traccar_upgrade || true
             die "Official Traccar installer failed."
@@ -3230,6 +3247,7 @@ PY
     fi
     complete_stage "traccar"
     TRACCAR_ROLLBACK_ACTIVE=false
+    TRACCAR_FRESH_INSTALL_ACTIVE=false
     log "Traccar $TRACCAR_VERSION is running; its administrator credentials were verified through the API."
     log "Traccar database, data files, and device protocol ports remain under Traccar control."
 }
