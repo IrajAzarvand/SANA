@@ -47,7 +47,7 @@ jobs:
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
       - name: Validate versioned metadata manager contract
         run: |
-          grep -Fq 'readonly SCRIPT_VERSION="0.20.28"' scripts/sana_installer.sh
+          grep -Fq 'readonly SCRIPT_VERSION="0.20.29"' scripts/sana_installer.sh
           grep -Fq 'CONFIG_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'SECRETS_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'STATE_SCHEMA = 2' scripts/sana_installer.sh
@@ -1643,6 +1643,14 @@ jobs:
                   printf 'complete-payload' > "$output"
                   exit 0
                   ;;
+              interrupted:true:1)
+                  printf 'partial-' > "$output"
+                  exit 28
+                  ;;
+              interrupted:true:2)
+                  printf 'payload' >> "$output"
+                  exit 0
+                  ;;
               *)
                   echo "Unexpected fake curl invocation: mode=$TEST_CURL_MODE resume=$resume count=$count" >&2
                   exit 90
@@ -1669,6 +1677,7 @@ jobs:
                       "TRACCAR_DOWNLOAD_MAX_ATTEMPTS": "3",
                       "TRACCAR_DOWNLOAD_RETRY_DELAY": "0",
                       "TRACCAR_DOWNLOAD_MAX_TIME": "5",
+                  "TRACCAR_DOWNLOAD_ROOT": str(root),
                   })
                   prefix = r'''
           set -Eeuo pipefail
