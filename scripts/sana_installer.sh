@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.15"
+readonly SCRIPT_VERSION="0.20.16"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -24,6 +24,11 @@ readonly LEGACY_SECRETS_FILE="$CONFIG_ROOT/secrets.env"
 readonly STATE_ROOT="/var/lib/sana-installer"
 readonly STATE_FILE="$STATE_ROOT/state.json"
 readonly LOG_ROOT="/var/log/sana-installer"
+readonly SERVICE_USER="sana"
+readonly SERVICE_GROUP="sana"
+readonly SERVICE_HOME="/nonexistent"
+readonly DATA_ROOT="/var/lib/sana"
+readonly SERVICE_LOG_ROOT="/var/log/sana"
 readonly LOCK_FILE="/run/lock/sana-installer.lock"
 JOURNAL_STAGE=""
 ACTIVE_CHILD_PID=""
@@ -966,6 +971,7 @@ def main():
         official_stage_numbers = {
             "host-diagnostics": 1,
             "system-prerequisites": 2,
+            "service-filesystem": 3,
             "python-runtime": 4,
         }
         official_stage_number = official_stage_numbers.get(stage_name)
@@ -1338,6 +1344,8 @@ Usage:
   $SCRIPT_NAME --ensure-package-index
   $SCRIPT_NAME --plan-system-prerequisites
   $SCRIPT_NAME --prepare-system
+  $SCRIPT_NAME --plan-service-filesystem
+  $SCRIPT_NAME --prepare-service-filesystem
   $SCRIPT_NAME --help
   $SCRIPT_NAME --version
 
@@ -1359,6 +1367,10 @@ Options:
               Simulate installation of base tools and Python source-build prerequisites.
   --prepare-system
               Install only missing base tools and Python source-build prerequisites safely.
+  --plan-service-filesystem
+              Read-only plan for the dedicated SANA service account and filesystem layout.
+  --prepare-service-filesystem
+              Create and verify the SANA system account and managed directories safely.
   --check-dependencies
               Read-only audit of project manifests and required build/runtime commands.
   --plan-dependencies
@@ -1373,6 +1385,7 @@ Options:
   --version   Show the script version.
 
 Dependency planning and --plan-system-prerequisites may refresh stale APT indexes but do not install packages.
+--plan-service-filesystem is read-only; --prepare-service-filesystem creates only missing managed paths and never recursively changes existing ownership or permissions.
 --prepare-system installs only the approved missing prerequisites; it never upgrades or removes packages.
 --check and --plan-system-update remain read-only.
 EOF
@@ -2808,6 +2821,172 @@ prepare_system() {
     complete_stage "system-prerequisites"
 }
 
+filesystem_require_tools() {
+    local tool
+    for tool in getent groupadd useradd id stat install passwd; do
+        command_exists "$tool" || die "Required filesystem/account-management command '$tool' is unavailable."
+    done
+    [[ -x /usr/sbin/nologin ]] || die "The expected non-interactive service shell /usr/sbin/nologin is unavailable."
+}
+
+read_service_group_gid() {
+    local entry gid
+    entry="$(getent group "$SERVICE_GROUP" || true)"
+    [[ -n "$entry" ]] || return 1
+    IFS=: read -r _ _ gid _ <<< "$entry"
+    [[ "$gid" =~ ^[0-9]+$ ]] || die "The existing '$SERVICE_GROUP' group has an invalid GID."
+    (( gid < 1000 )) || die "The existing '$SERVICE_GROUP' group is not a system group (GID must be below 1000); refusing to adopt it."
+    printf '%s\n' "$gid"
+}
+
+validate_service_user() {
+    local expected_gid="$1" entry uid gid home shell password_status
+    entry="$(getent passwd "$SERVICE_USER" || true)"
+    [[ -n "$entry" ]] || return 1
+    IFS=: read -r _ _ uid gid _ home shell <<< "$entry"
+    [[ "$uid" =~ ^[0-9]+$ && "$gid" =~ ^[0-9]+$ ]] ||
+        die "The existing '$SERVICE_USER' account has invalid numeric identifiers."
+    (( uid < 1000 )) ||
+        die "The existing '$SERVICE_USER' account is not a system account (UID must be below 1000); refusing to adopt it."
+    [[ "$gid" == "$expected_gid" ]] ||
+        die "The existing '$SERVICE_USER' account does not use the '$SERVICE_GROUP' primary group."
+    [[ "$home" == "$SERVICE_HOME" ]] ||
+        die "The existing '$SERVICE_USER' account has an unexpected home directory; refusing to modify it."
+    [[ "$shell" == "/usr/sbin/nologin" ]] ||
+        die "The existing '$SERVICE_USER' account does not use /usr/sbin/nologin; refusing to modify it."
+    password_status="$(passwd -S "$SERVICE_USER" 2>/dev/null | awk '{print $2}')"
+    [[ "$password_status" == "L" || "$password_status" == "LK" ]] ||
+        die "The existing '$SERVICE_USER' account is not password-locked; refusing to adopt an interactive account."
+    printf 'VALID               user %s (uid %s, locked, nologin)\n' "$SERVICE_USER" "$uid"
+}
+
+inspect_service_directory() {
+    local path="$1" expected_uid="$2" expected_gid="$3" expected_mode="$4"
+    if [[ -L "$path" ]]; then
+        die "Managed SANA directory is a symlink: $path. No ownership or permission changes were made."
+    fi
+    if [[ ! -e "$path" ]]; then
+        printf 'PLANNED             create %s (uid:gid %s:%s, mode %s)\n' "$path" "$expected_uid" "$expected_gid" "$expected_mode"
+        return 0
+    fi
+    [[ -d "$path" ]] || die "Managed SANA path exists but is not a directory: $path"
+    local actual
+    actual="$(stat -c '%u:%g:%a' -- "$path")"
+    [[ "$actual" == "$expected_uid:$expected_gid:$expected_mode" ]] ||
+        die "Existing directory $path has uid:gid:mode $actual; expected $expected_uid:$expected_gid:$expected_mode. Refusing recursive or implicit ownership/permission changes."
+    printf 'VALID               %s (uid:gid %s, mode %s)\n' "$path" "$expected_uid:$expected_gid" "$expected_mode"
+}
+
+plan_service_filesystem() {
+    section "SERVICE ACCOUNT AND FILESYSTEM PLAN — STAGE 3"
+    [[ "$EUID" -eq 0 ]] || die "Run this planning command with sudo/root."
+    filesystem_require_tools
+
+    local group_gid service_uid
+    if group_gid="$(read_service_group_gid)"; then
+        printf 'VALID               system group %s (gid %s)\n' "$SERVICE_GROUP" "$group_gid"
+    else
+        printf 'PLANNED             create system group %s\n' "$SERVICE_GROUP"
+        group_gid=""
+    fi
+
+    if [[ -n "$group_gid" ]]; then
+        if validate_service_user "$group_gid"; then
+            service_uid="$(id -u "$SERVICE_USER")"
+        else
+            printf 'PLANNED             create locked system user %s (group %s, shell /usr/sbin/nologin)\n' "$SERVICE_USER" "$SERVICE_GROUP"
+            service_uid=""
+        fi
+    else
+        if getent passwd "$SERVICE_USER" >/dev/null 2>&1; then
+            die "The '$SERVICE_USER' user exists but its required '$SERVICE_GROUP' group is missing; refusing to infer or repair account ownership."
+        fi
+        printf 'PLANNED             create locked system user %s (group %s, shell /usr/sbin/nologin)\n' "$SERVICE_USER" "$SERVICE_GROUP"
+        service_uid=""
+    fi
+
+    inspect_service_directory "$APP_ROOT" 0 0 755
+    if [[ -n "$group_gid" ]]; then
+        inspect_service_directory "$APP_ROOT/releases" 0 "$group_gid" 750
+        inspect_service_directory "$APP_ROOT/runtimes" 0 "$group_gid" 750
+        inspect_service_directory "$APP_ROOT/.staging" 0 "$group_gid" 750
+    else
+        for path in "$APP_ROOT/releases" "$APP_ROOT/runtimes" "$APP_ROOT/.staging"; do
+            if [[ -e "$path" || -L "$path" ]]; then
+                die "Cannot validate existing SANA directory $path until the service group is established."
+            fi
+            printf 'PLANNED             create %s (root:%s, mode 750)\n' "$path" "$SERVICE_GROUP"
+        done
+    fi
+    if [[ -n "$service_uid" ]]; then
+        inspect_service_directory "$DATA_ROOT" "$service_uid" "$group_gid" 750
+        inspect_service_directory "$SERVICE_LOG_ROOT" "$service_uid" "$group_gid" 750
+    else
+        for path in "$DATA_ROOT" "$SERVICE_LOG_ROOT"; do
+            if [[ -e "$path" || -L "$path" ]]; then
+                die "Cannot validate existing SANA directory $path until the service account is established."
+            fi
+            printf 'PLANNED             create %s (%s:%s, mode 750)\n' "$path" "$SERVICE_USER" "$SERVICE_GROUP"
+        done
+    fi
+    log "Filesystem plan passed. This command made no account, directory, ownership, or permission changes."
+}
+
+ensure_service_account() {
+    local group_gid
+    if ! group_gid="$(read_service_group_gid)"; then
+        log "Creating the dedicated SANA system group."
+        run_tracked_command groupadd --system "$SERVICE_GROUP"
+        group_gid="$(read_service_group_gid)" || die "The SANA system group was not created successfully."
+    fi
+
+    if ! getent passwd "$SERVICE_USER" >/dev/null 2>&1; then
+        log "Creating the locked, non-login SANA service account."
+        run_tracked_command useradd --system --gid "$group_gid" --home-dir "$SERVICE_HOME" --no-create-home --shell /usr/sbin/nologin --password '!' --comment "SANA service account" "$SERVICE_USER"
+    fi
+    validate_service_user "$group_gid" || die "The SANA service account could not be verified after creation."
+}
+
+ensure_service_directory() {
+    local path="$1" owner="$2" group="$3" expected_uid="$4" expected_gid="$5" mode="$6"
+    if [[ ! -e "$path" && ! -L "$path" ]]; then
+        log "Creating managed directory $path."
+        run_tracked_command install -d -o "$owner" -g "$group" -m "$mode" -- "$path"
+    fi
+    inspect_service_directory "$path" "$expected_uid" "$expected_gid" "$mode"
+}
+
+prepare_service_filesystem() {
+    begin_stage "service-filesystem"
+    section "SERVICE ACCOUNT AND FILESYSTEM — STAGE 3"
+    [[ "$EUID" -eq 0 ]] || die "Run filesystem preparation with sudo/root."
+    filesystem_require_tools
+
+    ensure_service_account
+    local service_uid service_gid
+    service_uid="$(id -u "$SERVICE_USER")"
+    service_gid="$(getent group "$SERVICE_GROUP" | awk -F: '{print $3}')"
+
+    ensure_service_directory "$APP_ROOT" root root 0 0 755
+    ensure_service_directory "$APP_ROOT/releases" root "$SERVICE_GROUP" 0 "$service_gid" 750
+    ensure_service_directory "$APP_ROOT/runtimes" root "$SERVICE_GROUP" 0 "$service_gid" 750
+    ensure_service_directory "$APP_ROOT/.staging" root "$SERVICE_GROUP" 0 "$service_gid" 750
+    ensure_service_directory "$DATA_ROOT" "$SERVICE_USER" "$SERVICE_GROUP" "$service_uid" "$service_gid" 750
+    ensure_service_directory "$SERVICE_LOG_ROOT" "$SERVICE_USER" "$SERVICE_GROUP" "$service_uid" "$service_gid" 750
+
+    section "STAGE 3 VERIFICATION"
+    [[ "$(id -g "$SERVICE_USER")" == "$service_gid" ]] ||
+        die "SANA service account primary group verification failed."
+    [[ "$(getent passwd "$SERVICE_USER" | awk -F: '{print $6 ":" $7}')" == "$SERVICE_HOME:/usr/sbin/nologin" ]] ||
+        die "SANA service account home/shell verification failed."
+    log "SANA service account is locked, non-login, and uses its dedicated system group."
+    log "Release/runtime directories are root-owned and readable only by root and the SANA service group."
+    log "Persistent data and service logs are writable only by the SANA service account."
+    log "Existing paths were validated in place; no recursive chown/chmod was performed."
+    log "Traccar account, files, directories, services, ports, and database were not changed."
+    complete_stage "service-filesystem"
+}
+
 run_read_only_check() {
     load_installer_configuration
 
@@ -2943,11 +3122,15 @@ run_automatic_installer() {
     # source-build prerequisites. It never installs product components.
     prepare_system
 
+    # Official Stage 3 creates and validates the locked service account and
+    # filesystem layout before any application runtime is published.
+    prepare_service_filesystem
+
     section "STAGE 4 — ISOLATED PYTHON RUNTIME"
     install_python_runtime
 
     section "AUTOMATIC INSTALLER RESULT"
-    log "Official stages 1, 2, and 4 completed successfully."
+    log "Official stages 1, 2, 3, and 4 completed successfully."
     log "The pinned Python runtime is installed under /opt/sana/runtimes; Ubuntu's system Python remains unchanged."
     log "Release-local backend venvs are created later, after the verified SANA Release archive has been staged."
     log "No SANA application release, service activation, firewall changes, or database changes occurred."
@@ -2966,7 +3149,7 @@ main() {
     fi
 
     case "$1" in
-        --install-python-runtime|--prepare-release-venv|--prepare-system|--plan-system-prerequisites|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime|--check-encryption)
+        --install-python-runtime|--prepare-release-venv|--prepare-system|--plan-system-prerequisites|--plan-service-filesystem|--prepare-service-filesystem|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime|--check-encryption)
             initialize_run_context
             ;;
     esac
@@ -3007,6 +3190,12 @@ main() {
             ;;
         --prepare-system)
             prepare_system
+            ;;
+        --plan-service-filesystem)
+            plan_service_filesystem
+            ;;
+        --prepare-service-filesystem)
+            prepare_service_filesystem
             ;;
         --check-dependencies)
             check_dependencies
