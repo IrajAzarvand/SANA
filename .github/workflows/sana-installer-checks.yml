@@ -850,6 +850,7 @@ jobs:
           secret_temp.unlink()
           state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
           assert 'CONFIG_SCHEMA_VERSION="1"' in config
+          assert 'SANA_DOMAIN=""' in config
           assert 'SANA_DB_NAME="sana_db"' in config
           assert "SANA_SECRETS_SCHEMA_VERSION=1" in secrets
           assert state["operation"] == "install"
