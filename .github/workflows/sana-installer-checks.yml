@@ -1268,7 +1268,7 @@ jobs:
                       values[key] = json.loads(raw) if raw.startswith('"') else raw
               if values.get("SANA_DB_PASSWORD") != password:
                   raise SystemExit("Encrypted credential round-trip did not preserve the database password.")
-          if (secrets_file.stat().st_mode & 0o777) != 0o600:
+              if (secrets_file.stat().st_mode & 0o777) != 0o600:
                   raise SystemExit("Encrypted credential permissions are not 0600.")
               if not list(config_root.glob("installer.conf.pre-schema-migration-*")):
                   raise SystemExit("No protected metadata backup was created before storing the password.")
