@@ -239,7 +239,7 @@ run_tracked_command() {
     # as Bash has created it; the handler can therefore stop it even before
     # ACTIVE_CHILD_PID is assigned in the next statement.
     command_exists setsid || die "setsid is required for safely supervised installer operations."
-    local output_fd error_fd child_pid status=0 progress_label tty_fd="" tty_path="" argument_index native_progress=false
+    local output_fd error_fd child_pid status=0 progress_label tty_fd="" tty_path="" native_progress=false
     local -a child_args=("$@")
     progress_label="$(installer_progress_label "$@")"
     if [[ -n "${CURRENT_STAGE_PROGRESS_LABEL:-}" ]]; then
