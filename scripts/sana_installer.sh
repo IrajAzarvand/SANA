@@ -3055,6 +3055,15 @@ PY
 }
 
 prepare_traccar() {
+    [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]] || die "Initialize accepted installer metadata before Stage 6."
+    python3 - "$STATE_FILE" <<'PY' || die "Complete official Stage 5 database provisioning before Stage 6."
+import json,sys
+state=json.load(open(sys.argv[1],encoding="utf-8"))
+completed=set(state.get("completed_stage_numbers",[]))
+names=set(state.get("completed_stages",[]))
+if 5 not in completed and "database-provision" not in names:
+    raise SystemExit(1)
+PY
     begin_stage "traccar"; plan_traccar
     local java_package="openjdk-${TRACCAR_JAVA_MAJOR}-jre-headless" simulation java_version install_needed=true
     if (( ${#TRACCAR_MISSING_PACKAGES[@]} )); then
