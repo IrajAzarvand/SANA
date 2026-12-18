@@ -3802,7 +3802,6 @@ main() {
             plan_traccar
             ;;
         --prepare-traccar)
-            initialize_run_context
             prepare_traccar
             ;;
         --check-dependencies)
