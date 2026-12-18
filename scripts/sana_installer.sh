@@ -234,12 +234,28 @@ run_tracked_command() {
     # as Bash has created it; the handler can therefore stop it even before
     # ACTIVE_CHILD_PID is assigned in the next statement.
     command_exists setsid || die "setsid is required for safely supervised installer operations."
-    local output_fd error_fd child_pid status=0 progress_label
+    local output_fd error_fd child_pid status=0 progress_label tty_fd="" argument_index
+    local -a child_args=("$@")
     progress_label="$(installer_progress_label "$@")"
+    # setsid deliberately detaches the child from its controlling terminal.
+    # Keep a parent-owned terminal descriptor and pass its /proc fd path to
+    # native progress tools such as curl instead of letting the child open
+    # /dev/tty after detachment.
+    if [[ -w /dev/tty ]]; then
+        { exec {tty_fd}>/dev/tty; } 2>/dev/null || tty_fd=""
+    fi
+    if [[ -n "$tty_fd" ]]; then
+        for ((argument_index = 1; argument_index < ${#child_args[@]}; argument_index++)); do
+            if [[ "${child_args[argument_index - 1]}" == "--stderr" &&
+                  "${child_args[argument_index]}" == "/dev/tty" ]]; then
+                child_args[argument_index]="/proc/$BASHPID/fd/$tty_fd"
+            fi
+        done
+    fi
     exec {output_fd}>&1
     exec {error_fd}>&2
     coproc SANA_CHILD {
-        exec setsid -- "$@" </dev/null 1>&"$output_fd" 2>&"$error_fd"
+        exec setsid -- "${child_args[@]}" </dev/null 1>&"$output_fd" 2>&"$error_fd"
     }
     child_pid="${SANA_CHILD_PID:-}"
     [[ -n "$child_pid" ]] || die "Bash did not expose the supervised child PID."
@@ -249,10 +265,11 @@ run_tracked_command() {
     local coproc_read_fd="${SANA_CHILD[0]}" coproc_write_fd="${SANA_CHILD[1]}"
     exec {coproc_read_fd}<&- || true
     exec {coproc_write_fd}>&- || true
-    start_installer_progress "$progress_label" "$child_pid" "$@"
+    start_installer_progress "$progress_label" "$child_pid" "${child_args[@]}"
     wait "$child_pid" || status=$?
     ACTIVE_CHILD_PID=""
     finish_installer_progress "$progress_label" "$status"
+    [[ -z "$tty_fd" ]] || exec {tty_fd}>&-
     return "$status"
 }
 
