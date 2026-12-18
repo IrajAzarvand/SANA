@@ -35,6 +35,7 @@ ACTIVE_CHILD_PID=""
 ACTIVE_WORK_DIR=""
 
 TRACCAR_ROLLBACK_ACTIVE=false
+TRACCAR_EXISTING_INSTALL_ACTIVE=false
 TRACCAR_FRESH_INSTALL_ACTIVE=false
 TRACCAR_ROLLBACK_ARCHIVE=""
 TRACCAR_ROLLBACK_UNIT_PATH=""
@@ -43,12 +44,13 @@ TRACCAR_ROLLBACK_UNIT_LINK=""
 TRACCAR_ROLLBACK_UNIT_BACKUP=""
 
 rollback_traccar_installation() {
-    [[ "$TRACCAR_ROLLBACK_ACTIVE" == true || "$TRACCAR_FRESH_INSTALL_ACTIVE" == true ]] || return 0
+    [[ "$TRACCAR_ROLLBACK_ACTIVE" == true || "$TRACCAR_EXISTING_INSTALL_ACTIVE" == true || "$TRACCAR_FRESH_INSTALL_ACTIVE" == true ]] || return 0
     TRACCAR_ROLLBACK_ACTIVE=false
+    TRACCAR_EXISTING_INSTALL_ACTIVE=false
     TRACCAR_FRESH_INSTALL_ACTIVE=false
     warn "Traccar installation did not pass all health checks; rolling back the changed installation."
     systemctl stop traccar.service >/dev/null 2>&1 || true
-    if [[ -z "$TRACCAR_ROLLBACK_ARCHIVE" ]]; then
+    if [[ "$TRACCAR_EXISTING_INSTALL_ACTIVE" != true ]]; then
         systemctl disable traccar.service >/dev/null 2>&1 || true
         rm -rf --one-file-system "$TRACCAR_ROOT" || warn "Could not remove the failed fresh Traccar installation."
         local candidate_unit
@@ -64,9 +66,10 @@ rollback_traccar_installation() {
         rm -rf --one-file-system "$TRACCAR_ROOT" || warn "Could not remove the failed Traccar tree."
         if ! tar -C /opt -xzf "$TRACCAR_ROLLBACK_ARCHIVE"; then
             warn "Previous Traccar files could not be restored from $TRACCAR_ROLLBACK_ARCHIVE."
-            TRACCAR_ROLLBACK_ACTIVE=false
             return 1
         fi
+    else
+        warn "No verified Traccar snapshot was available; the existing installation tree was left in place."
     fi
     if [[ -n "$TRACCAR_ROLLBACK_UNIT_TARGET" && -n "$TRACCAR_ROLLBACK_UNIT_BACKUP" && -s "$TRACCAR_ROLLBACK_UNIT_BACKUP" ]]; then
         install -d -m 0755 "$(dirname "$TRACCAR_ROLLBACK_UNIT_TARGET")"
@@ -3176,6 +3179,7 @@ PY
             local stamp
             stamp="$(date -u '+%Y%m%dT%H%M%SZ')"; install -d -o root -g root -m 0700 /var/backups/sana-installer
             TRACCAR_ROLLBACK_ACTIVE=true
+            TRACCAR_EXISTING_INSTALL_ACTIVE=true
             run_tracked_command systemctl stop traccar.service
             backup_archive="/var/backups/sana-installer/traccar-${TRACCAR_INSTALLED_VERSION:-existing}-$stamp.tar.gz"
             run_tracked_command tar -C /opt -czf "$backup_archive" traccar
@@ -3187,6 +3191,9 @@ PY
                 die "Traccar backup archive failed content verification."
             grep -Fxq 'traccar/conf/traccar.xml' "$backup_listing" ||
                 die "Traccar backup archive does not contain its existing configuration."
+            config_backup="$workspace/traccar.xml"
+            cp -a -- "$TRACCAR_ROOT/conf/traccar.xml" "$config_backup"
+            chmod 0600 "$config_backup"
             TRACCAR_ROLLBACK_ARCHIVE="$backup_archive"
             TRACCAR_ROLLBACK_UNIT_PATH="$(systemctl show -p FragmentPath --value traccar.service 2>/dev/null || true)"
             [[ "$TRACCAR_ROLLBACK_UNIT_PATH" == /etc/systemd/system/* || "$TRACCAR_ROLLBACK_UNIT_PATH" == /lib/systemd/system/* || "$TRACCAR_ROLLBACK_UNIT_PATH" == /usr/lib/systemd/system/* ]] ||
@@ -3247,6 +3254,7 @@ PY
     fi
     complete_stage "traccar"
     TRACCAR_ROLLBACK_ACTIVE=false
+    TRACCAR_EXISTING_INSTALL_ACTIVE=false
     TRACCAR_FRESH_INSTALL_ACTIVE=false
     log "Traccar $TRACCAR_VERSION is running; its administrator credentials were verified through the API."
     log "Traccar database, data files, and device protocol ports remain under Traccar control."
