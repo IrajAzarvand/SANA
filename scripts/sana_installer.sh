@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.20"
+readonly SCRIPT_VERSION="0.20.21"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -112,7 +112,8 @@ cleanup_interrupted_workspace() {
     local path="${ACTIVE_WORK_DIR:-}"
     [[ -n "$path" ]] || return 0
     if [[ ( "$path" == /opt/sana/.staging/python-*.???????? ||
-            "$path" == /run/sana-installer-encryption.???????? ) &&
+            "$path" == /run/sana-installer-encryption.???????? ||
+            "$path" == /run/sana-db-provision-???????? ) &&
           -d "$path" && ! -L "$path" &&
           ( "$(dirname -- "$path")" == "/opt/sana/.staging" ||
             "$(dirname -- "$path")" == "/run" ) &&
@@ -166,8 +167,9 @@ run_metadata_manager() {
     local action="$1"
     local init_mode="${2:-install}"
     local init_config_json="${3-}"
+    local extra_arg="${4-}"
     [[ -n "$init_config_json" ]] || init_config_json='{}'
-    python3 - "$action" "$CONFIG_ROOT" "$CONFIG_FILE" "$SECRETS_FILE" "$STATE_ROOT" "$STATE_FILE" "$SCRIPT_VERSION" "$init_mode" "$init_config_json" <<'PY'
+    python3 - "$action" "$CONFIG_ROOT" "$CONFIG_FILE" "$SECRETS_FILE" "$STATE_ROOT" "$STATE_FILE" "$SCRIPT_VERSION" "$init_mode" "$init_config_json" "$extra_arg" <<'PY'
 import datetime
 import json
 import os
@@ -180,7 +182,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-action, config_root_s, config_s, secrets_s, state_root_s, state_s, installer_version, init_mode, init_config_json = sys.argv[1:]
+action, config_root_s, config_s, secrets_s, state_root_s, state_s, installer_version, init_mode, init_config_json, extra_arg = sys.argv[1:]
 config_root, config_path, secrets_path = map(Path, (config_root_s, config_s, secrets_s))
 legacy_secrets_path = config_root / "secrets.env"
 CREDENTIAL_NAME = "sana-secrets"
@@ -816,7 +818,7 @@ def current_metadata_needs_recovery(present):
     return False
 
 def main():
-    if action not in {"initialize", "reconcile", "status", "load", "stage-start", "stage-complete", "stage-fail"}:
+    if action not in {"initialize", "reconcile", "status", "load", "stage-start", "stage-complete", "stage-fail", "store-db-password"}:
         fail("unknown metadata operation")
     if init_mode not in {"install", "adopt"}:
         fail("unknown metadata initialization mode")
@@ -960,6 +962,31 @@ def main():
         ):
             if key in config:
                 print(f"{key}\t{config[key]}")
+        return
+    if action == "store-db-password":
+        password_path = Path(extra_arg)
+        workspace = password_path.parent
+        if (
+            workspace.parent != Path("/run")
+            or not workspace.name.startswith("sana-db-provision-")
+            or workspace.is_symlink()
+            or not workspace.is_dir()
+            or workspace.stat().st_uid != 0
+            or stat.S_IMODE(workspace.stat().st_mode) != 0o700
+            or password_path.is_symlink()
+            or not password_path.is_file()
+        ):
+            fail("temporary database credential workspace is not trusted")
+        info = password_path.stat()
+        if info.st_uid != 0 or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600:
+            fail("temporary database password file has unsafe ownership or permissions")
+        password = password_path.read_text(encoding="utf-8")
+        if not password or len(password) > 1024 or any(ch in password for ch in ("\\x00", "\\n", "\\r")):
+            fail("temporary database password is invalid")
+        backup_files(FILES)
+        secrets["SANA_DB_PASSWORD"] = password
+        encrypt_secret_content(kv_text(secrets, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}"), secrets_path)
+        print("Stored the SANA PostgreSQL credential in encrypted metadata.")
         return
     if action in {"stage-start", "stage-complete", "stage-fail"}:
         if not all(present):
