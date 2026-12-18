@@ -3278,9 +3278,9 @@ installer_has_controlling_terminal() {
 }
 
 download_traccar_archive() {
-    local url="$1" destination="$2" attempt=1 status=0 resume=true delay=5
+    local url="$1" destination="$2" attempt=1 status=0 resume=true
     local max_attempts="${TRACCAR_DOWNLOAD_MAX_ATTEMPTS:-5}"
-    local retry_delay="${TRACCAR_DOWNLOAD_RETRY_DELAY:-5}"
+    local delay="${TRACCAR_DOWNLOAD_RETRY_DELAY:-5}"
     local max_time="${TRACCAR_DOWNLOAD_MAX_TIME:-1800}"
     local -a curl_options=(
         --connect-timeout 15
@@ -3298,7 +3298,7 @@ download_traccar_archive() {
     )
 
     [[ "$max_attempts" =~ ^[1-9][0-9]?$ ]] || die "Invalid internal Traccar download retry limit."
-    [[ "$retry_delay" =~ ^[0-9]+$ && "$max_time" =~ ^[1-9][0-9]*$ ]] ||
+    [[ "$delay" =~ ^[0-9]+$ && "$max_time" =~ ^[1-9][0-9]*$ ]] ||
         die "Invalid internal Traccar download timing configuration."
 
     while (( attempt <= max_attempts )); do
