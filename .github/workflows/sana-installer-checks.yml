@@ -1728,7 +1728,7 @@ jobs:
               warn() { :; }
               die() { echo "$*" >&2; exit 42; }
               '''
-              script = prefix + "\\n" + helper + "\\ndownload_traccar_archive http://127.0.0.1/archive \"$1\" || exit $?\\n"
+              script = prefix + "\n" + helper + "\ndownload_traccar_archive http://127.0.0.1/archive \"$1\" || exit $?\n"
               first = subprocess.run(
                   ["bash", "-c", script, "test", str(destination)],
                   env=env, text=True, capture_output=True,
