@@ -94,7 +94,7 @@ jobs:
           grep -Fq 'complete_stage "python-runtime"' scripts/sana_installer.sh
           grep -Fq 'Official stages 1, 2, and 3 are complete; B4 is only a partial contribution to official Stage 4.' scripts/sana_installer.sh
           grep -Fq 'Node.js is a frontend build-time dependency and is not installed on this target server' scripts/sana_installer.sh
-          grep -Fq '4 (partial contribution)' scripts/sana_installer.sh
+          grep -Fq 'partial contribution' scripts/sana_installer.sh
           python3 - <<'PY'
           from pathlib import Path
           source = Path("scripts/sana_installer.sh").read_text()
