@@ -212,10 +212,13 @@ jobs:
           freshness = extract_function("require_package_index_fresh_readonly")
 
           def check_freshness(label, directory, expected):
+              env = os.environ.copy()
+              env["APT_LISTS_DIR"] = str(directory)
               result = subprocess.run(
-                  ["bash", "-c", prefix + "\n" + freshness + "\nrequire_package_index_fresh_readonly \"$1\"", "test", str(directory)],
+                  ["bash", "-c", prefix + "\n" + freshness + "\nrequire_package_index_fresh_readonly"],
                   text=True,
                   capture_output=True,
+                  env=env,
               )
               if (result.returncode == 0) != expected:
                   raise SystemExit(
