@@ -33,6 +33,7 @@ readonly LOCK_FILE="/run/lock/sana-installer.lock"
 JOURNAL_STAGE=""
 ACTIVE_CHILD_PID=""
 ACTIVE_PROGRESS_PID=""
+ACTIVE_PROGRESS_TTY_PATH=""
 ACTIVE_WORK_DIR=""
 
 TRACCAR_ROLLBACK_ACTIVE=false
@@ -155,49 +156,52 @@ installer_progress_label() {
 }
 
 installer_progress_loop() {
-    local label="$1" child_pid="$2" frames='|/-\\' frame=0
-    [[ -w /dev/tty ]] || return 0
+    local label="$1" child_pid="$2" tty_path="$3" frames='|/-\\' frame=0
+    [[ -n "$tty_path" ]] || return 0
     while kill -0 "$child_pid" 2>/dev/null; do
-        printf '\r\033[K[SANA] %s %s' "$label" "${frames:frame%4:1}" > /dev/tty
+        printf '\r\033[K[SANA] %s %s' "$label" "${frames:frame%4:1}" > "$tty_path" 2>/dev/null || return 0
         frame=$((frame + 1))
         sleep 0.2
     done
 }
 
 stop_installer_progress() {
-    local pid="${ACTIVE_PROGRESS_PID:-}"
-    [[ -n "$pid" ]] || return 0
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    ACTIVE_PROGRESS_PID=""
-    if [[ -w /dev/tty ]]; then
-        printf '\r\033[K' > /dev/tty
+    local pid="${ACTIVE_PROGRESS_PID:-}" tty_path="${ACTIVE_PROGRESS_TTY_PATH:-}"
+    if [[ -n "$pid" ]]; then
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+        ACTIVE_PROGRESS_PID=""
+    fi
+    if [[ -n "$tty_path" ]]; then
+        printf '\r\033[K' > "$tty_path" 2>/dev/null || true
+        ACTIVE_PROGRESS_TTY_PATH=""
     fi
 }
 
 start_installer_progress() {
-    local label="$1" child_pid="$2" native_progress=false argument previous=""
-    shift 2
+    local label="$1" child_pid="$2" tty_path="$3" native_progress=false argument previous=""
+    shift 3
     for argument in "$@"; do
         if [[ "$argument" == "--progress-bar" ]]; then native_progress=true; fi
-        if [[ "$previous" == "--stderr" && "$argument" == "/dev/tty" ]]; then native_progress=true; fi
+        if [[ "$previous" == "--stderr" && "$argument" == "$tty_path" ]]; then native_progress=true; fi
         previous="$argument"
     done
     log "Started: $label"
-    [[ -w /dev/tty ]] || return 0
+    [[ -n "$tty_path" ]] || return 0
     [[ "$native_progress" == true ]] && return 0
-    installer_progress_loop "$label" "$child_pid" >/dev/null 2>&1 &
+    ACTIVE_PROGRESS_TTY_PATH="$tty_path"
+    installer_progress_loop "$label" "$child_pid" "$tty_path" >/dev/null 2>&1 &
     ACTIVE_PROGRESS_PID=$!
 }
 
 finish_installer_progress() {
-    local label="$1" status="$2"
+    local label="$1" status="$2" tty_path="$3"
     stop_installer_progress
-    if [[ -w /dev/tty ]]; then
+    if [[ -n "$tty_path" ]]; then
         if (( status == 0 )); then
-            printf '[SANA] OK — %s\n' "$label" > /dev/tty
+            printf '[SANA] OK — %s\n' "$label" > "$tty_path" 2>/dev/null || true
         else
-            printf '[SANA] FAILED (exit %s) — %s\n' "$status" "$label" > /dev/tty
+            printf '[SANA] FAILED (exit %s) — %s\n' "$status" "$label" > "$tty_path" 2>/dev/null || true
         fi
     fi
     if (( status == 0 )); then
@@ -234,21 +238,21 @@ run_tracked_command() {
     # as Bash has created it; the handler can therefore stop it even before
     # ACTIVE_CHILD_PID is assigned in the next statement.
     command_exists setsid || die "setsid is required for safely supervised installer operations."
-    local output_fd error_fd child_pid status=0 progress_label tty_fd="" argument_index
+    local output_fd error_fd child_pid status=0 progress_label tty_fd="" tty_path="" argument_index
     local -a child_args=("$@")
     progress_label="$(installer_progress_label "$@")"
     # setsid deliberately detaches the child from its controlling terminal.
     # Keep a parent-owned terminal descriptor and pass its /proc fd path to
     # native progress tools such as curl instead of letting the child open
-    # /dev/tty after detachment.
-    if [[ -w /dev/tty ]]; then
-        { exec {tty_fd}>/dev/tty; } 2>/dev/null || tty_fd=""
-    fi
+    # /dev/tty after detachment. Opening the descriptor is the reliable TTY
+    # test; checking -w /dev/tty alone can succeed without a controlling TTY.
+    { exec {tty_fd}>/dev/tty; } 2>/dev/null || tty_fd=""
     if [[ -n "$tty_fd" ]]; then
+        tty_path="/proc/$BASHPID/fd/$tty_fd"
         for ((argument_index = 1; argument_index < ${#child_args[@]}; argument_index++)); do
             if [[ "${child_args[argument_index - 1]}" == "--stderr" &&
                   "${child_args[argument_index]}" == "/dev/tty" ]]; then
-                child_args[argument_index]="/proc/$BASHPID/fd/$tty_fd"
+                child_args[argument_index]="$tty_path"
             fi
         done
     fi
@@ -265,10 +269,10 @@ run_tracked_command() {
     local coproc_read_fd="${SANA_CHILD[0]}" coproc_write_fd="${SANA_CHILD[1]}"
     exec {coproc_read_fd}<&- || true
     exec {coproc_write_fd}>&- || true
-    start_installer_progress "$progress_label" "$child_pid" "${child_args[@]}"
+    start_installer_progress "$progress_label" "$child_pid" "$tty_path" "${child_args[@]}"
     wait "$child_pid" || status=$?
     ACTIVE_CHILD_PID=""
-    finish_installer_progress "$progress_label" "$status"
+    finish_installer_progress "$progress_label" "$status" "$tty_path"
     [[ -z "$tty_fd" ]] || exec {tty_fd}>&-
     return "$status"
 }
