@@ -151,7 +151,7 @@ jobs:
             set -Eeuo pipefail
             ACTIVE_CHILD_PID=""
             command_exists() { command -v "$1" >/dev/null 2>&1; }
-            die() { printf "%s\\n" "$*" >&2; exit 1; }
+          die() { printf '%s\n' "$*" >&2; exit 42; }
             eval "$1"
             trap '\''terminate_tracked_child; exit 143'\'' TERM
             run_tracked_command bash -c '\''printf "%s %s\\n" "$BASHPID" "$(ps -o pgid= -p "$BASHPID" | tr -d " ")" > "$1"; kill -TERM "$PPID"; exec sleep 30'\'' _ "$2"
@@ -198,7 +198,7 @@ jobs:
 
           def extract_function(name):
               match = re.search(
-                  rf"(?ms)^{re.escape(name)}\\(\\) \\{{\\n.*?^\\}}",
+                  rf"(?ms)^{re.escape(name)}\(\) \{\n.*?^\}"
                   source,
               )
               if not match:
@@ -206,7 +206,7 @@ jobs:
               return match.group(0)
 
           prefix = r'''
-          die() { printf '%s\\n' "$*" >&2; exit 42; }
+          die() { printf '%s\n' "$*" >&2; exit 42; }
           command_exists() { command -v "$1" >/dev/null 2>&1; }
           log() { :; }
           '''
@@ -215,7 +215,7 @@ jobs:
 
           def check_freshness(label, directory, expected):
               result = subprocess.run(
-                  ["bash", "-c", prefix + "\\n" + freshness + "\\nrequire_package_index_fresh_readonly \"$1\"", "test", str(directory)],
+                  ["bash", "-c", prefix + "\n" + freshness + "\nrequire_package_index_fresh_readonly \"$1\"", "test", str(directory)],
                   text=True,
                   capture_output=True,
               )
@@ -250,7 +250,7 @@ jobs:
           version_guard = extract_function("validate_postgis_package_version")
 
           def check_version(label, version, expected):
-              script = prefix + "\\nDATABASE_POSTGIS_SERIES=3.4\\n" + version_guard + "\\nvalidate_postgis_package_version postgresql-16-postgis-3 \"" + version + "\" \"CI fixture\""
+              script = prefix + "\nDATABASE_POSTGIS_SERIES=3.4\n" + version_guard + "\nvalidate_postgis_package_version postgresql-16-postgis-3 \"" + version + "\" \"CI fixture\""
               result = subprocess.run(["bash", "-c", script], text=True, capture_output=True)
               if (result.returncode == 0) != expected:
                   raise SystemExit(
@@ -263,14 +263,14 @@ jobs:
           check_version("PostGIS 3.5 package version rejected", "3.5.0+dfsg-1", False)
           check_version("malformed PostGIS package version rejected", "not-a-version", False)
 
-          database_plan = source.split("plan_database() {", 1)[1].split("\\nprepare_database() {", 1)[0]
+          database_plan = source.split("plan_database() {", 1)[1].split("\nprepare_database() {", 1)[0]
           assert "require_package_index_fresh_readonly" in database_plan
           assert "ensure_package_index_fresh" not in database_plan
           assert "run_package_index_refresh" not in database_plan
           assert 'validate_postgis_package_version "$package" "$candidate" "APT candidate"' in database_plan
           assert 'validate_postgis_package_version "$package" "$installed_version" "installed"' in database_plan
           assert r"preserve-existing.\\n'" not in database_plan
-          assert r"preserve-existing.\\n'" not in database_plan
+          assert r"preserve-existing.\n'" in database_plan
           print("PASS database plan is read-only for APT freshness and validates manifest-pinned PostGIS series")
           PY
       - name: Validate release manifest schema v2
