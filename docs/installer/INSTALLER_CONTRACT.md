@@ -767,7 +767,9 @@ An existing Traccar configuration is preserved during an upgrade and the
 previous `/opt/traccar` tree and active systemd unit are backed up before
 replacement. The previous installation is restored if installation, service
 activation, API readiness, or administrator registration/authentication fails.
-The backup is retained under `/var/backups/sana-installer`; Traccar's external
+A failed fresh installation is removed, including its newly created service
+unit. The Traccar service is stopped before an upgrade snapshot is created so
+the snapshot is internally consistent. The backup is retained under `/var/backups/sana-installer`; Traccar's external
 database and data directory are not copied, rewritten, or restored by SANA.
 
 For an existing installation, the API port is read from its existing
