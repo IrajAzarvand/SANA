@@ -44,9 +44,8 @@ TRACCAR_ROLLBACK_UNIT_TARGET=""
 TRACCAR_ROLLBACK_UNIT_LINK=""
 TRACCAR_ROLLBACK_UNIT_BACKUP=""
 
-rollback_traccar_upgrade() {
+rollback_traccar_installation() {
     [[ "$TRACCAR_ROLLBACK_ACTIVE" == true || "$TRACCAR_FRESH_INSTALL_ACTIVE" == true ]] || return 0
-    local fresh_unit
     TRACCAR_ROLLBACK_ACTIVE=false
     TRACCAR_FRESH_INSTALL_ACTIVE=false
     warn "Traccar installation did not pass all health checks; rolling back the changed installation."
@@ -54,10 +53,11 @@ rollback_traccar_upgrade() {
     if [[ -z "$TRACCAR_ROLLBACK_ARCHIVE" ]]; then
         systemctl disable traccar.service >/dev/null 2>&1 || true
         rm -rf --one-file-system "$TRACCAR_ROOT" || warn "Could not remove the failed fresh Traccar installation."
-        fresh_unit="$(systemctl show -p FragmentPath --value traccar.service 2>/dev/null || true)"
-        if [[ "$fresh_unit" == /etc/systemd/system/* || "$fresh_unit" == /lib/systemd/system/* || "$fresh_unit" == /usr/lib/systemd/system/* ]]; then
-            rm -f -- "$fresh_unit"
-        fi
+        local candidate_unit
+        for candidate_unit in /etc/systemd/system/traccar.service /lib/systemd/system/traccar.service /usr/lib/systemd/system/traccar.service; do
+            [[ -f "$candidate_unit" || -L "$candidate_unit" ]] && rm -f -- "$candidate_unit"
+        done
+        rm -f -- /etc/systemd/system/multi-user.target.wants/traccar.service
         systemctl daemon-reload >/dev/null 2>&1 || warn "systemd daemon-reload failed after fresh-install rollback."
         log "Failed fresh Traccar installation was removed; no pre-existing Traccar data or configuration was changed."
         return 0
@@ -94,7 +94,7 @@ warn() {
 }
 
 die() {
-    rollback_traccar_upgrade || true
+    rollback_traccar_installation || true
     printf '[%s] ERROR: %s\n' "$SCRIPT_NAME" "$*" >&2
     if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? || "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ]]; then
         cleanup_interrupted_workspace || true
@@ -108,7 +108,7 @@ die() {
 }
 
 handle_unexpected_error() {
-    rollback_traccar_upgrade || true
+    rollback_traccar_installation || true
     local line="$1" status="$2" failed_stage="$JOURNAL_STAGE"
     if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? || "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ]]; then
         cleanup_interrupted_workspace || true
@@ -193,7 +193,7 @@ handle_interruption() {
     local signal_name="$1" exit_status="$2" failed_stage="$JOURNAL_STAGE"
     trap - INT TERM
     terminate_tracked_child
-    rollback_traccar_upgrade || true
+    rollback_traccar_installation || true
     cleanup_interrupted_workspace || true
     if [[ -n "$failed_stage" ]]; then
         JOURNAL_STAGE=""
@@ -3211,14 +3211,14 @@ PY
             TRACCAR_FRESH_INSTALL_ACTIVE=true
         fi
         if ! run_tracked_command "$workspace/traccar.run"; then
-            rollback_traccar_upgrade || true
+            rollback_traccar_installation || true
             die "Official Traccar installer failed."
         fi
         [[ -z "$config_backup" ]] || cp -a "$config_backup" "$TRACCAR_ROOT/conf/traccar.xml"
         local actual_version
         actual_version="$(unzip -p "$TRACCAR_ROOT/tracker-server.jar" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r' | awk -F': ' '$1=="Implementation-Version"{print $2;exit}')"
         if [[ "$actual_version" != "$TRACCAR_VERSION" ]]; then
-            rollback_traccar_upgrade || true
+            rollback_traccar_installation || true
             die "Installed Traccar version differs from the selected SANA manifest."
         fi
         rm -rf --one-file-system "$workspace"; ACTIVE_WORK_DIR=""
