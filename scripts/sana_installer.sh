@@ -2836,7 +2836,7 @@ PY
     [[ "$cluster_status" == "online" ]] || die "The PostgreSQL cluster on port $db_port is not online."
     pg_isready -q -h /var/run/postgresql -p "$db_port" -d postgres ||
         die "PostgreSQL is not accepting local connections on configured port $db_port."
-    existence="$(runuser -u postgres -- psql --no-psqlrc --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;")" ||
+    existence="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;")" ||
         die "Could not inspect target PostgreSQL role/database catalog."
     IFS='|' read -r role_exists database_exists <<< "$existence"
     [[ "$role_exists" == "false" && "$database_exists" == "false" ]] ||
@@ -2948,20 +2948,20 @@ for path in workspace.iterdir():
     os.chmod(path, 0o600)
 PY
     run_metadata_manager store-db-password install '{}' "$workspace/password"
-    existence="$(runuser -u postgres -- psql --no-psqlrc --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;")" ||
+    existence="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;")" ||
         die "Could not recheck PostgreSQL role/database before creation."
     IFS='|' read -r role_exists database_exists <<< "$existence"
     [[ "$role_exists" == "false" && "$database_exists" == "false" ]] ||
         die "Target role or database appeared during provisioning; stopped without modifying either resource."
     log "Creating the new SANA PostgreSQL role with LOGIN and SUPERUSER."
-    run_tracked_command runuser -u postgres -- psql --no-psqlrc --host=/var/run/postgresql --username=postgres --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --file="$workspace/role.sql"
+    run_tracked_command runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --file="$workspace/role.sql"
     log "Creating the SANA database with the new role as owner."
-    if ! run_tracked_command runuser -u postgres -- psql --no-psqlrc --host=/var/run/postgresql --username=postgres --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --file="$workspace/database.sql"; then
-        existence="$(runuser -u postgres -- psql --no-psqlrc --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;" 2>/dev/null || true)"
+    if ! run_tracked_command runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --file="$workspace/database.sql"; then
+        existence="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;" 2>/dev/null || true)"
         IFS='|' read -r role_exists database_exists <<< "$existence"
         if [[ "$role_exists" == "true" && "$database_exists" == "false" ]]; then
             warn "Database creation failed; attempting to roll back the role created by this run."
-            if ! run_tracked_command runuser -u postgres -- psql --no-psqlrc --host=/var/run/postgresql --username=postgres --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --command="DROP ROLE \"$SANA_DB_USER\";"; then
+            if ! run_tracked_command runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --command="DROP ROLE \"$SANA_DB_USER\";"; then
                 warn "The role could not be rolled back safely; manual inspection is required."
             fi
         else
@@ -2969,7 +2969,7 @@ PY
         fi
         die "SANA database creation failed."
     fi
-    verification="$(runuser -u postgres -- psql --no-psqlrc --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT r.rolcanlogin::text || '|' || r.rolsuper::text || '|' || (d.datdba = r.oid)::text FROM pg_roles r CROSS JOIN pg_database d WHERE r.rolname = '$SANA_DB_USER' AND d.datname = '$SANA_DB_NAME';")" ||
+    verification="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT r.rolcanlogin::text || '|' || r.rolsuper::text || '|' || (d.datdba = r.oid)::text FROM pg_roles r CROSS JOIN pg_database d WHERE r.rolname = '$SANA_DB_USER' AND d.datname = '$SANA_DB_NAME';")" ||
         die "Could not verify the newly created SANA role and database."
     [[ "$verification" == "true|true|true" ]] ||
         die "PostgreSQL role/database verification failed; no automatic changes were made."
