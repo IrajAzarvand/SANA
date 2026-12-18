@@ -1712,6 +1712,16 @@ jobs:
           assert "TRACCAR_EXISTING_INSTALL_ACTIVE=true" in source
           plan = body("plan_traccar", "configure_traccar_admin")
           assert '[[ "$TRACCAR_INSTALLED_VERSION" == "$TRACCAR_VERSION" ]] || die' in plan
+          downloader = body("download_traccar_archive", "prepare_traccar")
+          assert "--continue-at -" in downloader
+          assert "status == 33" in downloader
+          assert "5|6|7|18|28|52|55|56|92" in downloader
+          preparation = body("prepare_traccar", "run_postgres_sql_file")
+          download_at = preparation.index('download_traccar_archive "$TRACCAR_ASSET_URL" "$archive"')
+          checksum_at = preparation.index('sha256sum --check --status')
+          archive_test_at = preparation.index('run_tracked_command unzip -tq "$archive"')
+          extraction_at = preparation.index('run_tracked_command unzip -q "$archive"')
+          assert download_at < checksum_at < archive_test_at < extraction_at, "Archive must pass SHA256 verification before extraction"
           assert "Version upgrades and downgrades are blocked" in plan
           assert 'TRACCAR_ROLLBACK_WAS_ENABLED="$(systemctl is-enabled traccar.service' in source
           assert 'TRACCAR_ROLLBACK_WAS_ACTIVE="$(systemctl is-active traccar.service' in source
