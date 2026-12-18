@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.18"
+readonly SCRIPT_VERSION="0.20.19"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -1786,6 +1786,36 @@ run_package_index_refresh() {
 }
 
 
+require_package_index_fresh_readonly() {
+    local lists_dir="${1:-/var/lib/apt/lists}"
+    local newest_list=0 now age index_file file_timestamp
+
+    command_exists apt-get || die "APT is required for the database package preflight."
+    if [[ -d "$lists_dir" ]]; then
+        while IFS= read -r -d '' index_file; do
+            file_timestamp="$(stat -c '%Y' "$index_file" 2>/dev/null || true)"
+            [[ "$file_timestamp" =~ ^[0-9]+$ ]] || continue
+            if (( file_timestamp > newest_list )); then
+                newest_list="$file_timestamp"
+            fi
+        done < <(find "$lists_dir" -maxdepth 1 -type f -print0 2>/dev/null)
+    fi
+
+    if (( newest_list == 0 )); then
+        die "APT package indexes are missing. Run --refresh-package-index, then retry."
+    fi
+
+    now="$(date +%s)"
+    age=$(( now - newest_list ))
+    (( age >= 0 )) || age=0
+    printf 'Newest index age  %s seconds\n' "$age"
+    if (( age >= 86400 )); then
+        die "APT package indexes are at least 24 hours old. Run --refresh-package-index, then retry."
+    fi
+    log "APT package indexes are fresh (less than 24 hours old); database planning will not refresh them."
+}
+
+
 ensure_package_index_fresh() {
     section "APT PACKAGE-INDEX FRESHNESS"
 
@@ -2711,12 +2741,26 @@ PY
 
 
 
+validate_postgis_package_version() {
+    local package="$1" version="$2" source="$3" actual_series
+    if [[ "$version" =~ ^([0-9]+:)?([0-9]+)\.([0-9]+)([.+~:-].*)?$ ]]; then
+        actual_series="${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
+    else
+        die "Unrecognized PostGIS version '$version' for $package ($source)."
+    fi
+    [[ "$actual_series" == "$DATABASE_POSTGIS_SERIES" ]] ||
+        die "PostGIS $package $source version '$version' belongs to series $actual_series; manifest requires $DATABASE_POSTGIS_SERIES."
+    printf 'VERSION OK %s %s (%s)\n' "$package" "$version" "$source"
+}
+
+
 plan_database() {
     section "DATABASE ENGINE PLAN — STAGE 5 (PARTIAL)"
     [[ "$EUID" -eq 0 ]] || die "Run with sudo/root."
     load_installer_configuration
+    require_package_index_fresh_readonly
     check_apt_locks_free
-    local f major package candidate simulation
+    local f major package candidate simulation installed_version
     f="$(mktemp)"
     fetch_release_manifest "$f"
     validate_release_manifest "$f" >/dev/null || die "Release manifest validation failed."
@@ -2731,6 +2775,8 @@ PY
     rm -f "$f"
     (( ${#_dbmeta[@]} == 2 )) || die "Invalid PostgreSQL manifest metadata."
     DATABASE_POSTGRES_MAJOR="${_dbmeta[0]}"; DATABASE_POSTGIS_SERIES="${_dbmeta[1]}"
+    [[ "$DATABASE_POSTGRES_MAJOR" =~ ^[0-9]+$ ]] || die "Invalid PostgreSQL major in manifest metadata."
+    [[ "$DATABASE_POSTGIS_SERIES" =~ ^[0-9]+\.[0-9]+$ ]] || die "Invalid PostGIS version series in manifest metadata."
     while read -r package; do
         [[ "$package" =~ ^postgresql-([0-9]+)$ ]] || continue
         [[ "${BASH_REMATCH[1]}" == "$DATABASE_POSTGRES_MAJOR" ]] || die "Conflicting installed PostgreSQL major ${BASH_REMATCH[1]}."
@@ -2740,14 +2786,23 @@ PY
     fi
     DATABASE_PACKAGES=("postgresql-$DATABASE_POSTGRES_MAJOR" "postgresql-client-$DATABASE_POSTGRES_MAJOR" "postgresql-$DATABASE_POSTGRES_MAJOR-postgis-3" "postgresql-$DATABASE_POSTGRES_MAJOR-postgis-3-scripts")
     DATABASE_MISSING_PACKAGES=()
-    printf 'Manifest PostgreSQL major %s; PostGIS series %s; data policy preserve-existing.\\n' "$DATABASE_POSTGRES_MAJOR" "$DATABASE_POSTGIS_SERIES"
+    printf 'Manifest PostgreSQL major %s; PostGIS series %s; data policy preserve-existing.\n' "$DATABASE_POSTGRES_MAJOR" "$DATABASE_POSTGIS_SERIES"
     for package in "${DATABASE_PACKAGES[@]}"; do
         if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == installed ]]; then
+            if [[ "$package" == *-postgis-3* ]]; then
+                installed_version="$(dpkg-query -W -f='${Version}' "$package" 2>/dev/null)" ||
+                    die "Could not read installed version for $package."
+                validate_postgis_package_version "$package" "$installed_version" "installed"
+            fi
             printf 'PRESENT %s\n' "$package"
         else
             candidate="$(apt_candidate "$package")"
             [[ -n "$candidate" && "$candidate" != "(none)" ]] || die "No APT candidate for $package."
-            DATABASE_MISSING_PACKAGES+=("$package"); printf 'PLANNED %s %s\n' "$package" "$candidate"
+            if [[ "$package" == *-postgis-3* ]]; then
+                validate_postgis_package_version "$package" "$candidate" "APT candidate"
+            fi
+            DATABASE_MISSING_PACKAGES+=("$package")
+            printf 'PLANNED %s %s\n' "$package" "$candidate"
         fi
     done
     if (( ${#DATABASE_MISSING_PACKAGES[@]} )); then
@@ -2760,7 +2815,7 @@ PY
 prepare_database() {
     begin_stage "database-engine"
     plan_database
-    local simulation package
+    local simulation package installed_version
     if (( ${#DATABASE_MISSING_PACKAGES[@]} )); then
         check_apt_locks_free
         simulation="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${DATABASE_MISSING_PACKAGES[@]}" 2>&1)" || die "Final APT simulation failed."
@@ -2768,11 +2823,17 @@ prepare_database() {
         log "Installing missing PostgreSQL/PostGIS packages only. Ubuntu package scripts may create/start a default cluster."
         run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "${DATABASE_MISSING_PACKAGES[@]}"
     fi
-    for package in "${DATABASE_PACKAGES[@]}"; do [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == installed ]] || die "Package verification failed: $package"; done
+    for package in "${DATABASE_PACKAGES[@]}"; do
+        [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == installed ]] || die "Package verification failed: $package"
+        if [[ "$package" == *-postgis-3* ]]; then
+            installed_version="$(dpkg-query -W -f='${Version}' "$package" 2>/dev/null)" ||
+                die "Could not read installed version for $package."
+            validate_postgis_package_version "$package" "$installed_version" "post-install"
+        fi
+    done
     command_exists pg_lsclusters || die "pg_lsclusters unavailable after installation."
     complete_stage "database-engine"
 }
-
 system_prerequisite_packages() {
     # Deliberately excludes product components such as PostgreSQL, PostGIS,
     # Node.js, Java, Traccar, and Nginx. Those belong to later dedicated stages.
