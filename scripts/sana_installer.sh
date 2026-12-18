@@ -34,6 +34,7 @@ JOURNAL_STAGE=""
 ACTIVE_CHILD_PID=""
 ACTIVE_PROGRESS_PID=""
 ACTIVE_PROGRESS_TTY_PATH=""
+CURRENT_STAGE_PROGRESS_LABEL=""
 ACTIVE_WORK_DIR=""
 
 TRACCAR_ROLLBACK_ACTIVE=false
@@ -241,6 +242,9 @@ run_tracked_command() {
     local output_fd error_fd child_pid status=0 progress_label tty_fd="" tty_path="" argument_index
     local -a child_args=("$@")
     progress_label="$(installer_progress_label "$@")"
+    if [[ -n "${CURRENT_STAGE_PROGRESS_LABEL:-}" ]]; then
+        progress_label="$CURRENT_STAGE_PROGRESS_LABEL — $progress_label"
+    fi
     # setsid deliberately detaches the child from its controlling terminal.
     # Keep a parent-owned terminal descriptor and pass its /proc fd path to
     # native progress tools such as curl instead of letting the child open
@@ -1340,13 +1344,26 @@ record_stage_state() {
     SANA_INSTALLER_STAGE_NAME="$stage" run_metadata_manager "$action"
 }
 
+official_stage_progress_label() {
+    case "$1" in
+        host-diagnostics) printf 'Stage 1/12 — Initial server inspection' ;;
+        system-prerequisites) printf 'Stage 2/12 — System preparation' ;;
+        service-filesystem) printf 'Stage 3/12 — Service account and filesystem' ;;
+        python-runtime|application-runtime) printf 'Stage 4/12 — Application runtimes' ;;
+        database-engine|database-provision) printf 'Stage 5/12 — PostgreSQL/PostGIS database' ;;
+        traccar) printf 'Stage 6/12 — Traccar' ;;
+        *) printf 'Installer operation — %s' "$1" ;;
+    esac
+}
+
 begin_stage() {
     local stage="$1"
+    CURRENT_STAGE_PROGRESS_LABEL="$(official_stage_progress_label "$stage")"
     if [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]]; then
         # Arm the interruption handler before persisting stage-start so a signal
         # cannot land in the gap and leave an unjournaled active stage.
         JOURNAL_STAGE="$stage"
-        log "Starting installation stage: $stage."
+        log "Starting $CURRENT_STAGE_PROGRESS_LABEL ($stage)."
         if ! record_stage_state stage-start "$stage"; then
             JOURNAL_STAGE=""
             return 1
@@ -1363,7 +1380,7 @@ complete_stage() {
     local stage="$1"
     if [[ "$JOURNAL_STAGE" == "$stage" ]]; then
         record_stage_state stage-complete "$stage"
-        log "Installation stage completed: $stage."
+        log "Completed $CURRENT_STAGE_PROGRESS_LABEL ($stage)."
         JOURNAL_STAGE=""
     fi
 }
