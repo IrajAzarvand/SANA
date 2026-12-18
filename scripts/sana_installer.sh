@@ -2400,6 +2400,25 @@ install_python_runtime() {
     local runtime_prefix="/opt/sana/runtimes/python-$python_series"
 
     local interpreter="python${python_series}"
+    local sana_root="$APP_ROOT"
+    local runtime_parent="$sana_root/runtimes"
+    local work_parent="$sana_root/.staging"
+
+    # Stage 3 owns the parent layout. Stage 4 must validate it, never reset
+    # its group or mode with install -d when a runtime is built or retried.
+    filesystem_require_tools
+    local runtime_group_gid
+    runtime_group_gid="$(read_service_group_gid)" ||
+        die "The SANA service group is missing; complete official Stage 3 before installing Python."
+    validate_service_user "$runtime_group_gid" >/dev/null ||
+        die "The SANA service account is missing; complete official Stage 3 before installing Python."
+    [[ -d "$sana_root" && ! -L "$sana_root" &&
+       -d "$runtime_parent" && ! -L "$runtime_parent" &&
+       -d "$work_parent" && ! -L "$work_parent" ]] ||
+        die "The Stage 3 SANA directory layout is incomplete; run --prepare-service-filesystem first."
+    inspect_service_directory "$sana_root" 0 0 755
+    inspect_service_directory "$runtime_parent" 0 "$runtime_group_gid" 750
+    inspect_service_directory "$work_parent" 0 "$runtime_group_gid" 750
 
     printf 'Pinned Python       %s\n' "$python_version"
     printf 'Runtime destination %s\n' "$runtime_prefix"
@@ -2419,12 +2438,6 @@ install_python_runtime() {
         complete_stage "python-runtime"
         return 0
     fi
-
-    local sana_root="/opt/sana"
-    local runtime_parent="$sana_root/runtimes"
-    local work_parent="$sana_root/.staging"
-    [[ ! -L "$sana_root" && ! -L "$runtime_parent" && ! -L "$work_parent" ]] ||
-        die "A SANA installation/staging path is a symbolic link. Refusing to write through it."
 
     local lock_file
     for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
@@ -2474,8 +2487,6 @@ install_python_runtime() {
     else
         log "All required Python build prerequisites are already installed."
     fi
-
-    install -d -o root -g root -m 0755 "$runtime_parent" "$work_parent"
 
     local work_dir
     work_dir="$(mktemp -d "$work_parent/python-${python_version}.XXXXXXXX")"
@@ -2962,6 +2973,8 @@ prepare_service_filesystem() {
     [[ "$EUID" -eq 0 ]] || die "Run filesystem preparation with sudo/root."
     filesystem_require_tools
 
+    # Preflight every managed path before creating the account or any directory.
+    plan_service_filesystem
     ensure_service_account
     local service_uid service_gid
     service_uid="$(id -u "$SERVICE_USER")"
