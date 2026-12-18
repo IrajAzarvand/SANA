@@ -199,8 +199,6 @@ jobs:
           def extract_function(name):
               pattern = r"(?ms)^" + re.escape(name) + r"\(\) \{\n.*?^\}"
               match = re.search(pattern, source)
-                  source,
-              )
               if not match:
                   raise SystemExit(f"Could not extract {name} from installer")
               return match.group(0)
