@@ -1787,7 +1787,7 @@ run_package_index_refresh() {
 
 
 require_package_index_fresh_readonly() {
-    local lists_dir="${1:-/var/lib/apt/lists}"
+    local lists_dir="${APT_LISTS_DIR:-/var/lib/apt/lists}"
     local newest_list=0 now age index_file file_timestamp
 
     command_exists apt-get || die "APT is required for the database package preflight."
