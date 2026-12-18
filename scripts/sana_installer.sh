@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.28"
+readonly SCRIPT_VERSION="0.20.29"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -23,6 +23,7 @@ readonly SECRETS_FILE="$CONFIG_ROOT/secrets.env.cred"
 readonly LEGACY_SECRETS_FILE="$CONFIG_ROOT/secrets.env"
 readonly STATE_ROOT="/var/lib/sana-installer"
 readonly STATE_FILE="$STATE_ROOT/state.json"
+readonly TRACCAR_DOWNLOAD_ROOT="$STATE_ROOT/downloads"
 readonly LOG_ROOT="/var/log/sana-installer"
 readonly SERVICE_USER="sana"
 readonly SERVICE_GROUP="sana"
@@ -3279,79 +3280,53 @@ download_traccar_archive() {
     local url="$1" destination="$2" attempt=1 status=0 resume=true
     local max_attempts="${TRACCAR_DOWNLOAD_MAX_ATTEMPTS:-5}"
     local delay="${TRACCAR_DOWNLOAD_RETRY_DELAY:-5}"
-    local max_time="${TRACCAR_DOWNLOAD_MAX_TIME:-1800}"
+    local max_time="${TRACCAR_DOWNLOAD_MAX_TIME:-7200}"
     local -a curl_options=(
-        --connect-timeout 15
-        --max-time "$max_time"
-        --retry 2
-        --retry-delay 5
-        --retry-max-time "$max_time"
-        --fail
-        --location
-        --show-error
-        --proto '=https'
-        --tlsv1.2
-        --speed-limit 1024
-        --speed-time 90
+        --connect-timeout 30 --max-time "$max_time"
+        --retry 2 --retry-delay 5 --retry-max-time "$max_time"
+        --fail --location --show-error --proto '=https' --tlsv1.2
+        --speed-limit 1024 --speed-time 300
     )
-
     [[ "$max_attempts" =~ ^[1-9][0-9]?$ ]] || die "Invalid internal Traccar download retry limit."
-    [[ "$delay" =~ ^[0-9]+$ && "$max_time" =~ ^[1-9][0-9]*$ ]] ||
-        die "Invalid internal Traccar download timing configuration."
-
+    [[ "$delay" =~ ^[0-9]+$ && "$max_time" =~ ^[1-9][0-9]*$ ]] || die "Invalid internal Traccar download timing configuration."
+    [[ "$destination" == "$TRACCAR_DOWNLOAD_ROOT/"* ]] || die "Traccar partial archive destination is outside the protected persistent download directory."
+    install -d -o root -g root -m 0700 "$TRACCAR_DOWNLOAD_ROOT"
+    [[ ! -L "$TRACCAR_DOWNLOAD_ROOT" && -d "$TRACCAR_DOWNLOAD_ROOT" ]] || die "Persistent Traccar download directory is not a real directory."
+    chmod 0700 "$TRACCAR_DOWNLOAD_ROOT"
+    [[ ! -L "$destination" ]] || die "Persistent Traccar partial archive must not be a symbolic link."
+    if [[ -e "$destination" ]]; then
+        [[ -f "$destination" ]] || die "Persistent Traccar partial archive is not a regular file."
+        chown root:root "$destination"; chmod 0600 "$destination"
+        [[ ! -s "$destination" ]] || log "Found a previous partial Traccar archive ($(stat -c '%s' "$destination") bytes); attempting HTTP Range resume."
+    else
+        install -o root -g root -m 0600 /dev/null "$destination"
+    fi
     while (( attempt <= max_attempts )); do
-        log "Traccar archive download attempt $attempt/$max_attempts."
+        log "Traccar archive download attempt $attempt/$max_attempts (up to $max_time seconds per attempt)."
         if installer_has_controlling_terminal; then
-            if [[ "$resume" == true ]]; then
-                run_tracked_command curl "${curl_options[@]}" --progress-bar --continue-at - \
-                    --output "$destination" "$url"
-            else
-                run_tracked_command curl "${curl_options[@]}" --progress-bar \
-                    --output "$destination" "$url"
-            fi
+            if [[ "$resume" == true ]]; then run_tracked_command curl "${curl_options[@]}" --progress-bar --continue-at - --output "$destination" "$url"
+            else run_tracked_command curl "${curl_options[@]}" --progress-bar --output "$destination" "$url"; fi
         else
-            if [[ "$resume" == true ]]; then
-                run_tracked_command curl "${curl_options[@]}" --silent --continue-at - \
-                    --output "$destination" "$url"
-            else
-                run_tracked_command curl "${curl_options[@]}" --silent \
-                    --output "$destination" "$url"
-            fi
+            if [[ "$resume" == true ]]; then run_tracked_command curl "${curl_options[@]}" --silent --continue-at - --output "$destination" "$url"
+            else run_tracked_command curl "${curl_options[@]}" --silent --output "$destination" "$url"; fi
         fi
         status=$?
-        if (( status == 0 )); then
-            log "Traccar archive download completed."
-            return 0
-        fi
-
-        # curl exit 33 means the server refused a byte-range resume. Discard
-        # only this run's private partial archive and retry once from byte zero.
+        if (( status == 0 )); then log "Traccar archive download completed."; return 0; fi
         if (( status == 33 )) && [[ "$resume" == true ]]; then
-            warn "The Traccar download server does not support resume; restarting the download from the beginning."
-            rm -f -- "$destination" || die "Could not discard the incomplete Traccar archive safely."
-            resume=false
-            continue
+            warn "The Traccar release server refused HTTP Range resume; restarting this archive from byte zero."
+            : > "$destination"; chmod 0600 "$destination"; resume=false; continue
         fi
-
-        # Retry only failures that can plausibly be transient. TLS validation,
-        # HTTP 4xx (except curl's internally retried transient statuses), and
-        # other permanent errors fail immediately.
         case "$status" in
             5|6|7|18|28|52|55|56|92)
                 if (( attempt < max_attempts )); then
-                    warn "Traccar download encountered a temporary network error (curl exit $status); retrying in $delay seconds."
-                    sleep "$delay"
-                    (( attempt += 1 ))
-                    (( delay < 30 )) && delay=$((delay * 2))
-                    continue
-                fi
-                ;;
+                    warn "Traccar download encountered a temporary network error (curl exit $status); partial data is preserved. Retrying in $delay seconds."
+                    sleep "$delay"; (( attempt += 1 )); (( delay < 60 )) && delay=$((delay * 2)); (( delay > 60 )) && delay=60; continue
+                fi ;;
         esac
-        return "$status"
+        warn "Traccar partial archive was preserved at $destination for a later safe resume."; return "$status"
     done
-    return "$status"
+    warn "Traccar partial archive was preserved at $destination for a later safe resume."; return "$status"
 }
-
 prepare_traccar() {
     [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]] || die "Initialize accepted installer metadata before Stage 6."
     python3 - "$STATE_FILE" <<'PY' || die "Complete official Stage 5 database provisioning before Stage 6."
@@ -3380,7 +3355,19 @@ PY
     fi
     if [[ "$install_needed" == true ]]; then
         local workspace archive backup_archive="" config_backup=""
-        workspace="$(mktemp -d /run/sana-traccar-credentials-XXXXXXXX)"; ACTIVE_WORK_DIR="$workspace"; archive="$workspace/$TRACCAR_ASSET"
+        workspace="$(mktemp -d /run/sana-traccar-credentials-XXXXXXXX)"; ACTIVE_WORK_DIR="$workspace"
+        [[ "$TRACCAR_SHA256" =~ ^[a-fA-F0-9]{64}$ ]] || die "Manifest Traccar SHA256 is malformed."
+        install -d -o root -g root -m 0700 "$TRACCAR_DOWNLOAD_ROOT"
+        archive="$TRACCAR_DOWNLOAD_ROOT/traccar-${TRACCAR_VERSION}-${TRACCAR_SHA256,,}.zip.part"
+        download_traccar_archive "$TRACCAR_ASSET_URL" "$archive" || die "Traccar archive download failed; the partial file is preserved for the next run."
+        if ! echo "$TRACCAR_SHA256  $archive" | sha256sum --check --status; then
+            rm -f -- "$archive" || die "Traccar archive checksum failed and the invalid partial file could not be removed."
+            die "Traccar archive SHA256 mismatch; the invalid file was discarded and must be downloaded again."
+        fi
+        chmod 0600 "$archive"
+        local verified_archive="$workspace/$TRACCAR_ASSET"
+        mv -- "$archive" "$verified_archive" || die "Could not move the verified Traccar archive into the private installation workspace."
+        archive="$verified_archive"
         download_traccar_archive "$TRACCAR_ASSET_URL" "$archive" || die "Traccar archive download failed after safe retry handling."
         printf '%s  %s\n' "$TRACCAR_SHA256" "$archive" | sha256sum --check --status || die "Traccar archive SHA256 mismatch."
         run_tracked_command unzip -tq "$archive"; run_tracked_command unzip -q "$archive" -d "$workspace"
