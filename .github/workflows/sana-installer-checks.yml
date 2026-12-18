@@ -149,7 +149,7 @@ jobs:
           import re
           from pathlib import Path
           source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
-          pattern = re.compile(r'^\\s*(?:source|\\.)\\s+.*(?:installer[.]conf|secrets[.]env)', re.MULTILINE)
+          pattern = re.compile(r'^[ ]*(?:source|[.])[ ]+.*(?:installer[.]conf|secrets[.]env)', re.MULTILINE)
           matches = pattern.findall(source)
           if matches:
               raise SystemExit("Installer must not source config or secret metadata as shell code.")
