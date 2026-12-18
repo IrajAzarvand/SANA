@@ -1576,7 +1576,7 @@ jobs:
           assert "Version upgrades and downgrades are blocked" in plan
           assert 'TRACCAR_ROLLBACK_WAS_ENABLED="$(systemctl is-enabled traccar.service' in source
           assert 'TRACCAR_ROLLBACK_WAS_ACTIVE="$(systemctl is-active traccar.service' in source
-          rollback = body("rollback_traccar_installation", "log()")
+          rollback = body("rollback_traccar_installation")
           assert 'case "$was_enabled" in' in rollback and 'case "$was_active" in' in rollback
           assert 'systemctl enable traccar.service' in rollback and 'systemctl disable traccar.service' in rollback
           assert 'systemctl start traccar.service' in rollback and 'systemctl stop traccar.service' in rollback
