@@ -152,7 +152,21 @@ jobs:
           ! grep -Fq 'read -r response < /dev/tty' scripts/sana_installer.sh
           grep -Fq 'required_adoption_keys' scripts/sana_installer.sh
           grep -Fq -- '--initialize-installation' scripts/sana_installer.sh
-          grep -Fq -- '--adopt-installation' scripts/sana_installer.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          required = (
+              "exec {tty_fd}<>/dev/tty",
+              'read -r -u "$tty_fd" response',
+              "required_adoption_keys",
+              "--initialize-installation",
+              "--adopt-installation",
+              'require_typed_confirmation "ADOPT SANA"',
+          )
+          missing = [item for item in required if item not in source]
+          assert not missing, f"Missing terminal/adoption contract tokens: {missing}"
+          print("Interactive terminal and explicit adoption contracts verified.")
+          PY
       - name: Exercise child supervisor launch-time signal handling
         run: |
           set -Eeuo pipefail
