@@ -41,9 +41,9 @@ B3, ...) and must never be presented as replacements for these official stages.
     controlled uninstall.
 
 Current bootstrap implementation maps as follows: B1 contributes to official
-Stage 1; B2 contributes to official Stage 2; B4 contributes to official
-Stage 3; B3 is only part of official Stage 4. The automatic execution order is
-B1, B2, B4, then B3 so the service account and filesystem exist before the
+Stage 1; B2 contributes to official Stage 2; B3 contributes to official
+Stage 3; B4 is only part of official Stage 4. The automatic execution order is
+B1, B2, B3, then B4 so the service account and filesystem exist before the
 isolated application runtime is published. The persistent State retains stable
 internal stage identifiers and also records the corresponding official stage
 number (`current_stage_number` and `completed_stage_numbers`). Manifest/release
@@ -101,10 +101,10 @@ create SANA configuration, secrets, or authoritative installation state, and
 does not change application releases, service activation, firewall rules, or
 databases.
 
-## Bootstrap phase B4 — service account and filesystem (official Stage 3)
+## Bootstrap phase B3 — service account and filesystem (official Stage 3)
 
 After B2 and before the Python runtime build, the no-argument installer
-automatically performs B4. This phase contributes to official Stage 3 and
+automatically performs B3. This phase contributes to official Stage 3 and
 creates one dedicated SANA Linux system account:
 
 - User and primary group: `sana:sana`.
@@ -150,15 +150,15 @@ failure. The installer does not recursively chown/chmod, overwrite unknown
 paths, or attempt an automatic repair of an existing installation. Such
 conflicts require explicit administrator review before proceeding.
 
-B4 records internal stage identifier `service-filesystem` and official Stage
+B3 records internal stage identifier `service-filesystem` and official Stage
 number 3 in the persistent State journal. It does not install packages or
 change application, Traccar, database, service, network, or firewall state.
 
-## Bootstrap phase B3 — isolated Python runtime (official Stage 4 contribution)
+## Bootstrap phase B4 — isolated Python runtime (official Stage 4 contribution)
 
 The no-argument installer continues automatically after official Stage 2 and
 installs the exact Python patch version pinned by the selected stable Release
-manifest. This is bootstrap phase B3 and contributes to official Stage 4.
+manifest. This is bootstrap phase B4 and contributes to official Stage 4.
 It downloads the official Python.org source archive, verifies its SHA-256,
 builds it under a temporary staging directory, verifies the interpreter,
 standard-library modules, and pip, then atomically publishes it under
