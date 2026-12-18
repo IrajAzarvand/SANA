@@ -34,7 +34,7 @@ jobs:
       - name: Validate command-line smoke checks
         # The metadata manager is embedded in the installer and must never source local files.
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.22"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.23"
           bash scripts/sana_installer.sh --help >/dev/null
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
@@ -42,7 +42,7 @@ jobs:
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
       - name: Validate versioned metadata manager contract
         run: |
-          grep -Fq 'readonly SCRIPT_VERSION="0.20.22"' scripts/sana_installer.sh
+          grep -Fq 'readonly SCRIPT_VERSION="0.20.23"' scripts/sana_installer.sh
           grep -Fq 'CONFIG_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'SECRETS_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'STATE_SCHEMA = 2' scripts/sana_installer.sh
@@ -1329,7 +1329,7 @@ jobs:
               argv = [
                   sys.executable, "-", action, str(config_root), str(config_file),
                   str(secrets_file), str(state_root), str(state_file),
-                  "0.20.22", "install", "{}", extra_arg,
+                  "0.20.23", "install", "{}", extra_arg,
               ]
               result = subprocess.run(argv, input=manager_code, text=True, capture_output=True, check=True)
               if password in result.stdout or password in result.stderr:
@@ -1370,6 +1370,146 @@ jobs:
               shutil.rmtree(metadata_root, ignore_errors=True)
           PY
 
+
+      - name: Test Traccar first-user registration and authenticated data API
+        run: |
+          python3 - <<'PY'
+          import base64
+          import json
+          import re
+          import subprocess
+          import tempfile
+          import threading
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          start = source.index("configure_traccar_admin() {")
+          end = source.index("\nprepare_traccar() {", start)
+          function = source[start:end]
+          match = re.search(
+              r'result="\\$\\(python3 - "\\$TRACCAR_PORT" "\\$workspace/credentials\\.json" <<\\x27PY\\x27\\n(.*?)\\nPY\\n\\)"',
+              function,
+              re.S,
+          )
+          if not match:
+              raise SystemExit("Could not extract the Traccar API registration helper.")
+          helper = match.group(1)
+
+          class Server(ThreadingHTTPServer):
+              daemon_threads = True
+
+          class Handler(BaseHTTPRequestHandler):
+              def log_message(self, *_):
+                  pass
+
+              def respond(self, code, value):
+                  body = json.dumps(value).encode()
+                  self.send_response(code)
+                  self.send_header("Content-Type", "application/json")
+                  self.send_header("Content-Length", str(len(body)))
+                  self.end_headers()
+                  self.wfile.write(body)
+
+              def do_GET(self):
+                  if self.path == "/api/server":
+                      return self.respond(200, {"newServer": self.server.new_server})
+                  if self.path in ("/api/users", "/api/devices"):
+                      if self.headers.get("Authorization") != self.server.expected_auth:
+                          return self.respond(401, {})
+                      if self.path == "/api/users":
+                          return self.respond(200, [self.server.user] if self.server.user else [])
+                      return self.respond(200, [])
+                  return self.respond(404, {})
+
+              def do_POST(self):
+                  if self.path != "/api/users" or not self.server.new_server:
+                      return self.respond(403, {})
+                  length = int(self.headers.get("Content-Length", "0"))
+                  payload = json.loads(self.rfile.read(length))
+                  if payload.get("email") != self.server.email or payload.get("password") != self.server.password:
+                      return self.respond(400, {})
+                  self.server.posts += 1
+                  self.server.user = {
+                      "id": 1,
+                      "name": payload["name"],
+                      "email": payload["email"],
+                      "administrator": True,
+                  }
+                  self.server.new_server = False
+                  return self.respond(200, self.server.user)
+
+          def run_case(label, *, new_server, supplied_email, supplied_password, expected_email, expected_password, expected_code, expected_output, expected_posts):
+              expected_auth = "Basic " + base64.b64encode(
+                  f"{expected_email}:{expected_password}".encode()
+              ).decode()
+              server = Server(("127.0.0.1", 0), Handler)
+              server.new_server = new_server
+              server.email = expected_email
+              server.password = expected_password
+              server.expected_auth = expected_auth
+              server.posts = 0
+              server.user = None if new_server else {
+                  "id": 1, "name": expected_email, "email": expected_email, "administrator": True
+              }
+              thread = threading.Thread(target=server.serve_forever, daemon=True)
+              thread.start()
+              try:
+                  with tempfile.TemporaryDirectory() as temp:
+                      credential = Path(temp) / "credentials.json"
+                      credential.write_text(json.dumps({"email": supplied_email, "password": supplied_password}))
+                      credential.chmod(0o600)
+                      result = subprocess.run(
+                          ["python3", "-", str(server.server_port), str(credential)],
+                          input=helper, text=True, capture_output=True,
+                      )
+                  if (result.returncode == 0) != (expected_code == 0):
+                      raise SystemExit(f"{label}: unexpected exit {result.returncode}: {result.stderr}")
+                  if expected_output and expected_output not in result.stdout:
+                      raise SystemExit(f"{label}: expected output marker {expected_output!r}")
+                  if server.posts != expected_posts:
+                      raise SystemExit(f"{label}: expected {expected_posts} registration POSTs, got {server.posts}")
+                  print(f"PASS {label}")
+              finally:
+                  server.shutdown()
+                  server.server_close()
+                  thread.join(timeout=2)
+
+          run_case(
+              "new Traccar server registers the first user as administrator and authenticates /devices",
+              new_server=True,
+              supplied_email="admin@example.test",
+              supplied_password="test-secret",
+              expected_email="admin@example.test",
+              expected_password="test-secret",
+              expected_code=0,
+              expected_output="registered",
+              expected_posts=1,
+          )
+          run_case(
+              "existing Traccar server authenticates the supplied administrator without creating a user",
+              new_server=False,
+              supplied_email="admin@example.test",
+              supplied_password="test-secret",
+              expected_email="admin@example.test",
+              expected_password="test-secret",
+              expected_code=0,
+              expected_output="existing",
+              expected_posts=0,
+          )
+          run_case(
+              "wrong credentials on an initialized Traccar server never trigger public registration",
+              new_server=False,
+              supplied_email="wrong@example.test",
+              supplied_password="wrong-secret",
+              expected_email="admin@example.test",
+              expected_password="test-secret",
+              expected_code=1,
+              expected_output=None,
+              expected_posts=0,
+          )
+          PY
+
       - name: Verify installer command handlers
         run: |
           python3 - <<'PY'
@@ -1395,6 +1535,9 @@ jobs:
               "prepare_database",
               "plan_database_provision",
               "prepare_database_provision",
+              "plan_traccar",
+              "configure_traccar_admin",
+              "prepare_traccar",
               "ensure_service_account",
               "ensure_service_directory",
               "inspect_service_directory",
