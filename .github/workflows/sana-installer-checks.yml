@@ -1245,7 +1245,7 @@ jobs:
               bin_dir = root / "bin"
               bin_dir.mkdir(mode=0o755)
               runuser_marker = root / "runuser-called"
-          psql = bin_dir / "psql"
+              psql = bin_dir / "psql"
               psql.write_text(
                   "#!/usr/bin/env bash\n"
                   "set -euo pipefail\n"
@@ -1277,7 +1277,7 @@ jobs:
                   "PATH": str(bin_dir) + os.pathsep + env["PATH"],
                   "SANA_SQL_FILE": str(sql_file),
                   "SANA_FAKE_PSQL": str(psql),
-                  "SANA_EXPECTED_SQL": sql.rstrip("\\n"),
+                  "SANA_EXPECTED_SQL": sql.rstrip("\n"),
                   "SANA_RUNUSER_MARKER": str(runuser_marker),
               })
               result = subprocess.run(
