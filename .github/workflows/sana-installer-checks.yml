@@ -275,6 +275,7 @@ jobs:
           import shlex
 
           plan_function = extract_function("plan_database")
+          version_function = extract_function("validate_postgis_package_version")
 
           def run_database_plan(label, candidate, expect_success):
               with tempfile.TemporaryDirectory() as temp:
@@ -320,6 +321,9 @@ jobs:
           '''
                   script = (
                       shell
+                      + "\n"
+                      + "DATABASE_POSTGIS_SERIES=3.4\n"
+                      + version_function
                       + "\n"
                       + plan_function
                       + "\nplan_database\n"
