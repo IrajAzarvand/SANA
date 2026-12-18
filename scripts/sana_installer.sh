@@ -3042,6 +3042,8 @@ if user is None: raise SystemExit("Authenticated Traccar user was not found.")
 if user.get("administrator") is not True: raise SystemExit("Traccar account is not an administrator.")
 device_status,_=call("/devices",authenticated=True)
 if device_status!=200: raise SystemExit(f"Traccar device API authentication failed (HTTP {device_status}).")
+position_status,_=call("/positions",authenticated=True)
+if position_status!=200: raise SystemExit(f"Traccar positions API authentication failed (HTTP {position_status}).")
 print(outcome)
 PY
 )"
