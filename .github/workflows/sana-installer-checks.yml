@@ -834,6 +834,7 @@ jobs:
               return transcript
 
           run_interactive("--initialize-installation", [
+              ("SANA public domain (leave empty to use the server IP address):", ""),
               ('Type exactly "INITIALIZE SANA" to continue:', "INITIALIZE SANA"),
           ])
           PY
