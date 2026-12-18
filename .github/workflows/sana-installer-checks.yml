@@ -34,7 +34,7 @@ jobs:
       - name: Validate command-line smoke checks
         # The metadata manager is embedded in the installer and must never source local files.
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.25"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.26"
           bash scripts/sana_installer.sh --help >/dev/null
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
@@ -42,7 +42,7 @@ jobs:
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
       - name: Validate versioned metadata manager contract
         run: |
-          grep -Fq 'readonly SCRIPT_VERSION="0.20.25"' scripts/sana_installer.sh
+          grep -Fq 'readonly SCRIPT_VERSION="0.20.26"' scripts/sana_installer.sh
           grep -Fq 'CONFIG_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'SECRETS_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'STATE_SCHEMA = 2' scripts/sana_installer.sh
@@ -64,6 +64,14 @@ jobs:
           grep -Fq "trap 'handle_unexpected_error" scripts/sana_installer.sh
           grep -Fq "trap 'handle_interruption INT 130'" scripts/sana_installer.sh
           grep -Fq "trap 'handle_interruption TERM 143'" scripts/sana_installer.sh
+          grep -Fq "installer_progress_label()" scripts/sana_installer.sh
+          grep -Fq "installer_progress_loop()" scripts/sana_installer.sh
+          grep -Fq "start_installer_progress" scripts/sana_installer.sh
+          grep -Fq "finish_installer_progress" scripts/sana_installer.sh
+          grep -Fq "ACTIVE_PROGRESS_PID" scripts/sana_installer.sh
+          grep -Fq 'Started: $label' scripts/sana_installer.sh
+          grep -Fq 'Completed: $label' scripts/sana_installer.sh
+          grep -Fq 'FAILED (exit %s)' scripts/sana_installer.sh
           grep -Fq "run_tracked_command()" scripts/sana_installer.sh
           grep -Fq 'coproc SANA_CHILD {' scripts/sana_installer.sh
           grep -Fq 'exec setsid -- "$@" </dev/null' scripts/sana_installer.sh
