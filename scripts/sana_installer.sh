@@ -3178,6 +3178,11 @@ PY
                 TRACCAR_ROLLBACK_UNIT_LINK="$(readlink -- "$TRACCAR_ROLLBACK_UNIT_PATH")"
             fi
             TRACCAR_ROLLBACK_UNIT_TARGET="$(readlink -f -- "$TRACCAR_ROLLBACK_UNIT_PATH")"
+            [[ "$TRACCAR_ROLLBACK_UNIT_TARGET" == /etc/systemd/system/* ||
+               "$TRACCAR_ROLLBACK_UNIT_TARGET" == /lib/systemd/system/* ||
+               "$TRACCAR_ROLLBACK_UNIT_TARGET" == /usr/lib/systemd/system/* ||
+               "$TRACCAR_ROLLBACK_UNIT_TARGET" == /opt/traccar/* ]] ||
+                die "The existing Traccar systemd unit resolves outside approved rollback paths."
             [[ -f "$TRACCAR_ROLLBACK_UNIT_TARGET" && ! -L "$TRACCAR_ROLLBACK_UNIT_TARGET" ]] ||
                 die "The existing Traccar systemd unit target is not a regular file."
             TRACCAR_ROLLBACK_UNIT_BACKUP="/var/backups/sana-installer/traccar-unit-$stamp"
