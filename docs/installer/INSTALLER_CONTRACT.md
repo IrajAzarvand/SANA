@@ -54,6 +54,22 @@ B4 is reported as a partial contribution to Stage 4 and must not add 4 to the
 completed list. Manifest/release preparation contributes to official Stage 8.
 A partial contribution never marks its containing official stage complete.
 
+## Live operation progress and terminal behavior
+
+Every supervised long-running command is executed through the shared
+`run_tracked_command` runner. The runner records a safe, human-readable
+operation label, writes start/completion/failure events to the private run log,
+and displays a live terminal spinner when a controlling terminal is available.
+Native transfer progress is preferred when the underlying tool can report it
+reliably (for example, curl's progress bar for release downloads). The installer
+must never invent a percentage for operations that do not expose measurable
+progress; those operations show activity and their current operation label
+instead. Without an interactive terminal, the same start/completion/failure
+events remain in the run log and normal command output remains available.
+Stage start and completion are also reported explicitly. Progress rendering
+must not weaken child-process supervision, interruption cleanup, or log
+permissions.
+
 ## Automatic entry point and completed phases
 
 Running `sudo bash scripts/sana_installer.sh` without arguments is the
