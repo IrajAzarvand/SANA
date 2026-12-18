@@ -42,7 +42,7 @@ jobs:
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
       - name: Validate versioned metadata manager contract
         run: |
-          grep -Fq 'readonly SCRIPT_VERSION="0.20.20"' scripts/sana_installer.sh
+          grep -Fq 'readonly SCRIPT_VERSION="0.20.21"' scripts/sana_installer.sh
           grep -Fq 'CONFIG_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'SECRETS_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'STATE_SCHEMA = 2' scripts/sana_installer.sh
