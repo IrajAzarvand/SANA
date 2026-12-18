@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.27"
+readonly SCRIPT_VERSION="0.20.28"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -239,31 +239,28 @@ run_tracked_command() {
     # as Bash has created it; the handler can therefore stop it even before
     # ACTIVE_CHILD_PID is assigned in the next statement.
     command_exists setsid || die "setsid is required for safely supervised installer operations."
-    local output_fd error_fd child_pid status=0 progress_label tty_fd="" tty_path="" argument_index
+    local output_fd error_fd child_pid status=0 progress_label tty_fd="" tty_path="" argument_index native_progress=false
     local -a child_args=("$@")
     progress_label="$(installer_progress_label "$@")"
     if [[ -n "${CURRENT_STAGE_PROGRESS_LABEL:-}" ]]; then
         progress_label="$CURRENT_STAGE_PROGRESS_LABEL — $progress_label"
     fi
-    # setsid deliberately detaches the child from its controlling terminal.
-    # Keep a parent-owned terminal descriptor and pass its /proc fd path to
-    # native progress tools such as curl instead of letting the child open
-    # /dev/tty after detachment. Opening the descriptor is the reliable TTY
-    # test; checking -w /dev/tty alone can succeed without a controlling TTY.
+    # setsid detaches the child from its controlling terminal. Keep a
+    # parent-owned terminal descriptor and duplicate it directly onto the
+    # child's stderr for native progress tools. Do not make curl reopen a
+    # /proc/<parent>/fd path: that can fail under procfs access restrictions.
     { exec {tty_fd}>/dev/tty; } 2>/dev/null || tty_fd=""
-    if [[ -n "$tty_fd" ]]; then
-        tty_path="/proc/$BASHPID/fd/$tty_fd"
-        for ((argument_index = 1; argument_index < ${#child_args[@]}; argument_index++)); do
-            if [[ "${child_args[argument_index - 1]}" == "--stderr" &&
-                  "${child_args[argument_index]}" == "/dev/tty" ]]; then
-                child_args[argument_index]="$tty_path"
-            fi
-        done
-    fi
+    for argument in "${child_args[@]}"; do
+        [[ "$argument" == "--progress-bar" ]] && native_progress=true
+    done
     exec {output_fd}>&1
     exec {error_fd}>&2
     coproc SANA_CHILD {
-        exec setsid -- "${child_args[@]}" </dev/null 1>&"$output_fd" 2>&"$error_fd"
+        if [[ "$native_progress" == true && -n "$tty_fd" ]]; then
+            exec setsid -- "${child_args[@]}" </dev/null 1>&"$output_fd" 2>&"$tty_fd"
+        else
+            exec setsid -- "${child_args[@]}" </dev/null 1>&"$output_fd" 2>&"$error_fd"
+        fi
     }
     child_pid="${SANA_CHILD_PID:-}"
     [[ -n "$child_pid" ]] || die "Bash did not expose the supervised child PID."
@@ -2852,7 +2849,7 @@ install_python_runtime() {
     log "Downloading the official Python source archive."
     if ( : >/dev/tty ) 2>/dev/null; then
         if ! run_tracked_command curl --fail --location --progress-bar --show-error --proto '=https' --tlsv1.2 \
-            --retry 3 --retry-delay 2 --output "$archive" --stderr /dev/tty "$source_url"; then
+            --retry 3 --retry-delay 2 --output "$archive" "$source_url"; then
             die "Python source download failed. Review curl's terminal message; partial archive retained at $work_dir."
         fi
     else
@@ -3306,10 +3303,10 @@ download_traccar_archive() {
         if installer_has_controlling_terminal; then
             if [[ "$resume" == true ]]; then
                 run_tracked_command curl "${curl_options[@]}" --progress-bar --continue-at - \
-                    --output "$destination" --stderr /dev/tty "$url"
+                    --output "$destination" "$url"
             else
                 run_tracked_command curl "${curl_options[@]}" --progress-bar \
-                    --output "$destination" --stderr /dev/tty "$url"
+                    --output "$destination" "$url"
             fi
         else
             if [[ "$resume" == true ]]; then
