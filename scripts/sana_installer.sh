@@ -3006,7 +3006,6 @@ configure_traccar_admin() {
     printf '%s\0%s' "$email" "$password" | python3 -c 'import json,sys; e,p=sys.stdin.buffer.read().split(b"\0",1); json.dump({"email":e.decode(),"password":p.decode()},open(sys.argv[1],"w"))' "$workspace/credentials.json"
     chown root:root "$workspace/credentials.json"; chmod 0600 "$workspace/credentials.json"
     unset password confirmation
-    run_metadata_manager store-traccar-credentials install '{}' "$workspace/credentials.json"
     result="$(python3 - "$TRACCAR_PORT" "$workspace/credentials.json" <<'PY'
 import base64,json,sys,urllib.error,urllib.request
 from pathlib import Path
@@ -3051,6 +3050,7 @@ PY
         existing) log "Verified the supplied existing Traccar administrator account." ;;
         *) die "Unexpected Traccar registration result." ;;
     esac
+    run_metadata_manager store-traccar-credentials install '{}' "$workspace/credentials.json"
     rm -rf --one-file-system "$workspace"; ACTIVE_WORK_DIR=""
 }
 
