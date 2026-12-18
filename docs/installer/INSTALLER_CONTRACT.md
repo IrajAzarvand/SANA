@@ -660,6 +660,31 @@ implemented bootstrap stages. This is a bounded recovery strategy for official S
 claim of full Stage 4 recovery or full recovery for PostgreSQL, Node.js, Java, Traccar,
 Nginx, application activation, database migrations, or upgrade rollback.
 
+## Official Stage 5 — PostgreSQL/PostGIS engine substage (partial)
+
+The explicit `--plan-database` command performs a read-only preflight using
+the selected Release Manifest. It checks the manifest's PostgreSQL major,
+PostGIS compatibility, installed PostgreSQL server packages and clusters,
+required APT candidates, package-manager locks, and an APT install simulation.
+It does not refresh stale package indexes; the administrator must explicitly
+run `--refresh-package-index` and retry when indexes are missing or stale.
+
+`--prepare-database` repeats the preflight immediately before installation
+and installs only missing manifest-pinned PostgreSQL/PostGIS packages using
+`--no-install-recommends --no-upgrade --no-remove`. Any proposed package
+removal or upgrade blocks the operation. Ubuntu package maintainer scripts may
+initialize or start the distribution's default PostgreSQL cluster; this
+side effect is reported before installation. The installer does not create,
+drop, reset, or alter the SANA database or role, set passwords, change
+authentication configuration, or reconfigure existing clusters in this
+substage. A conflicting installed server or cluster major version fails closed.
+
+The journal maps `database-engine` to official Stage 5 as a partial
+contribution. It must not add 5 to completed official stages. Only the later
+`database-provision` phase may complete official Stage 5 after the database
+and role provisioning contract is implemented and validated. This substage
+is explicit and is not yet part of no-argument automatic bootstrap.
+
 ## Logging and secrets
 
 Every mutating run, including commands that refresh APT indexes while planning,
