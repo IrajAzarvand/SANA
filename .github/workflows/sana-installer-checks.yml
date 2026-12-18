@@ -212,6 +212,157 @@ jobs:
             exit 1
           fi
           rm -f "$pid_file"
+      - name: Exercise supervised native progress with and without a PTY
+        run: |
+          python3 - <<'PY'
+          import os
+          import pty
+          import re
+          import select
+          import subprocess
+          import tempfile
+          import time
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+
+          def extract_function(name):
+              match = re.search(r"(?ms)^" + re.escape(name) + r"\(\) \{\n.*?^\}", source)
+              if not match:
+                  raise SystemExit(f"Could not extract supervisor function {name}.")
+              return match.group(0)
+
+          names = (
+              "log", "warn", "installer_progress_label", "installer_progress_loop",
+              "stop_installer_progress", "start_installer_progress",
+              "finish_installer_progress", "terminate_tracked_child", "run_tracked_command",
+          )
+          functions = "\n\n".join(extract_function(name) for name in names)
+
+          harness = r'''
+          set -Eeuo pipefail
+          SCRIPT_NAME="sana_installer.sh"
+          ACTIVE_CHILD_PID=""
+          ACTIVE_PROGRESS_PID=""
+          ACTIVE_PROGRESS_TTY_PATH=""
+          CURRENT_STAGE_PROGRESS_LABEL="PTY integration"
+          command_exists() { command -v "$1" >/dev/null 2>&1; }
+          die() { printf 'HARNESS_ERROR: %s\n' "$*" >&2; exit 42; }
+          __SUPERVISOR_FUNCTIONS__
+          count_tty_fds() {
+              local fd target count=0
+              for fd in /proc/$BASHPID/fd/*; do
+                  target="$(readlink "$fd" 2>/dev/null || true)"
+                  [[ "$target" == /dev/pts/* ]] && count=$((count + 1))
+              done
+              printf '%s\n' "$count"
+          }
+          before="$(count_tty_fds)"
+          run_tracked_command curl --progress-bar --output "$TEST_OUTPUT" "$TEST_URL"
+          after="$(count_tty_fds)"
+          [[ "$before" == "$after" ]] || die "PTY descriptor leak: before=$before after=$after"
+          [[ -z "$ACTIVE_CHILD_PID" && -z "$ACTIVE_PROGRESS_PID" ]] || die "Supervisor state was not cleaned up."
+          [[ -f "$TEST_OUTPUT" ]] || die "Fake curl did not create its output."
+          printf 'PTY_SUPERVISOR_CLEANUP_OK\n'
+          '''
+          harness = harness.replace("__SUPERVISOR_FUNCTIONS__", functions)
+
+          fake_curl = r'''#!/usr/bin/env bash
+          set -Eeuo pipefail
+          if [[ "${EXPECT_TTY:-0}" == 1 ]]; then
+              [[ -t 2 ]] || { echo "FAKE_CURL_EXPECTED_TTY_BUT_GOT_PIPE" >&2; exit 91; }
+              printf 'PTY_NATIVE_PROGRESS_OK\n' >&2
+          else
+              [[ ! -t 2 ]] || { echo "FAKE_CURL_EXPECTED_NON_TTY_BUT_GOT_TTY" >&2; exit 92; }
+              printf 'NON_TTY_STDERR_OK\n' >&2
+          fi
+          output=""
+          while (($#)); do
+              case "$1" in
+                  --output) output="$2"; shift 2 ;;
+                  *) shift ;;
+              esac
+          done
+          [[ -n "$output" ]]
+          printf 'verified-test-payload' > "$output"
+          '''
+
+          with tempfile.TemporaryDirectory() as temp:
+              root = Path(temp)
+              bin_dir = root / "bin"
+              bin_dir.mkdir()
+              curl = bin_dir / "curl"
+              curl.write_text(fake_curl, encoding="utf-8")
+              curl.chmod(0o755)
+              harness_path = root / "supervisor.sh"
+              harness_path.write_text(harness, encoding="utf-8")
+              base_env = os.environ.copy()
+              base_env.update({"PATH": str(bin_dir) + os.pathsep + base_env["PATH"],
+                               "TEST_URL": "https://fixture.invalid/archive"})
+
+              output_path = root / "pty-output.zip"
+              env = base_env | {"EXPECT_TTY": "1", "TEST_OUTPUT": str(output_path)}
+              pid, master_fd = pty.fork()
+              if pid == 0:
+                  os.execvpe("bash", ["bash", str(harness_path)], env)
+              captured = bytearray()
+              deadline = time.monotonic() + 15
+              status = None
+              while time.monotonic() < deadline:
+                  ready, _, _ = select.select([master_fd], [], [], 0.1)
+                  if ready:
+                      try:
+                          chunk = os.read(master_fd, 65536)
+                      except OSError:
+                          chunk = b""
+                      if chunk:
+                          captured.extend(chunk)
+                  waited, child_status = os.waitpid(pid, os.WNOHANG)
+                  if waited:
+                      status = child_status
+                      break
+              if status is None:
+                  os.kill(pid, 9)
+                  os.waitpid(pid, 0)
+                  raise SystemExit("PTY supervisor test timed out.")
+              while True:
+                  try:
+                      ready, _, _ = select.select([master_fd], [], [], 0)
+                      if not ready:
+                          break
+                      chunk = os.read(master_fd, 65536)
+                      if not chunk:
+                          break
+                      captured.extend(chunk)
+                  except OSError:
+                      break
+              os.close(master_fd)
+              transcript = captured.decode(errors="replace")
+              if os.waitstatus_to_exitcode(status) != 0:
+                  raise SystemExit(f"PTY supervisor failed ({status}):\n{transcript}")
+              if "PTY_NATIVE_PROGRESS_OK" not in transcript:
+                  raise SystemExit(f"Native curl progress did not reach the PTY:\n{transcript}")
+              if "PTY_SUPERVISOR_CLEANUP_OK" not in transcript:
+                  raise SystemExit(f"PTY descriptor/progress cleanup failed:\n{transcript}")
+              if "/proc/" in transcript and "Failed to open" in transcript:
+                  raise SystemExit(f"Obsolete procfs terminal-open failure detected:\n{transcript}")
+              if output_path.read_text(encoding="utf-8") != "verified-test-payload":
+                  raise SystemExit("PTY fake curl output was not preserved.")
+              print("PASS PTY native progress reaches the terminal; descriptors and supervisor state are cleaned up.")
+
+              output_path = root / "pipe-output.zip"
+              pipe_env = base_env | {"EXPECT_TTY": "0", "TEST_OUTPUT": str(output_path)}
+              result = subprocess.run(["bash", str(harness_path)], env=pipe_env,
+                                      text=True, capture_output=True, timeout=10)
+              if result.returncode:
+                  raise SystemExit(f"Noninteractive supervisor failed: stdout={result.stdout!r} stderr={result.stderr!r}")
+              if "NON_TTY_STDERR_OK" not in result.stderr:
+                  raise SystemExit(f"Noninteractive stderr contract failed: {result.stderr!r}")
+              if output_path.read_text(encoding="utf-8") != "verified-test-payload":
+                  raise SystemExit("Noninteractive fake curl output was not preserved.")
+              print("PASS noninteractive supervisor keeps stderr non-TTY and completes cleanly.")
+          PY
+
       - name: Validate APT upgrade-detection patterns
         run: |
           python3 - <<'PY'
