@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.17"
+readonly SCRIPT_VERSION="0.20.18"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -977,6 +977,8 @@ def main():
             "service-filesystem": 3,
             "python-runtime": 4,
             "application-runtime": 4,
+            "database-engine": 5,
+            "database-provision": 5,
         }
         official_stage_number = official_stage_numbers.get(stage_name)
         official_stage_completion_numbers = {
@@ -984,6 +986,7 @@ def main():
             "system-prerequisites": 2,
             "service-filesystem": 3,
             "application-runtime": 4,
+            "database-provision": 5,
         }
         state["current_stage"] = stage_name
         state["current_stage_number"] = official_stage_number
@@ -1383,6 +1386,8 @@ Usage:
   $SCRIPT_NAME --prepare-system
   $SCRIPT_NAME --plan-service-filesystem
   $SCRIPT_NAME --prepare-service-filesystem
+  $SCRIPT_NAME --plan-database
+  $SCRIPT_NAME --prepare-database
   $SCRIPT_NAME --help
   $SCRIPT_NAME --version
 
@@ -1408,6 +1413,10 @@ Options:
               Read-only plan for the dedicated SANA service account and filesystem layout.
   --prepare-service-filesystem
               Create and verify the SANA system account and managed directories safely.
+  --plan-database
+              Read-only PostgreSQL/PostGIS package and cluster preflight.
+  --prepare-database
+              Install missing manifest-pinned PostgreSQL/PostGIS packages only.
   --check-dependencies
               Read-only audit of project manifests and required build/runtime commands.
   --plan-dependencies
@@ -2701,6 +2710,67 @@ PY
 
 
 
+plan_database() {
+    section "DATABASE ENGINE PLAN — STAGE 5 (PARTIAL)"
+    [[ "$EUID" -eq 0 ]] || die "Run with sudo/root."
+    load_installer_configuration
+    check_apt_locks_free
+    local f major series package candidate simulation
+    f="$(mktemp)"
+    fetch_release_manifest "$f"
+    validate_release_manifest "$f" >/dev/null || die "Release manifest validation failed."
+    mapfile -t _dbmeta < <(python3 - "$f" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1])); p=d["components"]["postgresql"]; g=d["components"]["postgis"]
+assert p["version_policy"]=="distribution-major" and p["package_source"]=="ubuntu-apt" and p["data_policy"]=="preserve-existing"
+assert g["package_source"]=="ubuntu-apt" and g["compatible_postgresql_major"]==p["major"]
+print(p["major"]); print(g["version_series"])
+PY
+)
+    rm -f "$f"
+    (( ${#_dbmeta[@]} == 2 )) || die "Invalid PostgreSQL manifest metadata."
+    DATABASE_POSTGRES_MAJOR="${_dbmeta[0]}"; DATABASE_POSTGIS_SERIES="${_dbmeta[1]}"
+    while read -r package; do
+        [[ "$package" =~ ^postgresql-([0-9]+)$ ]] || continue
+        [[ "${BASH_REMATCH[1]}" == "$DATABASE_POSTGRES_MAJOR" ]] || die "Conflicting installed PostgreSQL major ${BASH_REMATCH[1]}."
+    done < <(dpkg-query -W -f='${binary:Package}\n' 'postgresql-[0-9]*' 2>/dev/null || true)
+    if command_exists pg_lsclusters; then
+        while read -r major; do [[ -z "$major" || "$major" == "$DATABASE_POSTGRES_MAJOR" ]] || die "Existing PostgreSQL cluster major $major conflicts with manifest."; done < <(pg_lsclusters --no-header 2>/dev/null | awk '{print $1}')
+    fi
+    DATABASE_PACKAGES=("postgresql-$DATABASE_POSTGRES_MAJOR" "postgresql-client-$DATABASE_POSTGRES_MAJOR" "postgresql-$DATABASE_POSTGRES_MAJOR-postgis-3" "postgresql-$DATABASE_POSTGRES_MAJOR-postgis-3-scripts")
+    DATABASE_MISSING_PACKAGES=()
+    for package in "${DATABASE_PACKAGES[@]}"; do
+        if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == installed ]]; then
+            printf 'PRESENT %s\n' "$package"
+        else
+            candidate="$(apt_candidate "$package")"
+            [[ -n "$candidate" && "$candidate" != "(none)" ]] || die "No APT candidate for $package."
+            DATABASE_MISSING_PACKAGES+=("$package"); printf 'PLANNED %s %s\n' "$package" "$candidate"
+        fi
+    done
+    if (( ${#DATABASE_MISSING_PACKAGES[@]} )); then
+        simulation="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${DATABASE_MISSING_PACKAGES[@]}" 2>&1)" || die "APT simulation failed."
+        if grep -q '^Remv ' <<< "$simulation" || grep -Eq '^Inst [^ ]+ \[' <<< "$simulation"; then printf '%s\n' "$simulation"; die "APT proposed removals/upgrades; blocked."; fi
+        printf '%s\n' "$simulation" | awk '/^Inst / {print "INSTALL " $2}'
+    fi
+    printf 'Configured port %s; SANA DB %s and role %s will not be created or modified.\n' "${POSTGRES_PORT:-5432}" "$SANA_DB_NAME" "$SANA_DB_USER"
+}
+prepare_database() {
+    begin_stage "database-engine"
+    plan_database
+    local simulation package
+    if (( ${#DATABASE_MISSING_PACKAGES[@]} )); then
+        check_apt_locks_free
+        simulation="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${DATABASE_MISSING_PACKAGES[@]}" 2>&1)" || die "Final APT simulation failed."
+        if grep -q '^Remv ' <<< "$simulation" || grep -Eq '^Inst [^ ]+ \[' <<< "$simulation"; then die "APT proposed removals/upgrades; blocked."; fi
+        log "Installing missing PostgreSQL/PostGIS packages only. Ubuntu package scripts may create/start a default cluster."
+        run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "${DATABASE_MISSING_PACKAGES[@]}"
+    fi
+    for package in "${DATABASE_PACKAGES[@]}"; do [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == installed ]] || die "Package verification failed: $package"; done
+    command_exists pg_lsclusters || die "pg_lsclusters unavailable after installation."
+    complete_stage "database-engine"
+}
+
 system_prerequisite_packages() {
     # Deliberately excludes product components such as PostgreSQL, PostGIS,
     # Node.js, Java, Traccar, and Nginx. Those belong to later dedicated stages.
@@ -3201,7 +3271,7 @@ main() {
     fi
 
     case "$1" in
-        --install-python-runtime|--prepare-release-venv|--prepare-system|--plan-system-prerequisites|--plan-service-filesystem|--prepare-service-filesystem|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime|--check-encryption)
+        --install-python-runtime|--prepare-release-venv|--prepare-system|--plan-system-prerequisites|--plan-service-filesystem|--prepare-service-filesystem|--plan-database|--prepare-database|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime|--check-encryption)
             initialize_run_context
             ;;
     esac
@@ -3248,6 +3318,12 @@ main() {
             ;;
         --prepare-service-filesystem)
             prepare_service_filesystem
+            ;;
+        --plan-database)
+            plan_database
+            ;;
+        --prepare-database)
+            prepare_database
             ;;
         --check-dependencies)
             check_dependencies
