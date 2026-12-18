@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.16"
+readonly SCRIPT_VERSION="0.20.17"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -968,13 +968,23 @@ def main():
         if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", stage_name):
             fail("stage journal name is invalid")
         now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        # Current-stage attribution includes partial contributions. Completion
+        # numbers are derived separately so a bootstrap subphase cannot mark an
+        # entire official stage complete prematurely.
         official_stage_numbers = {
             "host-diagnostics": 1,
             "system-prerequisites": 2,
             "service-filesystem": 3,
             "python-runtime": 4,
+            "application-runtime": 4,
         }
         official_stage_number = official_stage_numbers.get(stage_name)
+        official_stage_completion_numbers = {
+            "host-diagnostics": 1,
+            "system-prerequisites": 2,
+            "service-filesystem": 3,
+            "application-runtime": 4,
+        }
         state["current_stage"] = stage_name
         state["current_stage_number"] = official_stage_number
         if action == "stage-start":
@@ -990,17 +1000,19 @@ def main():
             state["last_successful_operation"] = stage_name
             if stage_name not in state["completed_stages"]:
                 state["completed_stages"].append(stage_name)
-            if official_stage_number is not None:
-                completed_numbers = state.setdefault("completed_stage_numbers", [])
-                if official_stage_number not in completed_numbers:
-                    completed_numbers.append(official_stage_number)
-                completed_numbers.sort()
             state["last_error_code"] = None
         else:
             state["installation_status"] = "failed"
             state["stage_status"] = "failed"
             state["stage_finished_at"] = now
             state["last_error_code"] = "stage_failed"
+        if action in {"stage-start", "stage-complete"}:
+            completed_names = set(state.get("completed_stages", []))
+            state["completed_stage_numbers"] = sorted({
+                number
+                for completed_name, number in official_stage_completion_numbers.items()
+                if completed_name in completed_names
+            })
         backup_files(FILES)
         atomic_write(state_path, json.dumps(state, indent=2) + "\n")
         print(f"Recorded stage status: {stage_name} ({action[6:]}).")
@@ -1013,10 +1025,35 @@ def main():
         print(f"State schema        {state_schema_report}")
         print(f"Manifest schema     {config.get('MANIFEST_SCHEMA_VERSION')}")
         print(f"State status        {state.get('installation_status')}")
-        print(f"Current stage       {state.get('current_stage')}")
-        print(f"Official stage      {state.get('current_stage_number') if state.get('current_stage_number') is not None else 'not mapped'}")
+        current_stage = state.get("current_stage")
+        current_stage_number = state.get("current_stage_number")
+        current_stage_is_partial = (
+            current_stage_number is not None
+            and current_stage not in {
+                "host-diagnostics", "system-prerequisites",
+                "service-filesystem", "application-runtime",
+            }
+        )
+        official_stage_label = (
+            f"{current_stage_number} (partial contribution)"
+            if current_stage_is_partial
+            else str(current_stage_number) if current_stage_number is not None
+            else "not mapped"
+        )
+        completed_official_numbers = sorted({
+            number
+            for completed_name, number in {
+                "host-diagnostics": 1,
+                "system-prerequisites": 2,
+                "service-filesystem": 3,
+                "application-runtime": 4,
+            }.items()
+            if completed_name in state.get("completed_stages", [])
+        })
+        print(f"Current stage       {current_stage}")
+        print(f"Official stage      {official_stage_label}")
         print(f"Stage status        {state.get('stage_status', 'not recorded')}")
-        print(f"Completed official  {', '.join(map(str, state.get('completed_stage_numbers', []))) or 'none'}")
+        print(f"Completed official  {', '.join(map(str, completed_official_numbers)) or 'none'}")
         print(f"Last successful     {state.get('last_successful_operation') or 'none'}")
         print(f"Completed stages    {', '.join(state.get('completed_stages', [])) or 'none'}")
         print(f"Last error code     {state.get('last_error_code') or 'none'}")
@@ -3143,11 +3180,13 @@ run_automatic_installer() {
     install_python_runtime
 
     section "AUTOMATIC INSTALLER RESULT"
-    log "Official stages 1, 2, 3, and 4 completed successfully."
+    log "Bootstrap phases B1-B4 completed successfully."
+    log "Official stages 1, 2, and 3 are complete; B4 is only a partial contribution to official Stage 4."
     log "The pinned Python runtime is installed under /opt/sana/runtimes; Ubuntu's system Python remains unchanged."
     log "Release-local backend venvs are created later, after the verified SANA Release archive has been staged."
     log "No SANA application release, service activation, firewall changes, or database changes occurred."
-    log "PostgreSQL/PostGIS, Node.js, Java, Traccar, Nginx, and SANA application activation remain deferred to later stages."
+    log "PostgreSQL/PostGIS, Java, Traccar, Nginx, release-local Python dependencies, and SANA application activation remain deferred to later stages."
+    log "Node.js is a frontend build-time dependency and is not installed on this target server; the release build must provide the built frontend artifacts."
 }
 
 main() {
