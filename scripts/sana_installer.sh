@@ -1011,7 +1011,7 @@ def main():
         except Exception:
             fail("temporary Traccar credential file is invalid")
         email, password = payload.get("email"), payload.get("password")
-        if (not isinstance(email, str) or not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email)
+        if (not isinstance(email, str) or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email)
                 or len(email) > 254 or not isinstance(password, str) or not password
                 or len(password) > 1024 or any(ch in password for ch in ("\\x00", "\\n", "\\r"))):
             fail("Traccar credentials are invalid")
@@ -2954,19 +2954,19 @@ for x in (c["version"],a["asset"],a["url"],a["sha256"],d["runtime"]["java"]["maj
 PY
 )
     rm -f "$mf"
-    (( \${#_tm[@]} == 7 )) || die "Traccar manifest metadata is incomplete."
-    TRACCAR_VERSION="\${_tm[0]}"; TRACCAR_ASSET="\${_tm[1]}"; TRACCAR_ASSET_URL="\${_tm[2]}"
-    TRACCAR_SHA256="\${_tm[3]}"; TRACCAR_JAVA_MAJOR="\${_tm[4]}"
-    TRACCAR_PORT="\${TRACCAR_PORT:-\${_tm[5]}}"; TRACCAR_BIND_ADDRESS="\${_tm[6]}"
+    (( ${#_tm[@]} == 7 )) || die "Traccar manifest metadata is incomplete."
+    TRACCAR_VERSION="${_tm[0]}"; TRACCAR_ASSET="${_tm[1]}"; TRACCAR_ASSET_URL="${_tm[2]}"
+    TRACCAR_SHA256="${_tm[3]}"; TRACCAR_JAVA_MAJOR="${_tm[4]}"
+    TRACCAR_PORT="${TRACCAR_PORT:-${_tm[5]}}"; TRACCAR_BIND_ADDRESS="${_tm[6]}"
     [[ "$TRACCAR_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$TRACCAR_ASSET" == "traccar-linux-64-$TRACCAR_VERSION.zip" ]] || die "Invalid Traccar version or asset in manifest."
     [[ "$TRACCAR_SHA256" =~ ^[0-9a-f]{64}$ && "$TRACCAR_JAVA_MAJOR" =~ ^[0-9]+$ ]] || die "Invalid Traccar checksum or Java major in manifest."
     [[ "$TRACCAR_PORT" =~ ^[0-9]{1,5}$ ]] && (( TRACCAR_PORT > 0 && TRACCAR_PORT <= 65535 )) || die "Invalid Traccar API port."
     [[ "$TRACCAR_BIND_ADDRESS" == "127.0.0.1" ]] || die "Manifest does not specify the expected local-only Traccar API bind address."
     [[ "$(dpkg --print-architecture)" == amd64 ]] || die "The selected Traccar asset requires x86_64."
     require_package_index_fresh_readonly /var/lib/apt/lists; check_apt_locks_free
-    local java_package="openjdk-\${TRACCAR_JAVA_MAJOR}-jre-headless" candidate simulation
+    local java_package="openjdk-${TRACCAR_JAVA_MAJOR}-jre-headless" candidate simulation
     TRACCAR_MISSING_PACKAGES=()
-    if [[ "$(dpkg-query -W -f='\${db:Status-Status}' "$java_package" 2>/dev/null || true)" != installed ]]; then
+    if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$java_package" 2>/dev/null || true)" != installed ]]; then
         candidate="$(apt_candidate "$java_package")"
         [[ -n "$candidate" && "$candidate" != "(none)" ]] || die "No APT candidate for $java_package."
         TRACCAR_MISSING_PACKAGES+=("$java_package")
@@ -3000,7 +3000,7 @@ configure_traccar_admin() {
     IFS= read -r -s confirmation < /dev/tty || die "Could not read Traccar password confirmation."
     printf '\n' > /dev/tty
     [[ -n "$email" && "$password" == "$confirmation" ]] || die "Traccar email is empty or password confirmation does not match."
-    (( \${#email} <= 254 && \${#password} <= 1024 )) || die "Traccar credentials exceed supported limits."
+    (( ${#email} <= 254 && ${#password} <= 1024 )) || die "Traccar credentials exceed supported limits."
     [[ "$password" != *$'\r'* ]] || die "Traccar password must not contain carriage returns."
     workspace="$(mktemp -d /run/sana-traccar-credentials-XXXXXXXX)"; ACTIVE_WORK_DIR="$workspace"
     printf '%s\0%s' "$email" "$password" | python3 -c 'import json,sys; e,p=sys.stdin.buffer.read().split(b"\0",1); json.dump({"email":e.decode(),"password":p.decode()},open(sys.argv[1],"w"))' "$workspace/credentials.json"
@@ -3022,19 +3022,27 @@ def call(path,method="GET",payload=None,authenticated=False):
         with urllib.request.urlopen(req,timeout=12) as response: return response.status,response.read()
     except urllib.error.HTTPError as error: return error.code,error.read()
     except Exception: raise SystemExit("Could not communicate with local Traccar API.")
-status,body=call("/users",authenticated=True)
-if status==401:
+server_status,server_body=call("/server")
+if server_status!=200: raise SystemExit(f"Traccar server endpoint failed (HTTP {server_status}).")
+try: server=json.loads(server_body)
+except Exception: raise SystemExit("Traccar returned invalid server metadata.")
+if server.get("newServer") is True:
     status,body=call("/users","POST",{"name":email,"email":email,"password":password})
-    if status not in (200,201): raise SystemExit(f"First-user registration failed (HTTP {status}); existing Traccar users were not changed.")
-    outcome="registered"; status,body=call("/users",authenticated=True)
-elif status==200: outcome="existing"
-else: raise SystemExit(f"Traccar API authentication failed (HTTP {status}); no existing users were changed.")
-if status!=200: raise SystemExit(f"Traccar account setup did not authenticate (HTTP {status}).")
+    if status not in (200,201): raise SystemExit(f"First-user registration failed (HTTP {status}); no existing user was changed.")
+    outcome="registered"
+else:
+    status,body=call("/users",authenticated=True)
+    if status!=200: raise SystemExit(f"Existing Traccar account authentication failed (HTTP {status}); no user was created or changed.")
+    outcome="existing"
+status,body=call("/users",authenticated=True)
+if status!=200: raise SystemExit(f"Traccar account did not authenticate (HTTP {status}).")
 try: users=json.loads(body)
 except Exception: raise SystemExit("Traccar returned an invalid user list.")
 user=next((x for x in users if str(x.get("email","")).strip().lower()==email),None) if isinstance(users,list) else None
 if user is None: raise SystemExit("Authenticated Traccar user was not found.")
 if user.get("administrator") is not True: raise SystemExit("Traccar account is not an administrator.")
+device_status,_=call("/devices",authenticated=True)
+if device_status!=200: raise SystemExit(f"Traccar device API authentication failed (HTTP {device_status}).")
 print(outcome)
 PY
 )"
@@ -3048,16 +3056,16 @@ PY
 
 prepare_traccar() {
     begin_stage "traccar"; plan_traccar
-    local java_package="openjdk-\${TRACCAR_JAVA_MAJOR}-jre-headless" simulation java_version install_needed=true
-    if (( \${#TRACCAR_MISSING_PACKAGES[@]} )); then
+    local java_package="openjdk-${TRACCAR_JAVA_MAJOR}-jre-headless" simulation java_version install_needed=true
+    if (( ${#TRACCAR_MISSING_PACKAGES[@]} )); then
         check_apt_locks_free
-        simulation="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "\${TRACCAR_MISSING_PACKAGES[@]}" 2>&1)" || die "Final Java APT simulation failed."
+        simulation="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${TRACCAR_MISSING_PACKAGES[@]}" 2>&1)" || die "Final Java APT simulation failed."
         if grep -q '^Remv ' <<< "$simulation" || grep -Eq '^Inst [^ ]+ \[' <<< "$simulation"; then die "APT proposed removals or upgrades; blocked."; fi
-        run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "\${TRACCAR_MISSING_PACKAGES[@]}"
+        run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "${TRACCAR_MISSING_PACKAGES[@]}"
     fi
-    [[ "$(dpkg-query -W -f='\${db:Status-Status}' "$java_package" 2>/dev/null || true)" == installed ]] || die "Manifest Java package is not installed."
+    [[ "$(dpkg-query -W -f='${db:Status-Status}' "$java_package" 2>/dev/null || true)" == installed ]] || die "Manifest Java package is not installed."
     java_version="$(java -version 2>&1 || true)"
-    grep -Eq 'version "21([.]|")' <<< "$java_version" || die "Active Java version does not match the Traccar manifest."
+    grep -Eq "version \"${TRACCAR_JAVA_MAJOR}([.]|\")" <<< "$java_version" || die "Active Java version does not match the Traccar manifest."
     if [[ -f "$TRACCAR_ROOT/tracker-server.jar" ]]; then
         local installed_version
         installed_version="$(unzip -p "$TRACCAR_ROOT/tracker-server.jar" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r' | awk -F': ' '$1=="Implementation-Version"{print $2;exit}')"
@@ -3073,7 +3081,7 @@ prepare_traccar() {
         if [[ -d "$TRACCAR_ROOT" ]]; then
             local stamp
             stamp="$(date -u '+%Y%m%dT%H%M%SZ')"; install -d -o root -g root -m 0700 /var/backups/sana-installer
-            backup_archive="/var/backups/sana-installer/traccar-\${TRACCAR_INSTALLED_VERSION:-existing}-$stamp.tar.gz"
+            backup_archive="/var/backups/sana-installer/traccar-${TRACCAR_INSTALLED_VERSION:-existing}-$stamp.tar.gz"
             run_tracked_command tar -C /opt -czf "$backup_archive" traccar; chmod 0600 "$backup_archive"
             config_backup="$workspace/traccar.xml"; cp -a "$TRACCAR_ROOT/conf/traccar.xml" "$config_backup"; chmod 0600 "$config_backup"
             run_tracked_command systemctl stop traccar.service
