@@ -790,7 +790,7 @@ used by SANA. The later application/service stage must inject these encrypted
 values into the backend and GPS worker service credentials; they are never
 written to ordinary logs or plaintext persistent configuration.
 
-Successful completion is journaled as official Stage 6. The explicit commands
+Mutating Stage 6 is blocked unless official Stage 5 database provisioning is already recorded as complete; the read-only plan remains available before that point. Successful completion is journaled as official Stage 6. The explicit commands
 are `--plan-traccar` and `--prepare-traccar`.
 
 ## Logging and secrets
