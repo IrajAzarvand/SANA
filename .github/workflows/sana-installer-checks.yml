@@ -1569,7 +1569,10 @@ jobs:
           assert 'tar -tzf "$backup_archive" > "$backup_listing"' in source
           assert "cmp -s -- \"$TRACCAR_ROLLBACK_UNIT_TARGET\" \"$TRACCAR_ROLLBACK_UNIT_BACKUP\"" in source
           assert "TRACCAR_ROLLBACK_ACTIVE=false" in source
+          assert "TRACCAR_EXISTING_INSTALL_ACTIVE=true" in source
+          assert 'config_backup="$workspace/traccar.xml"' in source
           assert "TRACCAR_FRESH_INSTALL_ACTIVE=true" in source
+          assert source.count('main "$@"') == 1, "Installer entry point must not be duplicated"
           assert "Failed fresh Traccar installation was removed" in source
           assert "detected_traccar_port" in source
           assert 'Configured TRACCAR_PORT (' in source
