@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.24"
+readonly SCRIPT_VERSION="0.20.25"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -42,10 +42,14 @@ TRACCAR_ROLLBACK_UNIT_PATH=""
 TRACCAR_ROLLBACK_UNIT_TARGET=""
 TRACCAR_ROLLBACK_UNIT_LINK=""
 TRACCAR_ROLLBACK_UNIT_BACKUP=""
+TRACCAR_ROLLBACK_WAS_ENABLED=""
+TRACCAR_ROLLBACK_WAS_ACTIVE=""
 
 rollback_traccar_installation() {
     [[ "$TRACCAR_ROLLBACK_ACTIVE" == true || "$TRACCAR_EXISTING_INSTALL_ACTIVE" == true || "$TRACCAR_FRESH_INSTALL_ACTIVE" == true ]] || return 0
     local was_existing_install="$TRACCAR_EXISTING_INSTALL_ACTIVE"
+    local was_enabled="$TRACCAR_ROLLBACK_WAS_ENABLED"
+    local was_active="$TRACCAR_ROLLBACK_WAS_ACTIVE"
     TRACCAR_ROLLBACK_ACTIVE=false
     TRACCAR_EXISTING_INSTALL_ACTIVE=false
     TRACCAR_FRESH_INSTALL_ACTIVE=false
@@ -83,8 +87,17 @@ rollback_traccar_installation() {
         fi
     fi
     systemctl daemon-reload >/dev/null 2>&1 || warn "systemd daemon-reload failed after Traccar rollback."
-    systemctl start traccar.service >/dev/null 2>&1 || warn "Previous Traccar service did not restart; manual inspection is required."
-    log "Traccar rollback procedure completed; its database configuration and storage policy were not changed."
+    case "$was_enabled" in
+        enabled) systemctl enable traccar.service >/dev/null 2>&1 || warn "Previous Traccar enabled state could not be restored." ;;
+        disabled) systemctl disable traccar.service >/dev/null 2>&1 || warn "Previous Traccar disabled state could not be restored." ;;
+    esac
+    case "$was_active" in
+        active) systemctl start traccar.service >/dev/null 2>&1 || warn "Previous Traccar service did not restart; manual inspection is required." ;;
+        inactive) systemctl stop traccar.service >/dev/null 2>&1 || warn "Previous inactive Traccar state could not be restored." ;;
+    esac
+    TRACCAR_ROLLBACK_WAS_ENABLED=""
+    TRACCAR_ROLLBACK_WAS_ACTIVE=""
+    log "Traccar rollback procedure completed; prior service enabled/active states were restored where applicable."
 }
 
 log() {
@@ -3063,6 +3076,7 @@ PY
         TRACCAR_INSTALLED_VERSION="$(unzip -p "$TRACCAR_ROOT/tracker-server.jar" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r' | awk -F': ' '$1=="Implementation-Version"{print $2;exit}')"
         [[ "$TRACCAR_INSTALLED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Could not determine installed Traccar version."
         printf 'Installed version: %s\nManifest version: %s\n' "$TRACCAR_INSTALLED_VERSION" "$TRACCAR_VERSION"
+        [[ "$TRACCAR_INSTALLED_VERSION" == "$TRACCAR_VERSION" ]] || die "Existing Traccar version ($TRACCAR_INSTALLED_VERSION) differs from manifest version ($TRACCAR_VERSION). Version upgrades and downgrades are blocked until database and external-data backup/restore is implemented and verified."
         [[ -f /etc/systemd/system/traccar.service || -f /lib/systemd/system/traccar.service || -f /usr/lib/systemd/system/traccar.service ]] || die "Existing Traccar service unit was not found."
     else
         [[ ! -e /etc/systemd/system/traccar.service && ! -e /lib/systemd/system/traccar.service && ! -e /usr/lib/systemd/system/traccar.service ]] || die "Traccar service exists without /opt/traccar."
@@ -3183,6 +3197,8 @@ PY
             backup_archive="$(mktemp "/var/backups/sana-installer/traccar-${TRACCAR_INSTALLED_VERSION:-existing}-$stamp-XXXXXXXX")"
             TRACCAR_ROLLBACK_ACTIVE=true
             TRACCAR_EXISTING_INSTALL_ACTIVE=true
+            TRACCAR_ROLLBACK_WAS_ENABLED="$(systemctl is-enabled traccar.service 2>/dev/null || true)"
+            TRACCAR_ROLLBACK_WAS_ACTIVE="$(systemctl is-active traccar.service 2>/dev/null || true)"
             run_tracked_command systemctl stop traccar.service
             run_tracked_command tar -C /opt -czf "$backup_archive" traccar
             chmod 0600 "$backup_archive"
