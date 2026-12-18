@@ -34,6 +34,37 @@ JOURNAL_STAGE=""
 ACTIVE_CHILD_PID=""
 ACTIVE_WORK_DIR=""
 
+ACTIVE_WORK_DIR=""
+
+TRACCAR_ROLLBACK_ACTIVE=false
+TRACCAR_ROLLBACK_ARCHIVE=""
+TRACCAR_ROLLBACK_UNIT_PATH=""
+TRACCAR_ROLLBACK_UNIT_BACKUP=""
+
+rollback_traccar_upgrade() {
+    [[ "$TRACCAR_ROLLBACK_ACTIVE" == true ]] || return 0
+    warn "Traccar upgrade did not pass all health checks; restoring the previous installation."
+    systemctl stop traccar.service >/dev/null 2>&1 || true
+    if [[ -n "$TRACCAR_ROLLBACK_ARCHIVE" && -s "$TRACCAR_ROLLBACK_ARCHIVE" ]]; then
+        rm -rf --one-file-system "$TRACCAR_ROOT" || warn "Could not remove the failed Traccar tree."
+        if ! tar -C /opt -xzf "$TRACCAR_ROLLBACK_ARCHIVE"; then
+            warn "Previous Traccar files could not be restored from $TRACCAR_ROLLBACK_ARCHIVE."
+            TRACCAR_ROLLBACK_ACTIVE=false
+            return 1
+        fi
+    fi
+    if [[ -n "$TRACCAR_ROLLBACK_UNIT_PATH" && -n "$TRACCAR_ROLLBACK_UNIT_BACKUP" && -s "$TRACCAR_ROLLBACK_UNIT_BACKUP" ]]; then
+        install -d -m 0755 "$(dirname "$TRACCAR_ROLLBACK_UNIT_PATH")"
+        rm -f -- "$TRACCAR_ROLLBACK_UNIT_PATH"
+        cp -a -- "$TRACCAR_ROLLBACK_UNIT_BACKUP" "$TRACCAR_ROLLBACK_UNIT_PATH" ||
+            warn "Previous Traccar systemd unit could not be restored."
+    fi
+    systemctl daemon-reload >/dev/null 2>&1 || warn "systemd daemon-reload failed after Traccar rollback."
+    systemctl start traccar.service >/dev/null 2>&1 || warn "Previous Traccar service did not restart; manual inspection is required."
+    TRACCAR_ROLLBACK_ACTIVE=false
+    log "Traccar rollback procedure completed; the previous database and data files were not modified."
+}
+
 log() {
     printf '[%s] %s\n' "$SCRIPT_NAME" "$*"
 }
@@ -43,6 +74,7 @@ warn() {
 }
 
 die() {
+    rollback_traccar_upgrade || true
     printf '[%s] ERROR: %s\n' "$SCRIPT_NAME" "$*" >&2
     if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? || "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ]]; then
         cleanup_interrupted_workspace || true
@@ -56,6 +88,7 @@ die() {
 }
 
 handle_unexpected_error() {
+    rollback_traccar_upgrade || true
     local line="$1" status="$2" failed_stage="$JOURNAL_STAGE"
     if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? || "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ]]; then
         cleanup_interrupted_workspace || true
@@ -137,6 +170,7 @@ cleanup_interrupted_workspace() {
 }
 
 handle_interruption() {
+    rollback_traccar_upgrade || true
     local signal_name="$1" exit_status="$2" failed_stage="$JOURNAL_STAGE"
     trap - INT TERM
     terminate_tracked_child
@@ -3122,25 +3156,27 @@ PY
             local stamp
             stamp="$(date -u '+%Y%m%dT%H%M%SZ')"; install -d -o root -g root -m 0700 /var/backups/sana-installer
             backup_archive="/var/backups/sana-installer/traccar-${TRACCAR_INSTALLED_VERSION:-existing}-$stamp.tar.gz"
-            run_tracked_command tar -C /opt -czf "$backup_archive" traccar; chmod 0600 "$backup_archive"
-            config_backup="$workspace/traccar.xml"; cp -a "$TRACCAR_ROOT/conf/traccar.xml" "$config_backup"; chmod 0600 "$config_backup"
+            run_tracked_command tar -C /opt -czf "$backup_archive" traccar
+            chmod 0600 "$backup_archive"
+            TRACCAR_ROLLBACK_UNIT_PATH="$(systemctl show -p FragmentPath --value traccar.service 2>/dev/null || true)"
+            [[ "$TRACCAR_ROLLBACK_UNIT_PATH" == /etc/systemd/system/* || "$TRACCAR_ROLLBACK_UNIT_PATH" == /lib/systemd/system/* || "$TRACCAR_ROLLBACK_UNIT_PATH" == /usr/lib/systemd/system/* ]] ||
+                die "Could not safely identify the existing Traccar systemd unit for rollback."
+            TRACCAR_ROLLBACK_UNIT_BACKUP="/var/backups/sana-installer/traccar-unit-$stamp"
+            cp -a -- "$TRACCAR_ROLLBACK_UNIT_PATH" "$TRACCAR_ROLLBACK_UNIT_BACKUP"
+            chmod 0600 "$TRACCAR_ROLLBACK_UNIT_BACKUP"
+            TRACCAR_ROLLBACK_ARCHIVE="$backup_archive"
+            TRACCAR_ROLLBACK_ACTIVE=true
             run_tracked_command systemctl stop traccar.service
         fi
         if ! run_tracked_command "$workspace/traccar.run"; then
-            if [[ -n "$backup_archive" ]]; then
-                rm -rf --one-file-system "$TRACCAR_ROOT"; run_tracked_command tar -C /opt -xzf "$backup_archive"
-                run_tracked_command systemctl daemon-reload; run_tracked_command systemctl start traccar.service || warn "Previous Traccar service did not restart."
-            fi
+            rollback_traccar_upgrade || true
             die "Official Traccar installer failed."
         fi
         [[ -z "$config_backup" ]] || cp -a "$config_backup" "$TRACCAR_ROOT/conf/traccar.xml"
         local actual_version
         actual_version="$(unzip -p "$TRACCAR_ROOT/tracker-server.jar" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r' | awk -F': ' '$1=="Implementation-Version"{print $2;exit}')"
         if [[ "$actual_version" != "$TRACCAR_VERSION" ]]; then
-            if [[ -n "$backup_archive" ]]; then
-                rm -rf --one-file-system "$TRACCAR_ROOT"; run_tracked_command tar -C /opt -xzf "$backup_archive"
-                run_tracked_command systemctl daemon-reload; run_tracked_command systemctl start traccar.service || warn "Previous Traccar service did not restart."
-            fi
+            rollback_traccar_upgrade || true
             die "Installed Traccar version differs from the selected SANA manifest."
         fi
         rm -rf --one-file-system "$workspace"; ACTIVE_WORK_DIR=""
