@@ -3164,9 +3164,12 @@ PY
             backup_archive="/var/backups/sana-installer/traccar-${TRACCAR_INSTALLED_VERSION:-existing}-$stamp.tar.gz"
             run_tracked_command tar -C /opt -czf "$backup_archive" traccar
             chmod 0600 "$backup_archive"
-            tar -tzf "$backup_archive" | grep -Fxq 'traccar/tracker-server.jar' ||
+            local backup_listing="$workspace/traccar-backup-list"
+            tar -tzf "$backup_archive" > "$backup_listing" ||
+                die "Traccar backup archive could not be read back."
+            grep -Fxq 'traccar/tracker-server.jar' "$backup_listing" ||
                 die "Traccar backup archive failed content verification."
-            tar -tzf "$backup_archive" | grep -Fxq 'traccar/conf/traccar.xml' ||
+            grep -Fxq 'traccar/conf/traccar.xml' "$backup_listing" ||
                 die "Traccar backup archive does not contain its existing configuration."
             TRACCAR_ROLLBACK_UNIT_PATH="$(systemctl show -p FragmentPath --value traccar.service 2>/dev/null || true)"
             [[ "$TRACCAR_ROLLBACK_UNIT_PATH" == /etc/systemd/system/* || "$TRACCAR_ROLLBACK_UNIT_PATH" == /lib/systemd/system/* || "$TRACCAR_ROLLBACK_UNIT_PATH" == /usr/lib/systemd/system/* ]] ||
@@ -3210,7 +3213,12 @@ PY
     [[ "$api_code" == 200 ]] || die "Traccar local API did not become ready."
     configure_traccar_admin
     local listener_report
-    listener_report="$(ss -H -lntp "sport = :$TRACCAR_PORT" 2>/dev/null || true)"
+    if command_exists ss; then
+        listener_report="$(ss -H -lntp "sport = :$TRACCAR_PORT" 2>/dev/null || true)"
+    else
+        listener_report=""
+        warn "The ss command is unavailable; the actual Traccar API bind address could not be audited."
+    fi
     if [[ -n "$listener_report" ]] && grep -Eq '0\.0\.0\.0:|\[::\]:' <<< "$listener_report"; then
         warn "Traccar API listener on port $TRACCAR_PORT is bound to a wildcard address. Existing Traccar bind configuration was preserved; restrict access using the host's existing network/firewall policy."
     elif [[ -n "$listener_report" ]] && ! grep -Eq '127\.0\.0\.1:|\[::1\]:' <<< "$listener_report"; then
