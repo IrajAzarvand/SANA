@@ -74,7 +74,7 @@ jobs:
           grep -Fq 'FAILED (exit %s)' scripts/sana_installer.sh
           grep -Fq "run_tracked_command()" scripts/sana_installer.sh
           grep -Fq 'coproc SANA_CHILD {' scripts/sana_installer.sh
-          grep -Fq 'exec setsid -- "$@" </dev/null' scripts/sana_installer.sh
+          grep -Fq 'exec setsid -- "${child_args[@]}" </dev/null' scripts/sana_installer.sh
           grep -Fq '${SANA_CHILD_PID:-}' scripts/sana_installer.sh
           grep -Fq "terminate_tracked_child" scripts/sana_installer.sh
           grep -Fq "cleanup_interrupted_workspace" scripts/sana_installer.sh
