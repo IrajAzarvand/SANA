@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.19"
+readonly SCRIPT_VERSION="0.20.20"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -1144,7 +1144,8 @@ record_stage_failure() {
 
 initialize_installation_metadata() {
     # This is called only after an administrator accepts installation/adoption.
-    run_metadata_manager initialize
+    local mode="${1:-install}" config_json="${2:-{}}"
+    run_metadata_manager initialize "$mode" "$config_json"
 }
 
 load_installer_configuration() {
@@ -1165,6 +1166,9 @@ load_installer_configuration() {
                 ;;
             SANA_DB_USER)
                 SANA_DB_USER="$value"
+                ;;
+            SANA_DOMAIN)
+                SANA_DOMAIN="$value"
                 ;;
             POSTGRES_PORT|BACKEND_PORT|TRACCAR_PORT|SSH_PORT|NGINX_HTTP_PORT|NGINX_HTTPS_PORT)
                 printf -v "$key" '%s' "$value"
@@ -1222,6 +1226,18 @@ require_typed_confirmation() {
 
     [[ "$response" == "$expected" ]] ||
         die "Confirmation did not match; no metadata was changed."
+}
+
+prompt_installation_settings() {
+    local domain
+    printf '\nSANA public domain (leave empty to use the server IP address): ' > /dev/tty
+    IFS= read -r domain < /dev/tty || die "Could not read installation settings."
+    SANA_INIT_CONFIG_JSON="$(python3 - "$domain" <<'PY'
+import json
+import sys
+print(json.dumps({"SANA_DOMAIN": sys.argv[1]}, ensure_ascii=False))
+PY
+)"
 }
 
 prompt_adoption_settings() {
@@ -1286,11 +1302,12 @@ initialize_installation() {
         if detect_sana_installation_footprint; then
             die "An existing SANA/Traccar footprint was detected. Use --adopt-installation after verifying its settings."
         fi
+        prompt_installation_settings
         run_read_only_check
         section "ACCEPT NEW SANA INSTALLATION"
-        log "No existing SANA/Traccar installation footprint was detected."
+        log "The SANA domain was collected; leaving it empty selects the server IP fallback for the later web/network stage."
         require_typed_confirmation "INITIALIZE SANA"
-        initialize_installation_metadata install
+        initialize_installation_metadata install "$SANA_INIT_CONFIG_JSON"
     else
         if ! detect_sana_installation_footprint; then
             die "No existing SANA/Traccar installation footprint was detected. Use --initialize-installation for a new installation."
