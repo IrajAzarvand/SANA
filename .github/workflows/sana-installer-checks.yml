@@ -1388,7 +1388,7 @@ jobs:
           end = source.index("\nprepare_traccar() {", start)
           function = source[start:end]
           match = re.search(
-              r'result="\\$\\(python3 - "\\$TRACCAR_PORT" "\\$workspace/credentials\\.json" <<\\x27PY\\x27\\n(.*?)\\nPY\\n\\)"',
+              r'result="\$\(python3 - "\$TRACCAR_PORT" "\$workspace/credentials\.json" <<\x27PY\x27\n(.*?)\nPY\n\)"',
               function,
               re.S,
           )
