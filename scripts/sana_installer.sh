@@ -1013,7 +1013,7 @@ def main():
         email, password = payload.get("email"), payload.get("password")
         if (not isinstance(email, str) or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email)
                 or len(email) > 254 or not isinstance(password, str) or not password
-                or len(password) > 1024 or any(ch in password for ch in ("\\x00", "\\n", "\\r"))):
+                or len(password) > 1024 or any(ch in password for ch in ("\x00", "\n", "\r"))):
             fail("Traccar credentials are invalid")
         backup_files(FILES)
         secrets["TRACCAR_API_USERNAME"] = email.strip().lower()
@@ -3087,6 +3087,7 @@ PY
         printf '%s  %s\n' "$TRACCAR_SHA256" "$archive" | sha256sum --check --status || die "Traccar archive SHA256 mismatch."
         run_tracked_command unzip -tq "$archive"; run_tracked_command unzip -q "$archive" -d "$workspace"
         [[ -f "$workspace/traccar.run" && ! -L "$workspace/traccar.run" ]] || die "Official Traccar archive lacks traccar.run."
+        chmod 0700 "$workspace/traccar.run"
         if [[ -d "$TRACCAR_ROOT" ]]; then
             local stamp
             stamp="$(date -u '+%Y%m%dT%H%M%SZ')"; install -d -o root -g root -m 0700 /var/backups/sana-installer
