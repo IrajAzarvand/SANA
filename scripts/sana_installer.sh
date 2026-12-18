@@ -3191,7 +3191,15 @@ PY
     done
     [[ "$api_code" == 200 ]] || die "Traccar local API did not become ready."
     configure_traccar_admin
+    local listener_report
+    listener_report="$(ss -H -lntp "sport = :$TRACCAR_PORT" 2>/dev/null || true)"
+    if [[ -n "$listener_report" ]] && grep -Eq '0\.0\.0\.0:|\[::\]:' <<< "$listener_report"; then
+        warn "Traccar API listener on port $TRACCAR_PORT is bound to a wildcard address. Existing Traccar bind configuration was preserved; restrict access using the host's existing network/firewall policy."
+    elif [[ -n "$listener_report" ]] && ! grep -Eq '127\.0\.0\.1:|\[::1\]:' <<< "$listener_report"; then
+        warn "Could not confirm that the Traccar API listener is loopback-only. Existing Traccar configuration was preserved."
+    fi
     complete_stage "traccar"
+    TRACCAR_ROLLBACK_ACTIVE=false
     log "Traccar $TRACCAR_VERSION is running; its administrator credentials were verified through the API."
     log "Traccar database, data files, and device protocol ports remain under Traccar control."
 }
