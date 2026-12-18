@@ -21,8 +21,10 @@ B3, ...) and must never be presented as replacements for these official stages.
    without unintended upgrades or removals.
 3. Service account and filesystem layout: SANA paths, service users/groups,
    ownership, and permissions.
-4. Application runtimes: isolated Python, Python dependencies, and controlled
-   Node.js runtime/tooling at the appropriate build/target boundary.
+4. Application runtimes: an isolated shared Python base runtime. Release-local
+   Python dependencies are prepared with each staged release in Stage 8.
+   Node.js is a frontend build-time dependency, not a required server runtime;
+   the preferred release artifact contains prebuilt frontend assets.
 5. Database: PostgreSQL/PostGIS, database role, database, and access; never
    reset or delete an existing database.
 6. Traccar: exact Manifest-approved version (currently 6.16.0), database
@@ -45,10 +47,12 @@ Stage 1; B2 contributes to official Stage 2; B3 contributes to official
 Stage 3; B4 is only part of official Stage 4. The automatic execution order is
 B1, B2, B3, then B4 so the service account and filesystem exist before the
 isolated application runtime is published. The persistent State retains stable
-internal stage identifiers and also records the corresponding official stage
-number (`current_stage_number` and `completed_stage_numbers`). Manifest/release
-preparation contributes to official Stage 8. These partial contributions do
-not mean the corresponding official stages are complete.
+internal stage identifiers and records the official stage currently receiving
+a contribution (`current_stage_number`). The `completed_stage_numbers` list
+contains only official stages whose full scope is complete. In particular,
+B4 is reported as a partial contribution to Stage 4 and must not add 4 to the
+completed list. Manifest/release preparation contributes to official Stage 8.
+A partial contribution never marks its containing official stage complete.
 
 ## Automatic entry point and completed phases
 
@@ -96,7 +100,11 @@ A second run is idempotent and installs nothing when the prerequisites are
 already present. No third-party APT source is added.
 
 PostgreSQL/PostGIS, Node.js/npm, Java, Traccar, Nginx, and SANA itself are
-explicitly excluded and remain for later dedicated stages. Stage 2 does not
+explicitly excluded from Stage 2. Node.js is build-time tooling; the target
+server does not install it when the release artifact already contains the
+prebuilt frontend. If a future release contract requires an on-host frontend
+build, its pinned Node.js tooling must be handled explicitly during Stage 8.
+Stage 2 does not
 create SANA configuration, secrets, or authoritative installation state, and
 does not change application releases, service activation, firewall rules, or
 databases.
@@ -154,11 +162,12 @@ B3 records internal stage identifier `service-filesystem` and official Stage
 number 3 in the persistent State journal. It does not install packages or
 change application, Traccar, database, service, network, or firewall state.
 
-## Bootstrap phase B4 — isolated Python runtime (official Stage 4 contribution)
+## Bootstrap phase B4 — isolated Python base runtime (partial Stage 4 contribution)
 
-The no-argument installer continues automatically after official Stage 2 and
-installs the exact Python patch version pinned by the selected stable Release
-manifest. This is bootstrap phase B4 and contributes to official Stage 4.
+The no-argument installer continues automatically after B3 (official Stage 3)
+and installs the exact Python patch version pinned by the selected stable
+Release manifest. This is bootstrap phase B4 and contributes to official
+Stage 4, but does not complete the full scope of Stage 4.
 It downloads the official Python.org source archive, verifies its SHA-256,
 builds it under a temporary staging directory, verifies the interpreter,
 standard-library modules, and pip, then atomically publishes it under
@@ -179,8 +188,10 @@ retain diagnostic workspace when needed; successfully published runtimes are
 not silently replaced.
 
 The runtime is a shared base interpreter, not a shared application
-environment. After a verified SANA Release archive is extracted and its
-backend lockfile is staged, the installer creates
+environment. The release-specific virtual environment and locked Python
+dependencies belong to the SANA release preparation work in official Stage 8;
+they are not part of B4. After a verified SANA Release archive is extracted
+and its backend lockfile is staged, the installer creates
 `releases/<version>/backend/.venv` using that runtime, installs the exact
 backend lockfile dependencies, runs `pip check`, and only then publishes the
 venv into that release. Every SANA release has a separate venv. A valid
@@ -188,6 +199,14 @@ existing release venv is reconciled against its own lockfile; an incomplete,
 symlinked, or Python-version-mismatched venv is not overwritten. The release
 venv helper is exercised independently in CI with two separate release
 fixtures until the full artifact-staging phase is implemented.
+
+Node.js/npm is used to install locked frontend dependencies and build the
+React/Vite panel. It is not a long-running SANA server runtime. The preferred
+deployment contract is to build the panel in the release/CI environment and
+ship the resulting static assets, so the target server does not need Node.js.
+Stage 8 must validate the presence and integrity of those built assets; if
+on-host building is ever selected instead, the pinned Node.js toolchain must
+be installed and removed/retained under an explicit Stage 8 plan.
 
 The explicit `SANA_INSTALLER_MANIFEST_URL` override is reserved for
 controlled development and CI tests; normal production runs resolve the
@@ -597,10 +616,17 @@ the installer performs a bounded health/consistency check before continuing.
 A mismatch is reported and handled safely; the installer must not silently
 overwrite unknown data.
 
-The currently implemented automatic bootstrap journals all three implemented
-stages: host diagnostics/Manifest audit, system prerequisites, and the isolated
-Python runtime. Each stage records its start and successful completion; handled
-failures, unexpected command errors, and INT/TERM interruptions record the
+The currently implemented automatic bootstrap journals four internal
+phases: host diagnostics/Manifest audit, system prerequisites, service account
+and filesystem, and the isolated Python base runtime. Each phase records its
+start and successful completion. The first three phases complete official
+Stages 1, 2, and 3. The Python runtime phase is only a partial contribution to
+official Stage 4: `current_stage_number` reports 4 (partial contribution),
+while `completed_stage_numbers` must omit 4 until the full official Stage 4
+scope is implemented and completed. Historical State records that previously
+added 4 for `python-runtime` are normalized on the next journaled stage write
+and are reported accurately by `--status`. Handled failures, unexpected
+command errors, and INT/TERM interruptions record the
 failed stage and a generic error code without recording secret values. The
 `--status` command reports the current stage, stage status, last successful
 operation, completed stages, and last error code.
@@ -629,8 +655,9 @@ Python runtime is reused only after version, executable, standard-library, and
 pip verification. A stage is not skipped merely because State says it was
 completed; the current stage handlers perform their own checks. If a stage
 fails, the next run starts with host diagnostics and then safely re-runs the
-implemented bootstrap stages. This is a bounded recovery strategy for official stages
-1, 2, and 4, not yet a claim of full recovery for PostgreSQL, Node.js, Java, Traccar,
+implemented bootstrap stages. This is a bounded recovery strategy for official Stages
+1, 2, and 3 plus the partial Stage 4 Python-runtime contribution; it is not a
+claim of full Stage 4 recovery or full recovery for PostgreSQL, Node.js, Java, Traccar,
 Nginx, application activation, database migrations, or upgrade rollback.
 
 ## Logging and secrets
