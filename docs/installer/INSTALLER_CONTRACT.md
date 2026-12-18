@@ -785,7 +785,7 @@ The credentials are stored only in the encrypted installer secrets file under
 both the backend keys `TRACCAR_API_USERNAME` / `TRACCAR_API_PASSWORD` and the
 GPS worker keys `SANA_GPS_TRACCAR_API_USERNAME` /
 `SANA_GPS_TRACCAR_API_PASSWORD`. The stage verifies HTTP Basic authentication
-against both `/api/users` and `/api/devices`, matching the API access method
+against `/api/users`, `/api/devices`, and `/api/positions`, matching the API access method
 used by SANA. The later application/service stage must inject these encrypted
 values into the backend and GPS worker service credentials; they are never
 written to ordinary logs or plaintext persistent configuration.
