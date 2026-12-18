@@ -184,7 +184,7 @@ jobs:
           source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
           expected = r"grep -Eq '^Inst [^ ]+ \['"
           invalid = r"grep -Eq '^Inst [^ ]+ \\['"
-          if source.count(expected) != 7:
+          if source.count(expected) != 9:
               raise SystemExit("Expected seven valid APT upgrade-detection patterns")
           if invalid in source:
               raise SystemExit("Invalid over-escaped APT upgrade-detection pattern remains")
