@@ -3368,8 +3368,6 @@ PY
         local verified_archive="$workspace/$TRACCAR_ASSET"
         mv -- "$archive" "$verified_archive" || die "Could not move the verified Traccar archive into the private installation workspace."
         archive="$verified_archive"
-        download_traccar_archive "$TRACCAR_ASSET_URL" "$archive" || die "Traccar archive download failed after safe retry handling."
-        printf '%s  %s\n' "$TRACCAR_SHA256" "$archive" | sha256sum --check --status || die "Traccar archive SHA256 mismatch."
         run_tracked_command unzip -tq "$archive"; run_tracked_command unzip -q "$archive" -d "$workspace"
         [[ -f "$workspace/traccar.run" && ! -L "$workspace/traccar.run" ]] || die "Official Traccar archive lacks traccar.run."
         chmod 0700 "$workspace/traccar.run"
