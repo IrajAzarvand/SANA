@@ -726,8 +726,10 @@ volatile `/run` storage. No plaintext credential is written to persistent
 storage, logs, command arguments, shell history, or status output.
 
 The role is created with `LOGIN SUPERUSER`; `sana_db` is created with
-`sana_user` as its owner. The installer verifies the role's login/superuser
-attributes and database ownership before marking the official stage complete.
+`sana_user` as its owner. This SUPERUSER grant is intentionally temporary for
+initial project bring-up; revisit least-privilege separation after SANA is
+operational. The installer verifies the role's login/superuser attributes and
+database ownership before marking the official stage complete.
 If database creation fails after the role was created, it attempts to remove
 only that newly created role, and only when the target database is still absent;
 a failed rollback is reported for manual inspection. The encrypted password
