@@ -45,12 +45,13 @@ TRACCAR_ROLLBACK_UNIT_BACKUP=""
 
 rollback_traccar_installation() {
     [[ "$TRACCAR_ROLLBACK_ACTIVE" == true || "$TRACCAR_EXISTING_INSTALL_ACTIVE" == true || "$TRACCAR_FRESH_INSTALL_ACTIVE" == true ]] || return 0
+    local was_existing_install="$TRACCAR_EXISTING_INSTALL_ACTIVE"
     TRACCAR_ROLLBACK_ACTIVE=false
     TRACCAR_EXISTING_INSTALL_ACTIVE=false
     TRACCAR_FRESH_INSTALL_ACTIVE=false
     warn "Traccar installation did not pass all health checks; rolling back the changed installation."
     systemctl stop traccar.service >/dev/null 2>&1 || true
-    if [[ "$TRACCAR_EXISTING_INSTALL_ACTIVE" != true ]]; then
+    if [[ "$was_existing_install" != true ]]; then
         systemctl disable traccar.service >/dev/null 2>&1 || true
         rm -rf --one-file-system "$TRACCAR_ROOT" || warn "Could not remove the failed fresh Traccar installation."
         local candidate_unit
