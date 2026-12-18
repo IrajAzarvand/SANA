@@ -1558,10 +1558,10 @@ jobs:
               return source[start:end]
 
           assert 'readonly SCRIPT_VERSION="0.20.24"' in source
-          assert "rollback_traccar_upgrade() {" in source
+          assert "rollback_traccar_installation() {" in source
           for handler in ("die", "handle_unexpected_error", "handle_interruption"):
               section = body(handler, {"die":"handle_unexpected_error","handle_unexpected_error":"terminate_tracked_child","handle_interruption":None}[handler])
-              assert "rollback_traccar_upgrade" in section, f"{handler} must trigger Traccar rollback"
+              assert "rollback_traccar_installation" in section, f"{handler} must trigger Traccar rollback"
           assert "TRACCAR_ROLLBACK_UNIT_BACKUP" in source
           assert "TRACCAR_ROLLBACK_UNIT_TARGET" in source
           assert "TRACCAR_ROLLBACK_UNIT_LINK" in source
@@ -1569,6 +1569,8 @@ jobs:
           assert 'tar -tzf "$backup_archive" > "$backup_listing"' in source
           assert "cmp -s -- \"$TRACCAR_ROLLBACK_UNIT_TARGET\" \"$TRACCAR_ROLLBACK_UNIT_BACKUP\"" in source
           assert "TRACCAR_ROLLBACK_ACTIVE=false" in source
+          assert "TRACCAR_FRESH_INSTALL_ACTIVE=true" in source
+          assert "Failed fresh Traccar installation was removed" in source
           assert "detected_traccar_port" in source
           assert 'Configured TRACCAR_PORT (' in source
           assert "web.port" in source
