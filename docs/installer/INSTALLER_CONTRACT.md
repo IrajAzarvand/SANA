@@ -763,16 +763,22 @@ any existing Traccar installation/version. The mutating `--prepare-traccar`
 command installs only the missing Manifest-selected Java runtime package using
 APT no-upgrade/no-remove safeguards, downloads the exact Traccar archive,
 verifies SHA-256, checks the ZIP, and runs the official `traccar.run` installer.
-An existing Traccar configuration is preserved during an upgrade and the
-previous `/opt/traccar` tree and active systemd unit are backed up before
-replacement. The previous installation is restored if installation, service
-activation, API readiness, or administrator registration/authentication fails.
-A failed fresh installation is removed, including its newly created service
-unit. The Traccar service is stopped before an upgrade snapshot is created so
-the snapshot is internally consistent. The verified snapshot is retained under `/var/backups/sana-installer`.
-Traccar's database engine and configured storage path remain Traccar-managed;
-the snapshot covers the installed `/opt/traccar` tree, while data stored
-outside that tree is not copied, rewritten, or restored by SANA.
+An existing Traccar installation is inspected before any mutation. If its
+installed version differs from the selected manifest version, both planning
+and preparation stop safely: version upgrades and downgrades are disabled
+until SANA can back up and restore Traccar's database and all external data
+as one verified recovery unit. This is important because Traccar may migrate
+its database schema when a newer server starts; restoring only `/opt/traccar`
+would not guarantee a recoverable installation. Same-version reuse remains
+supported. A failed fresh installation is removed, including its newly
+created service unit.
+
+The rollback implementation retains the prior systemd enabled and active
+states for an existing-install transaction and restores those states after
+restoring the files and unit. It must not enable a service that was previously
+disabled, or start one that was previously inactive. This rollback path is
+kept as defensive recovery logic, but it is not permission to perform a
+version-changing upgrade while database/external-data recovery is unsupported.
 
 For an existing installation, the API port is read from its existing
 `traccar.xml` (`web.port`) and must agree with any configured
