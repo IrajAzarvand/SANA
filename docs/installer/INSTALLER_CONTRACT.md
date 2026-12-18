@@ -66,7 +66,8 @@ must never invent a percentage for operations that do not expose measurable
 progress; those operations show activity and their current operation label
 instead. Without an interactive terminal, the same start/completion/failure
 events remain in the run log and normal command output remains available.
-Stage start and completion are also reported explicitly. Progress rendering
+Stage start and completion are also reported explicitly with the canonical
+official stage number and name (for example, Stage 6/12 — Traccar). Progress rendering
 must not weaken child-process supervision, interruption cleanup, or log
 permissions.
 
