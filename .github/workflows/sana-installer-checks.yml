@@ -1244,19 +1244,8 @@ jobs:
 
               bin_dir = root / "bin"
               bin_dir.mkdir(mode=0o755)
-              runuser = bin_dir / "runuser"
-              runuser.write_text(
-                  "#!/usr/bin/env bash\n"
-                  "set -euo pipefail\n"
-                  '[[ "$1" == "-u" && "$2" == "postgres" && "$3" == "--" ]] || exit 84\n'
-                  "shift 3\n"
-                  '[[ "$1" == "psql" ]] || exit 85\n'
-                  "shift\n"
-                  'exec setpriv --reuid=65534 --regid=65534 --clear-groups "$SANA_FAKE_PSQL" "$@"\n',
-                  encoding="utf-8",
-              )
-              runuser.chmod(0o755)
-              psql = bin_dir / "psql"
+              runuser_marker = root / "runuser-called"
+          psql = bin_dir / "psql"
               psql.write_text(
                   "#!/usr/bin/env bash\n"
                   "set -euo pipefail\n"
@@ -1277,11 +1266,25 @@ jobs:
                   + '\nrun_postgres_sql_file 5432 "$SANA_SQL_FILE"'
               )
               env = os.environ.copy()
+              script = (
+                  'runuser() {\\n'
+                  '  [[ "$1" == "-u" && "$2" == "postgres" && "$3" == "--" ]] || return 84\\n'
+                  '  shift 3\\n'
+                  '  [[ "$1" == "psql" ]] || return 85\\n'
+                  '  shift\\n'
+                  '  : > "$SANA_RUNUSER_MARKER"\\n'
+                  '  exec setpriv --reuid=65534 --regid=65534 --clear-groups "$SANA_FAKE_PSQL" "$@"\\n'
+                  '}\\n'
+                  'export -f runuser\\n'
+                  + script
+              )
+              env = os.environ.copy()
               env.update({
                   "PATH": str(bin_dir) + os.pathsep + env["PATH"],
                   "SANA_SQL_FILE": str(sql_file),
                   "SANA_FAKE_PSQL": str(psql),
-                  "SANA_EXPECTED_SQL": sql.rstrip("\n"),
+                  "SANA_EXPECTED_SQL": sql.rstrip("\\n"),
+                  "SANA_RUNUSER_MARKER": str(runuser_marker),
               })
               result = subprocess.run(
                   ["bash", "-c", script],
@@ -1295,6 +1298,8 @@ jobs:
                       + result.stderr
                       + result.stdout
                   )
+              if not runuser_marker.is_file():
+                  raise SystemExit("The exported runuser test double was not invoked.")
           print("PASS root opens mode-0600 SQL and streams it to postgres over stdin.")
           PY
 
