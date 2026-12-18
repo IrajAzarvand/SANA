@@ -2974,6 +2974,7 @@ PY
         fi
         die "SANA database creation failed."
     fi
+    chmod 0600 "$workspace/database-create.log"
     verification="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT r.rolcanlogin::text || '|' || r.rolsuper::text || '|' || (d.datdba = r.oid)::text FROM pg_roles r CROSS JOIN pg_database d WHERE r.rolname = '$SANA_DB_USER' AND d.datname = '$SANA_DB_NAME';")" ||
         die "Could not verify the newly created SANA role and database."
     [[ "$verification" == "true|true|true" ]] ||
