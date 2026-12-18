@@ -3178,11 +3178,12 @@ PY
         chmod 0700 "$workspace/traccar.run"
         if [[ -d "$TRACCAR_ROOT" ]]; then
             local stamp
-            stamp="$(date -u '+%Y%m%dT%H%M%SZ')"; install -d -o root -g root -m 0700 /var/backups/sana-installer
+            stamp="$(date -u '+%Y%m%dT%H%M%SZ')"
+            install -d -o root -g root -m 0700 /var/backups/sana-installer
+            backup_archive="$(mktemp "/var/backups/sana-installer/traccar-${TRACCAR_INSTALLED_VERSION:-existing}-$stamp-XXXXXXXX")"
             TRACCAR_ROLLBACK_ACTIVE=true
             TRACCAR_EXISTING_INSTALL_ACTIVE=true
             run_tracked_command systemctl stop traccar.service
-            backup_archive="/var/backups/sana-installer/traccar-${TRACCAR_INSTALLED_VERSION:-existing}-$stamp.tar.gz"
             run_tracked_command tar -C /opt -czf "$backup_archive" traccar
             chmod 0600 "$backup_archive"
             local backup_listing="$workspace/traccar-backup-list"
@@ -3210,7 +3211,7 @@ PY
                 die "The existing Traccar systemd unit resolves outside approved rollback paths."
             [[ -f "$TRACCAR_ROLLBACK_UNIT_TARGET" && ! -L "$TRACCAR_ROLLBACK_UNIT_TARGET" ]] ||
                 die "The existing Traccar systemd unit target is not a regular file."
-            TRACCAR_ROLLBACK_UNIT_BACKUP="/var/backups/sana-installer/traccar-unit-$stamp"
+            TRACCAR_ROLLBACK_UNIT_BACKUP="$backup_archive.unit"
             cp -a -- "$TRACCAR_ROLLBACK_UNIT_TARGET" "$TRACCAR_ROLLBACK_UNIT_BACKUP"
             cmp -s -- "$TRACCAR_ROLLBACK_UNIT_TARGET" "$TRACCAR_ROLLBACK_UNIT_BACKUP" ||
                 die "Traccar systemd unit backup failed verification."
