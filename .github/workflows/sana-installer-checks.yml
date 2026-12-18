@@ -197,8 +197,8 @@ jobs:
           source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
 
           def extract_function(name):
-              match = re.search(
-                  rf"(?ms)^{re.escape(name)}\(\) \{\n.*?^\}"
+              pattern = r"(?ms)^" + re.escape(name) + r"\(\) \{\n.*?^\}"
+              match = re.search(pattern, source)
                   source,
               )
               if not match:
