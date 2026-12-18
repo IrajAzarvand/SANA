@@ -954,7 +954,7 @@ def main():
     config_schema_report = config_before.get("CONFIG_SCHEMA_VERSION", "legacy")
     if action == "load":
         for key in (
-            "SANA_INSTALL_ROOT", "SANA_DB_NAME", "SANA_DB_USER",
+            "SANA_INSTALL_ROOT", "SANA_DOMAIN", "SANA_DB_NAME", "SANA_DB_USER",
             "POSTGRES_PORT", "BACKEND_PORT", "TRACCAR_PORT",
             "SSH_PORT", "NGINX_HTTP_PORT", "NGINX_HTTPS_PORT",
         ):
@@ -1144,7 +1144,7 @@ record_stage_failure() {
 
 initialize_installation_metadata() {
     # This is called only after an administrator accepts installation/adoption.
-    local mode="${1:-install}" config_json="${2:-{}}"
+    local mode="${1:-install}" config_json="${2-}"
     run_metadata_manager initialize "$mode" "$config_json"
 }
 
