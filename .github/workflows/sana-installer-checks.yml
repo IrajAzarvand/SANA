@@ -34,7 +34,7 @@ jobs:
       - name: Validate command-line smoke checks
         # The metadata manager is embedded in the installer and must never source local files.
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.18"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.19"
           bash scripts/sana_installer.sh --help >/dev/null
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
@@ -42,7 +42,7 @@ jobs:
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
       - name: Validate versioned metadata manager contract
         run: |
-          grep -Fq 'readonly SCRIPT_VERSION="0.20.18"' scripts/sana_installer.sh
+          grep -Fq 'readonly SCRIPT_VERSION="0.20.19"' scripts/sana_installer.sh
           grep -Fq 'CONFIG_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'SECRETS_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'STATE_SCHEMA = 2' scripts/sana_installer.sh
@@ -183,6 +183,95 @@ jobs:
           if invalid in source:
               raise SystemExit("Invalid over-escaped APT upgrade-detection pattern remains")
           print("All APT upgrade-detection patterns are valid.")
+          PY
+      - name: Test database package-index and PostGIS version guards
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import tempfile
+          import time
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+
+          def extract_function(name):
+              match = re.search(
+                  rf"(?ms)^{re.escape(name)}\\(\\) \\{{\\n.*?^\\}}",
+                  source,
+              )
+              if not match:
+                  raise SystemExit(f"Could not extract {name} from installer")
+              return match.group(0)
+
+          prefix = r'''
+          die() { printf '%s\\n' "$*" >&2; exit 42; }
+          command_exists() { command -v "$1" >/dev/null 2>&1; }
+          log() { :; }
+          '''
+
+          freshness = extract_function("require_package_index_fresh_readonly")
+
+          def check_freshness(label, directory, expected):
+              result = subprocess.run(
+                  ["bash", "-c", prefix + "\\n" + freshness + "\\nrequire_package_index_fresh_readonly \"$1\"", "test", str(directory)],
+                  text=True,
+                  capture_output=True,
+              )
+              if (result.returncode == 0) != expected:
+                  raise SystemExit(
+                      f"{label}: expected {'success' if expected else 'failure'}, "
+                      f"got {result.returncode}: {result.stderr}"
+                  )
+              print(f"PASS {label}")
+
+          with tempfile.TemporaryDirectory() as temp:
+              root = Path(temp)
+              fresh_dir = root / "fresh"
+              fresh_dir.mkdir()
+              fresh_index = fresh_dir / "Packages"
+              fresh_index.write_text("fresh")
+              os.utime(fresh_index, (time.time(), time.time()))
+              check_freshness("fresh APT indexes accepted without refresh", fresh_dir, True)
+
+              stale_dir = root / "stale"
+              stale_dir.mkdir()
+              stale_index = stale_dir / "Packages"
+              stale_index.write_text("stale")
+              old = time.time() - 86401
+              os.utime(stale_index, (old, old))
+              check_freshness("stale APT indexes rejected", stale_dir, False)
+
+              missing_dir = root / "missing"
+              missing_dir.mkdir()
+              check_freshness("missing APT indexes rejected", missing_dir, False)
+
+          version_guard = extract_function("validate_postgis_package_version")
+
+          def check_version(label, version, expected):
+              script = prefix + "\\nDATABASE_POSTGIS_SERIES=3.4\\n" + version_guard + "\\nvalidate_postgis_package_version postgresql-16-postgis-3 \"" + version + "\" \"CI fixture\""
+              result = subprocess.run(["bash", "-c", script], text=True, capture_output=True)
+              if (result.returncode == 0) != expected:
+                  raise SystemExit(
+                      f"{label}: expected {'success' if expected else 'failure'}, "
+                      f"got {result.returncode}: {result.stderr}"
+                  )
+              print(f"PASS {label}")
+
+          check_version("PostGIS 3.4 package version accepted", "3.4.2+dfsg-1ubuntu3.1", True)
+          check_version("PostGIS 3.5 package version rejected", "3.5.0+dfsg-1", False)
+          check_version("malformed PostGIS package version rejected", "not-a-version", False)
+
+          database_plan = source.split("plan_database() {", 1)[1].split("\\nprepare_database() {", 1)[0]
+          assert "require_package_index_fresh_readonly" in database_plan
+          assert "ensure_package_index_fresh" not in database_plan
+          assert "run_package_index_refresh" not in database_plan
+          assert 'validate_postgis_package_version "$package" "$candidate" "APT candidate"' in database_plan
+          assert 'validate_postgis_package_version "$package" "$installed_version" "installed"' in database_plan
+          assert r"preserve-existing.\\n'" not in database_plan
+          assert r"preserve-existing.\\n'" not in database_plan
+          print("PASS database plan is read-only for APT freshness and validates manifest-pinned PostGIS series")
           PY
       - name: Validate release manifest schema v2
         run: |
