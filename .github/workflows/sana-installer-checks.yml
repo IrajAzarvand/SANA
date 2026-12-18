@@ -329,10 +329,15 @@ jobs:
                   env["TEST_POSTGIS_CANDIDATE"] = candidate
                   env["TEST_APT_LOG"] = str(apt_log)
                   result = subprocess.run(
-                      ["sudo", "bash", "-c", script],
+                      [
+                          "sudo", "env",
+                          f"TEST_MANIFEST={manifest}",
+                          f"TEST_POSTGIS_CANDIDATE={candidate}",
+                          f"TEST_APT_LOG={apt_log}",
+                          "bash", "-c", script,
+                      ],
                       text=True,
                       capture_output=True,
-                      env=env,
                   )
                   if expect_success:
                       if result.returncode != 0:
