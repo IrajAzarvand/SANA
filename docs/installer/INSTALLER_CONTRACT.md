@@ -663,11 +663,20 @@ Nginx, application activation, database migrations, or upgrade rollback.
 ## Official Stage 5 — PostgreSQL/PostGIS engine substage (partial)
 
 The explicit `--plan-database` command performs a read-only preflight using
-the selected Release Manifest. It checks the manifest's PostgreSQL major,
-PostGIS compatibility, installed PostgreSQL server packages and clusters,
-required APT candidates, package-manager locks, and an APT install simulation.
-It does not refresh stale package indexes; the administrator must explicitly
-run `--refresh-package-index` and retry when indexes are missing or stale.
+the selected Release Manifest. It checks the manifest's PostgreSQL major, PostGIS compatibility,
+installed PostgreSQL server packages and clusters, required APT candidates,
+package-manager locks, and an APT install simulation. Before consulting APT
+candidates, it checks the local package-index timestamps without modifying
+them. Missing indexes or indexes at least 24 hours old block planning with an
+instruction to run `--refresh-package-index` and retry; planning never refreshes
+indexes automatically.
+
+For both installed PostGIS packages and candidates selected for missing
+packages, the package version's major/minor series must exactly match the
+Manifest's `components.postgis.version_series` (for example, `3.4`). A
+mismatch or unrecognized version fails closed. The installer verifies the
+installed package versions again after installation before marking this
+substage complete.
 
 `--prepare-database` repeats the preflight immediately before installation
 and installs only missing manifest-pinned PostgreSQL/PostGIS packages using
