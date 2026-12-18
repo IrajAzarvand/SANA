@@ -34,7 +34,7 @@ jobs:
       - name: Validate command-line smoke checks
         # The metadata manager is embedded in the installer and must never source local files.
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.21"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.22"
           bash scripts/sana_installer.sh --help >/dev/null
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
@@ -42,7 +42,7 @@ jobs:
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
       - name: Validate versioned metadata manager contract
         run: |
-          grep -Fq 'readonly SCRIPT_VERSION="0.20.21"' scripts/sana_installer.sh
+          grep -Fq 'readonly SCRIPT_VERSION="0.20.22"' scripts/sana_installer.sh
           grep -Fq 'CONFIG_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'SECRETS_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'STATE_SCHEMA = 2' scripts/sana_installer.sh
@@ -1208,6 +1208,93 @@ jobs:
           if [[ "$traccar_dir_preexisting" == "0" ]]; then
             sudo rmdir /opt/traccar
           fi
+      - name: Verify root-only SQL files are streamed to PostgreSQL over stdin
+        run: |
+          sudo python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          match = re.search(
+              r"(?ms)^run_postgres_sql_file\(\) \{\n.*?^\}",
+              source,
+          )
+          if not match:
+              raise SystemExit("Could not extract run_postgres_sql_file")
+          helper = match.group(0)
+          if 'cat -- "$1" | runuser -u postgres -- psql' not in helper:
+              raise SystemExit("SQL must be opened by root and streamed to psql on stdin")
+          if '--file=' in helper or '--command=' in helper:
+              raise SystemExit("SQL content must not be passed through psql argv")
+
+          with tempfile.TemporaryDirectory(prefix="sana-sql-stream-ci-", dir="/run") as temp:
+              root = Path(temp)
+              root.chmod(0o755)
+              private = root / "private"
+              private.mkdir(mode=0o700)
+              sql_file = private / "role.sql"
+              sql = "CREATE ROLE sana_user WITH LOGIN SUPERUSER PASSWORD $sana_ci$CI_SECRET_SENTINEL$sana_ci$;\n"
+              sql_file.write_text(sql, encoding="utf-8")
+              sql_file.chmod(0o600)
+              os.chown(private, 0, 0)
+              os.chown(sql_file, 0, 0)
+
+              bin_dir = root / "bin"
+              bin_dir.mkdir(mode=0o755)
+              runuser = bin_dir / "runuser"
+              runuser.write_text(
+                  "#!/usr/bin/env bash\n"
+                  "set -euo pipefail\n"
+                  '[[ "$1" == "-u" && "$2" == "postgres" && "$3" == "--" ]]\n'
+                  "shift 3\n"
+                  'exec setpriv --reuid=65534 --regid=65534 --clear-groups "$@"\n',
+                  encoding="utf-8",
+              )
+              runuser.chmod(0o755)
+              psql = bin_dir / "psql"
+              psql.write_text(
+                  "#!/usr/bin/env bash\n"
+                  "set -euo pipefail\n"
+                  '[[ ! -r "$SANA_SQL_FILE" ]] || { echo "postgres identity unexpectedly read the private SQL file" >&2; exit 81; }\n'
+                  '[[ " $* " == *" --no-password "* && " $* " == *" --no-psqlrc "* ]]\n'
+                  '[[ " $* " == *" --port=5432 "* && " $* " == *" --dbname=postgres "* ]]\n'
+                  '[[ " $* " != *" --file="* && " $* " != *" --command="* ]]\n'
+                  'received="$(cat)"\n'
+                  '[[ "$received" == "$SANA_EXPECTED_SQL" ]] || { echo "stdin SQL did not match root-only file" >&2; exit 82; }\n'
+                  '[[ "$*" != *"CI_SECRET_SENTINEL"* ]] || { echo "SQL leaked into psql arguments" >&2; exit 83; }\n',
+                  encoding="utf-8",
+              )
+              psql.chmod(0o755)
+
+              script = (
+                  'run_tracked_command() { "$@"; }\n'
+                  + helper
+                  + '\nrun_postgres_sql_file 5432 "$SANA_SQL_FILE"'
+              )
+              env = os.environ.copy()
+              env.update({
+                  "PATH": str(bin_dir) + os.pathsep + env["PATH"],
+                  "SANA_SQL_FILE": str(sql_file),
+                  "SANA_EXPECTED_SQL": sql.rstrip("\n"),
+              })
+              result = subprocess.run(
+                  ["bash", "-c", script],
+                  env=env,
+                  text=True,
+                  capture_output=True,
+              )
+              if result.returncode:
+                  raise SystemExit(
+                      "Root-only SQL streaming test failed: "
+                      + result.stderr
+                      + result.stdout
+                  )
+          print("PASS root opens mode-0600 SQL and streams it to postgres over stdin.")
+          PY
+
       - name: Exercise encrypted PostgreSQL password storage
         run: |
           sudo python3 - <<'PY'
@@ -1239,7 +1326,7 @@ jobs:
               argv = [
                   sys.executable, "-", action, str(config_root), str(config_file),
                   str(secrets_file), str(state_root), str(state_file),
-                  "0.20.21", "install", "{}", extra_arg,
+                  "0.20.22", "install", "{}", extra_arg,
               ]
               result = subprocess.run(argv, input=manager_code, text=True, capture_output=True, check=True)
               if password in result.stdout or password in result.stderr:
