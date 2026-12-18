@@ -177,7 +177,9 @@ jobs:
           set +e
           bash -c '
             set -Eeuo pipefail
+            SCRIPT_NAME="sana_installer.sh"
             ACTIVE_CHILD_PID=""
+            ACTIVE_PROGRESS_PID=""
             command_exists() { command -v "$1" >/dev/null 2>&1; }
           die() { printf '%s\n' "$*" >&2; exit 42; }
             eval "$1"
