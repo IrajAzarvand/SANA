@@ -2917,11 +2917,11 @@ prepare_database_provision() {
         die "Password is empty or confirmation does not match; no database changes were made."
     (( ${#password} <= 1024 )) || die "Password exceeds the 1024-character limit."
     workspace="$(mktemp -d /run/sana-db-provision-XXXXXXXX)"
+    ACTIVE_WORK_DIR="$workspace"
     chmod 0700 "$workspace"
     install -o root -g root -m 0600 /dev/null "$workspace/password"
     printf '%s' "$password" > "$workspace/password"
     unset password confirmation
-    ACTIVE_WORK_DIR="$workspace"
     python3 - "$workspace" "$SANA_DB_USER" "$SANA_DB_NAME" <<'PY'
 import os
 import secrets
