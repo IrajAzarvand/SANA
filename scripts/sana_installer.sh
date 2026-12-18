@@ -2954,9 +2954,14 @@ PY
     [[ "$role_exists" == "false" && "$database_exists" == "false" ]] ||
         die "Target role or database appeared during provisioning; stopped without modifying either resource."
     log "Creating the new SANA PostgreSQL role with LOGIN and SUPERUSER."
-    run_tracked_command runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --file="$workspace/role.sql"
+    if ! run_tracked_command runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --file="$workspace/role.sql" >"$workspace/role-create.log" 2>&1; then
+        chmod 0600 "$workspace/role-create.log"
+        die "PostgreSQL role creation failed; SQL output was kept out of installer logs."
+    fi
+    chmod 0600 "$workspace/role-create.log"
     log "Creating the SANA database with the new role as owner."
-    if ! run_tracked_command runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --file="$workspace/database.sql"; then
+    if ! run_tracked_command runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --file="$workspace/database.sql" >"$workspace/database-create.log" 2>&1; then
+        chmod 0600 "$workspace/database-create.log"
         existence="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;" 2>/dev/null || true)"
         IFS='|' read -r role_exists database_exists <<< "$existence"
         if [[ "$role_exists" == "true" && "$database_exists" == "false" ]]; then
