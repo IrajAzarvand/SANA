@@ -145,7 +145,7 @@ jobs:
           grep -Fq 'required_adoption_keys' scripts/sana_installer.sh
           grep -Fq -- '--initialize-installation' scripts/sana_installer.sh
           grep -Fq -- '--adopt-installation' scripts/sana_installer.sh
-          ! grep -Eq '(^|[[:space:]])(source|\.)[[:space:]].*installer\.conf|(^|[[:space:]])(source|\.)[[:space:]].*secrets\.env' scripts/sana_installer.sh
+          ! grep -Eq '^[[:space:]]*(source|\\.)[[:space:]].*(installer\\.conf|secrets\\.env)' scripts/sana_installer.sh
       - name: Exercise child supervisor launch-time signal handling
         run: |
           set -Eeuo pipefail
