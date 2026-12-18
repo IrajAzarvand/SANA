@@ -726,10 +726,19 @@ volatile `/run` storage. No plaintext credential is written to persistent
 storage, logs, command arguments, shell history, or status output.
 
 The role is created with `LOGIN SUPERUSER`; `sana_db` is created with
-`sana_user` as its owner. This SUPERUSER grant is intentionally temporary for
-initial project bring-up; revisit least-privilege separation after SANA is
-operational. The installer verifies the role's login/superuser attributes and
-database ownership before marking the official stage complete.
+`sana_user` as its owner. The SQL files remain root-owned mode 0600 inside the
+root-only transient workspace. Because the `postgres` operating-system user
+cannot traverse that workspace, the installer does not ask `psql` to open
+those file paths with `--file`. Instead, the root process opens each file and
+streams its contents through a pipe to `psql` running as `postgres`; SQL text
+and password material never appear in process arguments or environment
+variables. CI verifies that the receiving database identity cannot read the
+private file directly and that the SQL arrives intact on standard input.
+
+This SUPERUSER grant is intentionally temporary for initial project bring-up;
+revisit least-privilege separation after SANA is operational. The installer
+verifies the role's login/superuser attributes and database ownership before
+marking the official stage complete.
 If database creation fails after the role was created, it attempts to remove
 only that newly created role, and only when the target database is still absent;
 a failed rollback is reported for manual inspection. The encrypted password
