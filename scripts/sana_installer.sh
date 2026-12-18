@@ -3161,6 +3161,8 @@ PY
         if [[ -d "$TRACCAR_ROOT" ]]; then
             local stamp
             stamp="$(date -u '+%Y%m%dT%H%M%SZ')"; install -d -o root -g root -m 0700 /var/backups/sana-installer
+            TRACCAR_ROLLBACK_ACTIVE=true
+            run_tracked_command systemctl stop traccar.service
             backup_archive="/var/backups/sana-installer/traccar-${TRACCAR_INSTALLED_VERSION:-existing}-$stamp.tar.gz"
             run_tracked_command tar -C /opt -czf "$backup_archive" traccar
             chmod 0600 "$backup_archive"
@@ -3171,6 +3173,7 @@ PY
                 die "Traccar backup archive failed content verification."
             grep -Fxq 'traccar/conf/traccar.xml' "$backup_listing" ||
                 die "Traccar backup archive does not contain its existing configuration."
+            TRACCAR_ROLLBACK_ARCHIVE="$backup_archive"
             TRACCAR_ROLLBACK_UNIT_PATH="$(systemctl show -p FragmentPath --value traccar.service 2>/dev/null || true)"
             [[ "$TRACCAR_ROLLBACK_UNIT_PATH" == /etc/systemd/system/* || "$TRACCAR_ROLLBACK_UNIT_PATH" == /lib/systemd/system/* || "$TRACCAR_ROLLBACK_UNIT_PATH" == /usr/lib/systemd/system/* ]] ||
                 die "Could not safely identify the existing Traccar systemd unit for rollback."
@@ -3189,9 +3192,6 @@ PY
             cp -a -- "$TRACCAR_ROLLBACK_UNIT_TARGET" "$TRACCAR_ROLLBACK_UNIT_BACKUP"
             cmp -s -- "$TRACCAR_ROLLBACK_UNIT_TARGET" "$TRACCAR_ROLLBACK_UNIT_BACKUP" ||
                 die "Traccar systemd unit backup failed verification."
-            TRACCAR_ROLLBACK_ARCHIVE="$backup_archive"
-            TRACCAR_ROLLBACK_ACTIVE=true
-            run_tracked_command systemctl stop traccar.service
         fi
         if ! run_tracked_command "$workspace/traccar.run"; then
             rollback_traccar_upgrade || true
