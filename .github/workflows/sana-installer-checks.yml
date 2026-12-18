@@ -1554,7 +1554,7 @@ jobs:
 
           def body(name, next_name=None):
               start = source.index(name + "() {")
-              end = source.index("\\n" + next_name + "() {", start) if next_name else source.index("\\n}", start)
+              end = source.index("\n" + next_name + "() {", start) if next_name else source.index("\\n}", start)
               return source[start:end]
 
           assert 'readonly SCRIPT_VERSION="0.20.24"' in source
