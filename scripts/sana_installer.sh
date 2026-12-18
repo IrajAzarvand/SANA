@@ -3270,6 +3270,13 @@ PY
     rm -rf --one-file-system "$workspace"; ACTIVE_WORK_DIR=""
 }
 
+installer_has_controlling_terminal() {
+    local tty_fd=""
+    { exec {tty_fd}>/dev/tty; } 2>/dev/null || return 1
+    exec {tty_fd}>&-
+    return 0
+}
+
 download_traccar_archive() {
     local url="$1" destination="$2" attempt=1 status=0 resume=true delay=5
     local max_attempts="${TRACCAR_DOWNLOAD_MAX_ATTEMPTS:-5}"
@@ -3296,7 +3303,7 @@ download_traccar_archive() {
 
     while (( attempt <= max_attempts )); do
         log "Traccar archive download attempt $attempt/$max_attempts."
-        if [[ -w /dev/tty ]]; then
+        if installer_has_controlling_terminal; then
             if [[ "$resume" == true ]]; then
                 run_tracked_command curl "${curl_options[@]}" --progress-bar --continue-at - \
                     --output "$destination" --stderr /dev/tty "$url"
