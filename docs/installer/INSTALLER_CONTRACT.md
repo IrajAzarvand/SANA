@@ -902,3 +902,21 @@ compiler process group is gone, verifies the interrupted workspace was removed,
 and then retries the installer to completion. This remains bounded recovery
 for the currently implemented bootstrap stages, not full product installation
 or upgrade recovery.
+
+
+## Traccar archive download recovery
+
+The Stage 6 Traccar archive download uses a bounded retry policy for transient
+network failures. It resumes a partial archive with HTTP byte ranges when the
+release server supports them. If the server rejects range requests, the
+installer removes only the partial file in its private run workspace and
+restarts that download from byte zero. Connection timeouts and prolonged
+low-throughput transfers are bounded per attempt; retries use increasing
+delays and report the current attempt. Interactive terminals receive curl's
+native byte-progress display, while non-interactive runs retain the installer
+activity indicator and log messages.
+
+The installer must verify the complete archive against the SHA256 value in the
+release manifest before testing or extracting it. A failed, incomplete, or
+checksum-mismatched archive is never passed to the Traccar installer. Download
+retries do not relax TLS verification or the manifest checksum requirement.
