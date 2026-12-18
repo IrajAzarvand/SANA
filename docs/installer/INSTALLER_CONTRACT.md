@@ -258,7 +258,22 @@ installation. Administrators should not have to select these modes manually.
 
 The full automatic installation flow will ask only for information that
 cannot be discovered, such as the public domain, and secrets such as the
-initial `sana_user` password.
+initial `sana_user` password. During fresh-install acceptance, the installer
+asks for the optional public domain. An empty answer means the later web/network
+stage must resolve and use the server's reachable IP address as the SANA access
+host; it must not substitute a made-up or default domain. The installer must
+show the selected access URL before applying public web/SSL configuration.
+
+The initial PostgreSQL role `sana_user` is intentionally provisioned with
+`SUPERUSER` and full PostgreSQL privileges for the first project bring-up.
+This is a temporary project decision, not the desired long-term least-privilege
+design; revisit it after SANA is operational. The password is requested
+interactively at the database-provisioning stage, with terminal echo disabled
+and confirmation entered a second time. It must never be passed in command-line
+arguments or environment variables, echoed, logged, or written to plaintext
+persistent files. It is stored only in the existing encrypted
+`/etc/sana/secrets.env.cred` payload; any plaintext staging is restricted to
+a root-only transient workspace under `/run` and removed after encryption.
 
 ## Release metadata
 
@@ -687,6 +702,17 @@ side effect is reported before installation. The installer does not create,
 drop, reset, or alter the SANA database or role, set passwords, change
 authentication configuration, or reconfigure existing clusters in this
 substage. A conflicting installed server or cluster major version fails closed.
+
+The planned `database-provision` substage will create `sana_db` and the
+`sana_user` role only after checking for existing objects and refusing unsafe
+overwrite/reset. For the initial bring-up, `sana_user` receives
+`SUPERUSER`, `LOGIN`, and the full privileges requested by the project
+owner. Its password is entered by the administrator at this stage, hidden from
+terminal echo, confirmed twice, and stored only in the encrypted secrets
+credential. The role password must not appear in process arguments, environment
+variables, logs, status output, shell history, or persistent plaintext files.
+The password prompt is deliberately deferred until this stage because this is
+the first point at which the credential is needed.
 
 The journal maps `database-engine` to official Stage 5 as a partial
 contribution. It must not add 5 to completed official stages. Only the later
