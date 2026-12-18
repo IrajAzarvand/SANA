@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/sana-release-artifact-pipeline
+      - release-publish-v0.0.1
     paths:
       - ".github/workflows/sana-release.yml"
       - "release/manifest.json"
@@ -166,7 +167,7 @@ jobs:
 
   publish:
     name: Publish assets to the existing GitHub Release
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish == true) || (github.event_name == 'push' && github.ref == 'refs/heads/release-publish-v0.0.1') }}
     needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 10
