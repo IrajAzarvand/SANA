@@ -2882,7 +2882,7 @@ plan_service_filesystem() {
     [[ "$EUID" -eq 0 ]] || die "Run this planning command with sudo/root."
     filesystem_require_tools
 
-    local group_gid service_uid
+    local group_gid service_uid path
     if group_gid="$(read_service_group_gid)"; then
         printf 'VALID               system group %s (gid %s)\n' "$SERVICE_GROUP" "$group_gid"
     else
