@@ -44,6 +44,9 @@ warn() {
 
 die() {
     printf '[%s] ERROR: %s\n' "$SCRIPT_NAME" "$*" >&2
+    if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? ]]; then
+        cleanup_interrupted_workspace || true
+    fi
     if [[ -n "$JOURNAL_STAGE" ]]; then
         local failed_stage="$JOURNAL_STAGE"
         JOURNAL_STAGE=""
@@ -54,6 +57,9 @@ die() {
 
 handle_unexpected_error() {
     local line="$1" status="$2" failed_stage="$JOURNAL_STAGE"
+    if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? ]]; then
+        cleanup_interrupted_workspace || true
+    fi
     if [[ -n "$failed_stage" ]]; then
         JOURNAL_STAGE=""
         record_stage_failure "$failed_stage" || true
@@ -1430,6 +1436,8 @@ Usage:
   $SCRIPT_NAME --prepare-service-filesystem
   $SCRIPT_NAME --plan-database
   $SCRIPT_NAME --prepare-database
+  $SCRIPT_NAME --plan-database-provision
+  $SCRIPT_NAME --prepare-database-provision
   $SCRIPT_NAME --help
   $SCRIPT_NAME --version
 
@@ -1459,6 +1467,10 @@ Options:
               Read-only PostgreSQL/PostGIS package and cluster preflight.
   --prepare-database
               Install missing manifest-pinned PostgreSQL/PostGIS packages only.
+  --plan-database-provision
+              Read-only check that the PostgreSQL cluster is ready and target role/database are absent.
+  --prepare-database-provision
+              Create a new SUPERUSER SANA role and database; refuses pre-existing targets.
   --check-dependencies
               Read-only audit of project manifests and required build/runtime commands.
   --plan-dependencies
@@ -2890,6 +2902,82 @@ PY
     fi
     printf 'Configured port %s; SANA DB %s and role %s will not be created or modified.\n' "${POSTGRES_PORT:-5432}" "$SANA_DB_NAME" "$SANA_DB_USER"
 }
+prepare_database_provision() {
+    begin_stage "database-provision"
+    plan_database_provision
+    local db_port="$POSTGRES_PORT" password confirmation workspace existence role_exists database_exists verification
+    [[ -n "$db_port" ]] || db_port=5432
+    IFS= read -r -s -p "New PostgreSQL password for SANA role (input hidden): " password < /dev/tty ||
+        die "Could not read the PostgreSQL password from the terminal."
+    printf '\n' > /dev/tty
+    IFS= read -r -s -p "Confirm PostgreSQL password: " confirmation < /dev/tty ||
+        die "Could not read the PostgreSQL password confirmation."
+    printf '\n' > /dev/tty
+    [[ -n "$password" && "$password" == "$confirmation" ]] ||
+        die "Password is empty or confirmation does not match; no database changes were made."
+    (( ${#password} <= 1024 )) || die "Password exceeds the 1024-character limit."
+    workspace="$(mktemp -d /run/sana-db-provision-XXXXXXXX)"
+    chmod 0700 "$workspace"
+    install -o root -g root -m 0600 /dev/null "$workspace/password"
+    printf '%s' "$password" > "$workspace/password"
+    unset password confirmation
+    ACTIVE_WORK_DIR="$workspace"
+    python3 - "$workspace" "$SANA_DB_USER" "$SANA_DB_NAME" <<'PY'
+import os
+import secrets
+import sys
+from pathlib import Path
+workspace = Path(sys.argv[1])
+role, database = sys.argv[2:]
+password = (workspace / "password").read_text(encoding="utf-8")
+delimiter = "$sana_" + secrets.token_hex(16) + "$"
+while delimiter in password:
+    delimiter = "$sana_" + secrets.token_hex(16) + "$"
+role_sql = '"' + role.replace('"', '""') + '"'
+database_sql = '"' + database.replace('"', '""') + '"'
+(workspace / "role.sql").write_text(
+    f"CREATE ROLE {role_sql} WITH LOGIN SUPERUSER PASSWORD {delimiter}{password}{delimiter};\n",
+    encoding="utf-8",
+)
+(workspace / "database.sql").write_text(
+    f"CREATE DATABASE {database_sql} OWNER {role_sql};\n",
+    encoding="utf-8",
+)
+for path in workspace.iterdir():
+    os.chown(path, 0, 0)
+    os.chmod(path, 0o600)
+PY
+    run_metadata_manager store-db-password install '{}' "$workspace/password"
+    existence="$(runuser -u postgres -- psql --no-psqlrc --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;")" ||
+        die "Could not recheck PostgreSQL role/database before creation."
+    IFS='|' read -r role_exists database_exists <<< "$existence"
+    [[ "$role_exists" == "false" && "$database_exists" == "false" ]] ||
+        die "Target role or database appeared during provisioning; stopped without modifying either resource."
+    log "Creating the new SANA PostgreSQL role with LOGIN and SUPERUSER."
+    run_tracked_command runuser -u postgres -- psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --file="$workspace/role.sql"
+    log "Creating the SANA database with the new role as owner."
+    if ! run_tracked_command runuser -u postgres -- psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --file="$workspace/database.sql"; then
+        existence="$(runuser -u postgres -- psql --no-psqlrc --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;" 2>/dev/null || true)"
+        IFS='|' read -r role_exists database_exists <<< "$existence"
+        if [[ "$role_exists" == "true" && "$database_exists" == "false" ]]; then
+            warn "Database creation failed; attempting to roll back the role created by this run."
+            runuser -u postgres -- psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --command="DROP ROLE \"$SANA_DB_USER\";" >/dev/null 2>&1 ||
+                warn "The role could not be rolled back safely; manual inspection is required."
+        else
+            warn "Database creation failed and the target state changed; existing resources were left untouched."
+        fi
+        die "SANA database creation failed."
+    fi
+    verification="$(runuser -u postgres -- psql --no-psqlrc --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT r.rolcanlogin::text || '|' || r.rolsuper::text || '|' || (d.datdba = r.oid)::text FROM pg_roles r CROSS JOIN pg_database d WHERE r.rolname = '$SANA_DB_USER' AND d.datname = '$SANA_DB_NAME';")" ||
+        die "Could not verify the newly created SANA role and database."
+    [[ "$verification" == "true|true|true" ]] ||
+        die "PostgreSQL role/database verification failed; no automatic changes were made."
+    rm -rf --one-file-system -- "$workspace"
+    ACTIVE_WORK_DIR=""
+    complete_stage "database-provision"
+    log "SANA PostgreSQL role and database were created and verified. The role currently has SUPERUSER privileges."
+}
+
 prepare_database() {
     begin_stage "database-engine"
     plan_database
@@ -3412,7 +3500,7 @@ main() {
     fi
 
     case "$1" in
-        --install-python-runtime|--prepare-release-venv|--prepare-system|--plan-system-prerequisites|--plan-service-filesystem|--prepare-service-filesystem|--plan-database|--prepare-database|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime|--check-encryption)
+        --install-python-runtime|--prepare-release-venv|--prepare-system|--plan-system-prerequisites|--plan-service-filesystem|--prepare-service-filesystem|--plan-database|--prepare-database|--plan-database-provision|--prepare-database-provision|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime|--check-encryption)
             initialize_run_context
             ;;
     esac
@@ -3465,6 +3553,12 @@ main() {
             ;;
         --prepare-database)
             prepare_database
+            ;;
+        --plan-database-provision)
+            plan_database_provision
+            ;;
+        --prepare-database-provision)
+            prepare_database_provision
             ;;
         --check-dependencies)
             check_dependencies
