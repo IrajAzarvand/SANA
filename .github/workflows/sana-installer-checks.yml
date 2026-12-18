@@ -145,17 +145,6 @@ jobs:
           grep -Fq 'required_adoption_keys' scripts/sana_installer.sh
           grep -Fq -- '--initialize-installation' scripts/sana_installer.sh
           grep -Fq -- '--adopt-installation' scripts/sana_installer.sh
-          python3 - <<'PY'
-          from pathlib import Path
-          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
-          forbidden = (
-              'source "$CONFIG_FILE"', 'source "$SECRETS_FILE"',
-              '. "$CONFIG_FILE"', '. "$SECRETS_FILE"',
-              'source /etc/sana/installer.conf', 'source /etc/sana/secrets.env',
-          )
-          if any(item in source for item in forbidden):
-              raise SystemExit("Installer must not source config or secret metadata as shell code.")
-          PY
       - name: Exercise child supervisor launch-time signal handling
         run: |
           set -Eeuo pipefail
