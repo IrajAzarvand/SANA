@@ -1034,7 +1034,7 @@ def main():
             current_stage_number is not None
             and current_stage not in {
                 "host-diagnostics", "system-prerequisites",
-                "service-filesystem", "application-runtime",
+                "service-filesystem", "application-runtime", "database-provision",
             }
         )
         official_stage_label = (
@@ -1050,6 +1050,7 @@ def main():
                 "system-prerequisites": 2,
                 "service-filesystem": 3,
                 "application-runtime": 4,
+                "database-provision": 5,
             }.items()
             if completed_name in state.get("completed_stages", [])
         })
