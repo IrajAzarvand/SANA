@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.26"
+readonly SCRIPT_VERSION="0.20.27"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -3270,6 +3270,83 @@ PY
     rm -rf --one-file-system "$workspace"; ACTIVE_WORK_DIR=""
 }
 
+download_traccar_archive() {
+    local url="$1" destination="$2" attempt=1 status=0 resume=true delay=5
+    local max_attempts="${TRACCAR_DOWNLOAD_MAX_ATTEMPTS:-5}"
+    local retry_delay="${TRACCAR_DOWNLOAD_RETRY_DELAY:-5}"
+    local max_time="${TRACCAR_DOWNLOAD_MAX_TIME:-1800}"
+    local -a curl_options=(
+        --connect-timeout 15
+        --max-time "$max_time"
+        --retry 2
+        --retry-delay 5
+        --retry-max-time "$max_time"
+        --fail
+        --location
+        --show-error
+        --proto '=https'
+        --tlsv1.2
+        --speed-limit 1024
+        --speed-time 90
+    )
+
+    [[ "$max_attempts" =~ ^[1-9][0-9]?$ ]] || die "Invalid internal Traccar download retry limit."
+    [[ "$retry_delay" =~ ^[0-9]+$ && "$max_time" =~ ^[1-9][0-9]*$ ]] ||
+        die "Invalid internal Traccar download timing configuration."
+
+    while (( attempt <= max_attempts )); do
+        log "Traccar archive download attempt $attempt/$max_attempts."
+        if [[ -w /dev/tty ]]; then
+            if [[ "$resume" == true ]]; then
+                run_tracked_command curl "${curl_options[@]}" --progress-bar --continue-at - \
+                    --output "$destination" --stderr /dev/tty "$url"
+            else
+                run_tracked_command curl "${curl_options[@]}" --progress-bar \
+                    --output "$destination" --stderr /dev/tty "$url"
+            fi
+        else
+            if [[ "$resume" == true ]]; then
+                run_tracked_command curl "${curl_options[@]}" --silent --continue-at - \
+                    --output "$destination" "$url"
+            else
+                run_tracked_command curl "${curl_options[@]}" --silent \
+                    --output "$destination" "$url"
+            fi
+        fi
+        status=$?
+        if (( status == 0 )); then
+            log "Traccar archive download completed."
+            return 0
+        fi
+
+        # curl exit 33 means the server refused a byte-range resume. Discard
+        # only this run's private partial archive and retry once from byte zero.
+        if (( status == 33 )) && [[ "$resume" == true ]]; then
+            warn "The Traccar download server does not support resume; restarting the download from the beginning."
+            rm -f -- "$destination" || die "Could not discard the incomplete Traccar archive safely."
+            resume=false
+            continue
+        fi
+
+        # Retry only failures that can plausibly be transient. TLS validation,
+        # HTTP 4xx (except curl's internally retried transient statuses), and
+        # other permanent errors fail immediately.
+        case "$status" in
+            5|6|7|18|28|52|55|56|92)
+                if (( attempt < max_attempts )); then
+                    warn "Traccar download encountered a temporary network error (curl exit $status); retrying in $delay seconds."
+                    sleep "$delay"
+                    (( attempt += 1 ))
+                    (( delay < 30 )) && delay=$((delay * 2))
+                    continue
+                fi
+                ;;
+        esac
+        return "$status"
+    done
+    return "$status"
+}
+
 prepare_traccar() {
     [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]] || die "Initialize accepted installer metadata before Stage 6."
     python3 - "$STATE_FILE" <<'PY' || die "Complete official Stage 5 database provisioning before Stage 6."
@@ -3299,11 +3376,7 @@ PY
     if [[ "$install_needed" == true ]]; then
         local workspace archive backup_archive="" config_backup=""
         workspace="$(mktemp -d /run/sana-traccar-credentials-XXXXXXXX)"; ACTIVE_WORK_DIR="$workspace"; archive="$workspace/$TRACCAR_ASSET"
-        if [[ -w /dev/tty ]]; then
-            run_tracked_command curl --connect-timeout 10 --max-time 600 --fail --location --progress-bar --show-error --proto '=https' --tlsv1.2 --output "$archive" --stderr /dev/tty "$TRACCAR_ASSET_URL"
-        else
-            run_tracked_command curl --connect-timeout 10 --max-time 600 --fail --location --silent --show-error --proto '=https' --tlsv1.2 --output "$archive" "$TRACCAR_ASSET_URL"
-        fi
+        download_traccar_archive "$TRACCAR_ASSET_URL" "$archive" || die "Traccar archive download failed after safe retry handling."
         printf '%s  %s\n' "$TRACCAR_SHA256" "$archive" | sha256sum --check --status || die "Traccar archive SHA256 mismatch."
         run_tracked_command unzip -tq "$archive"; run_tracked_command unzip -q "$archive" -d "$workspace"
         [[ -f "$workspace/traccar.run" && ! -L "$workspace/traccar.run" ]] || die "Official Traccar archive lacks traccar.run."
