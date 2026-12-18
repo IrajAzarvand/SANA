@@ -2961,8 +2961,9 @@ PY
         IFS='|' read -r role_exists database_exists <<< "$existence"
         if [[ "$role_exists" == "true" && "$database_exists" == "false" ]]; then
             warn "Database creation failed; attempting to roll back the role created by this run."
-            runuser -u postgres -- psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --command="DROP ROLE \"$SANA_DB_USER\";" >/dev/null 2>&1 ||
+            if ! run_tracked_command runuser -u postgres -- psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --command="DROP ROLE \"$SANA_DB_USER\";"; then
                 warn "The role could not be rolled back safely; manual inspection is required."
+            fi
         else
             warn "Database creation failed and the target state changed; existing resources were left untouched."
         fi
