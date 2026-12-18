@@ -954,7 +954,7 @@ def main():
     config_schema_report = config_before.get("CONFIG_SCHEMA_VERSION", "legacy")
     if action == "load":
         for key in (
-            "SANA_INSTALL_ROOT", "SANA_DOMAIN", "SANA_DB_NAME", "SANA_DB_USER",
+            "SANA_INSTALL_ROOT", "SANA_DB_NAME", "SANA_DB_USER",
             "POSTGRES_PORT", "BACKEND_PORT", "TRACCAR_PORT",
             "SSH_PORT", "NGINX_HTTP_PORT", "NGINX_HTTPS_PORT",
         ):
@@ -1166,9 +1166,6 @@ load_installer_configuration() {
                 ;;
             SANA_DB_USER)
                 SANA_DB_USER="$value"
-                ;;
-            SANA_DOMAIN)
-                SANA_DOMAIN="$value"
                 ;;
             POSTGRES_PORT|BACKEND_PORT|TRACCAR_PORT|SSH_PORT|NGINX_HTTP_PORT|NGINX_HTTPS_PORT)
                 printf -v "$key" '%s' "$value"
