@@ -749,6 +749,50 @@ contribution. It must not add 5 to completed official stages. The completed
 `database-provision` phase is the marker that completes official Stage 5.
 Both commands are explicit and are not part of no-argument automatic bootstrap.
 
+## Official Stage 6 — Traccar and SANA API credentials
+
+Stage 6 reads the Traccar version, Linux x86_64 asset name, official download URL,
+SHA-256 checksum, required Java major version, local API port, and bind-address
+policy from the selected SANA Release manifest. It does not track the latest
+upstream Traccar release independently. A new SANA Release can select a newer
+compatible Traccar release without editing the installer script.
+
+The read-only `--plan-traccar` command validates the Manifest metadata,
+architecture, Java package candidate, package-index freshness, APT locks, and
+any existing Traccar installation/version. The mutating `--prepare-traccar`
+command installs only the missing Manifest-selected Java runtime package using
+APT no-upgrade/no-remove safeguards, downloads the exact Traccar archive,
+verifies SHA-256, checks the ZIP, and runs the official `traccar.run` installer.
+An existing Traccar configuration is preserved during an upgrade and the
+previous `/opt/traccar` tree is backed up before replacement.
+
+Traccar remains responsible for its own database engine, database files,
+storage path, schema, and raw GPS data. Stage 6 does not create a Traccar
+database or database role, edit `traccar.xml`, migrate data, or open device/API
+firewall ports. The installer only waits for the configured loopback API
+endpoint to become healthy.
+
+After the API is ready, the administrator enters a Traccar email and password
+twice-hidden. Traccar 6.16 exposes `newServer` in `GET /api/server`. If it is
+true, the installer registers the first user with `POST /api/users` using
+`name=email`, `email`, and `password`; Traccar's own `UserResource` assigns
+administrator privileges to the first user automatically. If `newServer` is
+false, the installer does not attempt public registration: it verifies the
+supplied existing account instead and fails without creating or changing any
+user if authentication fails.
+
+The credentials are stored only in the encrypted installer secrets file under
+both the backend keys `TRACCAR_API_USERNAME` / `TRACCAR_API_PASSWORD` and the
+GPS worker keys `SANA_GPS_TRACCAR_API_USERNAME` /
+`SANA_GPS_TRACCAR_API_PASSWORD`. The stage verifies HTTP Basic authentication
+against both `/api/users` and `/api/devices`, matching the API access method
+used by SANA. The later application/service stage must inject these encrypted
+values into the backend and GPS worker service credentials; they are never
+written to ordinary logs or plaintext persistent configuration.
+
+Successful completion is journaled as official Stage 6. The explicit commands
+are `--plan-traccar` and `--prepare-traccar`.
+
 ## Logging and secrets
 
 Every mutating run, including commands that refresh APT indexes while planning,
