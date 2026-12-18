@@ -97,6 +97,10 @@ jobs:
           grep -Fq 'database-provision": 5' scripts/sana_installer.sh
           grep -Fq -- '--plan-database' scripts/sana_installer.sh
           grep -Fq -- '--prepare-database' scripts/sana_installer.sh
+          grep -Fq -- '--plan-database-provision' scripts/sana_installer.sh
+          grep -Fq -- '--prepare-database-provision' scripts/sana_installer.sh
+          grep -Fq 'WITH LOGIN SUPERUSER PASSWORD' scripts/sana_installer.sh
+          grep -Fq 'read -r -s -p "New PostgreSQL password' scripts/sana_installer.sh
           grep -Fq 'preserve-existing' scripts/sana_installer.sh
           grep -Fq -- '--no-upgrade --no-remove' scripts/sana_installer.sh
           grep -Fq 'Official stages 1, 2, and 3 are complete; B4 is only a partial contribution to official Stage 4.' scripts/sana_installer.sh
@@ -379,6 +383,56 @@ jobs:
               "3.4.2+dfsg-1ubuntu3.1",
               True,
           )
+          provision_plan = extract_function("plan_database_provision")
+
+          def run_provision_plan(label, existence, expect_success, cluster_status="online"):
+              with tempfile.TemporaryDirectory() as temp:
+                  root = Path(temp)
+                  manifest = root / "manifest.json"
+                  manifest.write_text(Path("release/manifest.json").read_text(encoding="utf-8"))
+                  for name in ("installer.conf", "secrets.env.cred", "state.json"):
+                      (root / name).write_text("fixture")
+                  shell = r'''
+          set -Eeuo pipefail
+          section() { :; }
+          die() { printf '%s\n' "$*" >&2; exit 42; }
+          CONFIG_FILE="$TEST_ROOT/installer.conf"
+          SECRETS_FILE="$TEST_ROOT/secrets.env.cred"
+          STATE_FILE="$TEST_ROOT/state.json"
+          load_installer_configuration() {
+              SANA_DB_NAME=sana_db
+              SANA_DB_USER=sana_user
+              POSTGRES_PORT=5432
+          }
+          command_exists() { return 0; }
+          fetch_release_manifest() { cp "$TEST_MANIFEST" "$1"; }
+          validate_release_manifest() { return 0; }
+          pg_lsclusters() { printf '16 main 5432 %s postgres /var/lib/postgresql/16/main\n' "$TEST_CLUSTER_STATUS"; }
+          pg_isready() { return 0; }
+          runuser() { printf '%s\n' "$TEST_EXISTENCE"; }
+          '''
+                  script = shell + "\n" + provision_plan + "\nplan_database_provision\n"
+                  result = subprocess.run(
+                      ["sudo", "env", f"TEST_ROOT={root}", f"TEST_MANIFEST={manifest}",
+                       f"TEST_EXISTENCE={existence}", f"TEST_CLUSTER_STATUS={cluster_status}",
+                       "bash", "-c", script],
+                      text=True, capture_output=True,
+                  )
+                  if (result.returncode == 0) != expect_success:
+                      raise SystemExit(
+                          f"{label}: expected {'success' if expect_success else 'failure'}, "
+                          f"got {result.returncode}: {result.stderr}\n{result.stdout}"
+                      )
+                  if expect_success and "both absent" not in result.stdout:
+                      raise SystemExit(f"{label}: missing successful read-only plan output")
+                  print(f"PASS {label}")
+
+          run_provision_plan("database provisioning plan accepts absent role and database", "false|false", True)
+          run_provision_plan("database provisioning blocks existing role", "true|false", False)
+          run_provision_plan("database provisioning blocks existing database", "false|true", False)
+          run_provision_plan("database provisioning blocks both existing targets", "true|true", False)
+          run_provision_plan("database provisioning blocks an offline cluster", "false|false", False, "down")
+          print("PASS database provisioning preflight fails closed for all pre-existing targets and offline clusters")
           print("PASS database plan is read-only for APT freshness and validates manifest-pinned PostGIS series")
           PY
       - name: Validate release manifest schema v2
@@ -1178,6 +1232,8 @@ jobs:
               "prepare_service_filesystem",
               "plan_database",
               "prepare_database",
+              "plan_database_provision",
+              "prepare_database_provision",
               "ensure_service_account",
               "ensure_service_directory",
               "inspect_service_directory",
