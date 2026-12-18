@@ -703,22 +703,40 @@ drop, reset, or alter the SANA database or role, set passwords, change
 authentication configuration, or reconfigure existing clusters in this
 substage. A conflicting installed server or cluster major version fails closed.
 
-The planned `database-provision` substage will create `sana_db` and the
-`sana_user` role only after checking for existing objects and refusing unsafe
-overwrite/reset. For the initial bring-up, `sana_user` receives
-`SUPERUSER`, `LOGIN`, and the full privileges requested by the project
-owner. Its password is entered by the administrator at this stage, hidden from
-terminal echo, confirmed twice, and stored only in the encrypted secrets
-credential. The role password must not appear in process arguments, environment
-variables, logs, status output, shell history, or persistent plaintext files.
-The password prompt is deliberately deferred until this stage because this is
-the first point at which the credential is needed.
+The explicit `--plan-database-provision` command performs a read-only
+preflight. It requires the Manifest-selected PostgreSQL major to have exactly
+one online cluster on the configured PostgreSQL port, confirms that the local
+cluster accepts connections, and checks the PostgreSQL catalogs for the target
+role and database. It succeeds only when **both** `sana_user` and `sana_db`
+are absent. If either one or both already exist, planning and provisioning
+stop without changing either object; this initial-install command never adopts,
+alters, resets, or drops pre-existing database resources.
+
+The explicit `--prepare-database-provision` command repeats that preflight,
+then asks for the PostgreSQL password twice with terminal echo disabled. An
+empty or mismatched password aborts before any PostgreSQL object is created.
+The password is never placed in process arguments or environment variables.
+It is staged only in a root-owned 0700 workspace under `/run`, encrypted into
+`/etc/sana/secrets.env.cred`, and then used from a separate 0600 SQL file in
+that same transient workspace. The SQL uses a randomly generated dollar-quote
+delimiter so quotes, backslashes, and SQL punctuation in the password are not
+interpreted. The transient password and SQL files are removed after the
+operation; interruption/error cleanup is attempted and the workspace is on
+volatile `/run` storage. No plaintext credential is written to persistent
+storage, logs, command arguments, shell history, or status output.
+
+The role is created with `LOGIN SUPERUSER`; `sana_db` is created with
+`sana_user` as its owner. The installer verifies the role's login/superuser
+attributes and database ownership before marking the official stage complete.
+If database creation fails after the role was created, it attempts to remove
+only that newly created role, and only when the target database is still absent;
+a failed rollback is reported for manual inspection. The encrypted password
+remains available for a safe retry and is never displayed.
 
 The journal maps `database-engine` to official Stage 5 as a partial
-contribution. It must not add 5 to completed official stages. Only the later
-`database-provision` phase may complete official Stage 5 after the database
-and role provisioning contract is implemented and validated. This substage
-is explicit and is not yet part of no-argument automatic bootstrap.
+contribution. It must not add 5 to completed official stages. The completed
+`database-provision` phase is the marker that completes official Stage 5.
+Both commands are explicit and are not part of no-argument automatic bootstrap.
 
 ## Logging and secrets
 
