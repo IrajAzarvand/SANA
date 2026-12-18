@@ -41,12 +41,14 @@ B3, ...) and must never be presented as replacements for these official stages.
     controlled uninstall.
 
 Current bootstrap implementation maps as follows: B1 contributes to official
-Stage 1; B2 contributes to official Stage 2; B3 is only part of official
-Stage 4. The persistent State retains stable internal stage identifiers and
-also records the corresponding official stage number (`current_stage_number`
-and `completed_stage_numbers`). Manifest/release preparation contributes to
-official Stage 8. These partial contributions do not mean the corresponding
-official stages are complete.
+Stage 1; B2 contributes to official Stage 2; B4 contributes to official
+Stage 3; B3 is only part of official Stage 4. The automatic execution order is
+B1, B2, B4, then B3 so the service account and filesystem exist before the
+isolated application runtime is published. The persistent State retains stable
+internal stage identifiers and also records the corresponding official stage
+number (`current_stage_number` and `completed_stage_numbers`). Manifest/release
+preparation contributes to official Stage 8. These partial contributions do
+not mean the corresponding official stages are complete.
 
 ## Automatic entry point and completed phases
 
@@ -98,6 +100,59 @@ explicitly excluded and remain for later dedicated stages. Stage 2 does not
 create SANA configuration, secrets, or authoritative installation state, and
 does not change application releases, service activation, firewall rules, or
 databases.
+
+## Bootstrap phase B4 — service account and filesystem (official Stage 3)
+
+After B2 and before the Python runtime build, the no-argument installer
+automatically performs B4. This phase contributes to official Stage 3 and
+creates one dedicated SANA Linux system account:
+
+- User and primary group: `sana:sana`.
+- System UID/GID: below 1000.
+- Login shell: `/usr/sbin/nologin`.
+- Home: `/nonexistent`, with no home directory created.
+- Password: locked; the account is not an administrator or database role.
+
+The backend and GPS worker are intended to run under this operating-system
+identity. The PostgreSQL role `sana_user` is separate and unchanged. Traccar
+continues to use its own package/service identity; this phase does not create,
+adopt, or modify a Traccar account.
+
+The managed directory layout is:
+
+| Path | Owner | Mode | Purpose |
+| --- | --- | --- | --- |
+| `/opt/sana` | `root:root` | `0755` | Application root |
+| `/opt/sana/releases` | `root:sana` | `0750` | Immutable release trees |
+| `/opt/sana/runtimes` | `root:sana` | `0750` | Shared isolated runtimes |
+| `/opt/sana/.staging` | `root:sana` | `0750` | Protected staging workspace |
+| `/var/lib/sana` | `sana:sana` | `0750` | Persistent application data |
+| `/var/log/sana` | `sana:sana` | `0750` | Application service logs |
+
+The already-managed installer metadata remains under `/etc/sana`; its
+root-only permissions and encrypted secrets are not relaxed for the service
+account. This phase does not create Traccar paths, application releases,
+virtual environments, systemd units, databases, or firewall rules.
+
+The read-only `--plan-service-filesystem` command reports the account and
+directory changes without creating the service account or managed paths.
+`--prepare-service-filesystem` performs the operation. It creates only missing
+accounts and directories, then verifies their numeric ownership, modes, locked
+password state, primary group, home, and non-login shell. On rerun, an already
+compliant account and directory layout are reused without changing their
+ownership or permissions.
+
+Existing users/groups must already match the dedicated system-account
+contract. Existing managed paths must be real directories with the exact
+expected owner, group, and mode. Symlinks, non-directory paths, non-system
+accounts, unlocked users, or mismatched ownership/permissions cause a safe
+failure. The installer does not recursively chown/chmod, overwrite unknown
+paths, or attempt an automatic repair of an existing installation. Such
+conflicts require explicit administrator review before proceeding.
+
+B4 records internal stage identifier `service-filesystem` and official Stage
+number 3 in the persistent State journal. It does not install packages or
+change application, Traccar, database, service, network, or firewall state.
 
 ## Bootstrap phase B3 — isolated Python runtime (official Stage 4 contribution)
 
