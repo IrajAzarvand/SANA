@@ -770,7 +770,9 @@ Traccar remains responsible for its own database engine, database files,
 storage path, schema, and raw GPS data. Stage 6 does not create a Traccar
 database or database role, edit `traccar.xml`, migrate data, or open device/API
 firewall ports. The installer only waits for the configured loopback API
-endpoint to become healthy.
+endpoint to become healthy. It does not rewrite `traccar.xml` or change
+Traccar's `web.address`; external reachability remains governed by the host's
+pre-existing network/firewall policy.
 
 After the API is ready, the administrator enters a Traccar email and password
 twice-hidden. Traccar 6.16 exposes `newServer` in `GET /api/server`. If it is
