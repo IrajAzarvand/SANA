@@ -27,8 +27,8 @@ B3, ...) and must never be presented as replacements for these official stages.
    the preferred release artifact contains prebuilt frontend assets.
 5. Database: PostgreSQL/PostGIS, database role, database, and access; never
    reset or delete an existing database.
-6. Traccar: exact Manifest-approved version (currently 6.16.0), database
-   connection, service, ports, and API.
+6. Traccar: exact Manifest-approved version (currently 6.16.0), service,
+   preserved API configuration, first-admin registration, and API credentials.
 7. GPS service: isolated Python environment/dependencies, Traccar connection,
    and `sana-gps` systemd service.
 8. SANA release acquisition and preparation: download, integrity/version
