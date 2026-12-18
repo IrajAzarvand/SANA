@@ -1,0 +1,217 @@
+name: SANA Release Artifact
+
+on:
+  push:
+    branches:
+      - feat/sana-release-artifact-pipeline
+    paths:
+      - ".github/workflows/sana-release.yml"
+      - "release/manifest.json"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing stable Git tag to package (for example v0.0.1)"
+        required: false
+        type: string
+      publish:
+        description: "Upload archive, manifest.json, and SHA256SUMS to the GitHub Release. This replaces same-name assets."
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build and verify release package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      release_tag: ${{ steps.metadata.outputs.release_tag }}
+      source_commit: ${{ steps.metadata.outputs.source_commit }}
+      archive_name: ${{ steps.metadata.outputs.archive_name }}
+    steps:
+      - name: Checkout release pipeline and manifest template
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve and verify stable release tag
+        id: metadata
+        env:
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -Eeuo pipefail
+          if [[ -n "$REQUESTED_TAG" ]]; then
+            release_tag="$REQUESTED_TAG"
+          else
+            release_tag="$(python3 -c 'import json; print(json.load(open("release/manifest.json", encoding="utf-8"))["product"]["release_tag"])')"
+          fi
+          [[ "$release_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "Invalid stable release tag: $release_tag" >&2
+            exit 1
+          }
+          git fetch --force origin "refs/tags/$release_tag:refs/tags/$release_tag"
+          source_commit="$(git rev-parse "$release_tag^{commit}")"
+          python3 - "$release_tag" <<'PY'
+          import json, re, sys
+          tag = sys.argv[1]
+          with open("release/manifest.json", encoding="utf-8") as stream:
+              manifest = json.load(stream)
+          product = manifest["product"]
+          if product.get("release_tag") != tag:
+              raise SystemExit("Requested tag does not match the manifest template release_tag")
+          if product.get("version") != tag[1:]:
+              raise SystemExit("Manifest product version does not match the requested tag")
+          if product.get("release_channel") != "stable":
+              raise SystemExit("Only stable releases can be packaged")
+          if manifest["release_artifact"].get("sha256") is not None:
+              raise SystemExit("Manifest template must not contain a precomputed archive checksum")
+          PY
+          archive_name="sana-$release_tag.tar.gz"
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "source_commit=$source_commit" >> "$GITHUB_OUTPUT"
+          echo "archive_name=$archive_name" >> "$GITHUB_OUTPUT"
+          printf 'Release tag: %s\nSource commit: %s\n' "$release_tag" "$source_commit"
+
+      - name: Build deterministic SANA source archive from the exact tag
+        env:
+          RELEASE_TAG: ${{ steps.metadata.outputs.release_tag }}
+          ARCHIVE_NAME: ${{ steps.metadata.outputs.archive_name }}
+        run: |
+          set -Eeuo pipefail
+          mkdir -p dist
+          for component in sana-backend sana-gps sana-map sana-panel; do
+            git cat-file -e "$RELEASE_TAG:$component"
+          done
+          git archive --format=tar "$RELEASE_TAG" \
+            sana-backend sana-gps sana-map sana-panel | gzip -n > "dist/$ARCHIVE_NAME"
+          test -s "dist/$ARCHIVE_NAME"
+          python3 - "$RELEASE_TAG" "dist/$ARCHIVE_NAME" <<'PY'
+          import subprocess, sys
+          tag, archive = sys.argv[1:]
+          listing = subprocess.check_output(["tar", "-tzf", archive], text=True).splitlines()
+          expected = {"sana-backend", "sana-gps", "sana-map", "sana-panel"}
+          roots = {item.split("/", 1)[0] for item in listing if item}
+          if roots != expected:
+              raise SystemExit(f"Unexpected archive top-level entries: {sorted(roots)}")
+          for item in listing:
+              if item.startswith("/") or ".." in item.split("/"):
+                  raise SystemExit(f"Unsafe archive path: {item}")
+          if not listing:
+              raise SystemExit("Release archive is empty")
+          print(f"Verified {len(listing)} archive entries from {tag}")
+          PY
+
+      - name: Generate checksum and release manifest
+        env:
+          RELEASE_TAG: ${{ steps.metadata.outputs.release_tag }}
+          SOURCE_COMMIT: ${{ steps.metadata.outputs.source_commit }}
+          ARCHIVE_NAME: ${{ steps.metadata.outputs.archive_name }}
+        run: |
+          set -Eeuo pipefail
+          archive="dist/$ARCHIVE_NAME"
+          archive_sha256="$(sha256sum "$archive" | awk '{print $1}')"
+          python3 - "$RELEASE_TAG" "$SOURCE_COMMIT" "$ARCHIVE_NAME" "$archive_sha256" <<'PY'
+          import json, re, sys
+          tag, commit, archive_name, digest = sys.argv[1:]
+          if not re.fullmatch(r"[0-9a-f]{40}", commit):
+              raise SystemExit("Resolved source commit is not a full Git SHA")
+          if not re.fullmatch(r"[0-9a-f]{64}", digest):
+              raise SystemExit("Computed archive SHA-256 is invalid")
+          with open("release/manifest.json", encoding="utf-8") as stream:
+              data = json.load(stream)
+          if data["product"]["release_tag"] != tag:
+              raise SystemExit("Manifest tag changed during packaging")
+          artifact = data["release_artifact"]
+          if artifact["name"] != archive_name:
+              raise SystemExit("Manifest archive filename does not match the release tag")
+          if artifact["format"] != "tar.gz":
+              raise SystemExit("Unexpected release archive format")
+          if artifact["includes"] != ["sana-backend", "sana-gps", "sana-map", "sana-panel"]:
+              raise SystemExit("Unexpected release archive component declaration")
+          data["product"]["source_commit"] = commit
+          artifact["sha256"] = digest
+          with open("dist/manifest.json", "w", encoding="utf-8") as stream:
+              json.dump(data, stream, ensure_ascii=False, indent=2)
+              stream.write("\n")
+          PY
+          (cd dist && sha256sum "$ARCHIVE_NAME" > SHA256SUMS)
+          (cd dist && sha256sum --check SHA256SUMS)
+          python3 - "$RELEASE_TAG" "$SOURCE_COMMIT" "$ARCHIVE_NAME" "$archive_sha256" <<'PY'
+          import json, re, sys
+          tag, commit, archive_name, digest = sys.argv[1:]
+          with open("dist/manifest.json", encoding="utf-8") as stream:
+              data = json.load(stream)
+          assert data["product"]["release_tag"] == tag
+          assert data["product"]["source_commit"] == commit
+          assert data["release_artifact"]["name"] == archive_name
+          assert data["release_artifact"]["sha256"] == digest
+          assert re.fullmatch(r"[0-9a-f]{64}", digest)
+          assert data["release_artifact"]["generated_by"] == ".github/workflows/sana-release.yml"
+          print("Release manifest and archive checksum verified.")
+          PY
+
+      - name: Upload build output as a non-release CI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sana-release-${{ steps.metadata.outputs.release_tag }}
+          path: |
+            dist/${{ steps.metadata.outputs.archive_name }}
+            dist/manifest.json
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish assets to the existing GitHub Release
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout exact tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.package.outputs.release_tag }}
+          fetch-depth: 0
+
+      - name: Download verified build output
+        uses: actions/download-artifact@v4
+        with:
+          name: sana-release-${{ needs.package.outputs.release_tag }}
+          path: dist
+
+      - name: Confirm target release and publish assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.package.outputs.release_tag }}
+          SOURCE_COMMIT: ${{ needs.package.outputs.source_commit }}
+          ARCHIVE_NAME: ${{ needs.package.outputs.archive_name }}
+        run: |
+          set -Eeuo pipefail
+          actual_commit="$(git rev-parse "$RELEASE_TAG^{commit}")"
+          [[ "$actual_commit" == "$SOURCE_COMMIT" ]] || {
+            echo "Downloaded build source does not match the release tag commit." >&2
+            exit 1
+          }
+          release_json="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG")"
+          python3 - "$RELEASE_TAG" "$release_json" <<'PY'
+          import json, sys
+          tag, raw = sys.argv[1:]
+          release = json.loads(raw)
+          if release.get("tag_name") != tag:
+              raise SystemExit("GitHub Release tag mismatch")
+          if release.get("draft") or release.get("prerelease"):
+              raise SystemExit("Refusing to publish assets to a draft or prerelease")
+          PY
+          (cd dist && sha256sum --check SHA256SUMS)
+          gh release upload "$RELEASE_TAG" \
+            "dist/$ARCHIVE_NAME" \
+            dist/manifest.json \
+            dist/SHA256SUMS \
+            --clobber
+          echo "Published verified assets to $RELEASE_TAG."
