@@ -1705,6 +1705,45 @@ jobs:
 
               run_case("resume", "partial-payload", 2)
               run_case("unsupported", "complete-payload", 2)
+
+              # Simulate one installer process exiting after a transient network
+              # failure, then a later invocation resuming the same persistent file.
+              destination = root / "interrupted.zip"
+              count_file = root / "interrupted.count"
+              env = os.environ.copy()
+              env.update({
+                  "PATH": str(bin_dir) + os.pathsep + env["PATH"],
+                  "TEST_CURL_MODE": "interrupted",
+                  "TEST_CURL_COUNT": str(count_file),
+                  "TRACCAR_DOWNLOAD_MAX_ATTEMPTS": "1",
+                  "TRACCAR_DOWNLOAD_RETRY_DELAY": "0",
+                  "TRACCAR_DOWNLOAD_MAX_TIME": "5",
+                  "TRACCAR_DOWNLOAD_ROOT": str(root),
+              })
+              prefix = r'''
+              set -Eeuo pipefail
+              run_tracked_command() { "$@"; }
+              installer_has_controlling_terminal() { return 1; }
+              log() { :; }
+              warn() { :; }
+              die() { echo "$*" >&2; exit 42; }
+              '''
+              script = prefix + "\\n" + helper + "\\ndownload_traccar_archive http://127.0.0.1/archive \"$1\" || exit $?\\n"
+              first = subprocess.run(
+                  ["bash", "-c", script, "test", str(destination)],
+                  env=env, text=True, capture_output=True,
+              )
+              if first.returncode != 28 or destination.read_text(encoding="utf-8") != "partial-":
+                  raise SystemExit("Interrupted download did not preserve its partial archive.")
+              second = subprocess.run(
+                  ["bash", "-c", script, "test", str(destination)],
+                  env=env, text=True, capture_output=True,
+              )
+              if second.returncode or destination.read_text(encoding="utf-8") != "partial-payload":
+                  raise SystemExit(f"Second invocation did not resume the preserved partial archive: {second.stderr}")
+              if int(count_file.read_text(encoding="utf-8")) != 2:
+                  raise SystemExit("Expected exactly two curl invocations across separate installer runs.")
+              print("PASS Traccar partial archive survives process exit and resumes in a later invocation")
           PY
 
       - name: Test Traccar first-user registration and authenticated data API
