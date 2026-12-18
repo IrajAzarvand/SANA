@@ -1208,6 +1208,78 @@ jobs:
           if [[ "$traccar_dir_preexisting" == "0" ]]; then
             sudo rmdir /opt/traccar
           fi
+      - name: Exercise encrypted PostgreSQL password storage
+        run: |
+          sudo python3 - <<'PY'
+          import json
+          import os
+          import shutil
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          manager_start = source.index("run_metadata_manager() {")
+          heredoc_start = source.index("<<'PY'\\n", manager_start) + len("<<'PY'\\n")
+          heredoc_end = source.index("\\nPY", heredoc_start)
+          manager_code = source[heredoc_start:heredoc_end]
+
+          metadata_root = Path(tempfile.mkdtemp(prefix="sana-meta-ci-", dir="/run"))
+          config_root = metadata_root / "etc-sana"
+          config_file = config_root / "installer.conf"
+          secrets_file = config_root / "secrets.env.cred"
+          state_root = metadata_root / "var-lib-sana-installer"
+          state_file = state_root / "state.json"
+          workspace = Path(tempfile.mkdtemp(prefix="sana-db-provision-", dir="/run"))
+          password_file = workspace / "password"
+          password = "CI-only$SANA'quote\\\\backslash;token"
+
+          def invoke(action, extra_arg=""):
+              argv = [
+                  sys.executable, "-", action, str(config_root), str(config_file),
+                  str(secrets_file), str(state_root), str(state_file),
+                  "0.20.21", "install", "{}", extra_arg,
+              ]
+              result = subprocess.run(argv, input=manager_code, text=True, capture_output=True, check=True)
+              if password in result.stdout or password in result.stderr:
+                  raise SystemExit("A database password appeared in metadata-manager output.")
+              return result
+
+          try:
+              invoke("initialize")
+              password_file.write_text(password, encoding="utf-8")
+              os.chown(password_file, 0, 0)
+              os.chmod(password_file, 0o600)
+              stored = invoke("store-db-password", str(password_file))
+              encrypted = secrets_file.read_bytes()
+              if password.encode() in encrypted:
+                  raise SystemExit("Database password was found in the encrypted credential file.")
+              decrypted = metadata_root / "decrypted-secrets"
+              subprocess.run(
+                  ["systemd-creds", "--name=sana-secrets", "decrypt", str(secrets_file), str(decrypted)],
+                  check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+              )
+              os.chmod(decrypted, 0o600)
+              values = {}
+              for line in decrypted.read_text(encoding="utf-8").splitlines():
+                  if line and not line.startswith("#") and "=" in line:
+                      key, raw = line.split("=", 1)
+                      values[key] = json.loads(raw) if raw.startswith('"') else raw
+              if values.get("SANA_DB_PASSWORD") != password:
+                  raise SystemExit("Encrypted credential round-trip did not preserve the database password.")
+              if stat_mode := (secrets_file.stat().st_mode & 0o777) != 0o600:
+                  raise SystemExit("Encrypted credential permissions are not 0600.")
+              if not list(config_root.glob("installer.conf.pre-schema-migration-*")):
+                  raise SystemExit("No protected metadata backup was created before storing the password.")
+              if password in stored.stdout or password in stored.stderr:
+                  raise SystemExit("Password appeared in the storage action output.")
+              print("PASS PostgreSQL password is stored encrypted, round-trips correctly, and is absent from output.")
+          finally:
+              shutil.rmtree(workspace, ignore_errors=True)
+              shutil.rmtree(metadata_root, ignore_errors=True)
+          PY
+
       - name: Verify installer command handlers
         run: |
           python3 - <<'PY'
