@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.21"
+readonly SCRIPT_VERSION="0.20.22"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -2902,6 +2902,19 @@ PY
     fi
     printf 'Configured port %s; SANA DB %s and role %s will not be created or modified.\n' "${POSTGRES_PORT:-5432}" "$SANA_DB_NAME" "$SANA_DB_USER"
 }
+run_postgres_sql_file() {
+    # The SQL file contains the database password and is deliberately mode 0600
+    # inside a root-only workspace. Root opens it and streams bytes over stdin;
+    # psql runs as postgres but never needs pathname access to the private file.
+    local db_port="$1" sql_file="$2"
+    run_tracked_command bash -o pipefail -c '
+        cat -- "$1" | runuser -u postgres -- psql \
+            --no-psqlrc --no-password --host=/var/run/postgresql \
+            --username=postgres --quiet --set=ON_ERROR_STOP=1 \
+            --port="$2" --dbname=postgres
+    ' _ "$sql_file" "$db_port"
+}
+
 prepare_database_provision() {
     begin_stage "database-provision"
     plan_database_provision
@@ -2954,13 +2967,13 @@ PY
     [[ "$role_exists" == "false" && "$database_exists" == "false" ]] ||
         die "Target role or database appeared during provisioning; stopped without modifying either resource."
     log "Creating the new SANA PostgreSQL role with LOGIN and SUPERUSER."
-    if ! run_tracked_command runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --file="$workspace/role.sql" >"$workspace/role-create.log" 2>&1; then
+    if ! run_postgres_sql_file "$db_port" "$workspace/role.sql" >"$workspace/role-create.log" 2>&1; then
         chmod 0600 "$workspace/role-create.log"
         die "PostgreSQL role creation failed; SQL output was kept out of installer logs."
     fi
     chmod 0600 "$workspace/role-create.log"
     log "Creating the SANA database with the new role as owner."
-    if ! run_tracked_command runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --file="$workspace/database.sql" >"$workspace/database-create.log" 2>&1; then
+    if ! run_postgres_sql_file "$db_port" "$workspace/database.sql" >"$workspace/database-create.log" 2>&1; then
         chmod 0600 "$workspace/database-create.log"
         existence="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;" 2>/dev/null || true)"
         IFS='|' read -r role_exists database_exists <<< "$existence"
