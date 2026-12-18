@@ -494,7 +494,7 @@ require an administrator to type a decryption passphrase after every reboot.
 - Encryption/decryption commands must be supervised, errors must not echo
   secret contents, and cleanup must run on normal exit, INT, TERM, and failure.
 
-Implementation status at installer 0.20.23: the metadata manager stores
+Implementation status at installer 0.20.24: the metadata manager stores
 the canonical secrets payload in `/etc/sana/secrets.env.cred` using
 `systemd-creds --with-key=host`, decrypts only into a private `/run`
 workspace, verifies every encryption round trip, and keeps metadata recovery
@@ -764,15 +764,29 @@ command installs only the missing Manifest-selected Java runtime package using
 APT no-upgrade/no-remove safeguards, downloads the exact Traccar archive,
 verifies SHA-256, checks the ZIP, and runs the official `traccar.run` installer.
 An existing Traccar configuration is preserved during an upgrade and the
-previous `/opt/traccar` tree is backed up before replacement.
+previous `/opt/traccar` tree and active systemd unit are backed up before
+replacement. The previous installation is restored if installation, service
+activation, API readiness, or administrator registration/authentication fails.
+The backup is retained under `/var/backups/sana-installer`; Traccar's external
+database and data directory are not copied, rewritten, or restored by SANA.
+
+For an existing installation, the API port is read from its existing
+`traccar.xml` (`web.port`) and must agree with any configured
+`TRACCAR_PORT`. For a fresh install, the Manifest default port is used;
+a conflicting custom port is rejected rather than silently writing
+`traccar.xml`. The entered email is normalized to lowercase before both
+registration/authentication and encrypted storage.
 
 Traccar remains responsible for its own database engine, database files,
 storage path, schema, and raw GPS data. Stage 6 does not create a Traccar
 database or database role, edit `traccar.xml`, migrate data, or open device/API
-firewall ports. The installer only waits for the configured loopback API
-endpoint to become healthy. It does not rewrite `traccar.xml` or change
-Traccar's `web.address`; external reachability remains governed by the host's
-pre-existing network/firewall policy.
+firewall ports. The installer waits for the API endpoint at `127.0.0.1` to become
+healthy, then inspects the actual listening socket and warns if a wildcard or
+non-loopback bind is detected. It does not rewrite `traccar.xml` or change
+Traccar's `web.address`; therefore the Manifest's loopback bind-address field
+is an expected policy, not a guarantee that Traccar is actually loopback-only.
+External reachability remains governed by the existing Traccar configuration
+and host network/firewall policy.
 
 After the API is ready, the administrator enters a Traccar email and password
 twice-hidden. Traccar 6.16 exposes `newServer` in `GET /api/server`. If it is
