@@ -43,6 +43,7 @@ TRACCAR_ROLLBACK_UNIT_BACKUP=""
 
 rollback_traccar_upgrade() {
     [[ "$TRACCAR_ROLLBACK_ACTIVE" == true ]] || return 0
+    TRACCAR_ROLLBACK_ACTIVE=false
     warn "Traccar upgrade did not pass all health checks; restoring the previous installation."
     systemctl stop traccar.service >/dev/null 2>&1 || true
     if [[ -n "$TRACCAR_ROLLBACK_ARCHIVE" && -s "$TRACCAR_ROLLBACK_ARCHIVE" ]]; then
@@ -61,7 +62,6 @@ rollback_traccar_upgrade() {
     fi
     systemctl daemon-reload >/dev/null 2>&1 || warn "systemd daemon-reload failed after Traccar rollback."
     systemctl start traccar.service >/dev/null 2>&1 || warn "Previous Traccar service did not restart; manual inspection is required."
-    TRACCAR_ROLLBACK_ACTIVE=false
     log "Traccar rollback procedure completed; the previous database and data files were not modified."
 }
 
@@ -170,10 +170,10 @@ cleanup_interrupted_workspace() {
 }
 
 handle_interruption() {
-    rollback_traccar_upgrade || true
     local signal_name="$1" exit_status="$2" failed_stage="$JOURNAL_STAGE"
     trap - INT TERM
     terminate_tracked_child
+    rollback_traccar_upgrade || true
     cleanup_interrupted_workspace || true
     if [[ -n "$failed_stage" ]]; then
         JOURNAL_STAGE=""
