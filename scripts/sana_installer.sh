@@ -2795,6 +2795,43 @@ validate_postgis_package_version() {
 }
 
 
+plan_database_provision() {
+    section "DATABASE ROLE AND DATABASE PLAN — STAGE 5"
+    [[ "$EUID" -eq 0 ]] || die "Run with sudo/root."
+    [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]] ||
+        die "Initialize installer metadata before database provisioning."
+    load_installer_configuration
+    local db_port="$POSTGRES_PORT" manifest_file expected_major cluster_rows cluster_count cluster_status existence role_exists database_exists
+    [[ -n "$db_port" ]] || db_port=5432
+    manifest_file="$(mktemp)"
+    fetch_release_manifest "$manifest_file"
+    validate_release_manifest "$manifest_file" >/dev/null || die "Release manifest validation failed."
+    expected_major="$(python3 - "$manifest_file" <<'PY'
+import json, sys
+print(json.load(open(sys.argv[1], encoding="utf-8"))["components"]["postgresql"]["major"])
+PY
+)"
+    rm -f "$manifest_file"
+    [[ "$expected_major" =~ ^[0-9]+$ ]] || die "Invalid PostgreSQL major in Release manifest."
+    command_exists pg_lsclusters || die "pg_lsclusters is unavailable; complete the database-engine stage first."
+    command_exists pg_isready || die "pg_isready is unavailable."
+    command_exists psql || die "psql is unavailable."
+    command_exists runuser || die "runuser is unavailable."
+    cluster_rows="$(pg_lsclusters --no-header 2>/dev/null | awk -v major="$expected_major" -v port="$db_port" '$1 == major && $3 == port {print $0}')"
+    cluster_count="$(printf '%s\n' "$cluster_rows" | awk 'NF {count++} END {print count+0}')"
+    [[ "$cluster_count" == "1" ]] || die "Expected exactly one PostgreSQL $expected_major cluster on configured port $db_port; found $cluster_count."
+    cluster_status="$(awk 'NF {print $4}' <<< "$cluster_rows")"
+    [[ "$cluster_status" == "online" ]] || die "The PostgreSQL cluster on port $db_port is not online."
+    pg_isready -q -h /var/run/postgresql -p "$db_port" -d postgres ||
+        die "PostgreSQL is not accepting local connections on configured port $db_port."
+    existence="$(runuser -u postgres -- psql --no-psqlrc --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;")" ||
+        die "Could not inspect target PostgreSQL role/database catalog."
+    IFS='|' read -r role_exists database_exists <<< "$existence"
+    [[ "$role_exists" == "false" && "$database_exists" == "false" ]] ||
+        die "Initial provisioning is blocked: target role exists=$role_exists; target database exists=$database_exists. Existing resources were not modified."
+    printf 'READY PostgreSQL %s on port %s; target role %s and database %s are both absent. Role will be LOGIN SUPERUSER.\n' "$expected_major" "$db_port" "$SANA_DB_USER" "$SANA_DB_NAME"
+}
+
 plan_database() {
     section "DATABASE ENGINE PLAN — STAGE 5 (PARTIAL)"
     [[ "$EUID" -eq 0 ]] || die "Run with sudo/root."
