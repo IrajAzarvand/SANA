@@ -2813,7 +2813,7 @@ plan_database_provision() {
     [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]] ||
         die "Initialize installer metadata before database provisioning."
     load_installer_configuration
-    local db_port="$POSTGRES_PORT" manifest_file expected_major cluster_rows cluster_count cluster_status existence role_exists database_exists
+    local db_port="${POSTGRES_PORT:-5432}" manifest_file expected_major cluster_rows cluster_count cluster_status existence role_exists database_exists
     [[ -n "$db_port" ]] || db_port=5432
     manifest_file="$(mktemp)"
     fetch_release_manifest "$manifest_file"
@@ -2905,7 +2905,7 @@ PY
 prepare_database_provision() {
     begin_stage "database-provision"
     plan_database_provision
-    local db_port="$POSTGRES_PORT" password confirmation workspace existence role_exists database_exists verification
+    local db_port="${POSTGRES_PORT:-5432}" password confirmation workspace existence role_exists database_exists verification
     [[ -n "$db_port" ]] || db_port=5432
     IFS= read -r -s -p "New PostgreSQL password for SANA role (input hidden): " password < /dev/tty ||
         die "Could not read the PostgreSQL password from the terminal."
