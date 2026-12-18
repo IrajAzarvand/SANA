@@ -3186,8 +3186,7 @@ PY
             [[ -f "$TRACCAR_ROLLBACK_UNIT_TARGET" && ! -L "$TRACCAR_ROLLBACK_UNIT_TARGET" ]] ||
                 die "The existing Traccar systemd unit target is not a regular file."
             TRACCAR_ROLLBACK_UNIT_BACKUP="/var/backups/sana-installer/traccar-unit-$stamp"
-            cp -- "$TRACCAR_ROLLBACK_UNIT_TARGET" "$TRACCAR_ROLLBACK_UNIT_BACKUP"
-            chmod 0600 "$TRACCAR_ROLLBACK_UNIT_BACKUP"
+            cp -a -- "$TRACCAR_ROLLBACK_UNIT_TARGET" "$TRACCAR_ROLLBACK_UNIT_BACKUP"
             cmp -s -- "$TRACCAR_ROLLBACK_UNIT_TARGET" "$TRACCAR_ROLLBACK_UNIT_BACKUP" ||
                 die "Traccar systemd unit backup failed verification."
             TRACCAR_ROLLBACK_ARCHIVE="$backup_archive"
