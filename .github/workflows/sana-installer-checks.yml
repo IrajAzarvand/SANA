@@ -1248,9 +1248,11 @@ jobs:
               runuser.write_text(
                   "#!/usr/bin/env bash\n"
                   "set -euo pipefail\n"
-                  '[[ "$1" == "-u" && "$2" == "postgres" && "$3" == "--" ]]\n'
+                  '[[ "$1" == "-u" && "$2" == "postgres" && "$3" == "--" ]] || exit 84\n'
                   "shift 3\n"
-                  'exec setpriv --reuid=65534 --regid=65534 --clear-groups "$@"\n',
+                  '[[ "$1" == "psql" ]] || exit 85\n'
+                  "shift\n"
+                  'exec setpriv --reuid=65534 --regid=65534 --clear-groups "$SANA_FAKE_PSQL" "$@"\n',
                   encoding="utf-8",
               )
               runuser.chmod(0o755)
@@ -1278,6 +1280,7 @@ jobs:
               env.update({
                   "PATH": str(bin_dir) + os.pathsep + env["PATH"],
                   "SANA_SQL_FILE": str(sql_file),
+                  "SANA_FAKE_PSQL": str(psql),
                   "SANA_EXPECTED_SQL": sql.rstrip("\n"),
               })
               result = subprocess.run(
