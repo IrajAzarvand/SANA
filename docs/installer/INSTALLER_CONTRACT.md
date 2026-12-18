@@ -494,7 +494,7 @@ require an administrator to type a decryption passphrase after every reboot.
 - Encryption/decryption commands must be supervised, errors must not echo
   secret contents, and cleanup must run on normal exit, INT, TERM, and failure.
 
-Implementation status at installer 0.20.14: the metadata manager stores
+Implementation status at installer 0.20.23: the metadata manager stores
 the canonical secrets payload in `/etc/sana/secrets.env.cred` using
 `systemd-creds --with-key=host`, decrypts only into a private `/run`
 workspace, verifies every encryption round trip, and keeps metadata recovery
