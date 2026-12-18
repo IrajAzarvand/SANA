@@ -1787,7 +1787,7 @@ run_package_index_refresh() {
 
 
 require_package_index_fresh_readonly() {
-    local lists_dir="${APT_LISTS_DIR:-/var/lib/apt/lists}"
+    local lists_dir="$1"
     local newest_list=0 now age index_file file_timestamp
 
     command_exists apt-get || die "APT is required for the database package preflight."
@@ -2758,7 +2758,7 @@ plan_database() {
     section "DATABASE ENGINE PLAN — STAGE 5 (PARTIAL)"
     [[ "$EUID" -eq 0 ]] || die "Run with sudo/root."
     load_installer_configuration
-    require_package_index_fresh_readonly
+    require_package_index_fresh_readonly /var/lib/apt/lists
     check_apt_locks_free
     local f major package candidate simulation installed_version
     f="$(mktemp)"
