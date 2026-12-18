@@ -3290,16 +3290,16 @@ download_traccar_archive() {
     [[ "$max_attempts" =~ ^[1-9][0-9]?$ ]] || die "Invalid internal Traccar download retry limit."
     [[ "$delay" =~ ^[0-9]+$ && "$max_time" =~ ^[1-9][0-9]*$ ]] || die "Invalid internal Traccar download timing configuration."
     [[ "$destination" == "$TRACCAR_DOWNLOAD_ROOT/"* ]] || die "Traccar partial archive destination is outside the protected persistent download directory."
-    install -d -o root -g root -m 0700 "$TRACCAR_DOWNLOAD_ROOT"
+    install -d -m 0700 "$TRACCAR_DOWNLOAD_ROOT"
     [[ ! -L "$TRACCAR_DOWNLOAD_ROOT" && -d "$TRACCAR_DOWNLOAD_ROOT" ]] || die "Persistent Traccar download directory is not a real directory."
     chmod 0700 "$TRACCAR_DOWNLOAD_ROOT"
     [[ ! -L "$destination" ]] || die "Persistent Traccar partial archive must not be a symbolic link."
     if [[ -e "$destination" ]]; then
         [[ -f "$destination" ]] || die "Persistent Traccar partial archive is not a regular file."
-        chown root:root "$destination"; chmod 0600 "$destination"
+        chmod 0600 "$destination"
         [[ ! -s "$destination" ]] || log "Found a previous partial Traccar archive ($(stat -c '%s' "$destination") bytes); attempting HTTP Range resume."
     else
-        install -o root -g root -m 0600 /dev/null "$destination"
+        : > "$destination"; chmod 0600 "$destination"
     fi
     while (( attempt <= max_attempts )); do
         log "Traccar archive download attempt $attempt/$max_attempts (up to $max_time seconds per attempt)."
@@ -3357,7 +3357,7 @@ PY
         local workspace archive backup_archive="" config_backup=""
         workspace="$(mktemp -d /run/sana-traccar-credentials-XXXXXXXX)"; ACTIVE_WORK_DIR="$workspace"
         [[ "$TRACCAR_SHA256" =~ ^[a-fA-F0-9]{64}$ ]] || die "Manifest Traccar SHA256 is malformed."
-        install -d -o root -g root -m 0700 "$TRACCAR_DOWNLOAD_ROOT"
+        install -d -m 0700 "$TRACCAR_DOWNLOAD_ROOT"
         archive="$TRACCAR_DOWNLOAD_ROOT/traccar-${TRACCAR_VERSION}-${TRACCAR_SHA256,,}.zip.part"
         download_traccar_archive "$TRACCAR_ASSET_URL" "$archive" || die "Traccar archive download failed; the partial file is preserved for the next run."
         if ! echo "$TRACCAR_SHA256  $archive" | sha256sum --check --status; then
