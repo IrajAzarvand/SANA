@@ -1448,7 +1448,7 @@ jobs:
               def do_GET(self):
                   if self.path == "/api/server":
                       return self.respond(200, {"newServer": self.server.new_server})
-                  if self.path in ("/api/users", "/api/devices"):
+                  if self.path in ("/api/users", "/api/devices", "/api/positions"):
                       if self.headers.get("Authorization") != self.server.expected_auth:
                           return self.respond(401, {})
                       if self.path == "/api/users":
