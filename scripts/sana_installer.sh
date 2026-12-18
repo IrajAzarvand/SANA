@@ -34,8 +34,6 @@ JOURNAL_STAGE=""
 ACTIVE_CHILD_PID=""
 ACTIVE_WORK_DIR=""
 
-ACTIVE_WORK_DIR=""
-
 TRACCAR_ROLLBACK_ACTIVE=false
 TRACCAR_FRESH_INSTALL_ACTIVE=false
 TRACCAR_ROLLBACK_ARCHIVE=""
@@ -82,7 +80,7 @@ rollback_traccar_installation() {
     fi
     systemctl daemon-reload >/dev/null 2>&1 || warn "systemd daemon-reload failed after Traccar rollback."
     systemctl start traccar.service >/dev/null 2>&1 || warn "Previous Traccar service did not restart; manual inspection is required."
-    log "Traccar rollback procedure completed; the previous database and data files were not modified."
+    log "Traccar rollback procedure completed; its database configuration and storage policy were not changed."
 }
 
 log() {
