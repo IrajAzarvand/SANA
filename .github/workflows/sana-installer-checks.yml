@@ -1261,21 +1261,15 @@ jobs:
               psql.chmod(0o755)
 
               script = (
-                  'run_tracked_command() { "$@"; }\n'
-                  + helper
-                  + '\nrun_postgres_sql_file 5432 "$SANA_SQL_FILE"'
-              )
-              env = os.environ.copy()
-              script = (
-                  'runuser() {\\n'
-                  '  [[ "$1" == "-u" && "$2" == "postgres" && "$3" == "--" ]] || return 84\\n'
-                  '  shift 3\\n'
-                  '  [[ "$1" == "psql" ]] || return 85\\n'
-                  '  shift\\n'
-                  '  : > "$SANA_RUNUSER_MARKER"\\n'
-                  '  exec setpriv --reuid=65534 --regid=65534 --clear-groups "$SANA_FAKE_PSQL" "$@"\\n'
-                  '}\\n'
-                  'export -f runuser\\n'
+                  'runuser() {\n'
+                  '  [[ "$1" == "-u" && "$2" == "postgres" && "$3" == "--" ]] || return 84\n'
+                  '  shift 3\n'
+                  '  [[ "$1" == "psql" ]] || return 85\n'
+                  '  shift\n'
+                  '  : > "$SANA_RUNUSER_MARKER"\n'
+                  '  exec setpriv --reuid=65534 --regid=65534 --clear-groups "$SANA_FAKE_PSQL" "$@"\n'
+                  '}\n'
+                  'export -f runuser\n'
                   + script
               )
               env = os.environ.copy()
