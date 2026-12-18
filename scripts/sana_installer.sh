@@ -2716,7 +2716,7 @@ plan_database() {
     [[ "$EUID" -eq 0 ]] || die "Run with sudo/root."
     load_installer_configuration
     check_apt_locks_free
-    local f major series package candidate simulation
+    local f major package candidate simulation
     f="$(mktemp)"
     fetch_release_manifest "$f"
     validate_release_manifest "$f" >/dev/null || die "Release manifest validation failed."
