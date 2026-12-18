@@ -913,8 +913,10 @@ installer removes only the partial file in its private run workspace and
 restarts that download from byte zero. Connection timeouts and prolonged
 low-throughput transfers are bounded per attempt; retries use increasing
 delays and report the current attempt. Interactive terminals receive curl's
-native byte-progress display, while non-interactive runs retain the installer
-activity indicator and log messages.
+native byte-progress display through the supervised child's inherited terminal
+stderr descriptor. The installer does not ask curl to reopen a parent
+`/proc/<pid>/fd` path, avoiding procfs descriptor-open failures. Non-interactive
+runs retain the installer activity indicator and log messages.
 
 The installer must verify the complete archive against the SHA256 value in the
 release manifest before testing or extracting it. A failed, incomplete, or
