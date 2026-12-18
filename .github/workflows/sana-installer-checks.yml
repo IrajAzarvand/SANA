@@ -41,6 +41,7 @@ jobs:
           grep -Fq -- '--retry 2' scripts/sana_installer.sh
           grep -Fq -- '--speed-time 90' scripts/sana_installer.sh
           grep -Fq 'download_traccar_archive()' scripts/sana_installer.sh
+          grep -Fq 'installer_has_controlling_terminal()' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
           ! grep -Fq 'An interactive terminal will show a live curl progress bar' scripts/sana_installer.sh
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
@@ -1520,6 +1521,7 @@ jobs:
                   prefix = r'''
           set -Eeuo pipefail
           run_tracked_command() { "$@"; }
+          installer_has_controlling_terminal() { return 1; }
           log() { :; }
           warn() { :; }
           die() { echo "$*" >&2; exit 42; }
