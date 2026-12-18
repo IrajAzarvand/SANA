@@ -1244,6 +1244,7 @@ jobs:
 
               bin_dir = root / "bin"
               bin_dir.mkdir(mode=0o755)
+              bin_dir.chmod(0o755)
               runuser_marker = root / "runuser-called"
               psql = bin_dir / "psql"
               psql.write_text(
