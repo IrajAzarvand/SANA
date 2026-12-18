@@ -44,7 +44,7 @@ warn() {
 
 die() {
     printf '[%s] ERROR: %s\n' "$SCRIPT_NAME" "$*" >&2
-    if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? ]]; then
+    if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? || "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ]]; then
         cleanup_interrupted_workspace || true
     fi
     if [[ -n "$JOURNAL_STAGE" ]]; then
@@ -57,7 +57,7 @@ die() {
 
 handle_unexpected_error() {
     local line="$1" status="$2" failed_stage="$JOURNAL_STAGE"
-    if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? ]]; then
+    if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? || "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ]]; then
         cleanup_interrupted_workspace || true
     fi
     if [[ -n "$failed_stage" ]]; then
@@ -119,7 +119,8 @@ cleanup_interrupted_workspace() {
     [[ -n "$path" ]] || return 0
     if [[ ( "$path" == /opt/sana/.staging/python-*.???????? ||
             "$path" == /run/sana-installer-encryption.???????? ||
-            "$path" == /run/sana-db-provision-???????? ) &&
+            "$path" == /run/sana-db-provision-???????? ||
+            "$path" == /run/sana-traccar-credentials-???????? ) &&
           -d "$path" && ! -L "$path" &&
           ( "$(dirname -- "$path")" == "/opt/sana/.staging" ||
             "$(dirname -- "$path")" == "/run" ) &&
@@ -824,7 +825,7 @@ def current_metadata_needs_recovery(present):
     return False
 
 def main():
-    if action not in {"initialize", "reconcile", "status", "load", "stage-start", "stage-complete", "stage-fail", "store-db-password"}:
+    if action not in {"initialize", "reconcile", "status", "load", "stage-start", "stage-complete", "stage-fail", "store-db-password", "store-traccar-credentials"}:
         fail("unknown metadata operation")
     if init_mode not in {"install", "adopt"}:
         fail("unknown metadata initialization mode")
@@ -994,6 +995,34 @@ def main():
         encrypt_secret_content(kv_text(secrets, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}"), secrets_path)
         print("Stored the SANA PostgreSQL credential in encrypted metadata.")
         return
+    if action == "store-traccar-credentials":
+        credential_path = Path(extra_arg)
+        workspace = credential_path.parent
+        if (workspace.parent != Path("/run") or not workspace.name.startswith("sana-traccar-credentials-")
+                or workspace.is_symlink() or not workspace.is_dir() or workspace.stat().st_uid != 0
+                or stat.S_IMODE(workspace.stat().st_mode) != 0o700
+                or credential_path.is_symlink() or not credential_path.is_file()):
+            fail("temporary Traccar credential workspace is not trusted")
+        info = credential_path.stat()
+        if info.st_uid != 0 or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600:
+            fail("temporary Traccar credential file has unsafe ownership or permissions")
+        try:
+            payload = json.loads(credential_path.read_text(encoding="utf-8"))
+        except Exception:
+            fail("temporary Traccar credential file is invalid")
+        email, password = payload.get("email"), payload.get("password")
+        if (not isinstance(email, str) or not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email)
+                or len(email) > 254 or not isinstance(password, str) or not password
+                or len(password) > 1024 or any(ch in password for ch in ("\\x00", "\\n", "\\r"))):
+            fail("Traccar credentials are invalid")
+        backup_files(FILES)
+        secrets["TRACCAR_API_USERNAME"] = email.strip().lower()
+        secrets["TRACCAR_API_PASSWORD"] = password
+        secrets["SANA_GPS_TRACCAR_API_USERNAME"] = email.strip().lower()
+        secrets["SANA_GPS_TRACCAR_API_PASSWORD"] = password
+        encrypt_secret_content(kv_text(secrets, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}"), secrets_path)
+        print("Stored Traccar API credentials in encrypted metadata.")
+        return
     if action in {"stage-start", "stage-complete", "stage-fail"}:
         if not all(present):
             fail("stage journaling requires a complete initialized metadata set")
@@ -1012,6 +1041,7 @@ def main():
             "application-runtime": 4,
             "database-engine": 5,
             "database-provision": 5,
+            "traccar": 6,
         }
         official_stage_number = official_stage_numbers.get(stage_name)
         official_stage_completion_numbers = {
@@ -1020,6 +1050,7 @@ def main():
             "service-filesystem": 3,
             "application-runtime": 4,
             "database-provision": 5,
+            "traccar": 6,
         }
         state["current_stage"] = stage_name
         state["current_stage_number"] = official_stage_number
@@ -1084,6 +1115,7 @@ def main():
                 "service-filesystem": 3,
                 "application-runtime": 4,
                 "database-provision": 5,
+            "traccar": 6,
             }.items()
             if completed_name in state.get("completed_stages", [])
         })
@@ -1438,6 +1470,8 @@ Usage:
   $SCRIPT_NAME --prepare-database
   $SCRIPT_NAME --plan-database-provision
   $SCRIPT_NAME --prepare-database-provision
+  $SCRIPT_NAME --plan-traccar
+  $SCRIPT_NAME --prepare-traccar
   $SCRIPT_NAME --help
   $SCRIPT_NAME --version
 
@@ -1471,6 +1505,10 @@ Options:
               Read-only check that the PostgreSQL cluster is ready and target role/database are absent.
   --prepare-database-provision
               Create a new SUPERUSER SANA role and database; refuses pre-existing targets.
+  --plan-traccar
+              Read-only plan for manifest-pinned Traccar and Java.
+  --prepare-traccar
+              Install/upgrade Traccar, register or verify its first administrator, and test the local API.
   --check-dependencies
               Read-only audit of project manifests and required build/runtime commands.
   --plan-dependencies
@@ -2902,6 +2940,178 @@ PY
     fi
     printf 'Configured port %s; SANA DB %s and role %s will not be created or modified.\n' "${POSTGRES_PORT:-5432}" "$SANA_DB_NAME" "$SANA_DB_USER"
 }
+plan_traccar() {
+    section "TRACCAR — STAGE 6 PLAN"
+    [[ "$EUID" -eq 0 ]] || die "Run this command with sudo/root."
+    load_installer_configuration
+    local mf
+    mf="$(mktemp)"; fetch_release_manifest "$mf"
+    validate_release_manifest "$mf" >/dev/null || die "Release manifest validation failed."
+    mapfile -t _tm < <(python3 - "$mf" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding="utf-8")); c=d["components"]["traccar"]; a=c["linux_x86_64"]; v=d["services"]["traccar"]
+for x in (c["version"],a["asset"],a["url"],a["sha256"],d["runtime"]["java"]["major"],v["default_port"],v["bind_address"]): print(x)
+PY
+)
+    rm -f "$mf"
+    (( \${#_tm[@]} == 7 )) || die "Traccar manifest metadata is incomplete."
+    TRACCAR_VERSION="\${_tm[0]}"; TRACCAR_ASSET="\${_tm[1]}"; TRACCAR_ASSET_URL="\${_tm[2]}"
+    TRACCAR_SHA256="\${_tm[3]}"; TRACCAR_JAVA_MAJOR="\${_tm[4]}"
+    TRACCAR_PORT="\${TRACCAR_PORT:-\${_tm[5]}}"; TRACCAR_BIND_ADDRESS="\${_tm[6]}"
+    [[ "$TRACCAR_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$TRACCAR_ASSET" == "traccar-linux-64-$TRACCAR_VERSION.zip" ]] || die "Invalid Traccar version or asset in manifest."
+    [[ "$TRACCAR_SHA256" =~ ^[0-9a-f]{64}$ && "$TRACCAR_JAVA_MAJOR" =~ ^[0-9]+$ ]] || die "Invalid Traccar checksum or Java major in manifest."
+    [[ "$TRACCAR_PORT" =~ ^[0-9]{1,5}$ ]] && (( TRACCAR_PORT > 0 && TRACCAR_PORT <= 65535 )) || die "Invalid Traccar API port."
+    [[ "$TRACCAR_BIND_ADDRESS" == "127.0.0.1" ]] || die "Manifest does not specify the expected local-only Traccar API bind address."
+    [[ "$(dpkg --print-architecture)" == amd64 ]] || die "The selected Traccar asset requires x86_64."
+    require_package_index_fresh_readonly /var/lib/apt/lists; check_apt_locks_free
+    local java_package="openjdk-\${TRACCAR_JAVA_MAJOR}-jre-headless" candidate simulation
+    TRACCAR_MISSING_PACKAGES=()
+    if [[ "$(dpkg-query -W -f='\${db:Status-Status}' "$java_package" 2>/dev/null || true)" != installed ]]; then
+        candidate="$(apt_candidate "$java_package")"
+        [[ -n "$candidate" && "$candidate" != "(none)" ]] || die "No APT candidate for $java_package."
+        TRACCAR_MISSING_PACKAGES+=("$java_package")
+        simulation="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "$java_package" 2>&1)" || die "Java APT simulation failed."
+        if grep -q '^Remv ' <<< "$simulation" || grep -Eq '^Inst [^ ]+ \[' <<< "$simulation"; then printf '%s\n' "$simulation"; die "APT proposed removals or upgrades; blocked."; fi
+        printf 'PLANNED %s %s\n' "$java_package" "$candidate"
+    else printf 'PRESENT %s\n' "$java_package"; fi
+    if [[ -e "$TRACCAR_ROOT" || -L "$TRACCAR_ROOT" ]]; then
+        [[ -d "$TRACCAR_ROOT" && ! -L "$TRACCAR_ROOT" && -f "$TRACCAR_ROOT/tracker-server.jar" && ! -L "$TRACCAR_ROOT/tracker-server.jar" && -f "$TRACCAR_ROOT/conf/traccar.xml" && ! -L "$TRACCAR_ROOT/conf/traccar.xml" ]] || die "Existing Traccar installation is incomplete or unsafe."
+        TRACCAR_INSTALLED_VERSION="$(unzip -p "$TRACCAR_ROOT/tracker-server.jar" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r' | awk -F': ' '$1=="Implementation-Version"{print $2;exit}')"
+        [[ "$TRACCAR_INSTALLED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Could not determine installed Traccar version."
+        printf 'Installed version: %s\nManifest version: %s\n' "$TRACCAR_INSTALLED_VERSION" "$TRACCAR_VERSION"
+        [[ -f /etc/systemd/system/traccar.service || -f /lib/systemd/system/traccar.service || -f /usr/lib/systemd/system/traccar.service ]] || die "Existing Traccar service unit was not found."
+    else
+        [[ ! -e /etc/systemd/system/traccar.service && ! -e /lib/systemd/system/traccar.service && ! -e /usr/lib/systemd/system/traccar.service ]] || die "Traccar service exists without /opt/traccar."
+        printf 'Fresh installation planned.\n'
+    fi
+    printf 'Asset: %s\nSHA256: %s\nJava: %s\nAPI: http://127.0.0.1:%s/api\n' "$TRACCAR_ASSET" "$TRACCAR_SHA256" "$TRACCAR_JAVA_MAJOR" "$TRACCAR_PORT"
+    printf 'Traccar storage and database remain Traccar-managed; no DB or firewall changes are planned.\n'
+}
+
+configure_traccar_admin() {
+    local email password confirmation workspace result
+    [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]] || die "Initialize accepted installer metadata before storing Traccar credentials."
+    printf '\nTraccar administrator email: ' > /dev/tty
+    IFS= read -r email < /dev/tty || die "Could not read Traccar email."
+    printf 'Traccar administrator password (hidden): ' > /dev/tty
+    IFS= read -r -s password < /dev/tty || die "Could not read Traccar password."
+    printf '\n' > /dev/tty
+    printf 'Confirm Traccar administrator password: ' > /dev/tty
+    IFS= read -r -s confirmation < /dev/tty || die "Could not read Traccar password confirmation."
+    printf '\n' > /dev/tty
+    [[ -n "$email" && "$password" == "$confirmation" ]] || die "Traccar email is empty or password confirmation does not match."
+    (( \${#email} <= 254 && \${#password} <= 1024 )) || die "Traccar credentials exceed supported limits."
+    [[ "$password" != *$'\r'* ]] || die "Traccar password must not contain carriage returns."
+    workspace="$(mktemp -d /run/sana-traccar-credentials-XXXXXXXX)"; ACTIVE_WORK_DIR="$workspace"
+    printf '%s\0%s' "$email" "$password" | python3 -c 'import json,sys; e,p=sys.stdin.buffer.read().split(b"\0",1); json.dump({"email":e.decode(),"password":p.decode()},open(sys.argv[1],"w"))' "$workspace/credentials.json"
+    chown root:root "$workspace/credentials.json"; chmod 0600 "$workspace/credentials.json"
+    unset password confirmation
+    run_metadata_manager store-traccar-credentials install '{}' "$workspace/credentials.json"
+    result="$(python3 - "$TRACCAR_PORT" "$workspace/credentials.json" <<'PY'
+import base64,json,sys,urllib.error,urllib.request
+from pathlib import Path
+port,path=sys.argv[1:]; c=json.loads(Path(path).read_text()); email=c["email"].strip().lower(); password=c["password"]
+if not email or "@" not in email or not password: raise SystemExit("Traccar email/password is invalid.")
+base=f"http://127.0.0.1:{port}/api"; auth="Basic "+base64.b64encode(f"{email}:{password}".encode()).decode()
+def call(path,method="GET",payload=None,authenticated=False):
+    data=None if payload is None else json.dumps(payload).encode()
+    req=urllib.request.Request(base+path,data=data,method=method)
+    if data is not None: req.add_header("Content-Type","application/json")
+    if authenticated: req.add_header("Authorization",auth)
+    try:
+        with urllib.request.urlopen(req,timeout=12) as response: return response.status,response.read()
+    except urllib.error.HTTPError as error: return error.code,error.read()
+    except Exception: raise SystemExit("Could not communicate with local Traccar API.")
+status,body=call("/users",authenticated=True)
+if status==401:
+    status,body=call("/users","POST",{"name":email,"email":email,"password":password})
+    if status not in (200,201): raise SystemExit(f"First-user registration failed (HTTP {status}); existing Traccar users were not changed.")
+    outcome="registered"; status,body=call("/users",authenticated=True)
+elif status==200: outcome="existing"
+else: raise SystemExit(f"Traccar API authentication failed (HTTP {status}); no existing users were changed.")
+if status!=200: raise SystemExit(f"Traccar account setup did not authenticate (HTTP {status}).")
+try: users=json.loads(body)
+except Exception: raise SystemExit("Traccar returned an invalid user list.")
+user=next((x for x in users if str(x.get("email","")).strip().lower()==email),None) if isinstance(users,list) else None
+if user is None: raise SystemExit("Authenticated Traccar user was not found.")
+if user.get("administrator") is not True: raise SystemExit("Traccar account is not an administrator.")
+print(outcome)
+PY
+)"
+    case "$result" in
+        registered) log "Registered the first Traccar user; Traccar granted administrator rights automatically." ;;
+        existing) log "Verified the supplied existing Traccar administrator account." ;;
+        *) die "Unexpected Traccar registration result." ;;
+    esac
+    rm -rf --one-file-system "$workspace"; ACTIVE_WORK_DIR=""
+}
+
+prepare_traccar() {
+    begin_stage "traccar"; plan_traccar
+    local java_package="openjdk-\${TRACCAR_JAVA_MAJOR}-jre-headless" simulation java_version install_needed=true
+    if (( \${#TRACCAR_MISSING_PACKAGES[@]} )); then
+        check_apt_locks_free
+        simulation="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "\${TRACCAR_MISSING_PACKAGES[@]}" 2>&1)" || die "Final Java APT simulation failed."
+        if grep -q '^Remv ' <<< "$simulation" || grep -Eq '^Inst [^ ]+ \[' <<< "$simulation"; then die "APT proposed removals or upgrades; blocked."; fi
+        run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "\${TRACCAR_MISSING_PACKAGES[@]}"
+    fi
+    [[ "$(dpkg-query -W -f='\${db:Status-Status}' "$java_package" 2>/dev/null || true)" == installed ]] || die "Manifest Java package is not installed."
+    java_version="$(java -version 2>&1 || true)"
+    grep -Eq 'version "21([.]|")' <<< "$java_version" || die "Active Java version does not match the Traccar manifest."
+    if [[ -f "$TRACCAR_ROOT/tracker-server.jar" ]]; then
+        local installed_version
+        installed_version="$(unzip -p "$TRACCAR_ROOT/tracker-server.jar" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r' | awk -F': ' '$1=="Implementation-Version"{print $2;exit}')"
+        [[ "$installed_version" == "$TRACCAR_VERSION" ]] && install_needed=false
+    fi
+    if [[ "$install_needed" == true ]]; then
+        local workspace archive backup_archive="" config_backup=""
+        workspace="$(mktemp -d /run/sana-traccar-credentials-XXXXXXXX)"; ACTIVE_WORK_DIR="$workspace"; archive="$workspace/$TRACCAR_ASSET"
+        run_tracked_command curl --connect-timeout 10 --max-time 600 --fail --location --silent --show-error --proto '=https' --tlsv1.2 --output "$archive" "$TRACCAR_ASSET_URL"
+        printf '%s  %s\n' "$TRACCAR_SHA256" "$archive" | sha256sum --check --status || die "Traccar archive SHA256 mismatch."
+        run_tracked_command unzip -tq "$archive"; run_tracked_command unzip -q "$archive" -d "$workspace"
+        [[ -f "$workspace/traccar.run" && ! -L "$workspace/traccar.run" ]] || die "Official Traccar archive lacks traccar.run."
+        if [[ -d "$TRACCAR_ROOT" ]]; then
+            local stamp
+            stamp="$(date -u '+%Y%m%dT%H%M%SZ')"; install -d -o root -g root -m 0700 /var/backups/sana-installer
+            backup_archive="/var/backups/sana-installer/traccar-\${TRACCAR_INSTALLED_VERSION:-existing}-$stamp.tar.gz"
+            run_tracked_command tar -C /opt -czf "$backup_archive" traccar; chmod 0600 "$backup_archive"
+            config_backup="$workspace/traccar.xml"; cp -a "$TRACCAR_ROOT/conf/traccar.xml" "$config_backup"; chmod 0600 "$config_backup"
+            run_tracked_command systemctl stop traccar.service
+        fi
+        if ! run_tracked_command "$workspace/traccar.run"; then
+            if [[ -n "$backup_archive" ]]; then
+                rm -rf --one-file-system "$TRACCAR_ROOT"; run_tracked_command tar -C /opt -xzf "$backup_archive"
+                run_tracked_command systemctl daemon-reload; run_tracked_command systemctl start traccar.service || warn "Previous Traccar service did not restart."
+            fi
+            die "Official Traccar installer failed."
+        fi
+        [[ -z "$config_backup" ]] || cp -a "$config_backup" "$TRACCAR_ROOT/conf/traccar.xml"
+        local actual_version
+        actual_version="$(unzip -p "$TRACCAR_ROOT/tracker-server.jar" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r' | awk -F': ' '$1=="Implementation-Version"{print $2;exit}')"
+        if [[ "$actual_version" != "$TRACCAR_VERSION" ]]; then
+            if [[ -n "$backup_archive" ]]; then
+                rm -rf --one-file-system "$TRACCAR_ROOT"; run_tracked_command tar -C /opt -xzf "$backup_archive"
+                run_tracked_command systemctl daemon-reload; run_tracked_command systemctl start traccar.service || warn "Previous Traccar service did not restart."
+            fi
+            die "Installed Traccar version differs from the selected SANA manifest."
+        fi
+        rm -rf --one-file-system "$workspace"; ACTIVE_WORK_DIR=""
+    fi
+    [[ -f /etc/systemd/system/traccar.service || -f /lib/systemd/system/traccar.service || -f /usr/lib/systemd/system/traccar.service ]] || die "Traccar systemd service unit is missing."
+    run_tracked_command systemctl daemon-reload; run_tracked_command systemctl enable --now traccar.service
+    systemctl is-active --quiet traccar.service || die "Traccar service is not active."
+    local attempt api_code=""
+    for ((attempt=1; attempt<=30; attempt++)); do
+        api_code="$(curl --silent --output /dev/null --write-out '%{http_code}' --connect-timeout 2 --max-time 5 "http://127.0.0.1:$TRACCAR_PORT/api/server" 2>/dev/null || true)"
+        [[ "$api_code" == 200 ]] && break; sleep 2
+    done
+    [[ "$api_code" == 200 ]] || die "Traccar local API did not become ready."
+    configure_traccar_admin
+    complete_stage "traccar"
+    log "Traccar $TRACCAR_VERSION is running; its administrator credentials were verified through the API."
+    log "Traccar database, data files, and device protocol ports remain under Traccar control."
+}
+
 run_postgres_sql_file() {
     # The SQL file contains the database password and is deliberately mode 0600
     # inside a root-only workspace. Root opens it and streams bytes over stdin;
@@ -3520,7 +3730,7 @@ main() {
     fi
 
     case "$1" in
-        --install-python-runtime|--prepare-release-venv|--prepare-system|--plan-system-prerequisites|--plan-service-filesystem|--prepare-service-filesystem|--plan-database|--prepare-database|--plan-database-provision|--prepare-database-provision|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime|--check-encryption)
+        --install-python-runtime|--prepare-release-venv|--prepare-system|--plan-system-prerequisites|--plan-service-filesystem|--prepare-service-filesystem|--plan-database|--prepare-database|--plan-database-provision|--prepare-database-provision|--plan-traccar|--prepare-traccar|--refresh-package-index|--ensure-package-index|--plan-dependencies|--plan-python-runtime|--check-encryption)
             initialize_run_context
             ;;
     esac
@@ -3579,6 +3789,13 @@ main() {
             ;;
         --prepare-database-provision)
             prepare_database_provision
+            ;;
+        --plan-traccar)
+            plan_traccar
+            ;;
+        --prepare-traccar)
+            initialize_run_context
+            prepare_traccar
             ;;
         --check-dependencies)
             check_dependencies
