@@ -39,6 +39,8 @@ ACTIVE_WORK_DIR=""
 TRACCAR_ROLLBACK_ACTIVE=false
 TRACCAR_ROLLBACK_ARCHIVE=""
 TRACCAR_ROLLBACK_UNIT_PATH=""
+TRACCAR_ROLLBACK_UNIT_TARGET=""
+TRACCAR_ROLLBACK_UNIT_LINK=""
 TRACCAR_ROLLBACK_UNIT_BACKUP=""
 
 rollback_traccar_upgrade() {
@@ -54,11 +56,15 @@ rollback_traccar_upgrade() {
             return 1
         fi
     fi
-    if [[ -n "$TRACCAR_ROLLBACK_UNIT_PATH" && -n "$TRACCAR_ROLLBACK_UNIT_BACKUP" && -s "$TRACCAR_ROLLBACK_UNIT_BACKUP" ]]; then
-        install -d -m 0755 "$(dirname "$TRACCAR_ROLLBACK_UNIT_PATH")"
-        rm -f -- "$TRACCAR_ROLLBACK_UNIT_PATH"
-        cp -a -- "$TRACCAR_ROLLBACK_UNIT_BACKUP" "$TRACCAR_ROLLBACK_UNIT_PATH" ||
-            warn "Previous Traccar systemd unit could not be restored."
+    if [[ -n "$TRACCAR_ROLLBACK_UNIT_TARGET" && -n "$TRACCAR_ROLLBACK_UNIT_BACKUP" && -s "$TRACCAR_ROLLBACK_UNIT_BACKUP" ]]; then
+        install -d -m 0755 "$(dirname "$TRACCAR_ROLLBACK_UNIT_TARGET")"
+        cp -a -- "$TRACCAR_ROLLBACK_UNIT_BACKUP" "$TRACCAR_ROLLBACK_UNIT_TARGET" ||
+            warn "Previous Traccar systemd unit target could not be restored."
+        if [[ -n "$TRACCAR_ROLLBACK_UNIT_LINK" && -n "$TRACCAR_ROLLBACK_UNIT_PATH" ]]; then
+            rm -f -- "$TRACCAR_ROLLBACK_UNIT_PATH"
+            ln -s -- "$TRACCAR_ROLLBACK_UNIT_LINK" "$TRACCAR_ROLLBACK_UNIT_PATH" ||
+                warn "Previous Traccar systemd unit symlink could not be restored."
+        fi
     fi
     systemctl daemon-reload >/dev/null 2>&1 || warn "systemd daemon-reload failed after Traccar rollback."
     systemctl start traccar.service >/dev/null 2>&1 || warn "Previous Traccar service did not restart; manual inspection is required."
@@ -3158,11 +3164,24 @@ PY
             backup_archive="/var/backups/sana-installer/traccar-${TRACCAR_INSTALLED_VERSION:-existing}-$stamp.tar.gz"
             run_tracked_command tar -C /opt -czf "$backup_archive" traccar
             chmod 0600 "$backup_archive"
+            tar -tzf "$backup_archive" | grep -Fxq 'traccar/tracker-server.jar' ||
+                die "Traccar backup archive failed content verification."
+            tar -tzf "$backup_archive" | grep -Fxq 'traccar/conf/traccar.xml' ||
+                die "Traccar backup archive does not contain its existing configuration."
             TRACCAR_ROLLBACK_UNIT_PATH="$(systemctl show -p FragmentPath --value traccar.service 2>/dev/null || true)"
             [[ "$TRACCAR_ROLLBACK_UNIT_PATH" == /etc/systemd/system/* || "$TRACCAR_ROLLBACK_UNIT_PATH" == /lib/systemd/system/* || "$TRACCAR_ROLLBACK_UNIT_PATH" == /usr/lib/systemd/system/* ]] ||
                 die "Could not safely identify the existing Traccar systemd unit for rollback."
+            if [[ -L "$TRACCAR_ROLLBACK_UNIT_PATH" ]]; then
+                TRACCAR_ROLLBACK_UNIT_LINK="$(readlink -- "$TRACCAR_ROLLBACK_UNIT_PATH")"
+            fi
+            TRACCAR_ROLLBACK_UNIT_TARGET="$(readlink -f -- "$TRACCAR_ROLLBACK_UNIT_PATH")"
+            [[ -f "$TRACCAR_ROLLBACK_UNIT_TARGET" && ! -L "$TRACCAR_ROLLBACK_UNIT_TARGET" ]] ||
+                die "The existing Traccar systemd unit target is not a regular file."
             TRACCAR_ROLLBACK_UNIT_BACKUP="/var/backups/sana-installer/traccar-unit-$stamp"
-            cp -a -- "$TRACCAR_ROLLBACK_UNIT_PATH" "$TRACCAR_ROLLBACK_UNIT_BACKUP"
+            cp -- "$TRACCAR_ROLLBACK_UNIT_TARGET" "$TRACCAR_ROLLBACK_UNIT_BACKUP"
+            chmod 0600 "$TRACCAR_ROLLBACK_UNIT_BACKUP"
+            cmp -s -- "$TRACCAR_ROLLBACK_UNIT_TARGET" "$TRACCAR_ROLLBACK_UNIT_BACKUP" ||
+                die "Traccar systemd unit backup failed verification."
             TRACCAR_ROLLBACK_ARCHIVE="$backup_archive"
             TRACCAR_ROLLBACK_ACTIVE=true
             run_tracked_command systemctl stop traccar.service
