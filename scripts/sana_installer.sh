@@ -3163,7 +3163,6 @@ PY
                 die "Could not safely identify the existing Traccar systemd unit for rollback."
             TRACCAR_ROLLBACK_UNIT_BACKUP="/var/backups/sana-installer/traccar-unit-$stamp"
             cp -a -- "$TRACCAR_ROLLBACK_UNIT_PATH" "$TRACCAR_ROLLBACK_UNIT_BACKUP"
-            chmod 0600 "$TRACCAR_ROLLBACK_UNIT_BACKUP"
             TRACCAR_ROLLBACK_ARCHIVE="$backup_archive"
             TRACCAR_ROLLBACK_ACTIVE=true
             run_tracked_command systemctl stop traccar.service
