@@ -239,7 +239,7 @@ run_tracked_command() {
     # as Bash has created it; the handler can therefore stop it even before
     # ACTIVE_CHILD_PID is assigned in the next statement.
     command_exists setsid || die "setsid is required for safely supervised installer operations."
-    local output_fd error_fd child_pid status=0 progress_label tty_fd="" tty_path="" native_progress=false
+    local output_fd error_fd child_pid status=0 progress_label tty_fd="" tty_path="" native_progress=false argument
     local -a child_args=("$@")
     progress_label="$(installer_progress_label "$@")"
     if [[ -n "${CURRENT_STAGE_PROGRESS_LABEL:-}" ]]; then
@@ -250,6 +250,7 @@ run_tracked_command() {
     # child's stderr for native progress tools. Do not make curl reopen a
     # /proc/<parent>/fd path: that can fail under procfs access restrictions.
     { exec {tty_fd}>/dev/tty; } 2>/dev/null || tty_fd=""
+    if [[ -n "$tty_fd" ]]; then tty_path="/proc/$BASHPID/fd/$tty_fd"; fi
     for argument in "${child_args[@]}"; do
         [[ "$argument" == "--progress-bar" ]] && native_progress=true
     done
