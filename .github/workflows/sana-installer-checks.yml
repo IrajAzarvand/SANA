@@ -170,7 +170,7 @@ jobs:
       - name: Exercise child supervisor launch-time signal handling
         run: |
           set -Eeuo pipefail
-          supervisor_functions="$(sed -n '/^installer_progress_label() {/,/^}/p; /^installer_progress_loop() {/,/^}/p; /^stop_installer_progress() {/,/^}/p; /^start_installer_progress() {/,/^}/p; /^finish_installer_progress() {/,/^}/p; /^terminate_tracked_child() {/,/^}/p; /^run_tracked_command() {/,/^}/p' scripts/sana_installer.sh)"
+          supervisor_functions="$(sed -n '/^log() {/,/^}/p; /^warn() {/,/^}/p; /^installer_progress_label() {/,/^}/p; /^installer_progress_loop() {/,/^}/p; /^stop_installer_progress() {/,/^}/p; /^start_installer_progress() {/,/^}/p; /^finish_installer_progress() {/,/^}/p; /^terminate_tracked_child() {/,/^}/p; /^run_tracked_command() {/,/^}/p' scripts/sana_installer.sh)"
           test -n "$supervisor_functions"
           pid_file="/tmp/sana-supervisor-launch-race.$BASHPID"
           rm -f "$pid_file"
