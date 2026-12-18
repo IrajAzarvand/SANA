@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.25"
+readonly SCRIPT_VERSION="0.20.26"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -32,6 +32,7 @@ readonly SERVICE_LOG_ROOT="/var/log/sana"
 readonly LOCK_FILE="/run/lock/sana-installer.lock"
 JOURNAL_STAGE=""
 ACTIVE_CHILD_PID=""
+ACTIVE_PROGRESS_PID=""
 ACTIVE_WORK_DIR=""
 
 TRACCAR_ROLLBACK_ACTIVE=false
@@ -137,11 +138,80 @@ handle_unexpected_error() {
 }
 trap 'handle_unexpected_error "$LINENO" "$?"' ERR
 
+installer_progress_label() {
+    local argument
+    for argument in "$@"; do
+        case "${argument##*/}" in
+            apt-get) printf 'Installing or refreshing approved system packages'; return 0 ;;
+            curl|wget) printf 'Downloading a verified release artifact'; return 0 ;;
+            make) printf 'Compiling the isolated application runtime'; return 0 ;;
+            configure|./configure) printf 'Configuring the isolated application runtime'; return 0 ;;
+            unzip|tar) printf 'Extracting and validating an installation archive'; return 0 ;;
+            systemctl) printf 'Configuring and checking a system service'; return 0 ;;
+            systemd-creds) printf 'Verifying encrypted credential support'; return 0 ;;
+        esac
+    done
+    printf 'Running installer operation: %s' "${1##*/}"
+}
+
+installer_progress_loop() {
+    local label="$1" child_pid="$2" frames='|/-\\' frame=0
+    [[ -w /dev/tty ]] || return 0
+    while kill -0 "$child_pid" 2>/dev/null; do
+        printf '\r\033[K[SANA] %s %s' "$label" "${frames:frame%4:1}" > /dev/tty
+        frame=$((frame + 1))
+        sleep 0.2
+    done
+}
+
+stop_installer_progress() {
+    local pid="${ACTIVE_PROGRESS_PID:-}"
+    [[ -n "$pid" ]] || return 0
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    ACTIVE_PROGRESS_PID=""
+    if [[ -w /dev/tty ]]; then
+        printf '\r\033[K' > /dev/tty
+    fi
+}
+
+start_installer_progress() {
+    local label="$1" child_pid="$2" native_progress=false argument previous=""
+    shift 2
+    for argument in "$@"; do
+        if [[ "$argument" == "--progress-bar" ]]; then native_progress=true; fi
+        if [[ "$previous" == "--stderr" && "$argument" == "/dev/tty" ]]; then native_progress=true; fi
+        previous="$argument"
+    done
+    log "Started: $label"
+    [[ -w /dev/tty ]] || return 0
+    [[ "$native_progress" == true ]] && return 0
+    installer_progress_loop "$label" "$child_pid" >/dev/null 2>&1 &
+    ACTIVE_PROGRESS_PID=$!
+}
+
+finish_installer_progress() {
+    local label="$1" status="$2"
+    stop_installer_progress
+    if [[ -w /dev/tty ]]; then
+        if (( status == 0 )); then
+            printf '[SANA] OK — %s\n' "$label" > /dev/tty
+        else
+            printf '[SANA] FAILED (exit %s) — %s\n' "$status" "$label" > /dev/tty
+        fi
+    fi
+    if (( status == 0 )); then
+        log "Completed: $label"
+    else
+        warn "Failed (exit $status): $label"
+    fi
+}
+
 terminate_tracked_child() {
     # Bash registers COPROC_PID as part of the coproc command. This fallback
     # closes the signal window before ACTIVE_CHILD_PID is copied below.
     local pid="${ACTIVE_CHILD_PID:-${SANA_CHILD_PID:-}}" pgid=""
-    [[ -n "$pid" ]] || return 0
+    [[ -n "$pid" ]] || { stop_installer_progress; return 0; }
     pgid="$pid"
     if kill -0 -- "-$pgid" 2>/dev/null; then
         kill -TERM -- "-$pgid" 2>/dev/null || true
@@ -156,6 +226,7 @@ terminate_tracked_child() {
     kill -KILL -- "-$pgid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
     ACTIVE_CHILD_PID=""
+    stop_installer_progress
 }
 
 run_tracked_command() {
@@ -163,7 +234,8 @@ run_tracked_command() {
     # as Bash has created it; the handler can therefore stop it even before
     # ACTIVE_CHILD_PID is assigned in the next statement.
     command_exists setsid || die "setsid is required for safely supervised installer operations."
-    local output_fd error_fd child_pid status=0
+    local output_fd error_fd child_pid status=0 progress_label
+    progress_label="$(installer_progress_label "$@")"
     exec {output_fd}>&1
     exec {error_fd}>&2
     coproc SANA_CHILD {
@@ -177,8 +249,10 @@ run_tracked_command() {
     local coproc_read_fd="${SANA_CHILD[0]}" coproc_write_fd="${SANA_CHILD[1]}"
     exec {coproc_read_fd}<&- || true
     exec {coproc_write_fd}>&- || true
+    start_installer_progress "$progress_label" "$child_pid" "$@"
     wait "$child_pid" || status=$?
     ACTIVE_CHILD_PID=""
+    finish_installer_progress "$progress_label" "$status"
     return "$status"
 }
 
@@ -1251,6 +1325,7 @@ begin_stage() {
         # Arm the interruption handler before persisting stage-start so a signal
         # cannot land in the gap and leave an unjournaled active stage.
         JOURNAL_STAGE="$stage"
+        log "Starting installation stage: $stage."
         if ! record_stage_state stage-start "$stage"; then
             JOURNAL_STAGE=""
             return 1
@@ -1267,6 +1342,7 @@ complete_stage() {
     local stage="$1"
     if [[ "$JOURNAL_STAGE" == "$stage" ]]; then
         record_stage_state stage-complete "$stage"
+        log "Installation stage completed: $stage."
         JOURNAL_STAGE=""
     fi
 }
@@ -3185,7 +3261,11 @@ PY
     if [[ "$install_needed" == true ]]; then
         local workspace archive backup_archive="" config_backup=""
         workspace="$(mktemp -d /run/sana-traccar-credentials-XXXXXXXX)"; ACTIVE_WORK_DIR="$workspace"; archive="$workspace/$TRACCAR_ASSET"
-        run_tracked_command curl --connect-timeout 10 --max-time 600 --fail --location --silent --show-error --proto '=https' --tlsv1.2 --output "$archive" "$TRACCAR_ASSET_URL"
+        if [[ -w /dev/tty ]]; then
+            run_tracked_command curl --connect-timeout 10 --max-time 600 --fail --location --progress-bar --show-error --proto '=https' --tlsv1.2 --output "$archive" --stderr /dev/tty "$TRACCAR_ASSET_URL"
+        else
+            run_tracked_command curl --connect-timeout 10 --max-time 600 --fail --location --silent --show-error --proto '=https' --tlsv1.2 --output "$archive" "$TRACCAR_ASSET_URL"
+        fi
         printf '%s  %s\n' "$TRACCAR_SHA256" "$archive" | sha256sum --check --status || die "Traccar archive SHA256 mismatch."
         run_tracked_command unzip -tq "$archive"; run_tracked_command unzip -q "$archive" -d "$workspace"
         [[ -f "$workspace/traccar.run" && ! -L "$workspace/traccar.run" ]] || die "Official Traccar archive lacks traccar.run."
