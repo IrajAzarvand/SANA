@@ -269,6 +269,104 @@ jobs:
           assert 'validate_postgis_package_version "$package" "$installed_version" "installed"' in database_plan
           assert r"preserve-existing.\\n'" not in database_plan
           assert r"preserve-existing.\n'" in database_plan
+          # Run the complete plan_database handler with isolated command stubs.
+          # The incompatible candidate must stop the plan before even simulated APT;
+          # the compatible candidate may reach simulation, but never a real install.
+          import shlex
+
+          plan_function = extract_function("plan_database")
+
+          def run_database_plan(label, candidate, expect_success):
+              with tempfile.TemporaryDirectory() as temp:
+                  root = Path(temp)
+                  manifest = root / "manifest.json"
+                  manifest.write_text(Path("release/manifest.json").read_text(encoding="utf-8"))
+                  apt_log = root / "apt.log"
+                  shell = r'''
+          set -Eeuo pipefail
+          section() { :; }
+          log() { :; }
+          die() { printf '%s\n' "$*" >&2; exit 42; }
+          load_installer_configuration() {
+              POSTGRES_PORT=5432
+              SANA_DB_NAME=sana_db
+              SANA_DB_USER=sana_user
+          }
+          require_package_index_fresh_readonly() { :; }
+          check_apt_locks_free() { :; }
+          fetch_release_manifest() { cp "$TEST_MANIFEST" "$1"; }
+          validate_release_manifest() { return 0; }
+          command_exists() { [[ "$1" == pg_lsclusters ]]; }
+          pg_lsclusters() { return 0; }
+          dpkg-query() {
+              # No PostgreSQL/PostGIS packages are installed in this fixture.
+              return 1
+          }
+          apt_candidate() {
+              if [[ "$1" == *-postgis-3* ]]; then
+                  printf '%s\n' "$TEST_POSTGIS_CANDIDATE"
+              else
+                  printf '%s\n' '16.16-0ubuntu0.24.04.1'
+              fi
+          }
+          apt-get() {
+              printf '%s\n' "$*" >> "$TEST_APT_LOG"
+              [[ "$1" == -s ]] || {
+                  printf 'Unexpected non-simulated APT invocation\n' >&2
+                  return 90
+              }
+              return 0
+          }
+          '''
+                  script = (
+                      shell
+                      + "\n"
+                      + plan_function
+                      + "\nplan_database\n"
+                  )
+                  env = os.environ.copy()
+                  env["TEST_MANIFEST"] = str(manifest)
+                  env["TEST_POSTGIS_CANDIDATE"] = candidate
+                  env["TEST_APT_LOG"] = str(apt_log)
+                  result = subprocess.run(
+                      ["sudo", "bash", "-c", script],
+                      text=True,
+                      capture_output=True,
+                      env=env,
+                  )
+                  if expect_success:
+                      if result.returncode != 0:
+                          raise SystemExit(
+                              f"{label}: expected success, got {result.returncode}: "
+                              f"{result.stderr}\n{result.stdout}"
+                          )
+                      calls = apt_log.read_text().splitlines() if apt_log.exists() else []
+                      if len(calls) != 1 or not calls[0].startswith("-s "):
+                          raise SystemExit(
+                              f"{label}: expected exactly one simulated APT call, got {calls}"
+                          )
+                  else:
+                      if result.returncode != 42 or "belongs to series 3.5" not in result.stderr:
+                          raise SystemExit(
+                              f"{label}: expected manifest-series rejection, got "
+                              f"{result.returncode}: {result.stderr}\n{result.stdout}"
+                          )
+                      if apt_log.exists():
+                          raise SystemExit(
+                              f"{label}: APT was invoked before rejecting incompatible candidate"
+                          )
+                  print(f"PASS {label}")
+
+          run_database_plan(
+              "full database plan rejects incompatible PostGIS 3.5 candidate before APT",
+              "3.5.0+dfsg-1",
+              False,
+          )
+          run_database_plan(
+              "full database plan accepts compatible PostGIS 3.4 candidate and only simulates APT",
+              "3.4.2+dfsg-1ubuntu3.1",
+              True,
+          )
           print("PASS database plan is read-only for APT freshness and validates manifest-pinned PostGIS series")
           PY
       - name: Validate release manifest schema v2
