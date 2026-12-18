@@ -1570,6 +1570,8 @@ jobs:
           assert "cmp -s -- \"$TRACCAR_ROLLBACK_UNIT_TARGET\" \"$TRACCAR_ROLLBACK_UNIT_BACKUP\"" in source
           assert "TRACCAR_ROLLBACK_ACTIVE=false" in source
           assert "TRACCAR_EXISTING_INSTALL_ACTIVE=true" in source
+          assert 'backup_archive="$(mktemp' in source
+          assert 'TRACCAR_ROLLBACK_UNIT_BACKUP="$backup_archive.unit"' in source
           assert 'config_backup="$workspace/traccar.xml"' in source
           assert "TRACCAR_FRESH_INSTALL_ACTIVE=true" in source
           assert source.count('main "$@"') == 1, "Installer entry point must not be duplicated"
