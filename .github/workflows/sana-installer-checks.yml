@@ -1364,9 +1364,43 @@ jobs:
                   raise SystemExit("No protected metadata backup was created before storing the password.")
               if password in stored.stdout or password in stored.stderr:
                   raise SystemExit("Password appeared in the storage action output.")
-              print("PASS PostgreSQL password is stored encrypted, round-trips correctly, and is absent from output.")
+
+              traccar_workspace = Path(tempfile.mkdtemp(prefix="sana-traccar-credentials-", dir="/run"))
+              traccar_file = traccar_workspace / "credentials.json"
+              traccar_password = "Traccar-ci$secret'quoted\\\\" 
+              traccar_email = "traccar-ci@example.test"
+              traccar_file.write_text(json.dumps({"email": traccar_email, "password": traccar_password}), encoding="utf-8")
+              os.chown(traccar_file, 0, 0)
+              os.chmod(traccar_file, 0o600)
+              stored_traccar = invoke("store-traccar-credentials", str(traccar_file))
+              encrypted = secrets_file.read_bytes()
+              if traccar_password.encode() in encrypted:
+                  raise SystemExit("Traccar password was found in the encrypted credential file.")
+              subprocess.run(
+                  ["systemd-creds", "--name=sana-secrets", "decrypt", str(secrets_file), str(decrypted)],
+                  check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+              )
+              os.chmod(decrypted, 0o600)
+              values = {}
+              for line in decrypted.read_text(encoding="utf-8").splitlines():
+                  if line and not line.startswith("#") and "=" in line:
+                      key, raw = line.split("=", 1)
+                      values[key] = json.loads(raw) if raw.startswith('"') else raw
+              expected_traccar = {
+                  "TRACCAR_API_USERNAME": traccar_email,
+                  "TRACCAR_API_PASSWORD": traccar_password,
+                  "SANA_GPS_TRACCAR_API_USERNAME": traccar_email,
+                  "SANA_GPS_TRACCAR_API_PASSWORD": traccar_password,
+              }
+              if any(values.get(key) != value for key, value in expected_traccar.items()):
+                  raise SystemExit("Traccar credentials did not round-trip under all backend/GPS secret keys.")
+              if traccar_password in stored_traccar.stdout or traccar_password in stored_traccar.stderr:
+                  raise SystemExit("Traccar password appeared in the storage action output.")
+              print("PASS PostgreSQL and Traccar credentials are encrypted, round-trip correctly, and remain absent from output.")
           finally:
               shutil.rmtree(workspace, ignore_errors=True)
+              if "traccar_workspace" in locals():
+                  shutil.rmtree(traccar_workspace, ignore_errors=True)
               shutil.rmtree(metadata_root, ignore_errors=True)
           PY
 
