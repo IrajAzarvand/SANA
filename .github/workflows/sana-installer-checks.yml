@@ -34,7 +34,7 @@ jobs:
       - name: Validate command-line smoke checks
         # The metadata manager is embedded in the installer and must never source local files.
         run: |
-          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.15"
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.16"
           bash scripts/sana_installer.sh --help >/dev/null
           grep -Fq -- '--progress-bar' scripts/sana_installer.sh
           grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
@@ -42,7 +42,7 @@ jobs:
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
       - name: Validate versioned metadata manager contract
         run: |
-          grep -Fq 'readonly SCRIPT_VERSION="0.20.15"' scripts/sana_installer.sh
+          grep -Fq 'readonly SCRIPT_VERSION="0.20.16"' scripts/sana_installer.sh
           grep -Fq 'CONFIG_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'SECRETS_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'STATE_SCHEMA = 2' scripts/sana_installer.sh
@@ -90,8 +90,9 @@ jobs:
           grep -Fq 'Stage status        ' scripts/sana_installer.sh
           grep -Fq 'Completed stages    ' scripts/sana_installer.sh
           grep -Fq 'complete_stage "system-prerequisites"' scripts/sana_installer.sh
+          grep -Fq 'complete_stage "service-filesystem"' scripts/sana_installer.sh
           grep -Fq 'complete_stage "python-runtime"' scripts/sana_installer.sh
-          grep -Fq 'Official stages 1, 2, and 4 completed successfully.' scripts/sana_installer.sh
+          grep -Fq 'Official stages 1, 2, 3, and 4 completed successfully.' scripts/sana_installer.sh
           python3 - <<'PY'
           from pathlib import Path
           source = Path("scripts/sana_installer.sh").read_text()
@@ -101,7 +102,12 @@ jobs:
           assert "ensure_package_index_fresh" not in automatic
           preparation = source.split("prepare_system() {", 1)[1].split("\n}", 1)[0]
           assert "ensure_package_index_fresh" in preparation
-          print("Automatic acceptance, read-only Stage 1, and Stage 2 APT refresh boundaries verified.")
+          assert '"service-filesystem": 3' in source
+          positions = [automatic.index(token) for token in (
+              "prepare_system", "prepare_service_filesystem", "install_python_runtime"
+          )]
+          assert positions == sorted(positions), "Official Stage 3 must run between Stages 2 and 4"
+          print("Automatic acceptance, Stage 1 read-only boundary, and Stage 2 → 3 → 4 ordering verified.")
           PY
           grep -Fq 'initialize_installation adopt true' scripts/sana_installer.sh
           grep -Fq 'initialize_installation install true' scripts/sana_installer.sh
@@ -404,9 +410,10 @@ jobs:
           assert state["installation_status"] == "in_progress"
           assert state["current_stage"] == "python-runtime"
           assert state["last_successful_operation"] == "python-runtime"
-          assert {"system-prerequisites", "python-runtime"}.issubset(set(state["completed_stages"]))
+          assert {"system-prerequisites", "service-filesystem", "python-runtime"}.issubset(set(state["completed_stages"]))
           assert state["stage_started_at"] and state["stage_finished_at"]
-          assert {"host-diagnostics", "system-prerequisites", "python-runtime"}.issubset(set(state["completed_stages"]))
+          assert {1, 2, 3, 4}.issubset(set(state["completed_stage_numbers"]))
+          assert {"host-diagnostics", "system-prerequisites", "service-filesystem", "python-runtime"}.issubset(set(state["completed_stages"]))
           assert state["current_stage"] == "python-runtime"
           PY
 
@@ -435,7 +442,7 @@ jobs:
           assert state["installation_status"] == "in_progress"
           assert state["current_stage"] == "python-runtime"
           assert state["last_successful_operation"] == "python-runtime"
-          assert {"host-diagnostics", "system-prerequisites", "python-runtime"}.issubset(set(state["completed_stages"]))
+          assert {"host-diagnostics", "system-prerequisites", "service-filesystem", "python-runtime"}.issubset(set(state["completed_stages"]))
           assert state["last_error_code"] is None
           PY
           test -e /run/lock/sana-installer.lock
@@ -446,6 +453,33 @@ jobs:
           test -n "$latest_log"
           test "$(sudo stat -c '%a' "$latest_log")" = "600"
           sudo rm -rf /etc/sana /var/lib/sana-installer
+      - name: Verify Stage 3 planning, idempotence, and fail-closed behavior
+        run: |
+          set -Eeuo pipefail
+          sudo bash scripts/sana_installer.sh --plan-service-filesystem
+          test "$(id -u sana)" -lt 1000
+          test "$(id -g sana)" = "$(getent group sana | cut -d: -f3)"
+          test "$(getent passwd sana | cut -d: -f6-7)" = "/nonexistent:/usr/sbin/nologin"
+          test "$(sudo passwd -S sana | awk '{print $2}')" = "L"
+          for entry in "/opt/sana:0:0:755" "/opt/sana/releases:0:$(id -g sana):750" "/opt/sana/runtimes:0:$(id -g sana):750" "/opt/sana/.staging:0:$(id -g sana):750" "/var/lib/sana:$(id -u sana):$(id -g sana):750" "/var/log/sana:$(id -u sana):$(id -g sana):750"; do
+            IFS=: read -r path owner group mode <<< "$entry"
+            actual="$(sudo stat -c '%u:%g:%a' "$path")"
+            test "$actual" = "$owner:$group:$mode"
+          done
+          before="$(sudo stat -c '%u:%g:%a:%i:%Y' /var/lib/sana)"
+          sudo bash scripts/sana_installer.sh --prepare-service-filesystem
+          after="$(sudo stat -c '%u:%g:%a:%i:%Y' /var/lib/sana)"
+          test "$before" = "$after"
+
+          # A permission conflict must be reported, not silently repaired.
+          sudo chmod 0755 /var/lib/sana
+          if sudo bash scripts/sana_installer.sh --plan-service-filesystem; then
+            echo "Stage 3 unexpectedly accepted an unsafe existing directory mode" >&2
+            exit 1
+          fi
+          test "$(sudo stat -c '%a' /var/lib/sana)" = "755"
+          sudo chmod 0750 /var/lib/sana
+          echo "Stage 3 account, layout, idempotence, and fail-closed checks passed."
       - name: Plan Stage 2 system prerequisites
         run: |
           sudo bash scripts/sana_installer.sh --plan-system-prerequisites
@@ -926,6 +960,11 @@ jobs:
               "install_python_runtime",
               "prepare_release_python_environment",
               "prepare_system",
+              "plan_service_filesystem",
+              "prepare_service_filesystem",
+              "ensure_service_account",
+              "ensure_service_directory",
+              "inspect_service_directory",
               "plan_system_prerequisites",
               "system_prerequisite_packages",
               "check_apt_locks_free",
