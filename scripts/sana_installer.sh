@@ -2740,6 +2740,7 @@ PY
     fi
     DATABASE_PACKAGES=("postgresql-$DATABASE_POSTGRES_MAJOR" "postgresql-client-$DATABASE_POSTGRES_MAJOR" "postgresql-$DATABASE_POSTGRES_MAJOR-postgis-3" "postgresql-$DATABASE_POSTGRES_MAJOR-postgis-3-scripts")
     DATABASE_MISSING_PACKAGES=()
+    printf 'Manifest PostgreSQL major %s; PostGIS series %s; data policy preserve-existing.\\n' "$DATABASE_POSTGRES_MAJOR" "$DATABASE_POSTGIS_SERIES"
     for package in "${DATABASE_PACKAGES[@]}"; do
         if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == installed ]]; then
             printf 'PRESENT %s\n' "$package"
