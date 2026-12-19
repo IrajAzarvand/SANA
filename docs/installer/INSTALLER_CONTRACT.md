@@ -767,10 +767,15 @@ This SUPERUSER grant is intentionally temporary for initial project bring-up;
 revisit least-privilege separation after SANA is operational. The installer
 verifies the role's login/superuser attributes and database ownership before
 marking the official stage complete.
-If database creation fails after the role was created, it attempts to remove
-only that newly created role, and only when the target database is still absent;
-a failed rollback is reported for manual inspection. The encrypted password
-remains available for a safe retry and is never displayed.
+If database creation fails after the role was created, the installer
+intentionally retains that role and its ownership marker rather than trying
+to remove it. The role-creation SQL and marker are committed atomically. On a
+later run, the installer reads the expected marker from encrypted metadata,
+checks the live role comment and its LOGIN/SUPERUSER attributes, and only then
+resumes creation of the missing database. If the marker or role attributes do
+not match, provisioning fails closed without changing either resource. The
+encrypted password and provisioning token remain available for a safe retry
+and are never displayed.
 
 The journal maps `database-engine` to official Stage 5 as a partial
 contribution. It must not add 5 to completed official stages. The completed
