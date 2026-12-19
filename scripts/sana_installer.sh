@@ -1425,9 +1425,13 @@ PY
 }
 
 database_provisioning_state_matches() {
-    local db_port="${POSTGRES_PORT:-5432}" verification
+    local db_port="${POSTGRES_PORT:-5432}" verification token marker existing_marker
+    token="$(run_metadata_manager get-db-provisioning-token)" || return 1
+    marker="sana-installer-provision:$token"
+    existing_marker="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --port="$db_port" --dbname=postgres --command="SELECT COALESCE(shobj_description(oid, 'pg_authid'), '') FROM pg_roles WHERE rolname = '$SANA_DB_USER';")" || return 1
+    [[ "$existing_marker" == "$marker" ]] || return 1
     verification="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --port="$db_port" --dbname=postgres --command="SELECT (r.rolcanlogin AND r.rolsuper AND d.datdba = r.oid)::text FROM pg_roles r CROSS JOIN pg_database d WHERE r.rolname = '$SANA_DB_USER' AND d.datname = '$SANA_DB_NAME';")" ||
-        die "Could not inspect the SANA database provisioning state."
+        return 1
     [[ "$verification" == "true" ]]
 }
 
