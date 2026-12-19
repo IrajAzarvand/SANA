@@ -3106,9 +3106,25 @@ PY
     existence="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;")" ||
         die "Could not inspect target PostgreSQL role/database catalog."
     IFS='|' read -r role_exists database_exists <<< "$existence"
-    [[ "$role_exists" == "false" && "$database_exists" == "false" ]] ||
+    if [[ "$role_exists" == "false" && "$database_exists" == "false" ]]; then
+        printf 'READY PostgreSQL %s on port %s; target role %s and database %s are both absent. Role will be LOGIN SUPERUSER.\\n' "$expected_major" "$db_port" "$SANA_DB_USER" "$SANA_DB_NAME"
+    elif [[ "$role_exists" == "true" && "$database_exists" == "false" ]]; then
+        local token marker existing_marker
+        token="$(run_metadata_manager get-db-provisioning-token)" ||
+            die "Target role exists without its database and has no trusted installer recovery marker; manual inspection is required."
+        marker="sana-installer-provision:$token"
+        existing_marker="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --port="$db_port" --dbname=postgres --command="SELECT COALESCE(shobj_description(oid, 'pg_authid'), '') FROM pg_roles WHERE rolname = '$SANA_DB_USER';")" ||
+            die "Could not inspect the existing PostgreSQL role recovery marker."
+        [[ "$existing_marker" == "$marker" ]] ||
+            die "Target role exists without its database but is not owned by this installer operation; no changes were made."
+        printf 'RESUME PostgreSQL %s on port %s; verified installer-owned role %s is ready for database %s creation.\\n' "$expected_major" "$db_port" "$SANA_DB_USER" "$SANA_DB_NAME"
+    elif [[ "$role_exists" == "true" && "$database_exists" == "true" ]]; then
+        database_provisioning_state_matches ||
+            die "Existing SANA role/database do not match the accepted ownership contract; no changes were made."
+        printf 'VERIFIED PostgreSQL role %s and database %s already satisfy the accepted contract.\\n' "$SANA_DB_USER" "$SANA_DB_NAME"
+    else
         die "Initial provisioning is blocked: target role exists=$role_exists; target database exists=$database_exists. Existing resources were not modified."
-    printf 'READY PostgreSQL %s on port %s; target role %s and database %s are both absent. Role will be LOGIN SUPERUSER.\n' "$expected_major" "$db_port" "$SANA_DB_USER" "$SANA_DB_NAME"
+    fi
 }
 
 plan_database() {
