@@ -4075,6 +4075,15 @@ run_automatic_installer() {
     section "STAGE 4 — ISOLATED PYTHON RUNTIME"
     install_python_runtime
 
+    # The disposable CI integration test exercises the real automatic
+    # bootstrap through Python compilation, then stops before provisioning
+    # PostgreSQL/Traccar. This guard is inert outside GitHub Actions.
+    if [[ "${GITHUB_ACTIONS:-}" == "true" &&
+          "${SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE:-}" == "python-runtime" ]]; then
+        log "CI test stop requested after Python runtime; product stages 5 and 6 were intentionally not started."
+        return 0
+    fi
+
     # Stage 5 is split into an engine install and a separately journaled,
     # credential-bearing role/database provisioning operation. The latter is
     # never repeated blindly on resume: its saved completion is cross-checked
