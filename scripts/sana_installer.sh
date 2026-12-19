@@ -3482,7 +3482,7 @@ ensure_traccar_api_loopback() {
         if [[ "$mode" == "existing" ]]; then
             install -d -o root -g root -m 0700 /var/backups/sana-installer
             stamp="$(date -u '+%Y%m%dT%H%M%SZ')"
-            backup_file="$(mktemp "/var/backups/sana-installer/traccar-config-before-loopback-$stamp-XXXXXXXX.xml")"
+            backup_file="$(mktemp "/var/backups/sana-installer/traccar-config-before-loopback-$stamp-XXXXXXXX")"
             cp -a -- "$config_file" "$backup_file"
             chmod 0600 "$backup_file"
             TRACCAR_API_BIND_CHANGE_PENDING=true
