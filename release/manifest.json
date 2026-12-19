@@ -5,7 +5,7 @@
     "name": "SANA",
     "version": "0.0.1",
     "release_tag": "v0.0.1",
-    "source_commit": "resolved-from-release-tag",
+    "source_commit": "ff248b7f2479e7fbcac692a53e7f0b7916e0083d",
     "release_channel": "stable"
   },
   "platform": {
@@ -116,7 +116,7 @@
       "sana-map",
       "sana-panel"
     ],
-    "sha256": null,
+    "sha256": "2193cb911c714887e231fa2721b0a6f734ad3313c050b2715ba791be78236f8f",
     "checksum_file": "SHA256SUMS",
     "generated_by": ".github/workflows/sana-release.yml"
   },
