@@ -47,7 +47,7 @@ jobs:
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
       - name: Validate versioned metadata manager contract
         run: |
-          grep -Fq 'readonly SCRIPT_VERSION="0.20.33"' scripts/sana_installer.sh
+          grep -Fq 'readonly SCRIPT_VERSION="0.20.34"' scripts/sana_installer.sh
           grep -Fq 'CONFIG_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'SECRETS_SCHEMA = 1' scripts/sana_installer.sh
           grep -Fq 'STATE_SCHEMA = 2' scripts/sana_installer.sh
@@ -1614,6 +1614,17 @@ jobs:
                   raise SystemExit("Traccar credentials did not round-trip under all backend/GPS secret keys.")
               if traccar_password in stored_traccar.stdout or traccar_password in stored_traccar.stderr:
                   raise SystemExit("Traccar password appeared in the storage action output.")
+              exported_traccar_file = traccar_workspace / "exported-credentials.json"
+              exported = invoke("get-traccar-credentials", str(exported_traccar_file))
+              if exported.stdout.strip() != "stored":
+                  raise SystemExit("Encrypted Traccar credentials could not be exported for resume.")
+              exported_values = json.loads(exported_traccar_file.read_text(encoding="utf-8"))
+              if exported_values != {"email": traccar_email, "password": traccar_password}:
+                  raise SystemExit("Traccar credential resume export did not preserve the saved credentials.")
+              if (exported_traccar_file.stat().st_mode & 0o777) != 0o600:
+                  raise SystemExit("Exported Traccar credential file permissions are not 0600.")
+              if "get-traccar-credentials" not in manager_code:
+                  raise SystemExit("The metadata manager does not explicitly allow encrypted Traccar credential retrieval.")
               print("PASS PostgreSQL and Traccar credentials are encrypted, round-trip correctly, and remain absent from output.")
           finally:
               shutil.rmtree(workspace, ignore_errors=True)
@@ -1792,7 +1803,7 @@ jobs:
           end = source.index("\nprepare_traccar() {", start)
           function = source[start:end]
           match = re.search(
-              r'result="\$\(python3 - "\$TRACCAR_PORT" "\$workspace/credentials\.json" <<\x27PY\x27\n(.*?)\nPY\n\)"',
+              r'verify_credentials\(\) \{\s*python3 - "\$TRACCAR_PORT" "\$credential_file" <<\x27PY\x27\n(.*?)\nPY\n\s*\}',
               function,
               re.S,
           )
