@@ -3418,7 +3418,11 @@ PY
         ACTIVE_WORK_DIR="$workspace"
         install -d -m 0700 "$TRACCAR_DOWNLOAD_ROOT"
         archive="$TRACCAR_DOWNLOAD_ROOT/traccar-${TRACCAR_VERSION}-${TRACCAR_SHA256,,}.zip.part"
-        download_traccar_archive "$TRACCAR_ASSET_URL" "$archive" || die "Traccar archive download failed; the partial file is preserved for the next run."
+        if [[ -f "$archive" ]] && echo "$TRACCAR_SHA256  $archive" | sha256sum --check --status; then
+            log "Found a complete Traccar archive matching the manifest SHA256; reusing it without downloading again."
+        else
+            download_traccar_archive "$TRACCAR_ASSET_URL" "$archive" || die "Traccar archive download failed; the partial file is preserved for the next run."
+        fi
         if ! echo "$TRACCAR_SHA256  $archive" | sha256sum --check --status; then
             rm -f -- "$archive" || die "Traccar archive checksum failed and the invalid partial file could not be removed."
             die "Traccar archive SHA256 mismatch; the invalid file was discarded and must be downloaded again."
