@@ -3273,6 +3273,14 @@ PY
             die "Configured TRACCAR_PORT ($requested_traccar_port) differs from existing Traccar web.port ($detected_traccar_port). The installer will not rewrite traccar.xml."
         fi
         TRACCAR_PORT="$detected_traccar_port"
+        local detected_traccar_address
+        detected_traccar_address="$(traccar_web_address_value "$TRACCAR_ROOT/conf/traccar.xml")" ||
+            die "Could not safely read the existing Traccar web.address setting."
+        if [[ "$detected_traccar_address" == "__UNSET__" ]]; then
+            printf 'Existing web.address: not set (Traccar default: all available interfaces)\n'
+        else
+            printf 'Existing web.address: %s\n' "$detected_traccar_address"
+        fi
     else
         TRACCAR_PORT="${_tm[5]}"
         if [[ -n "$requested_traccar_port" && "$requested_traccar_port" != "$TRACCAR_PORT" ]]; then
@@ -3461,7 +3469,11 @@ ensure_traccar_api_loopback() {
     current_address="$(traccar_web_address_value "$config_file")" ||
         die "Could not safely read the Traccar web.address setting."
     if [[ "$current_address" != "$TRACCAR_BIND_ADDRESS" ]]; then
-        log "Traccar web.address is \${current_address}; enforcing the Manifest-required \${TRACCAR_BIND_ADDRESS}."
+        if [[ "$current_address" == "__UNSET__" ]]; then
+            log "Traccar web.address is not set; its default is all available interfaces. Enforcing the Manifest-required 127.0.0.1."
+        else
+            log "Traccar web.address is $current_address; enforcing the Manifest-required $TRACCAR_BIND_ADDRESS."
+        fi
         if [[ "$mode" == "existing" ]]; then
             install -d -o root -g root -m 0700 /var/backups/sana-installer
             stamp="$(date -u '+%Y%m%dT%H%M%SZ')"
