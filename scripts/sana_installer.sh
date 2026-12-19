@@ -3111,21 +3111,22 @@ PY
         die "Could not inspect target PostgreSQL role/database catalog."
     IFS='|' read -r role_exists database_exists <<< "$existence"
     if [[ "$role_exists" == "false" && "$database_exists" == "false" ]]; then
-        printf 'READY PostgreSQL %s on port %s; target role %s and database %s are both absent. Role will be LOGIN SUPERUSER.\\n' "$expected_major" "$db_port" "$SANA_DB_USER" "$SANA_DB_NAME"
+        printf 'READY PostgreSQL %s on port %s; target role %s and database %s are both absent. Role will be LOGIN SUPERUSER.\n' "$expected_major" "$db_port" "$SANA_DB_USER" "$SANA_DB_NAME"
     elif [[ "$role_exists" == "true" && "$database_exists" == "false" ]]; then
-        local token marker existing_marker
+        local token marker existing_marker role_login role_superuser
         token="$(run_metadata_manager get-db-provisioning-token)" ||
             die "Target role exists without its database and has no trusted installer recovery marker; manual inspection is required."
         marker="sana-installer-provision:$token"
-        existing_marker="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --port="$db_port" --dbname=postgres --command="SELECT COALESCE(shobj_description(oid, 'pg_authid'), '') FROM pg_roles WHERE rolname = '$SANA_DB_USER';")" ||
+        existing_marker="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --port="$db_port" --dbname=postgres --command="SELECT COALESCE(shobj_description(oid, 'pg_authid'), '') || '|' || rolcanlogin::text || '|' || rolsuper::text FROM pg_roles WHERE rolname = '$SANA_DB_USER';")" ||
             die "Could not inspect the existing PostgreSQL role recovery marker."
-        [[ "$existing_marker" == "$marker" ]] ||
-            die "Target role exists without its database but is not owned by this installer operation; no changes were made."
-        printf 'RESUME PostgreSQL %s on port %s; verified installer-owned role %s is ready for database %s creation.\\n' "$expected_major" "$db_port" "$SANA_DB_USER" "$SANA_DB_NAME"
+        IFS='|' read -r existing_marker role_login role_superuser <<< "$existing_marker"
+        [[ "$existing_marker" == "$marker" && "$role_login" == "true" && "$role_superuser" == "true" ]] ||
+            die "Target role exists without its database but does not match the installer ownership/privilege marker; no changes were made."
+        printf 'RESUME PostgreSQL %s on port %s; verified installer-owned role %s is ready for database %s creation.\n' "$expected_major" "$db_port" "$SANA_DB_USER" "$SANA_DB_NAME"
     elif [[ "$role_exists" == "true" && "$database_exists" == "true" ]]; then
         database_provisioning_state_matches ||
             die "Existing SANA role/database do not match the accepted ownership contract; no changes were made."
-        printf 'VERIFIED PostgreSQL role %s and database %s already satisfy the accepted contract.\\n' "$SANA_DB_USER" "$SANA_DB_NAME"
+        printf 'VERIFIED PostgreSQL role %s and database %s already satisfy the accepted contract.\n' "$SANA_DB_USER" "$SANA_DB_NAME"
     else
         die "Initial provisioning is blocked: target role exists=$role_exists; target database exists=$database_exists. Existing resources were not modified."
     fi
@@ -3611,10 +3612,12 @@ prepare_database_provision() {
         token="$(run_metadata_manager get-db-provisioning-token)" ||
             die "A PostgreSQL role exists without its database, but no trusted installer provisioning marker is available. Manual inspection is required."
         marker="sana-installer-provision:$token"
-        existing_marker="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --port="$db_port" --dbname=postgres --command="SELECT COALESCE(shobj_description(oid, 'pg_authid'), '') FROM pg_roles WHERE rolname = '$SANA_DB_USER';")" ||
+        existing_marker="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --port="$db_port" --dbname=postgres --command="SELECT COALESCE(shobj_description(oid, 'pg_authid'), '') || '|' || rolcanlogin::text || '|' || rolsuper::text FROM pg_roles WHERE rolname = '$SANA_DB_USER';")" ||
             die "Could not inspect the existing role's installer ownership marker."
-        [[ "$existing_marker" == "$marker" ]] ||
-            die "The existing PostgreSQL role is not marked as created by this installer operation; refusing to adopt or modify it."
+        local role_login role_superuser
+        IFS='|' read -r existing_marker role_login role_superuser <<< "$existing_marker"
+        [[ "$existing_marker" == "$marker" && "$role_login" == "true" && "$role_superuser" == "true" ]] ||
+            die "The existing PostgreSQL role does not match the installer ownership/privilege marker; refusing to adopt or modify it."
         log "Resuming interrupted database provisioning: the existing role has the matching protected installer marker."
     else
         IFS= read -r -s -p "New PostgreSQL password for SANA role (input hidden): " password < /dev/tty ||
