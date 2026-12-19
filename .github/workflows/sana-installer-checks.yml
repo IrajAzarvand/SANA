@@ -1564,6 +1564,8 @@ jobs:
                   raise SystemExit("Encrypted credential round-trip did not preserve the database password.")
               if values.get("SANA_DB_PROVISION_TOKEN") != provisioning_token:
                   raise SystemExit("Encrypted credential round-trip did not preserve the database provisioning marker.")
+              if '"get-db-provisioning-token"' not in manager_code:
+                  raise SystemExit("The metadata manager does not explicitly allow the database provisioning-token read action.")
               recovered_token = invoke("get-db-provisioning-token")
               if recovered_token.stdout.strip() != provisioning_token:
                   raise SystemExit("Database provisioning marker could not be recovered from encrypted metadata.")
