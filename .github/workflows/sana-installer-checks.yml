@@ -144,6 +144,8 @@ jobs:
           assert "verify_database_provisioning_state" in automatic
           assert "installer_stage_completed()" in source
           assert "verify_database_provisioning_state()" in source
+          assert "database_provisioning_state_matches()" in source
+          assert "elif database_provisioning_state_matches" in automatic
           assert 'SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE:-' in source
           assert 'installer_stage_completed "database-provision"' in automatic
           assert '"python-runtime": 4' in source, "Python runtime must be attributed to official Stage 4"
