@@ -1199,7 +1199,7 @@ def main():
         if not email and not password:
             print("missing")
             return
-        if (not isinstance(email, str) or not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email)
+        if (not isinstance(email, str) or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email)
                 or not isinstance(password, str) or not password or len(password) > 1024):
             fail("stored Traccar credentials are incomplete or invalid; refusing to overwrite them")
         credential_path.write_text(json.dumps({"email": email, "password": password}), encoding="utf-8")
@@ -3324,7 +3324,11 @@ configure_traccar_admin() {
         unset password confirmation
     }
 
-    [[ "$credential_state" == "stored" ]] || prompt_credentials
+    if [[ "$credential_state" != "stored" ]]; then
+        prompt_credentials
+        run_metadata_manager store-traccar-credentials install '{}' "$credential_file"
+        credential_state="stored"
+    fi
 
     verify_credentials() {
         python3 - "$TRACCAR_PORT" "$credential_file" <<'PY'
@@ -3381,6 +3385,7 @@ PY
             warn "Saved Traccar credentials were rejected. Enter the correct administrator credentials to replace the encrypted values."
             prompt_credentials
             result="$(verify_credentials)" || die "Replacement Traccar credentials failed authentication or Traccar API verification."
+            run_metadata_manager store-traccar-credentials install '{}' "$credential_file"
         else
             die "Traccar administrator registration or API verification failed."
         fi
@@ -3390,7 +3395,6 @@ PY
         existing) log "Verified the existing Traccar administrator account." ;;
         *) die "Unexpected Traccar registration result." ;;
     esac
-    run_metadata_manager store-traccar-credentials install '{}' "$credential_file"
     rm -rf --one-file-system "$workspace"; ACTIVE_WORK_DIR=""
 }
 
