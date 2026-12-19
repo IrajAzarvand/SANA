@@ -601,15 +601,15 @@ commands so that its initialization function cannot remain unreachable:
 - `sudo bash scripts/sana_installer.sh --initialize-installation` is for a
   genuinely fresh host. It validates the selected Release manifest, performs
   read-only host diagnostics, checks for existing SANA/Traccar footprints,
-  and requires the administrator to type `INITIALIZE SANA` in an interactive
-  terminal before creating metadata.
+  and asks `Do you want to initialize SANA? [y/n]:` and accepts `y`/`Y` (or `yes`)
+  before creating metadata; `n`/`N` cancels without creating metadata.
 - `sudo bash scripts/sana_installer.sh --adopt-installation` is for an
   existing manual SANA/Traccar installation without installer metadata. It
   requires a detected SANA release/Traccar path or matching service unit,
   asks the administrator to verify the domain, database/role, PostgreSQL,
   backend, Traccar, SSH, and Nginx ports, runs read-only diagnostics using
-  those selected values, and requires the exact phrase `ADOPT SANA` before
-  creating metadata. Adoption records `operation=adopt`; it does not install,
+  those selected values, and asks for a `y/n` confirmation before creating
+  metadata. Adoption records `operation=adopt`; it does not install,
   rewrite, restart, or remove application components.
 - Adoption requires explicit values for every currently supported service
   port and the database/role identifiers. The installer validates these
@@ -618,8 +618,8 @@ commands so that its initialization function cannot remain unreachable:
   than reinitializing it. A missing or corrupt member is restored only from a
   complete, validated installer backup snapshot; unsafe paths and unsupported
   future schemas still stop safely.
-- Both commands require a controlling terminal for acceptance. Non-interactive
-  execution or a mismatched confirmation stops before metadata creation.
+- Both commands require a controlling terminal for acceptance. Non-interactive execution stops before metadata creation; a negative answer
+  cancels, and invalid answers are re-prompted.
 - Metadata creation remains all-or-nothing with root-owned, mode-0600 files.
   The initial state records either `install` or `adopt`.
 
@@ -630,6 +630,13 @@ or adoption confirmation before creating metadata. Existing metadata is
 reconciled and recovered only under the protected-snapshot rules. These
 acceptance steps do not bypass the later host-reconciliation or application
 installation stages.
+
+## Installer console output
+
+Ordinary log, warning, and error messages are printed without repeating the
+installer filename as a prefix. Stage labels, explicit warning/error markers,
+and live progress indicators remain visible so operators can identify the
+current operation without redundant script-name noise.
 
 ## State and resumability
 
