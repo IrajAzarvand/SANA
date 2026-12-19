@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.32"
+readonly SCRIPT_VERSION="0.20.33"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -1164,9 +1164,26 @@ def main():
         if not password or len(password) > 1024 or any(ch in password for ch in ("\\x00", "\\n", "\\r")):
             fail("temporary database password is invalid")
         backup_files(FILES)
+        token_path = workspace / "provision-token"
+        if token_path.is_symlink() or not token_path.is_file():
+            fail("temporary database provisioning token is missing")
+        token_info = token_path.stat()
+        if token_info.st_uid != 0 or token_info.st_nlink != 1 or stat.S_IMODE(token_info.st_mode) != 0o600:
+            fail("temporary database provisioning token has unsafe ownership or permissions")
+        token = token_path.read_text(encoding="ascii")
+        if not re.fullmatch(r"[a-f0-9]{64}", token):
+            fail("temporary database provisioning token is invalid")
+        backup_files(FILES)
         secrets["SANA_DB_PASSWORD"] = password
+        secrets["SANA_DB_PROVISION_TOKEN"] = token
         encrypt_secret_content(kv_text(secrets, f"# SANA_SECRETS_SCHEMA_VERSION={SECRETS_SCHEMA}"), secrets_path)
-        print("Stored the SANA PostgreSQL credential in encrypted metadata.")
+        print("Stored the SANA PostgreSQL credential and provisioning marker in encrypted metadata.")
+        return
+    if action == "get-db-provisioning-token":
+        token = secrets.get("SANA_DB_PROVISION_TOKEN", "")
+        if not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{64}", token):
+            fail("no valid SANA database provisioning marker is stored")
+        print(token)
         return
     if action == "store-traccar-credentials":
         credential_path = Path(extra_arg)
@@ -3495,7 +3512,16 @@ PY
         rm -rf --one-file-system "$workspace"; ACTIVE_WORK_DIR=""
     fi
     [[ -f /etc/systemd/system/traccar.service || -f /lib/systemd/system/traccar.service || -f /usr/lib/systemd/system/traccar.service ]] || die "Traccar systemd service unit is missing."
-    run_tracked_command systemctl daemon-reload; run_tracked_command systemctl enable --now traccar.service
+    if [[ "$install_needed" == true ]]; then
+        run_tracked_command systemctl daemon-reload
+        run_tracked_command systemctl enable --now traccar.service
+    else
+        # Same-version reuse must not change an administrator's service policy.
+        # In particular, never start or enable a service that was intentionally stopped.
+        systemctl is-active --quiet traccar.service ||
+            die "Existing same-version Traccar service is not active; it was left unchanged. Start it explicitly and rerun the installer to perform API health checks."
+        log "Reusing the already-active Traccar service without changing its enabled/disabled state."
+    fi
     systemctl is-active --quiet traccar.service || die "Traccar service is not active."
     local attempt api_code=""
     for ((attempt=1; attempt<=30; attempt++)); do
@@ -3540,38 +3566,69 @@ run_postgres_sql_file() {
 prepare_database_provision() {
     begin_stage "database-provision"
     plan_database_provision
-    local db_port="${POSTGRES_PORT:-5432}" password confirmation workspace existence role_exists database_exists verification
+    local db_port="${POSTGRES_PORT:-5432}" password confirmation workspace existence role_exists database_exists verification token marker existing_marker
     [[ -n "$db_port" ]] || db_port=5432
-    IFS= read -r -s -p "New PostgreSQL password for SANA role (input hidden): " password < /dev/tty ||
-        die "Could not read the PostgreSQL password from the terminal."
-    printf '\n' > /dev/tty
-    IFS= read -r -s -p "Confirm PostgreSQL password: " confirmation < /dev/tty ||
-        die "Could not read the PostgreSQL password confirmation."
-    printf '\n' > /dev/tty
-    [[ -n "$password" && "$password" == "$confirmation" ]] ||
-        die "Password is empty or confirmation does not match; no database changes were made."
-    (( ${#password} <= 1024 )) || die "Password exceeds the 1024-character limit."
+    existence="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;")" ||
+        die "Could not inspect PostgreSQL role/database before provisioning."
+    IFS='|' read -r role_exists database_exists <<< "$existence"
+
+    if [[ "$role_exists" == "true" && "$database_exists" == "true" ]]; then
+        database_provisioning_state_matches ||
+            die "Existing SANA role/database do not match the accepted ownership contract; no changes were made."
+        complete_stage "database-provision"
+        log "The SANA role and database already exist and satisfy the accepted provisioning contract."
+        return 0
+    fi
+    if [[ "$role_exists" == "false" && "$database_exists" == "true" ]]; then
+        die "The SANA database exists without its configured role; refusing to alter either resource."
+    fi
+
     workspace="$(mktemp -d /run/sana-db-provision-XXXXXXXX)"
     ACTIVE_WORK_DIR="$workspace"
     chmod 0700 "$workspace"
-    install -o root -g root -m 0600 /dev/null "$workspace/password"
-    printf '%s' "$password" > "$workspace/password"
-    unset password confirmation
-    python3 - "$workspace" "$SANA_DB_USER" "$SANA_DB_NAME" <<'PY'
+
+    if [[ "$role_exists" == "true" && "$database_exists" == "false" ]]; then
+        token="$(run_metadata_manager get-db-provisioning-token)" ||
+            die "A PostgreSQL role exists without its database, but no trusted installer provisioning marker is available. Manual inspection is required."
+        marker="sana-installer-provision:$token"
+        existing_marker="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --port="$db_port" --dbname=postgres --command="SELECT COALESCE(shobj_description(oid, 'pg_authid'), '') FROM pg_roles WHERE rolname = '$SANA_DB_USER';")" ||
+            die "Could not inspect the existing role's installer ownership marker."
+        [[ "$existing_marker" == "$marker" ]] ||
+            die "The existing PostgreSQL role is not marked as created by this installer operation; refusing to adopt or modify it."
+        log "Resuming interrupted database provisioning: the existing role has the matching protected installer marker."
+    else
+        IFS= read -r -s -p "New PostgreSQL password for SANA role (input hidden): " password < /dev/tty ||
+            die "Could not read the PostgreSQL password from the terminal."
+        printf '\n' > /dev/tty
+        IFS= read -r -s -p "Confirm PostgreSQL password: " confirmation < /dev/tty ||
+            die "Could not read the PostgreSQL password confirmation."
+        printf '\n' > /dev/tty
+        [[ -n "$password" && "$password" == "$confirmation" ]] ||
+            die "Password is empty or confirmation does not match; no database changes were made."
+        (( ${#password} <= 1024 )) || die "Password exceeds the 1024-character limit."
+        install -o root -g root -m 0600 /dev/null "$workspace/password"
+        install -o root -g root -m 0600 /dev/null "$workspace/provision-token"
+        printf '%s' "$password" > "$workspace/password"
+        token="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+        printf '%s' "$token" > "$workspace/provision-token"
+        unset password confirmation
+        python3 - "$workspace" "$SANA_DB_USER" "$SANA_DB_NAME" "$token" <<'PY'
 import os
 import secrets
 import sys
 from pathlib import Path
 workspace = Path(sys.argv[1])
-role, database = sys.argv[2:]
+role, database, token = sys.argv[2:]
 password = (workspace / "password").read_text(encoding="utf-8")
 delimiter = "$sana_" + secrets.token_hex(16) + "$"
 while delimiter in password:
     delimiter = "$sana_" + secrets.token_hex(16) + "$"
 role_sql = '"' + role.replace('"', '""') + '"'
 database_sql = '"' + database.replace('"', '""') + '"'
+marker = "sana-installer-provision:" + token
 (workspace / "role.sql").write_text(
-    f"CREATE ROLE {role_sql} WITH LOGIN SUPERUSER PASSWORD {delimiter}{password}{delimiter};\n",
+    f"BEGIN;\nCREATE ROLE {role_sql} WITH LOGIN SUPERUSER PASSWORD {delimiter}{password}{delimiter};\n"
+    f"COMMENT ON ROLE {role_sql} IS '{marker}';\nCOMMIT;\n",
     encoding="utf-8",
 )
 (workspace / "database.sql").write_text(
@@ -3582,31 +3639,38 @@ for path in workspace.iterdir():
     os.chown(path, 0, 0)
     os.chmod(path, 0o600)
 PY
-    run_metadata_manager store-db-password install '{}' "$workspace/password"
-    existence="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;")" ||
-        die "Could not recheck PostgreSQL role/database before creation."
-    IFS='|' read -r role_exists database_exists <<< "$existence"
-    [[ "$role_exists" == "false" && "$database_exists" == "false" ]] ||
-        die "Target role or database appeared during provisioning; stopped without modifying either resource."
-    log "Creating the new SANA PostgreSQL role with LOGIN and SUPERUSER."
-    if ! run_postgres_sql_file "$db_port" "$workspace/role.sql" >"$workspace/role-create.log" 2>&1; then
+        run_metadata_manager store-db-password install '{}' "$workspace/password"
+        log "Creating the SANA PostgreSQL role with LOGIN, SUPERUSER, and a protected installer ownership marker."
+        if ! run_postgres_sql_file "$db_port" "$workspace/role.sql" >"$workspace/role-create.log" 2>&1; then
+            chmod 0600 "$workspace/role-create.log"
+            die "PostgreSQL role creation failed; SQL output was kept out of installer logs."
+        fi
         chmod 0600 "$workspace/role-create.log"
-        die "PostgreSQL role creation failed; SQL output was kept out of installer logs."
     fi
-    chmod 0600 "$workspace/role-create.log"
-    log "Creating the SANA database with the new role as owner."
+
+    existence="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;")" ||
+        die "Could not recheck PostgreSQL role/database before database creation."
+    IFS='|' read -r role_exists database_exists <<< "$existence"
+    [[ "$role_exists" == "true" && "$database_exists" == "false" ]] ||
+        die "Target PostgreSQL role/database state changed during provisioning; refusing to modify either resource."
+
+    log "Creating the SANA database with the verified installer-owned role as owner."
+    python3 - "$workspace" "$SANA_DB_USER" "$SANA_DB_NAME" <<'PY'
+import os
+import sys
+from pathlib import Path
+workspace = Path(sys.argv[1])
+role, database = sys.argv[2:]
+role_sql = '"' + role.replace('"', '""') + '"'
+database_sql = '"' + database.replace('"', '""') + '"'
+path = workspace / "database.sql"
+path.write_text(f"CREATE DATABASE {database_sql} OWNER {role_sql};\n", encoding="utf-8")
+os.chown(path, 0, 0)
+os.chmod(path, 0o600)
+PY
     if ! run_postgres_sql_file "$db_port" "$workspace/database.sql" >"$workspace/database-create.log" 2>&1; then
         chmod 0600 "$workspace/database-create.log"
-        existence="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --field-separator='|' --port="$db_port" --dbname=postgres --command="SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$SANA_DB_USER')::text || '|' || EXISTS (SELECT 1 FROM pg_database WHERE datname = '$SANA_DB_NAME')::text;" 2>/dev/null || true)"
-        IFS='|' read -r role_exists database_exists <<< "$existence"
-        if [[ "$role_exists" == "true" && "$database_exists" == "false" ]]; then
-            warn "Database creation failed; attempting to roll back the role created by this run."
-            if ! run_tracked_command runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --set=ON_ERROR_STOP=1 --port="$db_port" --dbname=postgres --command="DROP ROLE \"$SANA_DB_USER\";"; then
-                warn "The role could not be rolled back safely; manual inspection is required."
-            fi
-        else
-            warn "Database creation failed and the target state changed; existing resources were left untouched."
-        fi
+        warn "Database creation failed. The installer-owned role and encrypted marker are retained so the next run can safely resume."
         die "SANA database creation failed."
     fi
     chmod 0600 "$workspace/database-create.log"
@@ -3619,7 +3683,6 @@ PY
     complete_stage "database-provision"
     log "SANA PostgreSQL role and database were created and verified. The role currently has SUPERUSER privileges."
 }
-
 prepare_database() {
     begin_stage "database-engine"
     plan_database
