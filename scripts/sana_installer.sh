@@ -3418,6 +3418,8 @@ PY
         ACTIVE_WORK_DIR="$workspace"
         install -d -m 0700 "$TRACCAR_DOWNLOAD_ROOT"
         archive="$TRACCAR_DOWNLOAD_ROOT/traccar-${TRACCAR_VERSION}-${TRACCAR_SHA256,,}.zip.part"
+        # A previous run may have completed the download before workspace setup failed.
+        # Reuse it only when its bytes match the trusted manifest checksum.
         if [[ -f "$archive" ]] && echo "$TRACCAR_SHA256  $archive" | sha256sum --check --status; then
             log "Found a complete Traccar archive matching the manifest SHA256; reusing it without downloading again."
         else
