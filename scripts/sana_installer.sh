@@ -3404,8 +3404,10 @@ PY
         # The Traccar archive and extracted installer exceed the small /run tmpfs
         # on supported minimal VMs. Keep the private work area on the persistent
         # state filesystem; /run remains reserved for small transient secrets.
+        [[ ! -L "$STATE_ROOT/workspaces" ]] ||
+            die "Traccar workspace parent must not be a symbolic link."
         install -d -o root -g root -m 0700 "$STATE_ROOT/workspaces"
-        [[ ! -L "$STATE_ROOT/workspaces" && -d "$STATE_ROOT/workspaces" ]] ||
+        [[ -d "$STATE_ROOT/workspaces" ]] ||
             die "Traccar workspace parent is not a real directory."
         [[ "$(stat -c '%u' "$STATE_ROOT/workspaces")" == "0" ]] ||
             die "Traccar workspace parent is not owned by root."
