@@ -1742,7 +1742,7 @@ Options:
   --plan-traccar
               Read-only plan for manifest-pinned Traccar and Java.
   --prepare-traccar
-              Install/upgrade Traccar, register or verify its first administrator, and test the local API.
+              Install fresh Traccar or reuse the same version; version-changing upgrades/downgrades are blocked. Register or verify the administrator and test the local API.
   --check-dependencies
               Read-only audit of project manifests and required build/runtime commands.
   --plan-dependencies
