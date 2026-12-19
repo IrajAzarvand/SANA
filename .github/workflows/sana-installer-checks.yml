@@ -144,6 +144,7 @@ jobs:
           assert "verify_database_provisioning_state" in automatic
           assert "installer_stage_completed()" in source
           assert "verify_database_provisioning_state()" in source
+          assert 'SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE:-' in source
           assert 'installer_stage_completed "database-provision"' in automatic
           assert '"python-runtime": 4' in source, "Python runtime must be attributed to official Stage 4"
           assert '"application-runtime": 4' in source, "Only the full application-runtime phase may complete official Stage 4"
@@ -812,7 +813,7 @@ jobs:
           # Interrupt the real Python build while make is running.
           # The installer must stop its child process group, clean only this
           # incomplete workspace, and persist a retryable failed stage.
-          sudo bash -c 'echo "${BASHPID}" > /tmp/sana-installer-interrupt.pid; exec env SANA_INSTALLER_MANIFEST_URL="$1" bash "$2"' _ "$SANA_INSTALLER_MANIFEST_URL" "$GITHUB_WORKSPACE/scripts/sana_installer.sh" >/tmp/sana-installer-interrupt.log 2>&1 &
+          sudo bash -c 'echo "${BASHPID}" > /tmp/sana-installer-interrupt.pid; exec env SANA_INSTALLER_MANIFEST_URL="$1" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash "$2"' _ "$SANA_INSTALLER_MANIFEST_URL" "$GITHUB_WORKSPACE/scripts/sana_installer.sh" >/tmp/sana-installer-interrupt.log 2>&1 &
           launcher_pid=$!
           make_pid=""
           for attempt in $(seq 1 240); do
@@ -857,7 +858,7 @@ jobs:
           grep -Fq 'child processes were stopped' /tmp/sana-installer-interrupt.log
 
           # A valid retry must rebuild from a clean workspace and finish.
-          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh
           sudo python3 - <<'PY'
           import json
           from pathlib import Path
@@ -892,7 +893,7 @@ jobs:
           assert state["installation_status"] == "failed"
           assert state["last_error_code"] == "stage_failed"
           PY
-          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh
           sudo python3 - <<'PY'
           import json
           from pathlib import Path
@@ -959,7 +960,7 @@ jobs:
         env:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/${{ github.sha }}/release/manifest.json
         run: |
-          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --plan-dependencies
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --plan-dependencies
           test ! -e /etc/sana/installer.conf
           test ! -e /etc/sana/secrets.env
           test ! -e /var/lib/sana-installer/state.json
@@ -967,14 +968,14 @@ jobs:
         env:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/${{ github.sha }}/release/manifest.json
         run: |
-          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --plan-python-runtime
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --plan-python-runtime
           test ! -e /etc/sana/installer.conf
           test ! -e /etc/sana/secrets.env
           test ! -e /var/lib/sana-installer/state.json
       - name: Install isolated Python runtime in disposable CI runner
         env:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/${{ github.sha }}/release/manifest.json
-        run: sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --install-python-runtime
+        run: sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --install-python-runtime
       - name: Verify isolated runtime and unchanged system Python
         env:
           SYSTEM_PYTHON_VERSION: ${{ steps.system-python.outputs.version }}
@@ -1016,7 +1017,7 @@ jobs:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
         run: |
           # A non-interactive request must fail closed and leave metadata absent.
-          if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation </dev/null; then
+          if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation </dev/null; then
             echo "Non-interactive initialization unexpectedly succeeded" >&2
             exit 1
           fi
@@ -1108,16 +1109,16 @@ jobs:
           test "$(sudo stat -c '%a' /var/lib/sana-installer/state.json)" = "600"
 
           # Re-running acceptance validates existing metadata and does not prompt or overwrite it.
-          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
           sudo grep -Fq 'SANA_DB_NAME="sana_db"' /etc/sana/installer.conf
 
           # A valid reconciliation snapshots administrator-edited settings.
           printf 'POSTGRES_PORT="5433"\n' | sudo tee -a /etc/sana/installer.conf >/dev/null
-          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
           sudo sed -i 's/^POSTGRES_PORT="5433"$/POSTGRES_PORT="5434"/' /etc/sana/installer.conf
-          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
           printf 'CORRUPTED CONFIG AFTER CUSTOMIZATION\n' | sudo tee /etc/sana/installer.conf >/dev/null
-          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
           sudo grep -Fq 'POSTGRES_PORT="5434"' /etc/sana/installer.conf
 
           # Without any installer-created backup, corruption must fail closed
@@ -1125,14 +1126,14 @@ jobs:
           sudo find /etc/sana /var/lib/sana-installer -maxdepth 1 -type f -name '*.pre-schema-migration-*' -delete
           sudo cp -a /etc/sana/installer.conf /tmp/installer.conf.no-backup-valid
           printf 'CORRUPTED WITHOUT BACKUP\n' | sudo tee /etc/sana/installer.conf >/dev/null
-          if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation; then
+          if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation; then
             echo "Corrupt metadata without a backup was unexpectedly accepted" >&2
             exit 1
           fi
           sudo grep -Fq 'CORRUPTED WITHOUT BACKUP' /etc/sana/installer.conf
           sudo cp -a /tmp/installer.conf.no-backup-valid /etc/sana/installer.conf
           sudo rm -f /tmp/installer.conf.no-backup-valid
-          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --status
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --status
 
           # Simulate an existing manual installation, then verify explicit adoption preserves host choices.
           sudo rm -rf /etc/sana /var/lib/sana-installer
@@ -1271,7 +1272,7 @@ jobs:
           ):
               path.chmod(0o600)
           PY
-          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
           sudo python3 - <<'PY'
           import json
           from pathlib import Path
@@ -1306,14 +1307,14 @@ jobs:
 
           # A corrupt file is restored only from a complete, validated snapshot.
           printf 'CORRUPTED CONFIG\n' | sudo tee /etc/sana/installer.conf >/dev/null
-          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
           sudo grep -Fq 'CONFIG_SCHEMA_VERSION="1"' /etc/sana/installer.conf
           sudo grep -Fq 'POSTGRES_PORT="5433"' /etc/sana/installer.conf
 
           # A missing member of the metadata set is recovered from the same
           # validated snapshot, then revalidated/migrated before use.
           sudo rm /etc/sana/secrets.env.cred
-          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
           sudo systemd-creds --name=sana-secrets decrypt /etc/sana/secrets.env.cred /run/sana-ci-secrets-check
           sudo grep -Fq 'SANA_SECRETS_SCHEMA_VERSION=1' /run/sana-ci-secrets-check
           sudo grep -Fq 'DJANGO_SECRET_KEY="legacy-secret-value"' /run/sana-ci-secrets-check
@@ -1334,7 +1335,7 @@ jobs:
           path.write_text(json.dumps(state) + "\n")
           path.chmod(0o600)
           PY
-          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
           sudo grep -Fq 'MANIFEST_SCHEMA_VERSION="2"' /etc/sana/installer.conf
           sudo grep -Fq 'MANIFEST_METADATA_REVISION="2"' /etc/sana/installer.conf
           sudo python3 - <<'PY'
@@ -1356,7 +1357,7 @@ jobs:
 
           # A corrupt state file is recovered from the complete validated snapshot.
           printf 'CORRUPTED STATE JSON\n' | sudo tee /var/lib/sana-installer/state.json >/dev/null
-          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
           sudo python3 - <<'PY'
           import json
           from pathlib import Path
@@ -1374,7 +1375,7 @@ jobs:
 
           # Future Manifest schemas and revisions fail closed without rewriting values.
           sudo sed -i 's/^MANIFEST_SCHEMA_VERSION="2"$/MANIFEST_SCHEMA_VERSION="999"/' /etc/sana/installer.conf
-          if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation; then
+          if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation; then
             echo "Future Manifest schema was unexpectedly accepted" >&2
             exit 1
           fi
@@ -1382,7 +1383,7 @@ jobs:
           sudo sed -i 's/^MANIFEST_SCHEMA_VERSION="999"$/MANIFEST_SCHEMA_VERSION="2"/' /etc/sana/installer.conf
 
           sudo sed -i 's/^MANIFEST_METADATA_REVISION="2"$/MANIFEST_METADATA_REVISION="999"/' /etc/sana/installer.conf
-          if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation; then
+          if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation; then
             echo "Future Manifest metadata revision was unexpectedly accepted" >&2
             exit 1
           fi
@@ -1391,7 +1392,7 @@ jobs:
 
           # Never roll back a future schema automatically.
           sudo sed -i 's/^CONFIG_SCHEMA_VERSION="1"$/CONFIG_SCHEMA_VERSION="999"/' /etc/sana/installer.conf
-          if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation; then
+          if sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation; then
             echo "Future metadata schema was unexpectedly rolled back" >&2
             exit 1
           fi
