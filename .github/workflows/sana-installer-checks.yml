@@ -1522,6 +1522,8 @@ jobs:
           state_file = state_root / "state.json"
           workspace = Path(tempfile.mkdtemp(prefix="sana-db-provision-", dir="/run"))
           password_file = workspace / "password"
+          token_file = workspace / "provision-token"
+          provisioning_token = "a" * 64
           password = "CI-only$SANA'quote\\\\backslash;token"
 
           def invoke(action, extra_arg=""):
@@ -1538,8 +1540,11 @@ jobs:
           try:
               invoke("initialize")
               password_file.write_text(password, encoding="utf-8")
+              token_file.write_text(provisioning_token, encoding="ascii")
               os.chown(password_file, 0, 0)
+              os.chown(token_file, 0, 0)
               os.chmod(password_file, 0o600)
+              os.chmod(token_file, 0o600)
               stored = invoke("store-db-password", str(password_file))
               encrypted = secrets_file.read_bytes()
               if password.encode() in encrypted:
@@ -1557,6 +1562,11 @@ jobs:
                       values[key] = json.loads(raw) if raw.startswith('"') else raw
               if values.get("SANA_DB_PASSWORD") != password:
                   raise SystemExit("Encrypted credential round-trip did not preserve the database password.")
+              if values.get("SANA_DB_PROVISION_TOKEN") != provisioning_token:
+                  raise SystemExit("Encrypted credential round-trip did not preserve the database provisioning marker.")
+              recovered_token = invoke("get-db-provisioning-token")
+              if recovered_token.stdout.strip() != provisioning_token:
+                  raise SystemExit("Database provisioning marker could not be recovered from encrypted metadata.")
               if (secrets_file.stat().st_mode & 0o777) != 0o600:
                   raise SystemExit("Encrypted credential permissions are not 0600.")
               if not list(config_root.glob("installer.conf.pre-schema-migration-*")):
@@ -1907,7 +1917,7 @@ jobs:
               end = source.index("\n" + next_name + "() {", start) if next_name else source.index("\n}", start)
               return source[start:end]
 
-          assert 'readonly SCRIPT_VERSION="0.20.32"' in source
+          assert 'readonly SCRIPT_VERSION="0.20.33"' in source
           assert "rollback_traccar_installation() {" in source
           for handler in ("die", "handle_unexpected_error", "handle_interruption"):
               section = body(handler, {"die":"handle_unexpected_error","handle_unexpected_error":"terminate_tracked_child","handle_interruption":None}[handler])
@@ -1946,6 +1956,14 @@ jobs:
           assert "Version upgrades and downgrades are blocked" in plan
           assert 'TRACCAR_ROLLBACK_WAS_ENABLED="$(systemctl is-enabled traccar.service' in source
           assert 'TRACCAR_ROLLBACK_WAS_ACTIVE="$(systemctl is-active traccar.service' in source
+          assert 'if [[ "$install_needed" == true ]]; then' in preparation
+          assert 'Existing same-version Traccar service is not active; it was left unchanged.' in preparation
+          assert 'Reusing the already-active Traccar service without changing its enabled/disabled state.' in preparation
+          assert 'systemctl enable --now traccar.service' in preparation
+          assert 'sana-installer-provision:' in source
+          assert 'SANA_DB_PROVISION_TOKEN' in source
+          assert 'get-db-provisioning-token' in source
+          assert 'retained so the next run can safely resume' in source
           rollback = body("rollback_traccar_installation")
           assert 'case "$was_enabled" in' in rollback and 'case "$was_active" in' in rollback
           assert 'systemctl enable traccar.service' in rollback and 'systemctl disable traccar.service' in rollback
