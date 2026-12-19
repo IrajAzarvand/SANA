@@ -1937,7 +1937,9 @@ jobs:
           assert "5|6|7|18|28|52|55|56|92" in downloader
           preparation = body("prepare_traccar", "run_postgres_sql_file")
           download_at = preparation.index('download_traccar_archive "$TRACCAR_ASSET_URL" "$archive"')
+          reuse_at = preparation.index("Found a complete Traccar archive matching the manifest SHA256")
           checksum_at = preparation.index('sha256sum --check --status')
+          assert reuse_at < download_at, "A complete checksum-matching partial archive must be reused without a second download"
           archive_test_at = preparation.index('run_tracked_command unzip -tq "$archive"')
           extraction_at = preparation.index('run_tracked_command unzip -q "$archive"')
           assert download_at < checksum_at < archive_test_at < extraction_at, "Archive must pass SHA256 verification before extraction"
