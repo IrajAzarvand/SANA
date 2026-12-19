@@ -3426,11 +3426,11 @@ PY
 
 traccar_listener_report_is_loopback() {
     local port="$1" pid="$2" report="$3"
-    python3 - "$port" "$pid" <<'PY' <<<"$report"
+    python3 - "$port" "$pid" "$report" <<'PY'
 import re
 import sys
-port, pid = sys.argv[1:]
-lines = [line.strip() for line in sys.stdin if line.strip()]
+port, pid, report = sys.argv[1:]
+lines = [line.strip() for line in report.splitlines() if line.strip()]
 if not pid.isdigit() or int(pid) <= 0:
     raise SystemExit("Traccar systemd MainPID is unavailable.")
 if len(lines) != 1:
