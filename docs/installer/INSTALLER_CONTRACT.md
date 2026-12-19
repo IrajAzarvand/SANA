@@ -42,17 +42,21 @@ B3, ...) and must never be presented as replacements for these official stages.
 12. Installation maintenance: upgrade, repair, status, backups, restore, and
     controlled uninstall.
 
-Current bootstrap implementation maps as follows: B1 contributes to official
-Stage 1; B2 contributes to official Stage 2; B3 contributes to official
-Stage 3; B4 is only part of official Stage 4. The automatic execution order is
-B1, B2, B3, then B4 so the service account and filesystem exist before the
-isolated application runtime is published. The persistent State retains stable
-internal stage identifiers and records the official stage currently receiving
-a contribution (`current_stage_number`). The `completed_stage_numbers` list
-contains only official stages whose full scope is complete. In particular,
-B4 is reported as a partial contribution to Stage 4 and must not add 4 to the
-completed list. Manifest/release preparation contributes to official Stage 8.
-A partial contribution never marks its containing official stage complete.
+Current automatic installation maps B1 to official Stage 1, B2 to
+Stage 2, B3 to Stage 3, and B4 to a partial contribution to Stage 4. It then
+continues through the database-engine and database-provision substages of
+official Stage 5, followed by Traccar installation and API verification in
+official Stage 6. The no-argument entry point therefore owns the complete
+fresh-host path through a healthy Traccar API; later GPS, SANA release,
+application, web, and final-health stages remain separate roadmap work.
+The persistent State retains stable internal stage identifiers and records
+the official stage currently receiving a contribution (`current_stage_number`).
+The `completed_stage_numbers` list contains only official stages whose full
+scope is complete. B4 remains a partial contribution and must not add 4 to
+the completed list; the database-engine substage likewise does not complete
+Stage 5 until database provisioning succeeds. Successful Traccar setup
+completes Stage 6. A partial contribution never marks its containing official
+stage complete.
 
 ## Live operation progress and terminal behavior
 
@@ -648,20 +652,23 @@ the installer performs a bounded health/consistency check before continuing.
 A mismatch is reported and handled safely; the installer must not silently
 overwrite unknown data.
 
-The currently implemented automatic bootstrap journals four internal
-phases: host diagnostics/Manifest audit, system prerequisites, service account
-and filesystem, and the isolated Python base runtime. Each phase records its
-start and successful completion. The first three phases complete official
-Stages 1, 2, and 3. The Python runtime phase is only a partial contribution to
-official Stage 4: `current_stage_number` reports 4 (partial contribution),
-while `completed_stage_numbers` must omit 4 until the full official Stage 4
-scope is implemented and completed. Historical State records that previously
-added 4 for `python-runtime` are normalized on the next journaled stage write
-and are reported accurately by `--status`. Handled failures, unexpected
-command errors, and INT/TERM interruptions record the
-failed stage and a generic error code without recording secret values. The
-`--status` command reports the current stage, stage status, last successful
-operation, completed stages, and last error code.
+The no-argument automatic installer journals host diagnostics,
+system prerequisites, service account/filesystem, the isolated Python base
+runtime, PostgreSQL/PostGIS engine installation, SANA role/database
+provisioning, and Traccar installation/API verification. Each mutating phase
+records its start and successful completion. The first three phases complete
+official Stages 1, 2, and 3. Python runtime is a partial contribution to
+official Stage 4, so `current_stage_number` reports 4 while
+`completed_stage_numbers` omits 4 until the full official Stage 4 scope is
+implemented and completed. The database-engine substage is partial Stage 5;
+only successful database provisioning completes official Stage 5. Successful
+Traccar installation and authenticated API checks complete Stage 6.
+Historical State records that previously added 4 for `python-runtime` are
+normalized on the next journaled stage write and are reported accurately by
+`--status`. Handled failures, unexpected command errors, and INT/TERM
+interruptions record the failed stage and a generic error code without
+recording secret values. The `--status` command reports the current stage,
+stage status, last successful operation, completed stages, and last error code.
 
 Long-running Python-runtime operations (APT installation, source download,
 extraction, configure, compilation, and staged installation) run in dedicated
@@ -680,16 +687,20 @@ publication does not delete the published runtime, which must pass verification
 on the next run before reuse.
 
 On every no-argument rerun, the installer first reconciles the complete
-metadata set, then reports the saved journal and re-evaluates host prerequisites
-and the selected Release Manifest. The current bootstrap stages are designed
-to be safely repeatable: APT installs only missing approved packages, and the
-Python runtime is reused only after version, executable, standard-library, and
-pip verification. A stage is not skipped merely because State says it was
-completed; the current stage handlers perform their own checks. If a stage
-fails, the next run starts with host diagnostics and then safely re-runs the
-implemented bootstrap stages. This is a bounded recovery strategy for official Stages
-1, 2, and 3 plus the partial Stage 4 Python-runtime contribution; it is not a
-claim of full Stage 4 recovery or full recovery for PostgreSQL, Node.js, Java, Traccar,
+metadata set, reports the saved journal, and re-evaluates host prerequisites
+and the selected Release Manifest. Stages 1–4 and the PostgreSQL engine
+substage are rechecked through their own idempotent handlers. A completed
+database-provision stage is not repeated blindly: its role login/superuser
+attributes and database ownership are checked against the live PostgreSQL
+catalogs. If both objects were created successfully but the process stopped
+before the completion journal was written, the installer reconciles that
+journal only after the same live catalog verification. Partial or inconsistent
+database objects fail closed and require inspection; they are never overwritten.
+A Traccar archive interrupted by a transient network failure remains in the
+protected persistent download directory and resumes on a later invocation.
+The installer does not claim unattended background downloading after an SSH
+session ends. This recovery scope covers the automatic path through official
+Stage 6; it is not a claim of full recovery for later GPS, SANA application,
 Nginx, application activation, database migrations, or upgrade rollback.
 
 ## Official Stage 5 — PostgreSQL/PostGIS engine substage (partial)
@@ -764,7 +775,9 @@ remains available for a safe retry and is never displayed.
 The journal maps `database-engine` to official Stage 5 as a partial
 contribution. It must not add 5 to completed official stages. The completed
 `database-provision` phase is the marker that completes official Stage 5.
-Both commands are explicit and are not part of no-argument automatic bootstrap.
+Both substages are invoked automatically by the no-argument fresh-install and
+resume flow, while their explicit plan/prepare commands remain available for
+controlled diagnostics and maintenance.
 
 ## Official Stage 6 — Traccar and SANA API credentials
 
@@ -833,8 +846,9 @@ used by SANA. The later application/service stage must inject these encrypted
 values into the backend and GPS worker service credentials; they are never
 written to ordinary logs or plaintext persistent configuration.
 
-Mutating Stage 6 is blocked unless official Stage 5 database provisioning is already recorded as complete; the read-only plan remains available before that point. Successful completion is journaled as official Stage 6. The explicit commands
-are `--plan-traccar` and `--prepare-traccar`.
+Mutating Stage 6 is blocked unless official Stage 5 database provisioning is already recorded as complete; the read-only plan remains available before that point. Successful completion is journaled as official Stage 6. The no-argument automatic installer invokes the same guarded Traccar preparation after Stage 5 succeeds, including persistent download resume, checksum verification, first-admin registration or existing-admin verification, and authenticated API checks. The explicit commands
+`--plan-traccar` and `--prepare-traccar` remain available for controlled
+diagnostics and maintenance.
 
 ## Logging and secrets
 
