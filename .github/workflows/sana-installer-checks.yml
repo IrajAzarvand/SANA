@@ -767,7 +767,7 @@ jobs:
           SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
         run: |
           audit_output="$(bash scripts/sana_installer.sh --check-dependencies 2>&1)"
-          printf '%s\\n' "$audit_output"
+          printf '%s\n' "$audit_output"
           expected_sha="$(python3 -c 'import json; print(json.load(open("release/manifest.json", encoding="utf-8"))["release_artifact"]["sha256"])')"
           test -n "$expected_sha"
           grep -Fq "Package SHA-256     $expected_sha" <<< "$audit_output"
