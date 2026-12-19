@@ -3403,7 +3403,12 @@ else:
     indent = indent_match.group(1) if indent_match else "    "
     insertion = f"{indent}<entry key='web.address'>{address}</entry>{newline}"
     line_start = original.rfind("\n", 0, close.start()) + 1
-    updated = original[:line_start] + insertion + original[line_start:]
+    line_prefix = original[line_start:close.start()]
+    if line_prefix.strip():
+        insertion = f"{newline}{insertion}{indent}"
+        updated = original[:close.start()] + insertion + original[close.start():]
+    else:
+        updated = original[:line_start] + insertion + original[line_start:]
 
 try:
     verified = ET.fromstring(updated)
