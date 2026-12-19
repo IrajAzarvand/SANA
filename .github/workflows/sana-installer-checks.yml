@@ -1926,6 +1926,7 @@ jobs:
           assert "--continue-at -" in downloader
           assert "TRACCAR_DOWNLOAD_ROOT" in downloader
           assert 'TRACCAR_DOWNLOAD_MAX_TIME:-7200' in downloader
+          preparation = body("prepare_traccar", "run_postgres_sql_file")
           assert 'install -d -o root -g root -m 0700 "$STATE_ROOT/workspaces"' in preparation
           assert 'workspace="$(mktemp -d "$STATE_ROOT/workspaces/traccar-XXXXXXXX")"' in preparation
           assert 'workspace="$(mktemp -d /run/sana-traccar-credentials-XXXXXXXX)"' not in preparation
@@ -1935,7 +1936,6 @@ jobs:
           assert "partial data is preserved" in downloader
           assert "status == 33" in downloader
           assert "5|6|7|18|28|52|55|56|92" in downloader
-          preparation = body("prepare_traccar", "run_postgres_sql_file")
           download_at = preparation.index('download_traccar_archive "$TRACCAR_ASSET_URL" "$archive"')
           reuse_at = preparation.index("Found a complete Traccar archive matching the manifest SHA256")
           checksum_at = preparation.index('if ! echo "$TRACCAR_SHA256  $archive" | sha256sum --check --status; then')
