@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 #
 # SANA installer / upgrader
-# Bootstrap phases: diagnostics, safe APT preparation, dependency planning, and isolated runtime installation.
+# The no-argument automatic flow safely bootstraps the host through Traccar
+# Stage 6. Read-only planning and diagnostic commands remain non-mutating.
 #
 # This script is intentionally separate from deploy_sana.sh and
-# reset_sana_db.sh. Bootstrap commands do not change application releases,
-# services, firewall rules, or databases. The explicit Python runtime install
-# may install missing build prerequisites and publish an isolated runtime.
+# reset_sana_db.sh. The automatic flow installs approved base prerequisites,
+# creates the service filesystem, provisions the SANA PostgreSQL role/database,
+# and installs/verifies Traccar. It does not yet deploy the SANA application,
+# configure Nginx/domain/SSL, or change firewall policy.
 #
 set -Eeuo pipefail
 IFS=$'\n\t'
