@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.29"
+readonly SCRIPT_VERSION="0.20.30"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -1387,6 +1387,26 @@ complete_stage() {
 record_stage_failure() {
     local stage="$1"
     record_stage_state stage-fail "$stage"
+}
+
+installer_stage_completed() {
+    local stage="$1"
+    [[ -f "$STATE_FILE" ]] || return 1
+    python3 - "$STATE_FILE" "$stage" <<'PY'
+import json
+import sys
+from pathlib import Path
+state = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+raise SystemExit(0 if sys.argv[2] in state.get("completed_stages", []) else 1)
+PY
+}
+
+verify_database_provisioning_state() {
+    local db_port="${POSTGRES_PORT:-5432}" verification
+    verification="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --port="$db_port" --dbname=postgres --command="SELECT (r.rolcanlogin AND r.rolsuper AND d.datdba = r.oid)::text FROM pg_roles r CROSS JOIN pg_database d WHERE r.rolname = '$SANA_DB_USER' AND d.datname = '$SANA_DB_NAME';")" ||
+        die "Could not verify the previously completed SANA database provisioning stage."
+    [[ "$verification" == "true" ]] ||
+        die "Database provisioning was previously journaled as complete, but the SANA role/database no longer match the accepted configuration. Automatic provisioning is blocked; inspect the database before continuing."
 }
 
 initialize_installation_metadata() {
@@ -4055,13 +4075,33 @@ run_automatic_installer() {
     section "STAGE 4 — ISOLATED PYTHON RUNTIME"
     install_python_runtime
 
+    # Stage 5 is split into an engine install and a separately journaled,
+    # credential-bearing role/database provisioning operation. The latter is
+    # never repeated blindly on resume: its saved completion is cross-checked
+    # against the live PostgreSQL catalogs before Stage 6 is allowed to start.
+    section "STAGE 5 — POSTGRESQL / POSTGIS"
+    prepare_database
+    if installer_stage_completed "database-provision"; then
+        log "Database provisioning is already journaled as complete; verifying the live role, database, ownership, and privileges before continuing."
+        load_installer_configuration
+        verify_database_provisioning_state
+    else
+        prepare_database_provision
+    fi
+
+    # Stage 6 performs the Java preflight/install, persistent resumable
+    # Traccar download, checksum verification, service activation, first-user
+    # registration (or existing-admin verification), and authenticated API
+    # checks. A failed/interrupted download can be resumed by re-running this
+    # same no-argument entry point.
+    section "STAGE 6 — TRACCAR"
+    prepare_traccar
+
     section "AUTOMATIC INSTALLER RESULT"
-    log "Bootstrap phases B1-B4 completed successfully."
-    log "Official stages 1, 2, and 3 are complete; B4 is only a partial contribution to official Stage 4."
-    log "The pinned Python runtime is installed under /opt/sana/runtimes; Ubuntu's system Python remains unchanged."
-    log "Release-local backend venvs are created later, after the verified SANA Release archive has been staged."
-    log "No SANA application release, service activation, firewall changes, or database changes occurred."
-    log "PostgreSQL/PostGIS, Java, Traccar, Nginx, release-local Python dependencies, and SANA application activation remain deferred to later stages."
+    log "Automatic bootstrap through official Stage 6 completed successfully."
+    log "Official stages 1, 2, 3, 5, and 6 are complete; Python runtime is a partial contribution to official Stage 4."
+    log "Traccar $TRACCAR_VERSION is active and its administrator credentials were verified against the local API."
+    log "SANA application release, release-local backend dependencies, Nginx, domain/SSL, firewall changes, and SANA application activation remain deferred to their later dedicated stages."
     log "Node.js is a frontend build-time dependency and is not installed on this target server; the release build must provide the built frontend artifacts."
 }
 
