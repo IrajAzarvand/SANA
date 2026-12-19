@@ -998,7 +998,7 @@ def current_metadata_needs_recovery(present):
     return False
 
 def main():
-    if action not in {"initialize", "reconcile", "status", "load", "stage-start", "stage-complete", "stage-fail", "store-db-password", "store-traccar-credentials"}:
+    if action not in {"initialize", "reconcile", "status", "load", "stage-start", "stage-complete", "stage-fail", "store-db-password", "get-db-provisioning-token", "store-traccar-credentials"}:
         fail("unknown metadata operation")
     if init_mode not in {"install", "adopt"}:
         fail("unknown metadata initialization mode")
@@ -1163,7 +1163,6 @@ def main():
         password = password_path.read_text(encoding="utf-8")
         if not password or len(password) > 1024 or any(ch in password for ch in ("\\x00", "\\n", "\\r")):
             fail("temporary database password is invalid")
-        backup_files(FILES)
         token_path = workspace / "provision-token"
         if token_path.is_symlink() or not token_path.is_file():
             fail("temporary database provisioning token is missing")
