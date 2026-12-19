@@ -2076,6 +2076,14 @@ jobs:
               if "<entry key='web.address'>127.0.0.1</entry>" not in path.read_text(encoding="utf-8"):
                   raise SystemExit("A self-closing web.address entry was not repaired.")
 
+              path.write_text("<properties><entry key='web.port'>8082</entry></properties>", encoding="utf-8")
+              run_patch(path, "changed")
+              import xml.etree.ElementTree as ET
+              compact_root = ET.parse(path).getroot()
+              compact_address = [node.text for node in compact_root.findall("entry") if node.attrib.get("key") == "web.address"]
+              if compact_address != ["127.0.0.1"]:
+                  raise SystemExit("A compact single-line Traccar XML file was not updated safely.")
+
               path.write_text("<properties><entry key='web.address'>0.0.0.0</entry><entry key='web.address'>127.0.0.1</entry></properties>", encoding="utf-8")
               script = "set -e\n" + patcher + '\nupdate_traccar_web_address "$1" 127.0.0.1\n'
               duplicate = subprocess.run(["bash", "-c", script, "test", str(path)], text=True, capture_output=True)
