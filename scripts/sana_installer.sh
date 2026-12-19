@@ -1401,11 +1401,15 @@ raise SystemExit(0 if sys.argv[2] in state.get("completed_stages", []) else 1)
 PY
 }
 
-verify_database_provisioning_state() {
+database_provisioning_state_matches() {
     local db_port="${POSTGRES_PORT:-5432}" verification
     verification="$(runuser -u postgres -- psql --no-psqlrc --no-password --host=/var/run/postgresql --username=postgres --quiet --tuples-only --no-align --port="$db_port" --dbname=postgres --command="SELECT (r.rolcanlogin AND r.rolsuper AND d.datdba = r.oid)::text FROM pg_roles r CROSS JOIN pg_database d WHERE r.rolname = '$SANA_DB_USER' AND d.datname = '$SANA_DB_NAME';")" ||
-        die "Could not verify the previously completed SANA database provisioning stage."
-    [[ "$verification" == "true" ]] ||
+        die "Could not inspect the SANA database provisioning state."
+    [[ "$verification" == "true" ]]
+}
+
+verify_database_provisioning_state() {
+    database_provisioning_state_matches ||
         die "Database provisioning was previously journaled as complete, but the SANA role/database no longer match the accepted configuration. Automatic provisioning is blocked; inspect the database before continuing."
 }
 
@@ -4090,10 +4094,19 @@ run_automatic_installer() {
     # against the live PostgreSQL catalogs before Stage 6 is allowed to start.
     section "STAGE 5 — POSTGRESQL / POSTGIS"
     prepare_database
+    load_installer_configuration
     if installer_stage_completed "database-provision"; then
         log "Database provisioning is already journaled as complete; verifying the live role, database, ownership, and privileges before continuing."
-        load_installer_configuration
         verify_database_provisioning_state
+    elif database_provisioning_state_matches; then
+        # The encrypted password is persisted before either SQL object is
+        # created. If the process was interrupted after both objects were
+        # created but before stage completion was journaled, verify the live
+        # catalog state and safely reconcile the journal without re-creating
+        # or altering either object.
+        log "Both SANA database objects already match the accepted role/ownership contract; reconciling an interrupted Stage 5 completion."
+        begin_stage "database-provision"
+        complete_stage "database-provision"
     else
         prepare_database_provision
     fi
