@@ -747,7 +747,11 @@ jobs:
               expect=False,
           )
           run_case(
-              "reject unpinned test override URL",
+              "reject unpinned test override URL for test-only manifest",
+              lambda d: (
+                  d["release_artifact"].update(sha256=None),
+                  d["product"].update(source_commit="resolved-from-release-tag"),
+              ),
               env_url="https://raw.githubusercontent.com/IrajAzarvand/SANA/main/release/manifest.json",
               expect=False,
           )
