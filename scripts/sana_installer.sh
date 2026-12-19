@@ -12,7 +12,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.31"
+readonly SCRIPT_VERSION="0.20.32"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -115,7 +115,9 @@ warn() {
 die() {
     rollback_traccar_installation || true
     printf '[%s] ERROR: %s\n' "$SCRIPT_NAME" "$*" >&2
-    if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? || "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ]]; then
+    if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? ||
+          "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ||
+          "$ACTIVE_WORK_DIR" == "$STATE_ROOT"/workspaces/traccar-???????? ]]; then
         cleanup_interrupted_workspace || true
     fi
     if [[ -n "$JOURNAL_STAGE" ]]; then
@@ -129,7 +131,9 @@ die() {
 handle_unexpected_error() {
     rollback_traccar_installation || true
     local line="$1" status="$2" failed_stage="$JOURNAL_STAGE"
-    if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? || "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ]]; then
+    if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? ||
+          "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ||
+          "$ACTIVE_WORK_DIR" == "$STATE_ROOT"/workspaces/traccar-???????? ]]; then
         cleanup_interrupted_workspace || true
     fi
     if [[ -n "$failed_stage" ]]; then
@@ -286,10 +290,12 @@ cleanup_interrupted_workspace() {
     if [[ ( "$path" == /opt/sana/.staging/python-*.???????? ||
             "$path" == /run/sana-installer-encryption.???????? ||
             "$path" == /run/sana-db-provision-???????? ||
-            "$path" == /run/sana-traccar-credentials-???????? ) &&
+            "$path" == /run/sana-traccar-credentials-???????? ||
+            "$path" == "$STATE_ROOT"/workspaces/traccar-???????? ) &&
           -d "$path" && ! -L "$path" &&
           ( "$(dirname -- "$path")" == "/opt/sana/.staging" ||
-            "$(dirname -- "$path")" == "/run" ) &&
+            "$(dirname -- "$path")" == "/run" ||
+            "$(dirname -- "$path")" == "$STATE_ROOT/workspaces" ) &&
           "$(stat -c '%u' -- "$path" 2>/dev/null || printf 'unknown')" == "0" ]]; then
         if ! rm -rf --one-file-system -- "$path"; then
             warn "Failed to remove the interrupted Python workspace; it was retained at $path."
@@ -3394,8 +3400,20 @@ PY
     fi
     if [[ "$install_needed" == true ]]; then
         local workspace archive backup_archive="" config_backup=""
-        workspace="$(mktemp -d /run/sana-traccar-credentials-XXXXXXXX)"; ACTIVE_WORK_DIR="$workspace"
         [[ "$TRACCAR_SHA256" =~ ^[a-fA-F0-9]{64}$ ]] || die "Manifest Traccar SHA256 is malformed."
+        # The Traccar archive and extracted installer exceed the small /run tmpfs
+        # on supported minimal VMs. Keep the private work area on the persistent
+        # state filesystem; /run remains reserved for small transient secrets.
+        install -d -o root -g root -m 0700 "$STATE_ROOT/workspaces"
+        [[ ! -L "$STATE_ROOT/workspaces" && -d "$STATE_ROOT/workspaces" ]] ||
+            die "Traccar workspace parent is not a real directory."
+        [[ "$(stat -c '%u' "$STATE_ROOT/workspaces")" == "0" ]] ||
+            die "Traccar workspace parent is not owned by root."
+        chmod 0700 "$STATE_ROOT/workspaces"
+        workspace="$(mktemp -d "$STATE_ROOT/workspaces/traccar-XXXXXXXX")" ||
+            die "Could not create a private Traccar installation workspace."
+        chown root:root "$workspace"; chmod 0700 "$workspace"
+        ACTIVE_WORK_DIR="$workspace"
         install -d -m 0700 "$TRACCAR_DOWNLOAD_ROOT"
         archive="$TRACCAR_DOWNLOAD_ROOT/traccar-${TRACCAR_VERSION}-${TRACCAR_SHA256,,}.zip.part"
         download_traccar_archive "$TRACCAR_ASSET_URL" "$archive" || die "Traccar archive download failed; the partial file is preserved for the next run."
