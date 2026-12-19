@@ -1000,7 +1000,7 @@ def current_metadata_needs_recovery(present):
     return False
 
 def main():
-    if action not in {"initialize", "reconcile", "status", "load", "stage-start", "stage-complete", "stage-fail", "store-db-password", "get-db-provisioning-token", "store-traccar-credentials"}:
+    if action not in {"initialize", "reconcile", "status", "load", "stage-start", "stage-complete", "stage-fail", "store-db-password", "get-db-provisioning-token", "store-traccar-credentials", "get-traccar-credentials"}:
         fail("unknown metadata operation")
     if init_mode not in {"install", "adopt"}:
         fail("unknown metadata initialization mode")
@@ -1185,6 +1185,27 @@ def main():
         if not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{64}", token):
             fail("no valid SANA database provisioning marker is stored")
         print(token)
+        return
+    if action == "get-traccar-credentials":
+        credential_path = Path(extra_arg)
+        workspace = credential_path.parent
+        if (workspace.parent != Path("/run") or not workspace.name.startswith("sana-traccar-credentials-")
+                or workspace.is_symlink() or not workspace.is_dir() or workspace.stat().st_uid != 0
+                or stat.S_IMODE(workspace.stat().st_mode) != 0o700
+                or credential_path.is_symlink() or credential_path.exists()):
+            fail("temporary Traccar credential export workspace is not trusted")
+        email = secrets.get("TRACCAR_API_USERNAME", "")
+        password = secrets.get("TRACCAR_API_PASSWORD", "")
+        if not email and not password:
+            print("missing")
+            return
+        if (not isinstance(email, str) or not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email)
+                or not isinstance(password, str) or not password or len(password) > 1024):
+            fail("stored Traccar credentials are incomplete or invalid; refusing to overwrite them")
+        credential_path.write_text(json.dumps({"email": email, "password": password}), encoding="utf-8")
+        os.chmod(credential_path, 0o600)
+        os.chown(credential_path, 0, 0)
+        print("stored")
         return
     if action == "store-traccar-credentials":
         credential_path = Path(extra_arg)
@@ -3269,26 +3290,44 @@ PY
 }
 
 configure_traccar_admin() {
-    local email password confirmation workspace result
+    local email password confirmation workspace result credential_state
     [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]] || die "Initialize accepted installer metadata before storing Traccar credentials."
-    printf '\nTraccar administrator email: ' > /dev/tty
-    IFS= read -r email < /dev/tty || die "Could not read Traccar email."
-    printf 'Traccar administrator password (hidden): ' > /dev/tty
-    IFS= read -r -s password < /dev/tty || die "Could not read Traccar password."
-    printf '\n' > /dev/tty
-    printf 'Confirm Traccar administrator password: ' > /dev/tty
-    IFS= read -r -s confirmation < /dev/tty || die "Could not read Traccar password confirmation."
-    printf '\n' > /dev/tty
-    [[ -n "$email" && "$password" == "$confirmation" ]] || die "Traccar email is empty or password confirmation does not match."
-    (( ${#email} <= 254 && ${#password} <= 1024 )) || die "Traccar credentials exceed supported limits."
-    [[ "$password" != *$'\r'* ]] || die "Traccar password must not contain carriage returns."
-    email="$(printf '%s' "$email" | tr '[:upper:]' '[:lower:]')"
-    [[ "$email" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || die "Traccar administrator email is invalid."
     workspace="$(mktemp -d /run/sana-traccar-credentials-XXXXXXXX)"; ACTIVE_WORK_DIR="$workspace"
-    printf '%s\0%s' "$email" "$password" | python3 -c 'import json,sys; e,p=sys.stdin.buffer.read().split(b"\0",1); json.dump({"email":e.decode(),"password":p.decode()},open(sys.argv[1],"w"))' "$workspace/credentials.json"
-    chown root:root "$workspace/credentials.json"; chmod 0600 "$workspace/credentials.json"
-    unset password confirmation
-    result="$(python3 - "$TRACCAR_PORT" "$workspace/credentials.json" <<'PY'
+    chmod 0700 "$workspace"; chown root:root "$workspace"
+    local credential_file="$workspace/credentials.json"
+    credential_state="$(run_metadata_manager get-traccar-credentials install '{}' "$credential_file")" ||
+        die "Could not safely read the encrypted Traccar credentials."
+    if [[ "$credential_state" == "missing" ]]; then
+        log "No saved Traccar administrator credentials were found; requesting them for the first time."
+    elif [[ "$credential_state" == "stored" ]]; then
+        log "Reusing the previously saved encrypted Traccar administrator credentials; no prompt is needed."
+    else
+        die "Unexpected result while reading saved Traccar credentials."
+    fi
+
+    prompt_credentials() {
+        printf '\nTraccar administrator email: ' > /dev/tty
+        IFS= read -r email < /dev/tty || die "Could not read Traccar email."
+        printf 'Traccar administrator password (hidden): ' > /dev/tty
+        IFS= read -r -s password < /dev/tty || die "Could not read Traccar password."
+        printf '\n' > /dev/tty
+        printf 'Confirm Traccar administrator password: ' > /dev/tty
+        IFS= read -r -s confirmation < /dev/tty || die "Could not read Traccar password confirmation."
+        printf '\n' > /dev/tty
+        [[ -n "$email" && "$password" == "$confirmation" ]] || die "Traccar email is empty or password confirmation does not match."
+        (( ${#email} <= 254 && ${#password} <= 1024 )) || die "Traccar credentials exceed supported limits."
+        [[ "$password" != *$'\r'* ]] || die "Traccar password must not contain carriage returns."
+        email="$(printf '%s' "$email" | tr '[:upper:]' '[:lower:]')"
+        [[ "$email" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || die "Traccar administrator email is invalid."
+        printf '%s\0%s' "$email" "$password" | python3 -c 'import json,sys; e,p=sys.stdin.buffer.read().split(b"\0",1); json.dump({"email":e.decode(),"password":p.decode()},open(sys.argv[1],"w"))' "$credential_file"
+        chown root:root "$credential_file"; chmod 0600 "$credential_file"
+        unset password confirmation
+    }
+
+    [[ "$credential_state" == "stored" ]] || prompt_credentials
+
+    verify_credentials() {
+        python3 - "$TRACCAR_PORT" "$credential_file" <<'PY'
 import base64,json,sys,urllib.error,urllib.request
 from pathlib import Path
 port,path=sys.argv[1:]; c=json.loads(Path(path).read_text()); email=c["email"].strip().lower(); password=c["password"]
@@ -3303,9 +3342,9 @@ def call(path,method="GET",payload=None,authenticated=False):
         with urllib.request.urlopen(req,timeout=12) as response: return response.status,response.read()
     except urllib.error.HTTPError as error: return error.code,error.read()
     except Exception: raise SystemExit("Could not communicate with local Traccar API.")
-server_status,server_body=call("/server")
-if server_status!=200: raise SystemExit(f"Traccar server endpoint failed (HTTP {server_status}).")
-try: server=json.loads(server_body)
+status,body=call("/server")
+if status!=200: raise SystemExit(f"Traccar server endpoint failed (HTTP {status}).")
+try: server=json.loads(body)
 except Exception: raise SystemExit("Traccar returned invalid server metadata.")
 if server.get("newServer") is True:
     status,body=call("/users","POST",{"name":email,"email":email,"password":password})
@@ -3313,10 +3352,14 @@ if server.get("newServer") is True:
     outcome="registered"
 else:
     status,body=call("/users",authenticated=True)
-    if status!=200: raise SystemExit(f"Existing Traccar account authentication failed (HTTP {status}); no user was created or changed.")
+    if status!=200:
+        print("AUTH_FAILED")
+        raise SystemExit(20)
     outcome="existing"
 status,body=call("/users",authenticated=True)
-if status!=200: raise SystemExit(f"Traccar account did not authenticate (HTTP {status}).")
+if status!=200:
+    print("AUTH_FAILED")
+    raise SystemExit(20)
 try: users=json.loads(body)
 except Exception: raise SystemExit("Traccar returned an invalid user list.")
 user=next((x for x in users if str(x.get("email","")).strip().lower()==email),None) if isinstance(users,list) else None
@@ -3328,13 +3371,26 @@ position_status,_=call("/positions",authenticated=True)
 if position_status!=200: raise SystemExit(f"Traccar positions API authentication failed (HTTP {position_status}).")
 print(outcome)
 PY
-)"
+    }
+
+    if result="$(verify_credentials)"; then
+        :
+    else
+        local verify_status=$?
+        if (( verify_status == 20 )) && [[ "$credential_state" == "stored" ]]; then
+            warn "Saved Traccar credentials were rejected. Enter the correct administrator credentials to replace the encrypted values."
+            prompt_credentials
+            result="$(verify_credentials)" || die "Replacement Traccar credentials failed authentication or Traccar API verification."
+        else
+            die "Traccar administrator registration or API verification failed."
+        fi
+    fi
     case "$result" in
         registered) log "Registered the first Traccar user; Traccar granted administrator rights automatically." ;;
-        existing) log "Verified the supplied existing Traccar administrator account." ;;
+        existing) log "Verified the existing Traccar administrator account." ;;
         *) die "Unexpected Traccar registration result." ;;
     esac
-    run_metadata_manager store-traccar-credentials install '{}' "$workspace/credentials.json"
+    run_metadata_manager store-traccar-credentials install '{}' "$credential_file"
     rm -rf --one-file-system "$workspace"; ACTIVE_WORK_DIR=""
 }
 
