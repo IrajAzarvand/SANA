@@ -742,6 +742,7 @@ jobs:
           )
           run_case(
               "reject missing archive checksum without test override",
+              lambda d: d["release_artifact"].update(sha256=None),
               env_url=None,
               expect=False,
           )
