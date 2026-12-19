@@ -1944,7 +1944,7 @@ jobs:
               end = source.index("\n" + next_name + "() {", start) if next_name else source.index("\n}", start)
               return source[start:end]
 
-          assert 'readonly SCRIPT_VERSION="0.20.34"' in source
+          assert 'readonly SCRIPT_VERSION="0.20.35"' in source
           assert "rollback_traccar_installation() {" in source
           for handler in ("die", "handle_unexpected_error", "handle_interruption"):
               section = body(handler, {"die":"handle_unexpected_error","handle_unexpected_error":"terminate_tracked_child","handle_interruption":None}[handler])
@@ -2006,7 +2006,101 @@ jobs:
           assert "web.port" in source
           assert "email=\"$(printf '%s' \"$email\" | tr '[:upper:]' '[:lower:]')\"" in source
           assert "Traccar API listener on port" in source
-          print("PASS Traccar upgrade blocking, rollback service-state restoration, configured-port preservation, email normalization, and listener audit contracts.")
+          assert "ensure_traccar_api_loopback fresh" in source
+          assert "ensure_traccar_api_loopback existing" in source
+          assert "CONFIRMED: Traccar web interface and API listen only on 127.0.0.1" in source
+          assert "TRACCAR_API_BIND_CHANGE_PENDING" in source
+          assert "systemctl stop traccar.service" in source
+          assert "update_traccar_web_address" in source
+          print("PASS Traccar upgrade blocking, rollback service-state restoration, configured-port preservation, email normalization, and fail-closed loopback binding contracts.")
+          PY
+
+
+      - name: Test Traccar web.address patching and strict loopback listener verification
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+
+          def function(name):
+              match = re.search(r"(?ms)^" + re.escape(name) + r"\(\) \{.*?^\}", source)
+              if not match:
+                  raise SystemExit(f"Missing function: {name}")
+              return match.group(0)
+
+          patcher = function("update_traccar_web_address")
+          listener = function("traccar_listener_report_is_loopback")
+
+          def run_patch(path, expected):
+              script = "set -e\n" + patcher + '\nupdate_traccar_web_address "$1" 127.0.0.1\n'
+              result = subprocess.run(["bash", "-c", script, "test", str(path)], text=True, capture_output=True)
+              if result.returncode or result.stdout.strip() != expected:
+                  raise SystemExit(f"web.address patch failed: {result.stdout}\n{result.stderr}")
+
+          with tempfile.TemporaryDirectory() as directory:
+              path = Path(directory) / "traccar.xml"
+              original = """<?xml version='1.0' encoding='UTF-8'?>
+          <!DOCTYPE properties SYSTEM "http://java.sun.com/dtd/properties.dtd">
+          <properties>
+              <!-- <entry key='web.address'>0.0.0.0</entry> -->
+              <entry key='web.port'>8082</entry>
+          </properties>
+          """
+              path.write_text(original, encoding="utf-8")
+              path.chmod(0o640)
+              run_patch(path, "changed")
+              updated = path.read_text(encoding="utf-8")
+              if "<!DOCTYPE properties" not in updated or "<!-- <entry key='web.address'>0.0.0.0</entry> -->" not in updated:
+                  raise SystemExit("The XML DOCTYPE or commented example was not preserved.")
+              if updated.count("<entry key='web.address'>127.0.0.1</entry>") != 1:
+                  raise SystemExit("A missing web.address entry was not added exactly once.")
+              if path.stat().st_mode & 0o777 != 0o640:
+                  raise SystemExit("The Traccar configuration file mode was not preserved.")
+              run_patch(path, "unchanged")
+
+              path.write_text("""<?xml version='1.0'?>
+          <!DOCTYPE properties SYSTEM "http://java.sun.com/dtd/properties.dtd">
+          <properties><entry key='web.address'>0.0.0.0</entry><entry key='web.port'>8082</entry></properties>
+          """, encoding="utf-8")
+              run_patch(path, "changed")
+              if "<entry key='web.address'>127.0.0.1</entry>" not in path.read_text(encoding="utf-8"):
+                  raise SystemExit("An existing wildcard web.address value was not replaced.")
+
+              path.write_text("<properties><entry key='web.address'/></properties>", encoding="utf-8")
+              run_patch(path, "changed")
+              if "<entry key='web.address'>127.0.0.1</entry>" not in path.read_text(encoding="utf-8"):
+                  raise SystemExit("A self-closing web.address entry was not repaired.")
+
+              path.write_text("<properties><entry key='web.address'>0.0.0.0</entry><entry key='web.address'>127.0.0.1</entry></properties>", encoding="utf-8")
+              script = "set -e\n" + patcher + '\nupdate_traccar_web_address "$1" 127.0.0.1\n'
+              duplicate = subprocess.run(["bash", "-c", script, "test", str(path)], text=True, capture_output=True)
+              if duplicate.returncode == 0:
+                  raise SystemExit("Duplicate web.address entries were not rejected.")
+
+              path.write_text("<properties><entry key='web.address'>", encoding="utf-8")
+              malformed = subprocess.run(["bash", "-c", script, "test", str(path)], text=True, capture_output=True)
+              if malformed.returncode == 0:
+                  raise SystemExit("Malformed Traccar XML was not rejected.")
+
+          listener_script = "set -e\n" + listener + '\ntraccar_listener_report_is_loopback "$1" "$2" "$3"\n'
+          valid = 'LISTEN 0 50 127.0.0.1:8082 0.0.0.0:* users:(("java",pid=4321,fd=654))'
+          subprocess.run(["bash", "-c", listener_script, "test", "8082", "4321", valid], check=True)
+          invalid_reports = (
+              'LISTEN 0 50 0.0.0.0:8082 0.0.0.0:* users:(("java",pid=4321,fd=654))',
+              'LISTEN 0 50 [::]:8082 [::]:* users:(("java",pid=4321,fd=654))',
+              'LISTEN 0 50 127.0.0.1:8082 0.0.0.0:* users:(("java",pid=9999,fd=654))',
+              valid + '\n' + 'LISTEN 0 50 10.0.2.15:8082 0.0.0.0:* users:(("java",pid=4321,fd=655))',
+          )
+          for report in invalid_reports:
+              result = subprocess.run(["bash", "-c", listener_script, "test", "8082", "4321", report], text=True, capture_output=True)
+              if result.returncode == 0:
+                  raise SystemExit(f"Unsafe Traccar listener report was accepted: {report}")
+          print("PASS Traccar web.address insertion/update/idempotency, XML preservation, malformed/duplicate rejection, and strict process-owned loopback socket verification.")
           PY
 
       - name: Test Traccar Java major detection
