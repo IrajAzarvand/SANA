@@ -1965,25 +1965,25 @@ jobs:
           from pathlib import Path
 
           source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
-          match = re.search(r"(?ms)^java_major_from_version_output\\(\\) \\{.*?^\\}", source)
+          match = re.search(r"(?ms)^java_major_from_version_output\(\) \{.*?^\}", source)
           if not match:
               raise SystemExit("Java major parser was not found.")
           helper = match.group(0)
           cases = (
-              ('openjdk version "21.0.13.1"\\nOpenJDK Runtime Environment', "21"),
-              ('java version "21"\\nJava(TM) SE Runtime Environment', "21"),
-              ('openjdk version "17.0.12"\\nOpenJDK Runtime Environment', "17"),
-              ('java version "1.8.0_402"\\nJava(TM) SE Runtime Environment', "1"),
+              ('openjdk version "21.0.13.1"\nOpenJDK Runtime Environment', "21"),
+              ('java version "21"\nJava(TM) SE Runtime Environment', "21"),
+              ('openjdk version "17.0.12"\nOpenJDK Runtime Environment', "17"),
+              ('java version "1.8.0_402"\nJava(TM) SE Runtime Environment', "1"),
           )
           for output, expected in cases:
               result = subprocess.run(
-                  ["bash", "-c", helper + '\\njava_major_from_version_output "$1"', "test", output],
+                  ["bash", "-c", helper + '\njava_major_from_version_output "$1"', "test", output],
                   text=True, capture_output=True, check=True,
               )
               if result.stdout.strip() != expected:
                   raise SystemExit(f"Java major mismatch: expected {expected}, got {result.stdout!r}")
           invalid = subprocess.run(
-              ["bash", "-c", helper + '\\njava_major_from_version_output "$1"', "test", "not a Java version"],
+              ["bash", "-c", helper + '\njava_major_from_version_output "$1"', "test", "not a Java version"],
               text=True, capture_output=True,
           )
           if invalid.returncode == 0:
