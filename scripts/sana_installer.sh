@@ -2911,7 +2911,11 @@ install_python_runtime() {
         log "All required Python build prerequisites are already installed."
     fi
 
-    local work_dir
+    # Keep the caller's directory so deleting the source workspace never leaves
+    # the installer process with a stale current working directory.
+    local original_directory work_dir
+    original_directory="$(pwd -P)" || die "Could not resolve the installer working directory before the Python build."
+    [[ -d "$original_directory" ]] || die "The installer working directory disappeared before the Python build."
     work_dir="$(mktemp -d "$work_parent/python-${python_version}.XXXXXXXX")"
     ACTIVE_WORK_DIR="$work_dir"
     chmod 0700 "$work_dir"
@@ -2988,6 +2992,7 @@ PY
     "$installed_interpreter" -m pip --version >/dev/null ||
         die "Python runtime passed module checks but pip verification failed. Runtime retained for diagnosis."
 
+    cd -- "$original_directory" || die "Could not return to the original working directory before removing the Python build workspace."
     rm -rf -- "$work_dir"
     ACTIVE_WORK_DIR=""
     log "Python $python_version is installed and verified at $runtime_prefix."
@@ -3456,6 +3461,14 @@ download_traccar_archive() {
     done
     warn "Traccar partial archive was preserved at $destination for a later safe resume."; return "$status"
 }
+ensure_valid_working_directory() {
+    local current_directory=""
+    if ! current_directory="$(pwd -P 2>/dev/null)" || [[ ! -d "$current_directory" ]]; then
+        warn "The current working directory no longer exists; moving the installer to / before continuing."
+        cd / || die "Could not recover from a missing current working directory."
+    fi
+}
+
 java_major_from_version_output() {
     local output="${1:-}" major
     major="$(awk -F '"' '/version "/ { split($2, parts, /\./); print parts[1]; exit }' <<< "$output")"
@@ -3463,6 +3476,7 @@ java_major_from_version_output() {
     printf '%s\n' "$major"
 }
 prepare_traccar() {
+    ensure_valid_working_directory
     [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]] || die "Initialize accepted installer metadata before Stage 6."
     python3 - "$STATE_FILE" <<'PY' || die "Complete official Stage 5 database provisioning before Stage 6."
 import json,sys
