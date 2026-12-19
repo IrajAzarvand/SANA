@@ -2043,6 +2043,52 @@ jobs:
           print("PASS Traccar Java major detection for modern, legacy, and malformed version output.")
           PY
 
+      - name: Verify Python build restores working directory before workspace cleanup
+        run: |
+          python3 - <<'PY'
+          import re
+          import subprocess
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          match = re.search(r"(?ms)^install_python_runtime\\(\\) \\{.*?^\\}", source)
+          if not match:
+              raise SystemExit("Python runtime installer function was not found.")
+          function = match.group(0)
+          capture = function.find('original_directory="$(pwd -P)"')
+          enter_workspace = function.find('cd "$source_dir"')
+          restore_directory = function.find('cd -- "$original_directory"')
+          cleanup_workspace = function.find('rm -rf -- "$work_dir"')
+          if not (0 <= capture < enter_workspace < restore_directory < cleanup_workspace):
+              raise SystemExit("Python build must capture its original directory and leave the source workspace before deleting it.")
+
+          helper_match = re.search(r"(?ms)^ensure_valid_working_directory\\(\\) \\{.*?^\\}", source)
+          if not helper_match:
+              raise SystemExit("Working-directory recovery helper was not found.")
+          helper = helper_match.group(0)
+          test_script = (
+              "warn() { :; }\\n"
+              "die() { printf '%s\\n' \"$*\" >&2; exit 1; }\\n"
+              + helper
+              + '\\ncd -- "$1" || exit 2\\nrmdir -- "$1" || exit 3\\n'
+                'ensure_valid_working_directory\\n'
+                '[[ "$(pwd -P)" == "/" ]] || exit 4\\n'
+          )
+          with subprocess.TemporaryDirectory(prefix="sana-deleted-cwd-test-") as parent:
+              stale = Path(parent) / "removed-working-directory"
+              stale.mkdir()
+              result = subprocess.run(
+                  ["bash", "-c", test_script, "test", str(stale)],
+                  text=True, capture_output=True,
+              )
+          if result.returncode:
+              raise SystemExit("Deleted-working-directory recovery failed: " + result.stderr)
+          prepare = re.search(r"(?ms)^prepare_traccar\\(\\) \\{.*?^\\}", source)
+          if not prepare or "ensure_valid_working_directory" not in prepare.group(0):
+              raise SystemExit("Traccar preparation must validate/recover its working directory before Java detection.")
+          print("PASS Python workspace cleanup preserves a valid cwd; Traccar recovers safely from a deleted cwd.")
+          PY
+
       - name: Verify installer command handlers
         run: |
           python3 - <<'PY'
