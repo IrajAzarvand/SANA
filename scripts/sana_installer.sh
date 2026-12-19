@@ -14,7 +14,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.34"
+readonly SCRIPT_VERSION="0.20.35"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -50,6 +50,7 @@ TRACCAR_ROLLBACK_UNIT_LINK=""
 TRACCAR_ROLLBACK_UNIT_BACKUP=""
 TRACCAR_ROLLBACK_WAS_ENABLED=""
 TRACCAR_ROLLBACK_WAS_ACTIVE=""
+TRACCAR_API_BIND_CHANGE_PENDING=false
 
 rollback_traccar_installation() {
     [[ "$TRACCAR_ROLLBACK_ACTIVE" == true || "$TRACCAR_EXISTING_INSTALL_ACTIVE" == true || "$TRACCAR_FRESH_INSTALL_ACTIVE" == true ]] || return 0
@@ -116,6 +117,11 @@ warn() {
 
 die() {
     rollback_traccar_installation || true
+    if [[ "$TRACCAR_API_BIND_CHANGE_PENDING" == true ]]; then
+        systemctl stop traccar.service >/dev/null 2>&1 || true
+        TRACCAR_API_BIND_CHANGE_PENDING=false
+        warn "Traccar was stopped because its new loopback-only API bind could not be fully verified."
+    fi
     printf '[%s] ERROR: %s\n' "$SCRIPT_NAME" "$*" >&2
     if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? ||
           "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ||
@@ -132,6 +138,11 @@ die() {
 
 handle_unexpected_error() {
     rollback_traccar_installation || true
+    if [[ "$TRACCAR_API_BIND_CHANGE_PENDING" == true ]]; then
+        systemctl stop traccar.service >/dev/null 2>&1 || true
+        TRACCAR_API_BIND_CHANGE_PENDING=false
+        warn "Traccar was stopped because its new loopback-only API bind was interrupted before verification."
+    fi
     local line="$1" status="$2" failed_stage="$JOURNAL_STAGE"
     if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? ||
           "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ||
@@ -315,6 +326,11 @@ handle_interruption() {
     trap - INT TERM
     terminate_tracked_child
     rollback_traccar_installation || true
+    if [[ "$TRACCAR_API_BIND_CHANGE_PENDING" == true ]]; then
+        systemctl stop traccar.service >/dev/null 2>&1 || true
+        TRACCAR_API_BIND_CHANGE_PENDING=false
+        warn "Traccar was stopped because its new loopback-only API bind was interrupted before verification."
+    fi
     cleanup_interrupted_workspace || true
     if [[ -n "$failed_stage" ]]; then
         JOURNAL_STAGE=""
@@ -3294,6 +3310,181 @@ PY
     printf 'Traccar storage and database remain Traccar-managed; no DB or firewall changes are planned.\n'
 }
 
+traccar_web_address_value() {
+    local config_file="$1"
+    python3 - "$config_file" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+path = sys.argv[1]
+try:
+    root = ET.parse(path).getroot()
+except Exception as exc:
+    raise SystemExit(f"Cannot safely parse Traccar XML configuration: {exc}")
+if root.tag != "properties":
+    raise SystemExit("Traccar XML configuration has an unexpected root element.")
+entries = [node for node in root.findall("entry") if node.attrib.get("key") == "web.address"]
+if len(entries) > 1:
+    raise SystemExit("Traccar configuration contains duplicate web.address entries.")
+if not entries:
+    print("__UNSET__")
+else:
+    if list(entries[0]):
+        raise SystemExit("Traccar web.address entry contains unexpected child elements.")
+    print((entries[0].text or "").strip())
+PY
+}
+
+update_traccar_web_address() {
+    local config_file="$1" bind_address="$2"
+    python3 - "$config_file" "$bind_address" <<'PY'
+import os
+import re
+import stat
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+path, address = sys.argv[1:]
+if address != "127.0.0.1":
+    raise SystemExit("Only the Manifest-approved 127.0.0.1 Traccar API bind address is supported.")
+if not os.path.isfile(path) or os.path.islink(path):
+    raise SystemExit("Traccar configuration must be a regular, non-symlink file.")
+with open(path, "r", encoding="utf-8") as stream:
+    original = stream.read()
+try:
+    root = ET.fromstring(original)
+except Exception as exc:
+    raise SystemExit(f"Cannot safely parse Traccar XML configuration: {exc}")
+if root.tag != "properties":
+    raise SystemExit("Traccar XML configuration has an unexpected root element.")
+entries = [node for node in root.findall("entry") if node.attrib.get("key") == "web.address"]
+if len(entries) > 1:
+    raise SystemExit("Traccar configuration contains duplicate web.address entries.")
+if entries and list(entries[0]):
+    raise SystemExit("Traccar web.address entry contains unexpected child elements.")
+current = (entries[0].text or "").strip() if entries else None
+if current == address:
+    print("unchanged")
+    raise SystemExit(0)
+
+# Mask XML comments without changing offsets so commented-out examples are not edited.
+masked = re.sub(r"<!--.*?-->", lambda match: " " * len(match.group(0)), original, flags=re.S)
+opening = re.compile(r"<entry\b(?=[^>]*\bkey\s*=\s*(['\"])web\.address\1)[^>]*>", re.S)
+matches = list(opening.finditer(masked))
+if len(matches) > 1:
+    raise SystemExit("Traccar configuration contains ambiguous web.address markup.")
+updated = original
+if matches:
+    match = matches[0]
+    tag = original[match.start():match.end()]
+    if re.search(r"/\s*>$", tag):
+        replacement = re.sub(r"/\s*>$", ">", tag) + address + "</entry>"
+        updated = original[:match.start()] + replacement + original[match.end():]
+    else:
+        closing = re.search(r"</entry\s*>", masked[match.end():], re.I)
+        if not closing:
+            raise SystemExit("Traccar web.address entry has no closing tag.")
+        end = match.end() + closing.start()
+        updated = original[:match.end()] + address + original[end:]
+else:
+    close = re.search(r"</properties\s*>", masked, re.I)
+    if not close:
+        raise SystemExit("Traccar properties closing tag was not found.")
+    newline = "\r\n" if "\r\n" in original else "\n"
+    indent_match = re.search(r"(?m)^([ \t]*)<entry\b", masked)
+    indent = indent_match.group(1) if indent_match else "    "
+    insertion = f"{indent}<entry key='web.address'>{address}</entry>{newline}"
+    line_start = original.rfind("\n", 0, close.start()) + 1
+    updated = original[:line_start] + insertion + original[line_start:]
+
+try:
+    verified = ET.fromstring(updated)
+except Exception as exc:
+    raise SystemExit(f"Updated Traccar XML failed validation: {exc}")
+verified_entries = [node for node in verified.findall("entry") if node.attrib.get("key") == "web.address"]
+if len(verified_entries) != 1 or (verified_entries[0].text or "").strip() != address:
+    raise SystemExit("Updated Traccar configuration did not retain exactly one loopback web.address entry.")
+metadata = os.stat(path, follow_symlinks=False)
+fd, temporary = tempfile.mkstemp(prefix=".traccar.xml.", dir=os.path.dirname(path))
+try:
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
+        stream.write(updated)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.chown(temporary, metadata.st_uid, metadata.st_gid)
+    os.chmod(temporary, stat.S_IMODE(metadata.st_mode))
+    os.replace(temporary, path)
+except Exception:
+    try:
+        os.unlink(temporary)
+    except FileNotFoundError:
+        pass
+    raise
+print("changed")
+PY
+}
+
+traccar_listener_report_is_loopback() {
+    local port="$1" pid="$2" report="$3"
+    python3 - "$port" "$pid" <<'PY' <<<"$report"
+import re
+import sys
+port, pid = sys.argv[1:]
+lines = [line.strip() for line in sys.stdin if line.strip()]
+if not pid.isdigit() or int(pid) <= 0:
+    raise SystemExit("Traccar systemd MainPID is unavailable.")
+if len(lines) != 1:
+    raise SystemExit(f"Expected exactly one Traccar API listener on port {port}; found {len(lines)}.")
+fields = lines[0].split()
+if len(fields) < 5:
+    raise SystemExit("The Traccar API listener report is incomplete.")
+if fields[0] != "LISTEN" or fields[3] != f"127.0.0.1:{port}":
+    raise SystemExit(f"Traccar API listener is not restricted to 127.0.0.1:{port}.")
+if not re.search(r"\bpid=" + re.escape(pid) + r"(?:[,)]|$)", lines[0]):
+    raise SystemExit("The loopback listener could not be attributed to the Traccar systemd process.")
+PY
+}
+
+verify_traccar_api_listener() {
+    local listener_report listener_pid
+    command_exists ss || die "The ss command is required to verify the Traccar API network listener."
+    listener_pid="$(systemctl show -p MainPID --value traccar.service 2>/dev/null || true)"
+    listener_report="$(ss -H -lntp "sport = :$TRACCAR_PORT" 2>/dev/null || true)"
+    traccar_listener_report_is_loopback "$TRACCAR_PORT" "$listener_pid" "$listener_report"
+}
+
+ensure_traccar_api_loopback() {
+    local mode="$1" config_file="$TRACCAR_ROOT/conf/traccar.xml"
+    local current_address backup_file stamp update_result
+    [[ "$TRACCAR_BIND_ADDRESS" == "127.0.0.1" ]] ||
+        die "Manifest does not specify the required loopback-only Traccar API bind address."
+    current_address="$(traccar_web_address_value "$config_file")" ||
+        die "Could not safely read the Traccar web.address setting."
+    if [[ "$current_address" != "$TRACCAR_BIND_ADDRESS" ]]; then
+        log "Traccar web.address is \${current_address}; enforcing the Manifest-required \${TRACCAR_BIND_ADDRESS}."
+        if [[ "$mode" == "existing" ]]; then
+            install -d -o root -g root -m 0700 /var/backups/sana-installer
+            stamp="$(date -u '+%Y%m%dT%H%M%SZ')"
+            backup_file="$(mktemp "/var/backups/sana-installer/traccar-config-before-loopback-$stamp-XXXXXXXX.xml")"
+            cp -a -- "$config_file" "$backup_file"
+            chmod 0600 "$backup_file"
+            TRACCAR_API_BIND_CHANGE_PENDING=true
+            log "Preserved the previous Traccar configuration at $backup_file before the targeted web.address change."
+        fi
+        update_result="$(update_traccar_web_address "$config_file" "$TRACCAR_BIND_ADDRESS")" ||
+            die "Could not safely set Traccar web.address to the loopback-only address."
+        [[ "$update_result" == "changed" || "$update_result" == "unchanged" ]] ||
+            die "Unexpected result while updating Traccar web.address."
+        if [[ "$mode" == "existing" && "$update_result" == "changed" ]]; then
+            if ! run_tracked_command systemctl restart traccar.service; then
+                die "Traccar did not restart after enforcing its loopback-only API bind. The service will remain stopped; the secure configuration and its pre-change backup were retained."
+            fi
+        fi
+    else
+        log "Traccar web.address is already set to 127.0.0.1."
+    fi
+}
+
 configure_traccar_admin() {
     local email password confirmation workspace result credential_state
     [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]] || die "Initialize accepted installer metadata before storing Traccar credentials."
@@ -3609,6 +3800,8 @@ PY
     fi
     [[ -f /etc/systemd/system/traccar.service || -f /lib/systemd/system/traccar.service || -f /usr/lib/systemd/system/traccar.service ]] || die "Traccar systemd service unit is missing."
     if [[ "$install_needed" == true ]]; then
+        # Fresh installs receive the loopback-only setting before the first service start.
+        ensure_traccar_api_loopback fresh
         run_tracked_command systemctl daemon-reload
         run_tracked_command systemctl enable --now traccar.service
     else
@@ -3617,6 +3810,7 @@ PY
         systemctl is-active --quiet traccar.service ||
             die "Existing same-version Traccar service is not active; it was left unchanged. Start it explicitly and rerun the installer to perform API health checks."
         log "Reusing the already-active Traccar service without changing its enabled/disabled state."
+        ensure_traccar_api_loopback existing
     fi
     systemctl is-active --quiet traccar.service || die "Traccar service is not active."
     local attempt api_code=""
@@ -3624,20 +3818,18 @@ PY
         api_code="$(curl --silent --output /dev/null --write-out '%{http_code}' --connect-timeout 2 --max-time 5 "http://127.0.0.1:$TRACCAR_PORT/api/server" 2>/dev/null || true)"
         [[ "$api_code" == 200 ]] && break; sleep 2
     done
-    [[ "$api_code" == 200 ]] || die "Traccar local API did not become ready."
+    if [[ "$api_code" != 200 ]]; then
+        systemctl stop traccar.service >/dev/null 2>&1 || true
+        die "Traccar local API did not become ready after enforcing the loopback-only bind; the service was stopped."
+    fi
+    if ! verify_traccar_api_listener; then
+        systemctl stop traccar.service >/dev/null 2>&1 || true
+        TRACCAR_API_BIND_CHANGE_PENDING=false
+        die "Could not prove that the Traccar web/API listener is bound only to 127.0.0.1. Traccar was stopped to prevent unintended network exposure."
+    fi
+    TRACCAR_API_BIND_CHANGE_PENDING=false
+    log "CONFIRMED: Traccar web interface and API listen only on 127.0.0.1:$TRACCAR_PORT; no non-loopback listener exists."
     configure_traccar_admin
-    local listener_report
-    if command_exists ss; then
-        listener_report="$(ss -H -lntp "sport = :$TRACCAR_PORT" 2>/dev/null || true)"
-    else
-        listener_report=""
-        warn "The ss command is unavailable; the actual Traccar API bind address could not be audited."
-    fi
-    if [[ -n "$listener_report" ]] && grep -Eq '0\.0\.0\.0:|\[::\]:' <<< "$listener_report"; then
-        warn "Traccar API listener on port $TRACCAR_PORT is bound to a wildcard address. Existing Traccar bind configuration was preserved; restrict access using the host's existing network/firewall policy."
-    elif [[ -n "$listener_report" ]] && ! grep -Eq '127\.0\.0\.1:|\[::1\]:' <<< "$listener_report"; then
-        warn "Could not confirm that the Traccar API listener is loopback-only. Existing Traccar configuration was preserved."
-    fi
     complete_stage "traccar"
     TRACCAR_ROLLBACK_ACTIVE=false
     TRACCAR_EXISTING_INSTALL_ACTIVE=false
