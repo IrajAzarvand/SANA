@@ -108,11 +108,11 @@ rollback_traccar_installation() {
 }
 
 log() {
-    printf '[%s] %s\n' "$SCRIPT_NAME" "$*"
+    printf '%s\n' "$*"
 }
 
 warn() {
-    printf '[%s] WARNING: %s\n' "$SCRIPT_NAME" "$*" >&2
+    printf 'WARNING: %s\n' "$*" >&2
 }
 
 die() {
@@ -122,7 +122,7 @@ die() {
         TRACCAR_API_BIND_CHANGE_PENDING=false
         warn "Traccar was stopped because its new loopback-only API bind could not be fully verified."
     fi
-    printf '[%s] ERROR: %s\n' "$SCRIPT_NAME" "$*" >&2
+    printf 'ERROR: %s\n' "$*" >&2
     if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? ||
           "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ||
           "$ACTIVE_WORK_DIR" == "$STATE_ROOT"/workspaces/traccar-???????? ]]; then
@@ -1539,26 +1539,35 @@ require_interactive_terminal() {
     exec {tty_fd}>&-
 }
 
-require_typed_confirmation() {
-    local expected="$1"
+require_yes_confirmation() {
+    local prompt="$1"
     local response
     local tty_fd
 
-    # Keep one controlling-terminal descriptor for both prompt and input.
-    # Print the prompt to stderr so it remains in the same captured/visible
-    # output stream as the preceding audit instead of appearing out of order.
+    # Use one controlling-terminal descriptor for both prompt and input.
     { exec {tty_fd}<>/dev/tty; } 2>/dev/null ||
         die "This operation requires an interactive terminal; no metadata was changed."
 
-    printf '\nConfirmation required.\nType exactly "%s" to continue: ' "$expected" >&2
-    if ! IFS= read -r -u "$tty_fd" response; then
-        exec {tty_fd}>&-
-        die "Could not read confirmation from the terminal; no metadata was changed."
-    fi
-    exec {tty_fd}>&-
-
-    [[ "$response" == "$expected" ]] ||
-        die "Confirmation did not match; no metadata was changed."
+    while true; do
+        printf '\n%s [y/n]: ' "$prompt" >&2
+        if ! IFS= read -r -u "$tty_fd" response; then
+            exec {tty_fd}>&-
+            die "Could not read confirmation from the terminal; no metadata was changed."
+        fi
+        case "$response" in
+            y|Y|yes|YES|Yes)
+                exec {tty_fd}>&-
+                return 0
+                ;;
+            n|N|no|NO|No)
+                exec {tty_fd}>&-
+                die "Operation cancelled by the administrator; no metadata was changed."
+                ;;
+            *)
+                printf 'Please answer y or n.\n' >&2
+                ;;
+        esac
+    done
 }
 
 prompt_installation_settings() {
@@ -1639,7 +1648,7 @@ initialize_installation() {
         run_read_only_check
         section "ACCEPT NEW SANA INSTALLATION"
         log "The SANA domain was collected; leaving it empty selects the server IP fallback for the later web/network stage."
-        require_typed_confirmation "INITIALIZE SANA"
+        require_yes_confirmation "Do you want to initialize SANA?"
         initialize_installation_metadata install "$SANA_INIT_CONFIG_JSON"
     else
         if ! detect_sana_installation_footprint; then
@@ -1649,7 +1658,7 @@ initialize_installation() {
         log "An existing SANA/Traccar footprint was detected. No existing files or services will be changed."
         prompt_adoption_settings
         run_read_only_check
-        require_typed_confirmation "ADOPT SANA"
+        require_yes_confirmation "Do you want to adopt the existing SANA installation?"
         run_metadata_manager initialize adopt "$SANA_INIT_CONFIG_JSON"
     fi
 
@@ -3451,8 +3460,13 @@ if len(lines) != 1:
 fields = lines[0].split()
 if len(fields) < 5:
     raise SystemExit("The Traccar API listener report is incomplete.")
-if fields[0] != "LISTEN" or fields[3] != f"127.0.0.1:{port}":
-    raise SystemExit(f"Traccar API listener is not restricted to 127.0.0.1:{port}.")
+if fields[0] != "LISTEN":
+    raise SystemExit(f"Traccar API socket is in unexpected state {fields[0]!r}; expected LISTEN.")
+if fields[3] != f"127.0.0.1:{port}":
+    raise SystemExit(
+        f"Traccar API listener is bound to {fields[3]!r}; "
+        f"required address is 127.0.0.1:{port}."
+    )
 if not re.search(r"\bpid=" + re.escape(pid) + r"(?:[,)]|$)", lines[0]):
     raise SystemExit("The loopback listener could not be attributed to the Traccar systemd process.")
 PY
