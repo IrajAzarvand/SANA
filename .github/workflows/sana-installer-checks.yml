@@ -114,6 +114,41 @@ jobs:
           assert "Package manager lock remained busy" in source
           assert "Existing APT processes will not be interrupted" in source
           assert 'sleep "$poll_seconds"' in source
+          assert refresh.count("check_apt_locks_free") == 2, "APT index refresh must wait for locks before planning and immediately before execution"
+          python_installer = function_body("install_python_runtime")
+          assert python_installer.count("check_apt_locks_free") == 2, "Python runtime must use the shared lock wait before index refresh and package installation"
+          assert "fuser \\"$lock_file\\" >/dev/null 2>&1 && die" not in python_installer, "Python runtime must not fail immediately on a busy APT lock"
+          assert "fuser \\"$lock_file\\" >/dev/null 2>&1 && die" not in refresh, "APT index refresh must not fail immediately on a busy APT lock"
+          print("PASS APT lock wait helper behavior: release-after-contention and bounded timeout.")
+          import subprocess
+          import tempfile
+          helper = function_body("check_apt_locks_free")
+          harness = r'''
+          set -Eeuo pipefail
+          command_exists() { return 0; }
+          log() { :; }
+          die() { printf '%s\\n' "$*" >&2; exit 77; }
+          sleep() { SECONDS=$((SECONDS + $1)); }
+          CALLS=0
+          fuser() {
+              CALLS=$((CALLS + 1))
+              if [[ "$MODE" == release && "$CALLS" -eq 1 ]]; then return 0; fi
+              if [[ "$MODE" == timeout ]]; then return 0; fi
+              return 1
+          }
+          ''' + helper + r'''
+          SECONDS=0
+          check_apt_locks_free
+          printf 'released calls=%s\\n' "$CALLS"
+          '''
+          released = subprocess.run(["bash", "-c", harness, "test"], env={**__import__("os").environ, "MODE":"release"}, text=True, capture_output=True)
+          if released.returncode or "released calls=5" not in released.stdout:
+              raise SystemExit("APT lock release/retry behavior failed: " + released.stdout + released.stderr)
+          timeout_harness = harness.replace("check_apt_locks_free\\nprintf 'released calls=%s\\\\n' \\"$CALLS\\"",
+                                            "check_apt_locks_free\\nprintf 'unexpected success\\\\n'")
+          timed_out = subprocess.run(["bash", "-c", timeout_harness, "test"], env={**__import__("os").environ, "MODE":"timeout"}, text=True, capture_output=True)
+          if timed_out.returncode != 77 or "Package manager lock remained busy for 600s" not in timed_out.stderr:
+              raise SystemExit("APT lock bounded-timeout behavior failed: " + timed_out.stdout + timed_out.stderr)
           assert not any(line.strip() == "apt-get update" for line in refresh.splitlines())
           assert not any(line.strip() == "sudo apt-get update" for line in refresh.splitlines())
           assert not any(line.strip().startswith("DEBIAN_FRONTEND=noninteractive apt-get install") for line in prepare.splitlines())
