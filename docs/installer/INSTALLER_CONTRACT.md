@@ -841,8 +841,10 @@ An inactive same-version service remains untouched and Stage 6 fails closed.
 After the API becomes healthy, Stage 6 checks the actual listening socket with
 `ss`. It requires exactly one listener on the configured API port, bound to
 `127.0.0.1`, and verifies that the socket belongs to the Traccar systemd
-process. Wildcard, IPv6, other-interface, extra-listener, missing-process, or
-unverifiable results are failures—not warnings. If the installer cannot prove
+process. The kernel-reported IPv4-mapped representation `[::ffff:127.0.0.1]`
+is accepted as equivalent to `127.0.0.1`; IPv6 loopback (`[::1]`), wildcard,
+other-interface, extra-listener, missing-process, or unverifiable results are
+failures—not warnings. If the installer cannot prove
 the listener is loopback-only, it stops Traccar rather than leave a possibly
 public web/API listener running. A successful Stage 6 reports an explicit
 confirmation that both the Traccar web interface and API are local-only.
