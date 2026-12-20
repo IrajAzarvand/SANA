@@ -46,6 +46,8 @@ jobs:
           ! grep -Fq 'An interactive terminal will show a live curl progress bar' scripts/sana_installer.sh
           grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
           ! grep -Fq "printf '[%s]" scripts/sana_installer.sh
+          ! grep -Fq '[sana_installer.sh]' scripts/sana_installer.sh
+          ! bash scripts/sana_installer.sh --help | grep -Fq '[sana_installer.sh]'
           grep -Fq 'Please answer y or n.' scripts/sana_installer.sh
           grep -Fq 'required address is 127.0.0.1:' scripts/sana_installer.sh
       - name: Validate versioned metadata manager contract
@@ -1047,7 +1049,7 @@ jobs:
 
           manifest = os.environ["SANA_INSTALLER_MANIFEST_URL"]
 
-          def run_interactive(mode, responses):
+          def run_interactive(mode, responses, expected_exit=0):
               pid, master = pty.fork()
               if pid == 0:
                   os.execvp("env", ["env", f"SANA_INSTALLER_MANIFEST_URL={manifest}", "bash", "scripts/sana_installer.sh", mode])
@@ -1076,8 +1078,9 @@ jobs:
                               os.write(master, (answer + "\n").encode())
                       waited, status = os.waitpid(pid, os.WNOHANG)
                       if waited:
-                          if status != 0:
-                              raise RuntimeError(f"{mode} exited with status {status}; transcript tail: {transcript[-3000:]}")
+                          exit_code = os.waitstatus_to_exitcode(status)
+                          if exit_code != expected_exit:
+                              raise RuntimeError(f"{mode} exited with status {exit_code}, expected {expected_exit}; transcript tail: {transcript[-3000:]}")
                           break
                   if pending:
                       raise AssertionError(f"{mode} did not reach expected prompts: {[x[0] for x in pending]}; transcript tail: {transcript[-3000:]}")
@@ -1092,6 +1095,14 @@ jobs:
                       pass
               print(f"{mode}: all interactive prompts answered.")
               return transcript
+
+          cancelled = run_interactive("--initialize-installation", [
+              ("SANA public domain (leave empty to use the server IP address):", ""),
+              ('Do you want to initialize SANA? [y/n]:', "n"),
+          ], expected_exit=1)
+          assert "Operation cancelled by the administrator" in cancelled
+          for path in ("/etc/sana/installer.conf", "/etc/sana/secrets.env.cred", "/var/lib/sana-installer/state.json"):
+              assert not os.path.exists(path), f"Declining initialization created metadata: {path}"
 
           run_interactive("--initialize-installation", [
               ("SANA public domain (leave empty to use the server IP address):", ""),
