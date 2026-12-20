@@ -14,7 +14,7 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="sana_installer.sh"
-readonly SCRIPT_VERSION="0.20.36"
+readonly SCRIPT_VERSION="0.20.37"
 readonly DEFAULT_DB_NAME="sana_db"
 readonly DEFAULT_DB_ROLE="sana_user"
 readonly APP_ROOT="/opt/sana"
@@ -178,7 +178,7 @@ installer_progress_loop() {
     local label="$1" child_pid="$2" tty_path="$3" frames='|/-\\' frame=0
     [[ -n "$tty_path" ]] || return 0
     while kill -0 "$child_pid" 2>/dev/null; do
-        printf '\r\033[K[SANA] %s %s' "$label" "${frames:frame%4:1}" > "$tty_path" 2>/dev/null || return 0
+        printf '\r\033[K%s %s' "$label" "${frames:frame%4:1}" > "$tty_path" 2>/dev/null || return 0
         frame=$((frame + 1))
         sleep 0.2
     done
@@ -218,9 +218,9 @@ finish_installer_progress() {
     stop_installer_progress
     if [[ -n "$tty_path" ]]; then
         if (( status == 0 )); then
-            printf '[SANA] OK — %s\n' "$label" > "$tty_path" 2>/dev/null || true
+            printf 'OK — %s\n' "$label" > "$tty_path" 2>/dev/null || true
         else
-            printf '[SANA] FAILED (exit %s) — %s\n' "$status" "$label" > "$tty_path" 2>/dev/null || true
+            printf 'FAILED (exit %s) — %s\n' "$status" "$label" > "$tty_path" 2>/dev/null || true
         fi
     fi
     if (( status == 0 )); then
@@ -3462,10 +3462,12 @@ if len(fields) < 5:
     raise SystemExit("The Traccar API listener report is incomplete.")
 if fields[0] != "LISTEN":
     raise SystemExit(f"Traccar API socket is in unexpected state {fields[0]!r}; expected LISTEN.")
-if fields[3] != f"127.0.0.1:{port}":
+endpoint = fields[3]
+expected_endpoints = {f"127.0.0.1:{port}", f"[::ffff:127.0.0.1]:{port}"}
+if endpoint not in expected_endpoints:
     raise SystemExit(
-        f"Traccar API listener is bound to {fields[3]!r}; "
-        f"required address is 127.0.0.1:{port}."
+        f"Traccar API listener is bound to {endpoint!r}; "
+        f"required address is 127.0.0.1:{port} (IPv4-mapped loopback is equivalent)."
     )
 if not re.search(r"\bpid=" + re.escape(pid) + r"(?:[,)]|$)", lines[0]):
     raise SystemExit("The loopback listener could not be attributed to the Traccar systemd process.")
