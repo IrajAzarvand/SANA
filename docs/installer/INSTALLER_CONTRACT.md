@@ -35,8 +35,10 @@ B3, ...) and must never be presented as replacements for these official stages.
    validation, dependencies, frontend build/artifacts, and staged release.
 9. Application/database configuration: environment and encrypted secrets,
    migration audit, and execution of approved migrations only.
-10. Services and web access: Gunicorn, Nginx, systemd, domain, TLS, and
-    firewall.
+10. Services and web access: Gunicorn, Nginx, systemd, optional public
+    domain, DNS/network diagnostics, TLS issuance and renewal, firewall, and
+    resumable public-access configuration. The detailed approved behavior is
+    defined in [DOMAIN_TLS_DIAGNOSTICS.md](DOMAIN_TLS_DIAGNOSTICS.md).
 11. Startup and final health checks: API, panel, database, Traccar, GPS,
     permissions, and service health.
 12. Installation maintenance: upgrade, repair, status, backups, restore, and
@@ -282,8 +284,17 @@ cannot be discovered, such as the public domain, and secrets such as the
 initial `sana_user` password. During fresh-install acceptance, the installer
 asks for the optional public domain. An empty answer means the later web/network
 stage must resolve and use the server's reachable IP address as the SANA access
-host; it must not substitute a made-up or default domain. The installer must
-show the selected access URL before applying public web/SSL configuration.
+host; it must not substitute a made-up or default domain or request a public
+CA certificate for that IP by default. When a domain is supplied, the installer
+must verify DNS and public reachability before certificate issuance. DNS, port,
+firewall, routing/NAT, Nginx, and ACME failures are diagnosed independently;
+findings and approved actions are recorded, and unresolved web-access work must
+not prevent unrelated later installation stages from completing. The installer
+must distinguish overall installation completion from public HTTPS readiness.
+It must show the selected access URL before applying public web/SSL configuration.
+The full diagnostic, approval, continuation, reporting, certificate-renewal,
+and Stage 10 retry contract is defined in
+[DOMAIN_TLS_DIAGNOSTICS.md](DOMAIN_TLS_DIAGNOSTICS.md).
 
 The initial PostgreSQL role `sana_user` is intentionally provisioned with
 `SUPERUSER` and full PostgreSQL privileges for the first project bring-up.
@@ -975,3 +986,10 @@ testing it, or extracting it. A failed, incomplete, or checksum-mismatched
 archive is never passed to the Traccar installer. A checksum mismatch causes
 the invalid partial file to be discarded. Download retries do not relax TLS
 verification or the manifest checksum requirement.
+
+
+## Domain, TLS, and public-network diagnostics contract
+
+The approved Stage 10 design is specified in `docs/installer/DOMAIN_TLS_DIAGNOSTICS.md`. That document is normative for future implementation. It requires a resumable sequence for DNS, local listeners, host firewalls, routing/NAT, external reachability, ACME issuance, and renewal. It also defines explicit administrator approval before sensitive firewall/service changes, bounded diagnose-and-retest behavior, safe continuation after unresolved web-access failures, and a complete redacted installation report.
+
+This approval is a documentation/design decision only. It does not authorize Stage 10 code changes in the current bootstrap stabilization work. The current agreed order remains: finish the existing 0.20.37 bootstrap/Traccar fixes and CI validation, perform clean-snapshot VM acceptance and final review, then implement Stage 10 as a separate reviewed change.
