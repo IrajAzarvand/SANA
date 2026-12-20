@@ -2120,12 +2120,7 @@ run_package_index_refresh() {
         die "Root privileges or sudo are required. No changes were made."
     fi
 
-    local lock_file
-    for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
-        if fuser "$lock_file" >/dev/null 2>&1; then
-            die "Package manager lock is busy ($lock_file). Wait for the active package operation to finish."
-        fi
-    done
+    check_apt_locks_free
 
     printf 'Operation          apt-get update\n'
     printf 'Purpose            Refresh local APT package indexes only\n'
