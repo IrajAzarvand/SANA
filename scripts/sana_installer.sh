@@ -2147,9 +2147,9 @@ run_package_index_refresh() {
 
     log "Starting automatic APT package-index refresh. No package installation or upgrade will be run."
     if [[ "$EUID" -eq 0 ]]; then
-        run_tracked_command apt-get update
+        run_tracked_command apt-get -o DPkg::Lock::Timeout=600 update
     else
-        run_tracked_command sudo apt-get update
+        run_tracked_command sudo apt-get -o DPkg::Lock::Timeout=600 update
     fi
 
     log "APT package-index refresh command completed successfully."
@@ -2931,7 +2931,7 @@ install_python_runtime() {
             fuser "$lock_file" >/dev/null 2>&1 && die "Package manager lock became busy ($lock_file)."
         done
         log "Installing only missing Python build prerequisites; no upgrades/removals are permitted."
-        run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "${missing_packages[@]}"
+        run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends --no-upgrade --no-remove "${missing_packages[@]}"
     else
         log "All required Python build prerequisites are already installed."
     fi
@@ -4072,10 +4072,34 @@ system_prerequisite_packages() {
 
 check_apt_locks_free() {
     local lock_file
-    for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
-        if command_exists fuser && fuser "$lock_file" >/dev/null 2>&1; then
-            die "Package manager lock is busy ($lock_file). Wait for the active package operation to finish."
+    local wait_seconds=600
+    local poll_seconds=5
+    local started_at="$SECONDS"
+    local last_notice_at="$SECONDS"
+    local busy_lock=""
+
+    command_exists fuser || die "fuser is required to inspect APT locks safely."
+    while :; do
+        busy_lock=""
+        for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
+            if fuser "$lock_file" >/dev/null 2>&1; then
+                busy_lock="$lock_file"
+                break
+            fi
+        done
+
+        [[ -z "$busy_lock" ]] && return 0
+
+        local elapsed=$((SECONDS - started_at))
+        if (( elapsed >= wait_seconds )); then
+            die "Package manager lock remained busy for ${wait_seconds}s ($busy_lock). No competing APT process was stopped; retry after the system package operation finishes."
         fi
+
+        if (( SECONDS - last_notice_at >= 30 )); then
+            log "Waiting for the system package manager to release $busy_lock (${elapsed}/${wait_seconds}s). Existing APT processes will not be interrupted."
+            last_notice_at="$SECONDS"
+        fi
+        sleep "$poll_seconds"
     done
 }
 
