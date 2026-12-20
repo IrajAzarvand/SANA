@@ -105,9 +105,16 @@ jobs:
 
           refresh = function_body("run_package_index_refresh")
           prepare = function_body("prepare_system")
-          assert "run_tracked_command apt-get update" in refresh
-          assert "run_tracked_command sudo apt-get update" in refresh
-          assert "run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get install" in prepare
+          assert "run_tracked_command apt-get -o DPkg::Lock::Timeout=600 update" in refresh
+          assert "run_tracked_command sudo apt-get -o DPkg::Lock::Timeout=600 update" in refresh
+          assert "run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install" in prepare
+          lock_wait = function_body("check_apt_locks_free")
+          assert "local wait_seconds=600" in lock_wait
+          assert "local poll_seconds=5" in lock_wait
+          assert "fuser \"$lock_file\"" in lock_wait
+          assert "Package manager lock remained busy" in lock_wait
+          assert "Existing APT processes will not be interrupted" in lock_wait
+          assert "sleep \"$poll_seconds\"" in lock_wait
           assert not any(line.strip() == "apt-get update" for line in refresh.splitlines())
           assert not any(line.strip() == "sudo apt-get update" for line in refresh.splitlines())
           assert not any(line.strip().startswith("DEBIAN_FRONTEND=noninteractive apt-get install") for line in prepare.splitlines())
