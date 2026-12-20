@@ -2069,12 +2069,7 @@ run_system_update_plan() {
         die "fuser is required to check package-manager locks safely. Install it separately, then retry."
     fi
 
-    local lock_file
-    for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
-        if fuser "$lock_file" >/dev/null 2>&1; then
-            die "Package manager lock is busy ($lock_file). Wait for the active package operation to finish."
-        fi
-    done
+    check_apt_locks_free
 
     if [[ ! -d /var/lib/apt/lists ]] || ! find /var/lib/apt/lists -maxdepth 1 -type f -print -quit 2>/dev/null | grep -q .; then
         die "APT package lists are empty. Run the approved package-index refresh before planning updates."
@@ -2138,12 +2133,8 @@ run_package_index_refresh() {
     printf 'Service/database   no service restart or database modification\n'
     printf '\n'
 
-    # Recheck locks immediately before invoking APT to reduce race conditions.
-    for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
-        if fuser "$lock_file" >/dev/null 2>&1; then
-            die "Package manager lock became busy ($lock_file). Refresh was not started."
-        fi
-    done
+    # Wait again immediately before invoking APT to reduce the race window.
+    check_apt_locks_free
 
     log "Starting automatic APT package-index refresh. No package installation or upgrade will be run."
     if [[ "$EUID" -eq 0 ]]; then
@@ -2887,10 +2878,7 @@ install_python_runtime() {
         return 0
     fi
 
-    local lock_file
-    for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
-        fuser "$lock_file" >/dev/null 2>&1 && die "Package manager lock is busy ($lock_file). Wait and retry."
-    done
+    check_apt_locks_free
 
     ensure_package_index_fresh
 
@@ -2927,9 +2915,7 @@ install_python_runtime() {
             die "APT proposes upgrading existing packages. Installation is blocked."
         fi
         printf '%s\n' "$simulation_output" | awk '/^Inst / {print "INSTALL " $2} /^[0-9]+ upgraded, / {print "SUMMARY " $0}'
-        for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
-            fuser "$lock_file" >/dev/null 2>&1 && die "Package manager lock became busy ($lock_file)."
-        done
+        check_apt_locks_free
         log "Installing only missing Python build prerequisites; no upgrades/removals are permitted."
         run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends --no-upgrade --no-remove "${missing_packages[@]}"
     else
