@@ -117,9 +117,8 @@ jobs:
           assert refresh.count("check_apt_locks_free") == 2, "APT index refresh must wait for locks before planning and immediately before execution"
           python_installer = function_body("install_python_runtime")
           assert python_installer.count("check_apt_locks_free") == 2, "Python runtime must use the shared lock wait before index refresh and package installation"
-          assert "fuser \\"$lock_file\\" >/dev/null 2>&1 && die" not in python_installer, "Python runtime must not fail immediately on a busy APT lock"
-          assert "fuser \\"$lock_file\\" >/dev/null 2>&1 && die" not in refresh, "APT index refresh must not fail immediately on a busy APT lock"
-          print("PASS APT lock wait helper behavior: release-after-contention and bounded timeout.")
+          assert 'fuser "$lock_file" >/dev/null 2>&1 && die' not in python_installer, "Python runtime must not fail immediately on a busy APT lock"
+          assert 'fuser "$lock_file" >/dev/null 2>&1 && die' not in refresh, "APT index refresh must not fail immediately on a busy APT lock"
           import subprocess
           import tempfile
           helper = function_body("check_apt_locks_free")
@@ -144,11 +143,13 @@ jobs:
           released = subprocess.run(["bash", "-c", harness, "test"], env={**__import__("os").environ, "MODE":"release"}, text=True, capture_output=True)
           if released.returncode or "released calls=5" not in released.stdout:
               raise SystemExit("APT lock release/retry behavior failed: " + released.stdout + released.stderr)
-          timeout_harness = harness.replace("check_apt_locks_free\\nprintf 'released calls=%s\\\\n' \\"$CALLS\\"",
-                                            "check_apt_locks_free\\nprintf 'unexpected success\\\\n'")
-          timed_out = subprocess.run(["bash", "-c", timeout_harness, "test"], env={**__import__("os").environ, "MODE":"timeout"}, text=True, capture_output=True)
+          timed_out = subprocess.run(["bash", "-c", harness, "test"], env={**__import__("os").environ, "MODE":"timeout"}, text=True, capture_output=True)
           if timed_out.returncode != 77 or "Package manager lock remained busy for 600s" not in timed_out.stderr:
               raise SystemExit("APT lock bounded-timeout behavior failed: " + timed_out.stdout + timed_out.stderr)
+          print("PASS APT lock wait helper behavior: release-after-contention and bounded timeout.")
+          mutating_apt = [line for line in source.splitlines() if "run_tracked_command" in line and "apt-get" in line]
+          if not mutating_apt or any("DPkg::Lock::Timeout=600" not in line for line in mutating_apt):
+              raise SystemExit("Every supervised mutating APT command must configure a bounded dpkg lock timeout.")
           assert not any(line.strip() == "apt-get update" for line in refresh.splitlines())
           assert not any(line.strip() == "sudo apt-get update" for line in refresh.splitlines())
           assert not any(line.strip().startswith("DEBIAN_FRONTEND=noninteractive apt-get install") for line in prepare.splitlines())
