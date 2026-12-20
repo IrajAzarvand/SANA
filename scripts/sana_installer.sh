@@ -3716,7 +3716,7 @@ PY
         check_apt_locks_free
         simulation="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${TRACCAR_MISSING_PACKAGES[@]}" 2>&1)" || die "Final Java APT simulation failed."
         if grep -q '^Remv ' <<< "$simulation" || grep -Eq '^Inst [^ ]+ \[' <<< "$simulation"; then die "APT proposed removals or upgrades; blocked."; fi
-        run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "${TRACCAR_MISSING_PACKAGES[@]}"
+        run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends --no-upgrade --no-remove "${TRACCAR_MISSING_PACKAGES[@]}"
     fi
     [[ "$(dpkg-query -W -f='${db:Status-Status}' "$java_package" 2>/dev/null || true)" == installed ]] || die "Manifest Java package is not installed."
     java_version="$(java -version 2>&1 || true)"
@@ -4033,7 +4033,7 @@ prepare_database() {
         simulation="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${DATABASE_MISSING_PACKAGES[@]}" 2>&1)" || die "Final APT simulation failed."
         if grep -q '^Remv ' <<< "$simulation" || grep -Eq '^Inst [^ ]+ \[' <<< "$simulation"; then die "APT proposed removals/upgrades; blocked."; fi
         log "Installing missing PostgreSQL/PostGIS packages only. Ubuntu package scripts may create/start a default cluster."
-        run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "${DATABASE_MISSING_PACKAGES[@]}"
+        run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends --no-upgrade --no-remove "${DATABASE_MISSING_PACKAGES[@]}"
     fi
     for package in "${DATABASE_PACKAGES[@]}"; do
         [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == installed ]] || die "Package verification failed: $package"
@@ -4209,7 +4209,7 @@ prepare_system() {
 
         check_apt_locks_free
         log "Installing missing prerequisites only; package upgrades and removals are disabled."
-        run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "${missing_packages[@]}"
+        run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends --no-upgrade --no-remove "${missing_packages[@]}"
     else
         log "All approved system prerequisites are already installed; no APT installation is needed."
     fi
