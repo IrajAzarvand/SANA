@@ -2069,7 +2069,12 @@ run_system_update_plan() {
         die "fuser is required to check package-manager locks safely. Install it separately, then retry."
     fi
 
-    check_apt_locks_free
+    local lock_file
+    for lock_file in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
+        if fuser "$lock_file" >/dev/null 2>&1; then
+            die "Package manager lock is busy ($lock_file). Wait for the active package operation to finish."
+        fi
+    done
 
     if [[ ! -d /var/lib/apt/lists ]] || ! find /var/lib/apt/lists -maxdepth 1 -type f -print -quit 2>/dev/null | grep -q .; then
         die "APT package lists are empty. Run the approved package-index refresh before planning updates."
