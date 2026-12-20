@@ -136,8 +136,9 @@ jobs:
               return 1
           }
           ''' + helper + r'''
+          run_check() { check_apt_locks_free; }
           SECONDS=0
-          check_apt_locks_free
+          run_check
           printf 'released calls=%s\\n' "$CALLS"
           '''
           released = subprocess.run(["bash", "-c", harness, "test"], env={**__import__("os").environ, "MODE":"release"}, text=True, capture_output=True)
