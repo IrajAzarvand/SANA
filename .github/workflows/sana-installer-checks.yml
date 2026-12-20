@@ -121,7 +121,7 @@ jobs:
           assert 'fuser "$lock_file" >/dev/null 2>&1 && die' not in refresh, "APT index refresh must not fail immediately on a busy APT lock"
           import subprocess
           import tempfile
-          helper = "check_apt_locks_free() {" + function_body("check_apt_locks_free") + "\\n}"
+          helper = "check_apt_locks_free() {" + function_body("check_apt_locks_free") + "\n}"
           harness = r'''
           set -Eeuo pipefail
           command_exists() { return 0; }
