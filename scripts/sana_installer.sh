@@ -3920,15 +3920,33 @@ prepare_database_provision() {
             die "The existing PostgreSQL role does not match the installer ownership/privilege marker; refusing to adopt or modify it."
         log "Resuming interrupted database provisioning: the existing role has the matching protected installer marker."
     else
-        IFS= read -r -s -p "New PostgreSQL password for SANA role (input hidden): " password < /dev/tty ||
-            die "Could not read the PostgreSQL password from the terminal."
-        printf '\n' > /dev/tty
-        IFS= read -r -s -p "Confirm PostgreSQL password: " confirmation < /dev/tty ||
-            die "Could not read the PostgreSQL password confirmation."
-        printf '\n' > /dev/tty
-        [[ -n "$password" && "$password" == "$confirmation" ]] ||
-            die "Password is empty or confirmation does not match; no database changes were made."
-        (( ${#password} <= 1024 )) || die "Password exceeds the 1024-character limit."
+        while true; do
+            password=""
+            confirmation=""
+            IFS= read -r -s -p "New PostgreSQL password for SANA role (input hidden): " password < /dev/tty ||
+                die "Could not read the PostgreSQL password from the terminal."
+            printf '\n' > /dev/tty
+            IFS= read -r -s -p "Confirm PostgreSQL password: " confirmation < /dev/tty ||
+                die "Could not read the PostgreSQL password confirmation."
+            printf '\n' > /dev/tty
+
+            if [[ -z "$password" ]]; then
+                warn "The password cannot be empty. Please enter it again."
+                unset password confirmation
+                continue
+            fi
+            if [[ "$password" != "$confirmation" ]]; then
+                warn "The passwords do not match. Please try again."
+                unset password confirmation
+                continue
+            fi
+            if (( ${#password} > 1024 )); then
+                warn "The password exceeds the 1024-character limit. Please enter a shorter password."
+                unset password confirmation
+                continue
+            fi
+            break
+        done
         install -o root -g root -m 0600 /dev/null "$workspace/password"
         install -o root -g root -m 0600 /dev/null "$workspace/provision-token"
         printf '%s' "$password" > "$workspace/password"
