@@ -141,6 +141,9 @@ jobs:
           run_check
           printf 'released calls=%s\\n' "$CALLS"
           '''
+          syntax = subprocess.run(["bash", "-n", "-c", harness, "test"], text=True, capture_output=True)
+          if syntax.returncode:
+              raise SystemExit("Generated APT lock harness has invalid Bash syntax: " + repr(harness) + syntax.stderr)
           released = subprocess.run(["bash", "-c", harness, "test"], env={**__import__("os").environ, "MODE":"release"}, text=True, capture_output=True)
           if released.returncode or "released calls=5" not in released.stdout:
               raise SystemExit("APT lock release/retry behavior failed: " + released.stdout + released.stderr)
