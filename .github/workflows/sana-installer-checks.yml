@@ -258,7 +258,7 @@ jobs:
               return match.group(0)
 
           functions = "\n\n".join(extract(name) for name in (
-              "log", "warn", "die", "maintain_installer_log_retention", "initialize_run_context"
+              "log", "warn", "die", "handle_unexpected_error", "handle_interruption", "maintain_installer_log_retention", "initialize_run_context"
           ))
           harness = r"""
           set -Eeuo pipefail
@@ -275,6 +275,7 @@ jobs:
           rollback_traccar_installation() { :; }
           cleanup_interrupted_workspace() { :; }
           record_stage_failure() { :; }
+          terminate_tracked_child() { :; }
           __FUNCTIONS__
           initialize_run_context
           active_report="$(readlink -f "$LOG_ROOT/latest.log")"
@@ -294,8 +295,18 @@ jobs:
           grep -Fq 'WARNING: Operational warning: safe retry' "$active_report"
           grep -Fq "[$run_id] INFO Operational event: stage started" "$active_report"
           grep -Fq "[$run_id] WARNING: Operational warning: safe retry" "$active_report"
-          (die "Safe test failure code") || true
+          (die "Safe test failure code") 2> "$LOG_ROOT/die.stderr" || true
           grep -Fq "[$run_id] ERROR: Safe test failure code" "$active_report"
+          grep -Fq "[$run_id] ERROR: Safe test failure code" "$LOG_ROOT/die.stderr"
+          if handle_unexpected_error 123 42; then
+              echo "Unexpected error handler lost its original exit status" >&2
+              exit 42
+          else
+              [[ "$?" -eq 42 ]]
+          fi
+          grep -Fq "[$run_id] WARNING: Unexpected command failure (line 123, exit 42); no installation stage was active." "$active_report"
+          (handle_interruption SIGTERM 143) || [[ "$?" -eq 143 ]]
+          grep -Fq "[$run_id] WARNING: Installer received SIGTERM while no installation stage was active; interruption was recorded." "$active_report"
           exec {INSTALLER_LOG_FD}>&-
           if grep -E 'SECRET_SENTINEL' "$active_report"; then
               echo "Non-log output was persisted in the report" >&2
