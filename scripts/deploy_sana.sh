@@ -395,6 +395,7 @@ curl --insecure --fail --silent --show-error --max-time 15 \
     -o /dev/null || fail "Frontend health check failed."
 
 SWITCHED=0
+RELEASE_CREATED=0
 
 echo "Deployment successful."
 
