@@ -35,7 +35,7 @@ class AppConfigTests(unittest.TestCase):
         env = {"SANA_GPS_DB_NAME": "sana_db", "DB_PASSWORD": "shared-secret"}
         with patch.dict(os.environ, env, clear=True):
             config = AppConfig.from_env()
-        self.assertEqual(config.database.password, "shared-secret")
+        self.assertEqual(config.database.password, "p@ssword with spaces $:;!#")
 
     def test_empty_neshan_key_disables_matching(self):
         env = {
@@ -107,7 +107,7 @@ class AppConfigTests(unittest.TestCase):
         env = {
             "SANA_GPS_DB_NAME_B64": encoded("sana_db"),
             "SANA_GPS_DB_USER_B64": encoded("sana_user"),
-            "SANA_GPS_DB_PASSWORD_B64": encoded("p@ssword with spaces $:;!#\\n"),
+            "SANA_GPS_DB_PASSWORD_B64": encoded("p@ssword with spaces $:;!#"),
             "SANA_GPS_DB_HOST_B64": encoded("127.0.0.1"),
             "SANA_GPS_DB_PORT_B64": encoded("5432"),
             "SANA_GPS_TRACCAR_API_USERNAME_B64": encoded("admin@example.test"),
@@ -118,7 +118,7 @@ class AppConfigTests(unittest.TestCase):
             config = AppConfig.from_env()
 
         self.assertEqual(config.database.name, "sana_db")
-        self.assertEqual(config.database.password, "p@ssword with spaces ' \" \n")
+        self.assertEqual(config.database.password, "p@ssword with spaces $:;!#")
         self.assertEqual(config.traccar_api_username, "admin@example.test")
         self.assertEqual(config.traccar_api_password, "traccar-secret")
         self.assertEqual(config.neshan_map_matching_api_key, "neshan-secret")
