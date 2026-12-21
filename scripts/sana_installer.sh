@@ -3525,7 +3525,7 @@ configure_traccar_admin() {
             printf '\nTraccar administrator email: ' > /dev/tty
             IFS= read -r email < /dev/tty || die "Could not read Traccar email."
             email="$(printf '%s' "$email" | tr '[:upper:]' '[:lower:]')"
-            if (( \${#email} > 254 )) || [[ ! "$email" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; then
+            if (( ${#email} > 254 )) || [[ ! "$email" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; then
                 warn "Traccar administrator email is invalid. Please enter a valid email address."
                 continue
             fi
@@ -3536,7 +3536,7 @@ configure_traccar_admin() {
                 printf 'Confirm Traccar administrator password: ' > /dev/tty
                 IFS= read -r -s confirmation < /dev/tty || die "Could not read Traccar password confirmation."
                 printf '\n' > /dev/tty
-                if [[ -z "$password" || \${#password} -gt 1024 || "$password" == *$'\r'* ]]; then
+                if [[ -z "$password" || ${#password} -gt 1024 || "$password" == *$'\r'* ]]; then
                     warn "Traccar password is empty, too long, or contains an unsupported character. Please try again."
                     unset password confirmation
                     continue
