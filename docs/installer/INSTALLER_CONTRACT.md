@@ -71,7 +71,8 @@ reliably (for example, curl's progress bar for release downloads). The installer
 must never invent a percentage for operations that do not expose measurable
 progress; those operations show activity and their current operation label
 instead. Without an interactive terminal, the same start/completion/failure
-events remain in the run log and normal command output remains available.
+events remain in the run log and normal command output remains on standard output/error;
+it is not copied into the report.
 Stage start and completion are also reported explicitly with the canonical
 official stage number and name (for example, Stage 6/12 — Traccar). Progress rendering
 must not weaken child-process supervision, interruption cleanup, or log
@@ -199,11 +200,12 @@ its exact version and required modules/pip pass verification; a mismatched or
 incomplete runtime is never overwritten automatically. The Ubuntu system
 Python, PATH, and interpreter symlinks remain unchanged.
 When an interactive terminal is available, the source download displays a live
-curl progress bar directly in that terminal even though the installer also
-writes a private run log. During compilation, compiler command output is
-streamed so long-running build activity remains visible. In non-interactive
-runs, download errors remain visible in the run log without attempting to
-write to a nonexistent controlling terminal.
+curl progress bar directly in that terminal. During compilation, compiler
+command output is streamed to standard output/error so long-running build
+activity remains visible. Neither command output nor arbitrary diagnostic
+output is copied into the persistent report, including in non-interactive
+runs; only explicit operational events and sanitized failure messages are
+retained.
 
 Python source-build prerequisites are installed only when missing, after APT
 simulation. Package upgrades and removals remain prohibited. Failed builds
@@ -899,11 +901,27 @@ diagnostics and maintenance.
 ## Logging and secrets
 
 Every mutating run, including commands that refresh APT indexes while planning,
-receives the global process lock and its own log file. Read-only diagnostics and
-status queries do not need the mutation lock. Logs include timestamps,
-stage transitions, actions, outcomes, and actionable error context.
-Passwords, tokens, private keys, and secret values must be redacted and must
-never be printed or stored in ordinary logs.
+receives the global process lock and its own report. Read-only diagnostics and
+status queries do not need the mutation lock.
+
+Reports are stored under `/var/log/sana-installer/runs`. The directory and its
+parent are root-owned with mode 0700; each report is a root-owned regular file
+with mode 0600 and a unique UTC timestamp/PID identifier. The installer keeps
+the 30 most recently created managed reports. Older managed reports are pruned
+only after a new report has been created and validated. The current report is
+never removed. A root-level `latest.log` symlink is updated atomically to the
+current report; an existing non-managed entry is preserved. Legacy reports
+outside the managed `runs` directory are left untouched.
+
+Persistent reports contain only explicit operational messages (timestamps,
+stage transitions, safe action labels, outcomes, and sanitized failure
+messages). The installer does not tee or otherwise capture arbitrary
+stdout/stderr from child processes, raw command diagnostics, prompts, command
+arguments, configuration contents, metadata contents, or secrets. Such output
+may remain visible on the terminal/standard streams but is not copied into the
+persistent report. Passwords, tokens, private keys, cookies, authorization
+headers, and other secret values must never be printed or stored in ordinary
+logs. Error messages must not echo untrusted input or raw diagnostic output.
 
 ## Concurrency
 
