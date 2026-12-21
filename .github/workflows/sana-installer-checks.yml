@@ -353,6 +353,8 @@ jobs:
           RUN_WARNING_COUNT=2
           RUN_ERROR_COUNT=1
           printf 'SUMMARY_REPORT=%s\n' "$active_report"
+          printf 'DEBUG_PID=%s:%s SUMMARY_WRITTEN=%s FD=%s\n' "$BASHPID" "$$" "$RUN_SUMMARY_WRITTEN" "$INSTALLER_LOG_FD"
+          trap -p EXIT
           exit 23
           """
           harness = harness.replace("__FUNCTIONS__", functions)
