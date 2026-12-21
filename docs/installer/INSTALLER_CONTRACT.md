@@ -906,12 +906,19 @@ status queries do not need the mutation lock.
 
 Reports are stored under `/var/log/sana-installer/runs`. The directory and its
 parent are root-owned with mode 0700; each report is a root-owned regular file
-with mode 0600 and a unique UTC timestamp/PID identifier. The installer keeps
-the 30 most recently created managed reports. Older managed reports are pruned
-only after a new report has been created and validated. The current report is
-never removed. A root-level `latest.log` symlink is updated atomically to the
-current report; an existing non-managed entry is preserved. Legacy reports
-outside the managed `runs` directory are left untouched.
+with mode 0600 and a unique UTC timestamp plus 128-bit random run identifier.
+The same run identifier appears on every persisted event line and in the report
+filename, allowing warnings and errors to be correlated to one execution. The
+installer keeps the 30 most recently updated managed reports. Older managed
+reports are pruned only after a new report has been created and validated. The
+current report is never removed. A root-level `latest.log` symlink is updated
+atomically to the current report; an existing non-managed entry is preserved.
+Legacy reports outside the managed `runs` directory are left untouched.
+
+Each persisted event line has a timestamp, run identifier, and severity
+(`INFO`, `WARNING`, or `ERROR`). Warning and error messages therefore form
+the per-run operational history in that report; no separate unbounded event
+store is created.
 
 Persistent reports contain only explicit operational messages (timestamps,
 stage transitions, safe action labels, outcomes, and sanitized failure
