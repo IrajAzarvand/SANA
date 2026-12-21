@@ -117,7 +117,7 @@ def _parse_float_env(name: str, default: float, *, minimum: float | None = None)
 
 
 def _parse_int_env(name: str, default: int, *, minimum: int | None = None, maximum: int | None = None) -> int:
-    raw_value = os.getenv(name, str(default)).strip()
+    raw_value = _env_value(name, str(default)).strip()
     try:
         value = int(raw_value)
     except ValueError as exc:
