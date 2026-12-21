@@ -582,7 +582,13 @@ original files are restored from that snapshot. After successful
 reconciliation, the installer also refreshes a complete protected snapshot
 whenever validated metadata differs from the latest valid snapshot. This
 captures administrator-edited settings before subsequent installer operations
-and avoids duplicate snapshots for unchanged metadata.
+and avoids duplicate snapshots for unchanged metadata. The metadata recovery
+store retains only the three newest complete, validated snapshots (the current
+snapshot and its two predecessors). Older valid snapshots are pruned only after
+a newly created snapshot passes full validation. Safe, incomplete or invalid
+managed snapshot remnants are also removed at that point; files with unexpected
+ownership, type, links, or permissions cause pruning to fail closed. All three
+members of each retained snapshot share one suffix and are kept root-only.
 
 During reconciliation, a missing or structurally corrupt metadata member may
 be recovered only from a complete, matching, protected backup snapshot created
