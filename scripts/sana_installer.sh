@@ -169,10 +169,10 @@ join_run_stages() {
 
 emit_run_summary_line() {
     local message="$1" timestamp
-    timestamp="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-    printf '%s [%s] SUMMARY: %s\n' "$timestamp" "${INSTALLER_RUN_ID:-unassigned}" "$message"
+    timestamp="$(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || printf 'unknown')"
+    printf '%s [%s] SUMMARY: %s\n' "$timestamp" "${INSTALLER_RUN_ID:-unassigned}" "$message" || true
     if [[ -n "${INSTALLER_LOG_FD:-}" ]]; then
-        printf '%s [%s] SUMMARY: %s\n' "$timestamp" "${INSTALLER_RUN_ID:-unassigned}" "$message" >&"$INSTALLER_LOG_FD"
+        printf '%s [%s] SUMMARY: %s\n' "$timestamp" "${INSTALLER_RUN_ID:-unassigned}" "$message" >&"$INSTALLER_LOG_FD" || true
     fi
 }
 
