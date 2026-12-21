@@ -344,6 +344,8 @@ jobs:
           grep -Fq 'keep legacy pointer file' "$LOG_ROOT/latest.log"
           active_report="$(find "$LOG_RUN_ROOT" -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
           run_id="$(basename "$active_report" | sed -E 's/^installer-[0-9]{8}T[0-9]{6}Z-([a-f0-9]{32})-[A-Za-z0-9]{8}\.log$/\1/')"
+          append_run_stage planned stage-zero
+          append_run_stage verified stage-zero
           append_run_stage planned stage-one
           append_run_stage planned stage-two
           append_run_stage planned stage-three
@@ -373,8 +375,9 @@ jobs:
               assert "SUMMARY: Exit code: 23" in report
               assert "SUMMARY: Warnings: 2" in report
               assert "SUMMARY: Errors: 1" in report
-              assert "SUMMARY: Stages planned: stage-one, stage-two, stage-three" in report
+              assert "SUMMARY: Stages planned: stage-zero, stage-one, stage-two, stage-three" in report
               assert "SUMMARY: Stages started: stage-one, stage-two" in report
+              assert "SUMMARY: Stages verified: stage-zero" in report
               assert "SUMMARY: Stages completed: stage-one" in report
               assert "SUMMARY: Stages failed: stage-two" in report
               assert "SUMMARY: Stages skipped: stage-three" in report
