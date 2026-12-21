@@ -71,6 +71,8 @@ validate_release_access() {
         fail "Production service user cannot execute the GPS runtime."
     sudo -u sana test -r /etc/sana-gps.env ||
         fail "Production GPS environment file is not readable by the service user."
+    [[ "$(sudo stat -c '%U:%G:%a' /etc/sana-gps.env)" == "root:sana:640" ]] ||
+        fail "Production GPS environment file must be owned by root:sana with mode 0640."
 
     sudo -u www-data test -x "$RELEASE_DIR/frontend/dist" ||
         fail "Nginx cannot traverse the release frontend directory."
