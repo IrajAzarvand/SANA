@@ -48,6 +48,35 @@ check_production_port() {
     echo "Production port $PRODUCTION_PORT is correctly owned by PID $service_pid."
 }
 
+validate_release_access() {
+    echo "Validating runtime and Nginx access to the prepared release..."
+
+    local static_sample
+
+    sudo -u sana test -x "$BACKEND_DIR" ||
+        fail "Production service user cannot traverse the release backend."
+    sudo -u sana test -r "$BACKEND_DIR/manage.py" ||
+        fail "Production service user cannot read manage.py."
+    sudo -u sana test -r "$BACKEND_DIR/sana_core/wsgi.py" ||
+        fail "Production service user cannot read the Django WSGI entry point."
+    sudo -u sana test -x "$BACKEND_DIR/.venv/bin/gunicorn" ||
+        fail "Production service user cannot execute Gunicorn."
+
+    sudo -u www-data test -x "$RELEASE_DIR/frontend/dist" ||
+        fail "Nginx cannot traverse the release frontend directory."
+    sudo -u www-data test -r "$RELEASE_DIR/frontend/dist/index.html" ||
+        fail "Nginx cannot read the frontend index."
+
+    static_sample="$(find "$BACKEND_DIR/staticfiles" -type f -print -quit)"
+    [[ -n "$static_sample" ]] ||
+        fail "Django collectstatic produced no files to validate."
+
+    sudo -u www-data test -r "$static_sample" ||
+        fail "Nginx cannot read collected static files."
+
+    echo "Release permissions are valid for both sana and www-data."
+}
+
 ensure_production_security_env() {
     echo "Validating required production secrets..."
 
@@ -139,10 +168,14 @@ RELEASE_DIR="$RELEASES_DIR/$RELEASE_ID"
 
 echo "Preparing release: $RELEASE_ID"
 
+getent group sana >/dev/null ||
+    fail "Required service group 'sana' does not exist."
+
 sudo mkdir -p "$RELEASES_DIR"
-sudo mkdir "$RELEASE_DIR"
+sudo mkdir -m 2750 "$RELEASE_DIR"
 RELEASE_CREATED=1
-sudo chown "$DEPLOY_USER:$DEPLOY_USER" "$RELEASE_DIR"
+sudo chown "$DEPLOY_USER:sana" "$RELEASE_DIR"
+sudo chmod 2750 "$RELEASE_DIR"
 
 PREVIOUS_TARGET="$(readlink -f "$CURRENT_LINK" || true)"
 [[ -n "$PREVIOUS_TARGET" && -d "$PREVIOUS_TARGET" ]] ||
@@ -200,6 +233,17 @@ run_django migrate --noinput
 
 echo "Collecting static files..."
 run_django collectstatic --noinput
+
+# The release root inherits Nginx's default ACL from /opt/sana/releases.
+# Normalize the completed tree so the service group can read/traverse every
+# runtime file, including nested directories created by archive extraction,
+# npm, pip, and collectstatic.
+echo "Applying production release permissions..."
+sudo chgrp -R sana "$RELEASE_DIR"
+sudo chmod -R g+rX "$RELEASE_DIR"
+sudo chmod 2750 "$RELEASE_DIR"
+
+validate_release_access
 
 echo "Activating release..."
 sudo rm -f "$APP_ROOT/current.next"
