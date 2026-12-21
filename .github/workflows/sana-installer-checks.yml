@@ -1307,6 +1307,39 @@ jobs:
           sudo grep -Fq 'CORRUPTED WITHOUT BACKUP' /etc/sana/installer.conf
           sudo cp -a /tmp/installer.conf.no-backup-valid /etc/sana/installer.conf
           sudo rm -f /tmp/installer.conf.no-backup-valid
+
+          # Repeated metadata reconciliations must keep exactly the newest three
+          # complete, validated snapshots and remove safe incomplete remnants.
+          for port in 5510 5511 5512 5513 5514 5515; do
+            sudo sed -i -E 's/^POSTGRES_PORT=.*/POSTGRES_PORT="'"$port"'"/' /etc/sana/installer.conf
+            sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
+          done
+          sudo python3 - <<'PY'
+          from pathlib import Path
+          config_root = Path("/etc/sana")
+          state_root = Path("/var/lib/sana-installer")
+          suffix_sets = [
+              {p.name.split(".pre-schema-migration-", 1)[1] for p in config_root.glob("installer.conf.pre-schema-migration-*")},
+              {p.name.split(".pre-schema-migration-", 1)[1] for p in config_root.glob("secrets.env.cred.pre-schema-migration-*")},
+              {p.name.split(".pre-schema-migration-", 1)[1] for p in state_root.glob("state.json.pre-schema-migration-*")},
+          ]
+          assert suffix_sets[0] == suffix_sets[1] == suffix_sets[2], "metadata snapshots must remain complete sets"
+          assert len(suffix_sets[0]) == 3, f"expected exactly three retained snapshots, found {len(suffix_sets[0])}"
+          for suffix in suffix_sets[0]:
+              for path in (
+                  config_root / f"installer.conf.pre-schema-migration-{suffix}",
+                  config_root / f"secrets.env.cred.pre-schema-migration-{suffix}",
+                  state_root / f"state.json.pre-schema-migration-{suffix}",
+              ):
+                  info = path.lstat()
+                  assert path.is_file() and not path.is_symlink()
+                  assert info.st_uid == 0 and info.st_nlink == 1 and (info.st_mode & 0o777) == 0o600
+          PY
+          orphan_suffix="20200101T000000000000Z"
+          sudo install -o root -g root -m 0600 /dev/null "/etc/sana/installer.conf.pre-schema-migration-$orphan_suffix"
+          sudo sed -i 's/^POSTGRES_PORT=.*/POSTGRES_PORT="5520"/' /etc/sana/installer.conf
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
+          test ! -e "/etc/sana/installer.conf.pre-schema-migration-$orphan_suffix"
           sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --status
 
           # Simulate an existing manual installation, then verify explicit adoption preserves host choices.
