@@ -241,6 +241,89 @@ jobs:
           assert not missing, f"Missing terminal/adoption contract tokens: {missing}"
           print("Interactive terminal and explicit adoption contracts verified.")
           PY
+      - name: Test private operational logs, safe retention, and legacy preservation
+        run: |
+          sudo python3 - <<'PY'
+          import re
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+
+          def extract(name):
+              match = re.search(r"(?ms)^" + re.escape(name) + r"\(\) \{\n.*?^\}", source)
+              if not match:
+                  raise SystemExit(f"Missing function: {name}")
+              return match.group(0)
+
+          functions = "\n\n".join(extract(name) for name in (
+              "log", "warn", "die", "maintain_installer_log_retention", "initialize_run_context"
+          ))
+          harness = r"""
+          set -Eeuo pipefail
+          LOG_ROOT="$1"
+          LOG_RUN_ROOT="$LOG_ROOT/runs"
+          LOG_RETENTION_COUNT=30
+          LOCK_FILE="$LOG_ROOT/test.lock"
+          INSTALLER_LOG_FD=""
+          ACTIVE_WORK_DIR=""
+          JOURNAL_STAGE=""
+          TRACCAR_API_BIND_CHANGE_PENDING=false
+          command_exists() { command -v "$1" >/dev/null 2>&1; }
+          rollback_traccar_installation() { :; }
+          cleanup_interrupted_workspace() { :; }
+          record_stage_failure() { :; }
+          __FUNCTIONS__
+          initialize_run_context
+          active_report="$(readlink -f "$LOG_ROOT/latest.log")"
+          [[ -f "$active_report" && ! -L "$active_report" ]]
+          [[ "$(stat -c '%a:%u:%h' "$active_report")" == "600:0:1" ]]
+          [[ "$(stat -c '%a' "$LOG_ROOT")" == 700 ]]
+          [[ "$(stat -c '%a' "$LOG_RUN_ROOT")" == 700 ]]
+          [[ "$(readlink "$LOG_ROOT/latest.log")" == "runs/$(basename "$active_report")" ]]
+          printf 'SECRET_SENTINEL_PASSWORD\n'
+          printf 'SECRET_SENTINEL_TOKEN\n' >&2
+          log "Operational event: stage started"
+          warn "Operational warning: safe retry"
+          exec {INSTALLER_LOG_FD}>&-
+          if grep -E 'SECRET_SENTINEL' "$active_report"; then
+              echo "Non-log output was persisted in the report" >&2
+              exit 41
+          fi
+          grep -Fq 'Operational event: stage started' "$active_report"
+          grep -Fq 'WARNING: Operational warning: safe retry' "$active_report"
+          printf 'legacy report\n' > "$LOG_ROOT/installer-20200101T000000Z-1.log"
+          for n in $(seq -w 1 34); do
+              name="installer-20200101T0000${n}Z-$((1000 + 10#$n))-ABCDEFGH.log"
+              printf 'old report\n' > "$LOG_RUN_ROOT/$name"
+              chmod 600 "$LOG_RUN_ROOT/$name"
+          done
+          initialize_run_context
+          count="$(find "$LOG_RUN_ROOT" -maxdepth 1 -type f -name 'installer-*.log' | wc -l)"
+          [[ "$count" -eq 30 ]]
+          [[ -f "$LOG_ROOT/installer-20200101T000000Z-1.log" ]]
+          latest="$(readlink -f "$LOG_ROOT/latest.log")"
+          [[ -f "$latest" && ! -L "$latest" ]]
+          [[ "$(stat -c '%a:%u:%h' "$latest")" == "600:0:1" ]]
+          exec {INSTALLER_LOG_FD}>&-
+          rm -f "$LOG_ROOT/latest.log"
+          printf 'keep legacy pointer file\n' > "$LOG_ROOT/latest.log"
+          initialize_run_context
+          [[ ! -L "$LOG_ROOT/latest.log" ]]
+          grep -Fq 'keep legacy pointer file' "$LOG_ROOT/latest.log"
+          exec {INSTALLER_LOG_FD}>&-
+          """
+          harness = harness.replace("__FUNCTIONS__", functions)
+          with tempfile.TemporaryDirectory(prefix="sana-log-retention-") as directory:
+              result = subprocess.run(
+                  ["bash", "-c", harness, "test", str(Path(directory) / "logs")],
+                  text=True, capture_output=True,
+              )
+              if result.returncode:
+                  raise SystemExit("Installer log retention test failed:\n" + result.stdout + result.stderr)
+          print("PASS private operational-only logs, 0600/0700 permissions, latest pointer, 30-report retention, and legacy preservation.")
+          PY
       - name: Exercise child supervisor launch-time signal handling
         run: |
           set -Eeuo pipefail
@@ -976,89 +1059,6 @@ jobs:
           test -n "$latest_log"
           test "$(sudo stat -c '%a' "$latest_log")" = "600"
           sudo rm -rf /etc/sana /var/lib/sana-installer
-      - name: Test private operational logs, safe retention, and legacy preservation
-        run: |
-          sudo python3 - <<'PY'
-          import re
-          import subprocess
-          import tempfile
-          from pathlib import Path
-
-          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
-
-          def extract(name):
-              match = re.search(r"(?ms)^" + re.escape(name) + r"\(\) \{\n.*?^\}", source)
-              if not match:
-                  raise SystemExit(f"Missing function: {name}")
-              return match.group(0)
-
-          functions = "\n\n".join(extract(name) for name in (
-              "log", "warn", "die", "maintain_installer_log_retention", "initialize_run_context"
-          ))
-          harness = r"""
-          set -Eeuo pipefail
-          LOG_ROOT="$1"
-          LOG_RUN_ROOT="$LOG_ROOT/runs"
-          LOG_RETENTION_COUNT=30
-          LOCK_FILE="$LOG_ROOT/test.lock"
-          INSTALLER_LOG_FD=""
-          ACTIVE_WORK_DIR=""
-          JOURNAL_STAGE=""
-          TRACCAR_API_BIND_CHANGE_PENDING=false
-          command_exists() { command -v "$1" >/dev/null 2>&1; }
-          rollback_traccar_installation() { :; }
-          cleanup_interrupted_workspace() { :; }
-          record_stage_failure() { :; }
-          __FUNCTIONS__
-          initialize_run_context
-          active_report="$(readlink -f "$LOG_ROOT/latest.log")"
-          [[ -f "$active_report" && ! -L "$active_report" ]]
-          [[ "$(stat -c '%a:%u:%h' "$active_report")" == "600:0:1" ]]
-          [[ "$(stat -c '%a' "$LOG_ROOT")" == 700 ]]
-          [[ "$(stat -c '%a' "$LOG_RUN_ROOT")" == 700 ]]
-          [[ "$(readlink "$LOG_ROOT/latest.log")" == "runs/$(basename "$active_report")" ]]
-          printf 'SECRET_SENTINEL_PASSWORD\n'
-          printf 'SECRET_SENTINEL_TOKEN\n' >&2
-          log "Operational event: stage started"
-          warn "Operational warning: safe retry"
-          exec {INSTALLER_LOG_FD}>&-
-          if grep -E 'SECRET_SENTINEL' "$active_report"; then
-              echo "Non-log output was persisted in the report" >&2
-              exit 41
-          fi
-          grep -Fq 'Operational event: stage started' "$active_report"
-          grep -Fq 'WARNING: Operational warning: safe retry' "$active_report"
-          printf 'legacy report\n' > "$LOG_ROOT/installer-20200101T000000Z-1.log"
-          for n in $(seq -w 1 34); do
-              name="installer-20200101T0000${n}Z-$((1000 + 10#$n))-ABCDEFGH.log"
-              printf 'old report\n' > "$LOG_RUN_ROOT/$name"
-              chmod 600 "$LOG_RUN_ROOT/$name"
-          done
-          initialize_run_context
-          count="$(find "$LOG_RUN_ROOT" -maxdepth 1 -type f -name 'installer-*.log' | wc -l)"
-          [[ "$count" -eq 30 ]]
-          [[ -f "$LOG_ROOT/installer-20200101T000000Z-1.log" ]]
-          latest="$(readlink -f "$LOG_ROOT/latest.log")"
-          [[ -f "$latest" && ! -L "$latest" ]]
-          [[ "$(stat -c '%a:%u:%h' "$latest")" == "600:0:1" ]]
-          exec {INSTALLER_LOG_FD}>&-
-          rm -f "$LOG_ROOT/latest.log"
-          printf 'keep legacy pointer file\n' > "$LOG_ROOT/latest.log"
-          initialize_run_context
-          [[ ! -L "$LOG_ROOT/latest.log" ]]
-          grep -Fq 'keep legacy pointer file' "$LOG_ROOT/latest.log"
-          exec {INSTALLER_LOG_FD}>&-
-          """
-          harness = harness.replace("__FUNCTIONS__", functions)
-          with tempfile.TemporaryDirectory(prefix="sana-log-retention-") as directory:
-              result = subprocess.run(
-                  ["bash", "-c", harness, "test", str(Path(directory) / "logs")],
-                  text=True, capture_output=True,
-              )
-              if result.returncode:
-                  raise SystemExit("Installer log retention test failed:\n" + result.stdout + result.stderr)
-          print("PASS private operational-only logs, 0600/0700 permissions, latest pointer, 30-report retention, and legacy preservation.")
-          PY
       - name: Verify Stage 3 planning, idempotence, and fail-closed behavior
         run: |
           set -Eeuo pipefail
