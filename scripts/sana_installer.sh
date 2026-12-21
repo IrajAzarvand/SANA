@@ -3525,7 +3525,7 @@ configure_traccar_admin() {
             printf '\nTraccar administrator email: ' > /dev/tty
             IFS= read -r email < /dev/tty || die "Could not read Traccar email."
             email="$(printf '%s' "$email" | tr '[:upper:]' '[:lower:]')"
-            if (( ${#email} > 254 )) || [[ ! "$email" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; then
+            if (( \${#email} > 254 )) || [[ ! "$email" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; then
                 warn "Traccar administrator email is invalid. Please enter a valid email address."
                 continue
             fi
@@ -3536,8 +3536,24 @@ configure_traccar_admin() {
                 printf 'Confirm Traccar administrator password: ' > /dev/tty
                 IFS= read -r -s confirmation < /dev/tty || die "Could not read Traccar password confirmation."
                 printf '\n' > /dev/tty
-                if [[ -z "$password" || ${#password} -gt 1024 || "$password" == *
-
+                if [[ -z "$password" || \${#password} -gt 1024 || "$password" == *$'\r'* ]]; then
+                    warn "Traccar password is empty, too long, or contains an unsupported character. Please try again."
+                    unset password confirmation
+                    continue
+                fi
+                if [[ "$password" != "$confirmation" ]]; then
+                    warn "Traccar passwords do not match. Please enter them again."
+                    unset password confirmation
+                    continue
+                fi
+                break
+            done
+            printf '%s\0%s' "$email" "$password" | python3 -c 'import json,sys; e,p=sys.stdin.buffer.read().split(b"\0",1); json.dump({"email":e.decode(),"password":p.decode()},open(sys.argv[1],"w"))' "$credential_file"
+            chown root:root "$credential_file"; chmod 0600 "$credential_file"
+            unset password confirmation
+            return 0
+        done
+    }
     if [[ "$credential_state" != "stored" ]]; then
         prompt_credentials
         run_metadata_manager store-traccar-credentials install '{}' "$credential_file"
