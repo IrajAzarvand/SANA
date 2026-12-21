@@ -355,6 +355,7 @@ jobs:
           printf 'SUMMARY_REPORT=%s\n' "$active_report"
           printf 'DEBUG_PID=%s:%s SUMMARY_WRITTEN=%s FD=%s\n' "$BASHPID" "$$" "$RUN_SUMMARY_WRITTEN" "$INSTALLER_LOG_FD"
           trap -p EXIT
+          trap 'printf "EXIT_HOOK\\n"; finalize_run_summary "$?"' EXIT
           exit 23
           """
           harness = harness.replace("__FUNCTIONS__", functions)
