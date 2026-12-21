@@ -1865,6 +1865,15 @@ jobs:
           start = source.index("configure_traccar_admin() {")
           end = source.index("\nprepare_traccar() {", start)
           function = source[start:end]
+          prompt = function[function.index("    prompt_credentials() {"):function.index("\n    if [[ \"$credential_state\" != \"stored\" ]]")]
+          if "while :" not in prompt or "Traccar administrator email is invalid. Please enter a valid email address." not in prompt:
+              raise SystemExit("Invalid Traccar email must be rejected and re-prompted without aborting installation.")
+          if "Traccar passwords do not match. Please enter them again." not in prompt:
+              raise SystemExit("Mismatched Traccar passwords must be re-prompted without aborting installation.")
+          if "Traccar password is empty, too long, or contains an unsupported character." not in prompt:
+              raise SystemExit("Invalid Traccar passwords must be rejected and re-prompted.")
+          if "Traccar rejected these administrator credentials. Please enter the correct email and password." not in function:
+              raise SystemExit("Rejected Traccar administrator credentials must be re-prompted.")
           first_prompt = function.index('if [[ "$credential_state" != "stored" ]]')
           first_store = function.index("run_metadata_manager store-traccar-credentials", first_prompt)
           api_helper = function.index("verify_credentials() {", first_prompt)
