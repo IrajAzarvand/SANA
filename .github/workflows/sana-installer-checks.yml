@@ -972,7 +972,7 @@ jobs:
           test -d /var/log/sana-installer
           test -x /opt/sana/runtimes/python-3.12/bin/python3.12
           test "$(python3 --version)" = "${{ steps.system-python.outputs.version }}"
-          latest_log="$(sudo find /var/log/sana-installer -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+          latest_log="$(sudo find /var/log/sana-installer/runs -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
           test -n "$latest_log"
           test "$(sudo stat -c '%a' "$latest_log")" = "600"
           sudo rm -rf /etc/sana /var/lib/sana-installer
