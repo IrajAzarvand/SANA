@@ -3825,7 +3825,6 @@ if 5 not in completed and "database-provision" not in names:
     raise SystemExit(1)
 PY
     begin_stage "traccar"; plan_traccar
-    local java_package="openjdk-${TRACCAR_JAVA_MAJOR}-jre-headless" simulation java_version java_detected_major java_version_summary install_needed=true
     if (( ${#TRACCAR_MISSING_PACKAGES[@]} )); then
         check_apt_locks_free
         simulation="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${TRACCAR_MISSING_PACKAGES[@]}" 2>&1)" || die "Final Java APT simulation failed."
