@@ -4804,6 +4804,9 @@ run_automatic_installer() {
     # Canonical one-command entry point. As later phases are implemented and
     # approved, they are added here in their agreed order.
     initialize_run_context
+    for stage in host-diagnostics system-prerequisites service-filesystem python-runtime database-engine database-provision traccar; do
+        append_run_stage planned "$stage"
+    done
 
     section "AUTOMATIC INSTALLER — STAGE 1"
     log "Starting the approved bootstrap and host-diagnostics phase."
@@ -4869,6 +4872,7 @@ run_automatic_installer() {
     if installer_stage_completed "database-provision"; then
         log "Database provisioning is already journaled as complete; verifying the live role, database, ownership, and privileges before continuing."
         verify_database_provisioning_state
+        append_run_stage verified "database-provision"
     elif database_provisioning_state_matches; then
         # The encrypted password is persisted before either SQL object is
         # created. If the process was interrupted after both objects were
