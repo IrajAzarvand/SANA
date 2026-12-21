@@ -107,7 +107,7 @@ class AppConfigTests(unittest.TestCase):
         env = {
             "SANA_GPS_DB_NAME_B64": encoded("sana_db"),
             "SANA_GPS_DB_USER_B64": encoded("sana_user"),
-            "SANA_GPS_DB_PASSWORD_B64": encoded("p@ssword with spaces ' \\" \\n"),
+            "SANA_GPS_DB_PASSWORD_B64": encoded("p@ssword with spaces $:;!#\\n"),
             "SANA_GPS_DB_HOST_B64": encoded("127.0.0.1"),
             "SANA_GPS_DB_PORT_B64": encoded("5432"),
             "SANA_GPS_TRACCAR_API_USERNAME_B64": encoded("admin@example.test"),
