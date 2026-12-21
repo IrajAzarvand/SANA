@@ -27,6 +27,9 @@ readonly STATE_ROOT="/var/lib/sana-installer"
 readonly STATE_FILE="$STATE_ROOT/state.json"
 readonly TRACCAR_DOWNLOAD_ROOT="$STATE_ROOT/downloads"
 readonly LOG_ROOT="/var/log/sana-installer"
+readonly LOG_RUN_ROOT="$LOG_ROOT/runs"
+readonly LOG_RETENTION_COUNT=30
+INSTALLER_LOG_FD=""
 readonly SERVICE_USER="sana"
 readonly SERVICE_GROUP="sana"
 readonly SERVICE_HOME="/nonexistent"
@@ -108,11 +111,21 @@ rollback_traccar_installation() {
 }
 
 log() {
-    printf '%s\n' "$*"
+    local line
+    line="$(date -u '+%Y-%m-%dT%H:%M:%SZ') $*"
+    printf '%s\n' "$line"
+    if [[ -n "${INSTALLER_LOG_FD:-}" ]]; then
+        printf '%s\n' "$line" >&"$INSTALLER_LOG_FD"
+    fi
 }
 
 warn() {
-    printf 'WARNING: %s\n' "$*" >&2
+    local line
+    line="$(date -u '+%Y-%m-%dT%H:%M:%SZ') WARNING: $*"
+    printf '%s\n' "$line" >&2
+    if [[ -n "${INSTALLER_LOG_FD:-}" ]]; then
+        printf '%s\n' "$line" >&"$INSTALLER_LOG_FD"
+    fi
 }
 
 die() {
@@ -123,6 +136,9 @@ die() {
         warn "Traccar was stopped because its new loopback-only API bind could not be fully verified."
     fi
     printf 'ERROR: %s\n' "$*" >&2
+    if [[ -n "${INSTALLER_LOG_FD:-}" ]]; then
+        printf '%s ERROR: %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >&"$INSTALLER_LOG_FD"
+    fi
     if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? ||
           "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ||
           "$ACTIVE_WORK_DIR" == "$STATE_ROOT"/workspaces/traccar-???????? ]]; then
@@ -342,23 +358,115 @@ handle_interruption() {
 trap 'handle_interruption INT 130' INT
 trap 'handle_interruption TERM 143' TERM
 
+maintain_installer_log_retention() {
+    local active_log="$1"
+    python3 - "$LOG_ROOT" "$LOG_RUN_ROOT" "$active_log" "$LOG_RETENTION_COUNT" <<'PY'
+import os
+import re
+import secrets
+import stat
+import sys
+from pathlib import Path
+
+log_root, run_root, active_s, retention_s = sys.argv[1:]
+root, runs, active = Path(log_root), Path(run_root), Path(active_s)
+retention = int(retention_s)
+pattern = re.compile(r"installer-[0-9]{8}T[0-9]{6}Z-[0-9]+-[A-Za-z0-9]{8}\.log")
+
+def trusted_directory(path):
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0:
+        raise RuntimeError("log directory is not a root-owned real directory")
+    if stat.S_IMODE(info.st_mode) != 0o700:
+        raise RuntimeError("log directory permissions are not 0700")
+
+trusted_directory(root)
+trusted_directory(runs)
+active_info = active.lstat()
+if (active.parent != runs or not pattern.fullmatch(active.name)
+        or not stat.S_ISREG(active_info.st_mode) or active_info.st_uid != 0
+        or active_info.st_nlink != 1 or stat.S_IMODE(active_info.st_mode) != 0o600):
+    raise RuntimeError("current report failed ownership, type, or permission validation")
+
+latest = root / "latest.log"
+pointer_status = "updated"
+if latest.is_symlink():
+    if not re.fullmatch(r"runs/installer-[0-9]{8}T[0-9]{6}Z-[0-9]+-[A-Za-z0-9]{8}\.log", os.readlink(latest)):
+        pointer_status = "preserved"
+elif latest.exists():
+    pointer_status = "preserved"
+
+if pointer_status == "updated":
+    temporary = root / (".latest.log." + str(os.getpid()) + "." + secrets.token_hex(4))
+    try:
+        os.symlink("runs/" + active.name, temporary)
+        os.replace(temporary, latest)
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+
+reports = []
+for candidate in runs.iterdir():
+    if not pattern.fullmatch(candidate.name):
+        continue
+    info = candidate.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0
+            or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600):
+        raise RuntimeError("a managed report failed ownership, type, link, or permission validation")
+    reports.append(candidate)
+reports.sort(key=lambda item: item.name, reverse=True)
+if active not in reports:
+    raise RuntimeError("current report was not found in the managed report set")
+for obsolete in reports[retention:]:
+    if obsolete == active:
+        raise RuntimeError("retention order would remove the active report")
+    obsolete.unlink()
+print(pointer_status)
+PY
+}
+
 initialize_run_context() {
     [[ "$EUID" -eq 0 ]] || die "This operation requires root. Run with sudo."
 
+    if [[ -L "$LOG_ROOT" || ( -e "$LOG_ROOT" && ! -d "$LOG_ROOT" ) ]]; then
+        die "Installer log root is not a real directory; refusing to follow or replace it."
+    fi
+    if [[ -e "$LOG_ROOT" ]]; then
+        [[ "$(stat -c '%u' "$LOG_ROOT")" == 0 ]] || die "Installer log root is not owned by root."
+    fi
     install -d -o root -g root -m 0700 "$LOG_ROOT"
     chmod 0700 "$LOG_ROOT"
+
+    if [[ -L "$LOG_RUN_ROOT" || ( -e "$LOG_RUN_ROOT" && ! -d "$LOG_RUN_ROOT" ) ]]; then
+        die "Installer run-log directory is not a real directory; refusing to follow or replace it."
+    fi
+    if [[ -e "$LOG_RUN_ROOT" ]]; then
+        [[ "$(stat -c '%u' "$LOG_RUN_ROOT")" == 0 ]] || die "Installer run-log directory is not owned by root."
+    fi
+    install -d -o root -g root -m 0700 "$LOG_RUN_ROOT"
+    chmod 0700 "$LOG_RUN_ROOT"
     install -d -o root -g root -m 0755 /run/lock
 
     exec 9>"$LOCK_FILE"
     flock -n 9 || die "Another SANA installer operation is already running. No changes were made."
 
-    local timestamp log_file
+    local timestamp log_file pointer_status previous_umask
     timestamp="$(date -u '+%Y%m%dT%H%M%SZ')"
-    log_file="$LOG_ROOT/installer-$timestamp-$$.log"
-    touch "$log_file"
+    previous_umask="$(umask)"
+    umask 077
+    log_file="$(mktemp "$LOG_RUN_ROOT/installer-$timestamp-$$-XXXXXXXX.log")" ||
+        die "Could not create a private installer run report."
+    umask "$previous_umask"
     chmod 0600 "$log_file"
-    exec > >(tee -a "$log_file") 2>&1
-    log "Run log: $log_file"
+    exec {INSTALLER_LOG_FD}>>"$log_file"
+    pointer_status="$(maintain_installer_log_retention "$log_file")" ||
+        die "Safe installer log rotation failed; no installation action was started."
+    if [[ "$pointer_status" == "preserved" ]]; then
+        warn "An existing non-managed latest.log entry was preserved; the new report remains available in the runs directory."
+    fi
+    log "Run report: $log_file"
 }
 
 run_metadata_manager() {
@@ -1893,12 +2001,12 @@ run_postgres_diagnostics() {
             return 0
         fi
         if ! psql_output="$(runuser -u postgres -- psql "${psql_port_args[@]}" -X -A -t -v ON_ERROR_STOP=1 -d postgres -c "$sql" 2>&1)"; then
-            warn "Could not query PostgreSQL database metadata: $psql_output"
+            warn "Could not query PostgreSQL database metadata; raw diagnostic output was not retained."
             return 0
         fi
     elif command_exists sudo; then
         if ! psql_output="$(sudo -u postgres psql "${psql_port_args[@]}" -X -A -t -v ON_ERROR_STOP=1 -d postgres -c "$sql" 2>&1)"; then
-            warn "Could not query PostgreSQL database metadata: $psql_output"
+            warn "Could not query PostgreSQL database metadata; raw diagnostic output was not retained."
             return 0
         fi
     else
@@ -3732,7 +3840,7 @@ PY
         log "Traccar Manifest requires Java major: ${TRACCAR_JAVA_MAJOR}"
         log "Detected active Java major: ${java_detected_major:-unrecognized}"
         log "Active Java executable: $(command -v java 2>/dev/null || true) -> $(readlink -f "$(command -v java 2>/dev/null)" 2>/dev/null || true)"
-        log "Active Java version output: ${java_version_summary}"
+        log "Active Java version summary was checked; detected major: ${java_detected_major:-unrecognized}."
         die "Active Java major does not match the Traccar manifest."
     fi
     log "Active Java major ${java_detected_major} matches the Traccar manifest."
