@@ -1321,8 +1321,7 @@ def current_metadata_needs_recovery(present):
     return False
 
 def cleanup_metadata_atomic_temps():
-    removed = False
-    changed_directories = set()
+    candidates = []
     for path in FILES:
         for candidate in path.parent.glob("." + path.name + ".tmp.*"):
             info = candidate.lstat()
@@ -1333,16 +1332,19 @@ def cleanup_metadata_atomic_temps():
                 or stat.S_IMODE(info.st_mode) != 0o600
             ):
                 fail("stale metadata write temporary file has unsafe ownership, type, links, or permissions; refusing cleanup")
-            candidate.unlink()
-            changed_directories.add(path.parent)
-            removed = True
+            candidates.append(candidate)
+
+    changed_directories = set()
+    for candidate in candidates:
+        candidate.unlink()
+        changed_directories.add(candidate.parent)
     for directory in changed_directories:
         directory_fd = os.open(directory, os.O_DIRECTORY)
         try:
             os.fsync(directory_fd)
         finally:
             os.close(directory_fd)
-    if removed:
+    if candidates:
         print("Removed stale interrupted metadata write temporary files.")
 
 def main():
