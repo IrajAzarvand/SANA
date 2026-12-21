@@ -341,8 +341,8 @@ jobs:
           initialize_run_context
           [[ ! -L "$LOG_ROOT/latest.log" ]]
           grep -Fq 'keep legacy pointer file' "$LOG_ROOT/latest.log"
-          active_report="$(find "$LOG_RUN_ROOT" -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
-          run_id="$(basename "$active_report" | sed -E 's/^installer-[0-9]{8}T[0-9]{6}Z-([a-f0-9]{32})-[A-Za-z0-9]{8}\\.log$/\\1/')"
+          active_report="$(find "$LOG_RUN_ROOT" -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+          run_id="$(basename "$active_report" | sed -E 's/^installer-[0-9]{8}T[0-9]{6}Z-([a-f0-9]{32})-[A-Za-z0-9]{8}\.log$/\1/')"
           append_run_stage planned stage-one
           append_run_stage planned stage-two
           append_run_stage planned stage-three
@@ -352,7 +352,7 @@ jobs:
           append_run_stage failed stage-two
           RUN_WARNING_COUNT=2
           RUN_ERROR_COUNT=1
-          printf 'SUMMARY_REPORT=%s\\n' "$active_report"
+          printf 'SUMMARY_REPORT=%s\n' "$active_report"
           exit 23
           """
           harness = harness.replace("__FUNCTIONS__", functions)
@@ -362,7 +362,7 @@ jobs:
                   text=True, capture_output=True,
               )
               if result.returncode != 23:
-                  raise SystemExit("Run summary changed the installer exit status or the harness failed:\\n" + result.stdout + result.stderr)
+                  raise SystemExit("Run summary changed the installer exit status or the harness failed:\n" + result.stdout + result.stderr)
               report_path = next(line.split("=", 1)[1] for line in result.stdout.splitlines() if line.startswith("SUMMARY_REPORT="))
               report = Path(report_path).read_text(encoding="utf-8")
               assert "SUMMARY: === RUN SUMMARY ===" in report
