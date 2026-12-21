@@ -960,6 +960,7 @@ def backup_files(paths):
         # A snapshot is not considered complete until every member decrypts/parses
         # and the full config/secrets/state set passes validation.
         validate_backup_snapshot([backups[path] for path in paths])
+        prune_metadata_backups(paths, stamp)
     except Exception:
         for backup in backups.values():
             try:
@@ -1007,6 +1008,63 @@ def backup_suffix_sort_key(suffix):
     micros = int((match.group(2) or "0").ljust(6, "0"))
     ordinal = int(match.group(3) or "0")
     return (moment, micros, ordinal)
+
+def validate_managed_backup_file(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0
+            or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600):
+        raise RuntimeError(f"metadata backup {path} failed ownership, type, link, or permission validation")
+    return True
+
+def prune_metadata_backups(paths, current_suffix):
+    # Keep only three complete, validated recovery snapshots: the newest one
+    # and its two predecessors. Pruning runs only after a new snapshot has
+    # passed full config/secrets/state validation.
+    suffix_sets = [backup_suffixes(path) for path in paths]
+    all_suffixes = set.union(*suffix_sets) if suffix_sets else set()
+    managed_suffix = re.compile(r"\d{8}T\d{6}\d{0,6}Z(?:-\d+)?")
+    valid_suffixes = []
+    stale_suffixes = []
+    for suffix in all_suffixes:
+        if not managed_suffix.fullmatch(suffix):
+            continue
+        snapshot_paths = [
+            path.with_name(path.name + ".pre-schema-migration-" + suffix)
+            for path in paths
+        ]
+        present = [validate_managed_backup_file(path) for path in snapshot_paths]
+        if not all(present):
+            stale_suffixes.append(suffix)
+            continue
+        try:
+            validate_backup_snapshot(snapshot_paths)
+        except (Exception, SystemExit):
+            # A complete but unusable old snapshot cannot be a recovery point.
+            # Its files are still checked for safe ownership/type before unlink.
+            stale_suffixes.append(suffix)
+        else:
+            valid_suffixes.append(suffix)
+
+    valid_suffixes.sort(key=backup_suffix_sort_key, reverse=True)
+    retained = valid_suffixes[:3]
+    if current_suffix not in retained:
+        raise RuntimeError("newly created metadata snapshot would not be retained")
+
+    prune_suffixes = set(valid_suffixes[3:]) | set(stale_suffixes)
+    prune_paths = []
+    for suffix in prune_suffixes:
+        for path in paths:
+            backup = path.with_name(path.name + ".pre-schema-migration-" + suffix)
+            if validate_managed_backup_file(backup):
+                prune_paths.append(backup)
+
+    # Validate every deletion candidate before deleting any member of a set.
+    for backup in prune_paths:
+        backup.unlink()
+
 
 def latest_valid_snapshot_matches_current():
     suffix_sets = [backup_suffixes(path) for path in FILES]
