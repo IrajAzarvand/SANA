@@ -157,12 +157,14 @@ run_stage_is_tracked() {
 }
 
 join_run_stages() {
-    local IFS=", "
-    if (( $# == 0 )); then
-        printf 'none'
-    else
-        printf '%s' "$*"
-    fi
+    local joined="" item
+    for item in "$@"; do
+        if [[ -n "$joined" ]]; then
+            joined+=", "
+        fi
+        joined+="$item"
+    done
+    printf '%s' "${joined:-none}"
 }
 
 emit_run_summary_line() {
