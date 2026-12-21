@@ -16,6 +16,9 @@ RELEASE_CREATED=0
 RELEASE_DIR=""
 PREVIOUS_TARGET=""
 GPS_DIR=""
+GPS_ENV_BACKUP=""
+GPS_ENV_EXISTED=0
+GPS_ENV_TOUCHED=0
 
 fail() {
     echo
@@ -179,6 +182,20 @@ ensure_production_security_env() {
 rollback() {
     local rc=$?
     if [[ "$rc" -ne 0 ]]; then
+        if [[ "$GPS_ENV_TOUCHED" -eq 1 ]]; then
+            if [[ "$GPS_ENV_EXISTED" -eq 1 && -n "$GPS_ENV_BACKUP" && -f "$GPS_ENV_BACKUP" ]]; then
+                sudo mv -f "$GPS_ENV_BACKUP" /etc/sana-gps.env
+                GPS_ENV_BACKUP=""
+                echo "Previous Production GPS environment restored."
+            else
+                sudo rm -f /etc/sana-gps.env
+                echo "New Production GPS environment removed."
+            fi
+        elif [[ -n "$GPS_ENV_BACKUP" ]]; then
+            sudo rm -f "$GPS_ENV_BACKUP"
+            GPS_ENV_BACKUP=""
+        fi
+
         if [[ "$SWITCHED" -eq 1 ]]; then
             echo
             echo "Deployment failed. Restoring previous release..."
@@ -297,6 +314,16 @@ python3.12 -m venv "$GPS_DIR/.venv"
 "$GPS_DIR/.venv/bin/pip" install --require-hashes --index-url https://package-mirror.liara.ir/repository/pypi/simple/ --no-cache-dir -r "$GPS_DIR/requirements-runtime.lock"
 
 echo "Provisioning restricted Production GPS credentials..."
+if sudo test -f /etc/sana-gps.env; then
+    GPS_ENV_BACKUP="$(sudo mktemp /etc/sana-gps.env.backup.XXXXXX)"
+    if ! sudo cp -p /etc/sana-gps.env "$GPS_ENV_BACKUP"; then
+        sudo rm -f "$GPS_ENV_BACKUP"
+        GPS_ENV_BACKUP=""
+        fail "Could not back up the existing Production GPS environment."
+    fi
+    GPS_ENV_EXISTED=1
+fi
+GPS_ENV_TOUCHED=1
 sudo systemd-run \
     --quiet --wait --pipe --collect \
     --working-directory="$GPS_DIR" \
@@ -394,6 +421,12 @@ curl --insecure --fail --silent --show-error --max-time 15 \
     "https://$DOMAIN/" \
     -o /dev/null || fail "Frontend health check failed."
 
+if [[ -n "$GPS_ENV_BACKUP" ]]; then
+    sudo rm -f "$GPS_ENV_BACKUP"
+    GPS_ENV_BACKUP=""
+fi
+GPS_ENV_TOUCHED=0
+GPS_ENV_EXISTED=0
 SWITCHED=0
 RELEASE_CREATED=0
 
