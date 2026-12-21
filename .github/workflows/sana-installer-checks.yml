@@ -263,6 +263,7 @@ jobs:
           harness = r"""
           set -Eeuo pipefail
           LOG_ROOT="$1"
+          STATE_ROOT="/var/lib/sana-installer"
           LOG_RUN_ROOT="$LOG_ROOT/runs"
           LOG_RETENTION_COUNT=30
           LOCK_FILE="$LOG_ROOT/test.lock"
@@ -289,17 +290,17 @@ jobs:
           printf 'SECRET_SENTINEL_TOKEN\n' >&2
           log "Operational event: stage started"
           warn "Operational warning: safe retry"
-          exec {INSTALLER_LOG_FD}>&-
-          if grep -E 'SECRET_SENTINEL' "$active_report"; then
-              echo "Non-log output was persisted in the report" >&2
-              exit 41
-          fi
           grep -Fq 'Operational event: stage started' "$active_report"
           grep -Fq 'WARNING: Operational warning: safe retry' "$active_report"
           grep -Fq "[$run_id] INFO Operational event: stage started" "$active_report"
           grep -Fq "[$run_id] WARNING: Operational warning: safe retry" "$active_report"
           (die "Safe test failure code") || true
           grep -Fq "[$run_id] ERROR: Safe test failure code" "$active_report"
+          exec {INSTALLER_LOG_FD}>&-
+          if grep -E 'SECRET_SENTINEL' "$active_report"; then
+              echo "Non-log output was persisted in the report" >&2
+              exit 41
+          fi
           printf 'legacy report\n' > "$LOG_ROOT/installer-20200101T000000Z-1.log"
           for n in $(seq -w 1 34); do
               name="installer-20200101T0000${n}Z-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ABCDEFGH.log"
