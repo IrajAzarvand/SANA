@@ -593,10 +593,17 @@ members of each retained snapshot share one suffix and are kept root-only.
 During reconciliation, a missing or structurally corrupt metadata member may
 be recovered only from a complete, matching, protected backup snapshot created
 by the installer. The entire snapshot is validated before any live file is
-replaced, then the restored set is validated and migrated normally. The newest
-valid complete snapshot is preferred; incomplete, unsafe, or invalid snapshots
-are skipped. If no valid snapshot exists, the installer stops without
-recreating files or guessing secret values. A detected future schema always
+replaced. The three files are restored in deterministic order using atomic
+per-file replacement; the complete live set is then revalidated and compared
+with the selected snapshot before recovery is reported successful. If the
+process is interrupted between replacements, the next reconciliation detects
+the still-invalid set and retries from a complete validated snapshot. Stale
+atomic-write temporary files are removed only after the live set validates,
+and only when they are root-owned regular single-link files with mode 0600;
+their parent directories are synced after cleanup. The newest valid complete
+snapshot is preferred; incomplete, unsafe, or invalid snapshots are skipped.
+If no valid snapshot exists, the installer stops without recreating files or
+guessing secret values. A detected future schema always
 causes a safe stop and is never silently downgraded.
 
 Validated non-secret settings are loaded as data, not evaluated. The bootstrap
