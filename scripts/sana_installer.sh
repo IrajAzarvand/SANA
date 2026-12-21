@@ -1710,6 +1710,8 @@ official_stage_progress_label() {
 
 begin_stage() {
     local stage="$1"
+    append_run_stage planned "$stage"
+    append_run_stage started "$stage"
     CURRENT_STAGE_PROGRESS_LABEL="$(official_stage_progress_label "$stage")"
     if [[ -f "$CONFIG_FILE" && -f "$SECRETS_FILE" && -f "$STATE_FILE" ]]; then
         # Arm the interruption handler before persisting stage-start so a signal
@@ -1717,6 +1719,7 @@ begin_stage() {
         JOURNAL_STAGE="$stage"
         log "Starting $CURRENT_STAGE_PROGRESS_LABEL ($stage)."
         if ! record_stage_state stage-start "$stage"; then
+            append_run_stage failed "$stage"
             JOURNAL_STAGE=""
             return 1
         fi
@@ -1732,13 +1735,15 @@ complete_stage() {
     local stage="$1"
     if [[ "$JOURNAL_STAGE" == "$stage" ]]; then
         record_stage_state stage-complete "$stage"
-        log "Completed $CURRENT_STAGE_PROGRESS_LABEL ($stage)."
         JOURNAL_STAGE=""
     fi
+    append_run_stage completed "$stage"
+    log "Completed $CURRENT_STAGE_PROGRESS_LABEL ($stage)."
 }
 
 record_stage_failure() {
     local stage="$1"
+    append_run_stage failed "$stage"
     record_stage_state stage-fail "$stage"
 }
 
