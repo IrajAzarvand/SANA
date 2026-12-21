@@ -3825,6 +3825,7 @@ if 5 not in completed and "database-provision" not in names:
     raise SystemExit(1)
 PY
     begin_stage "traccar"; plan_traccar
+    local java_package="openjdk-${TRACCAR_JAVA_MAJOR}-jre-headless" simulation java_version java_detected_major install_needed=true
     if (( ${#TRACCAR_MISSING_PACKAGES[@]} )); then
         check_apt_locks_free
         simulation="$(apt-get -s --no-install-recommends --no-upgrade --no-remove install "${TRACCAR_MISSING_PACKAGES[@]}" 2>&1)" || die "Final Java APT simulation failed."
@@ -3834,7 +3835,6 @@ PY
     [[ "$(dpkg-query -W -f='${db:Status-Status}' "$java_package" 2>/dev/null || true)" == installed ]] || die "Manifest Java package is not installed."
     java_version="$(java -version 2>&1 || true)"
     java_detected_major="$(java_major_from_version_output "$java_version" || true)"
-    java_version_summary="$(printf '%s' "$java_version" | tr '\n' ';')"
     if [[ "$java_detected_major" != "$TRACCAR_JAVA_MAJOR" ]]; then
         log "Traccar Manifest requires Java major: ${TRACCAR_JAVA_MAJOR}"
         log "Detected active Java major: ${java_detected_major:-unrecognized}"
