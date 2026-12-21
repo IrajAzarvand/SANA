@@ -1554,16 +1554,51 @@ jobs:
           assert config_suffixes & secret_suffixes & state_suffixes
           PY
 
-          # A corrupt file is restored only from a complete, validated snapshot.
+          # A restore killed after the first atomic replacement must be safely retryable.
           printf 'CORRUPTED CONFIG\n' | sudo tee /etc/sana/installer.conf >/dev/null
-          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
+          printf 'CORRUPTED SECRETS\n' | sudo tee /etc/sana/secrets.env.cred >/dev/null
+          printf 'CORRUPTED STATE\n' | sudo tee /var/lib/sana-installer/state.json >/dev/null
+          if sudo env GITHUB_ACTIONS=true SANA_INSTALLER_CI_TEST_INTERRUPT_METADATA_RESTORE_AFTER=1 bash scripts/sana_installer.sh --initialize-installation; then
+            echo "Metadata restore interruption hook did not interrupt the restore" >&2
+            exit 1
+          fi
+          # FILES order is config, secrets, state: the first member was restored,
+          # while the other two remain corrupt until the retry.
           sudo grep -Fq 'CONFIG_SCHEMA_VERSION="1"' /etc/sana/installer.conf
           sudo grep -Fq 'POSTGRES_PORT="5433"' /etc/sana/installer.conf
+          sudo grep -Fq 'CORRUPTED SECRETS' /etc/sana/secrets.env.cred
+          sudo grep -Fq 'CORRUPTED STATE' /var/lib/sana-installer/state.json
+
+          # Simulate root-only temporary files left by a SIGKILL during atomic writes.
+          sudo install -o root -g root -m 0600 /dev/null /etc/sana/.installer.conf.tmp.interrupted
+          sudo install -o root -g root -m 0600 /dev/null /etc/sana/.secrets.env.cred.tmp.interrupted
+          sudo install -o root -g root -m 0600 /dev/null /var/lib/sana-installer/.state.json.tmp.interrupted
+
+          # The next reconcile must restore and validate the complete set, then
+          # remove only trusted stale atomic-write temporaries.
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo grep -Fq 'CONFIG_SCHEMA_VERSION="1"' /etc/sana/installer.conf
+          sudo grep -Fq 'POSTGRES_PORT="5433"' /etc/sana/installer.conf
+          sudo systemd-creds --name=sana-secrets decrypt /etc/sana/secrets.env.cred /run/sana-ci-secrets-check
+          sudo grep -Fq 'SANA_SECRETS_SCHEMA_VERSION=1' /run/sana-ci-secrets-check
+          sudo grep -Fq 'DJANGO_SECRET_KEY="legacy-secret-value"' /run/sana-ci-secrets-check
+          sudo rm -f /run/sana-ci-secrets-check
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert state["schema_version"] == 2
+          assert state["manifest_schema_version"] == 2
+          assert state["manifest_metadata_revision"] == 2
+          PY
+          test ! -e /etc/sana/.installer.conf.tmp.interrupted
+          test ! -e /etc/sana/.secrets.env.cred.tmp.interrupted
+          test ! -e /var/lib/sana-installer/.state.json.tmp.interrupted
 
           # A missing member of the metadata set is recovered from the same
           # validated snapshot, then revalidated/migrated before use.
           sudo rm /etc/sana/secrets.env.cred
-          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
           sudo systemd-creds --name=sana-secrets decrypt /etc/sana/secrets.env.cred /run/sana-ci-secrets-check
           sudo grep -Fq 'SANA_SECRETS_SCHEMA_VERSION=1' /run/sana-ci-secrets-check
           sudo grep -Fq 'DJANGO_SECRET_KEY="legacy-secret-value"' /run/sana-ci-secrets-check
