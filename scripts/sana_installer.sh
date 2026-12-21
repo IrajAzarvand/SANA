@@ -138,7 +138,7 @@ die() {
         TRACCAR_API_BIND_CHANGE_PENDING=false
         warn "Traccar was stopped because its new loopback-only API bind could not be fully verified."
     fi
-    printf 'ERROR: %s\n' "$*" >&2
+    printf '[%s] ERROR: %s\n' "${INSTALLER_RUN_ID:-unassigned}" "$*" >&2
     if [[ -n "${INSTALLER_LOG_FD:-}" ]]; then
         printf '%s [%s] ERROR: %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "${INSTALLER_RUN_ID:-unassigned}" "$*" >&"$INSTALLER_LOG_FD"
     fi
@@ -172,6 +172,8 @@ handle_unexpected_error() {
         JOURNAL_STAGE=""
         record_stage_failure "$failed_stage" || true
         warn "Stage '$failed_stage' was interrupted by an unexpected command failure (line $line, exit $status); the failure was recorded for safe retry."
+    else
+        warn "Unexpected command failure (line $line, exit $status); no installation stage was active."
     fi
     return "$status"
 }
@@ -355,6 +357,8 @@ handle_interruption() {
         JOURNAL_STAGE=""
         record_stage_failure "$failed_stage" || true
         warn "Stage '$failed_stage' received $signal_name; child processes were stopped, interrupted workspace cleanup was attempted, and the failure was recorded for safe retry."
+    else
+        warn "Installer received $signal_name while no installation stage was active; interruption was recorded."
     fi
     exit "$exit_status"
 }
