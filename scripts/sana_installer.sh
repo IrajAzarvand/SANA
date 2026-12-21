@@ -30,6 +30,7 @@ readonly LOG_ROOT="/var/log/sana-installer"
 readonly LOG_RUN_ROOT="$LOG_ROOT/runs"
 readonly LOG_RETENTION_COUNT=30
 INSTALLER_LOG_FD=""
+INSTALLER_RUN_ID=""
 readonly SERVICE_USER="sana"
 readonly SERVICE_GROUP="sana"
 readonly SERVICE_HOME="/nonexistent"
@@ -114,7 +115,7 @@ rollback_traccar_installation() {
 # diagnostics, configuration contents, and credentials are never copied here.
 log() {
     local line
-    line="$(date -u '+%Y-%m-%dT%H:%M:%SZ') $*"
+    line="$(date -u '+%Y-%m-%dT%H:%M:%SZ') [${INSTALLER_RUN_ID:-unassigned}] INFO $*"
     printf '%s\n' "$line"
     if [[ -n "${INSTALLER_LOG_FD:-}" ]]; then
         printf '%s\n' "$line" >&"$INSTALLER_LOG_FD"
@@ -123,7 +124,7 @@ log() {
 
 warn() {
     local line
-    line="$(date -u '+%Y-%m-%dT%H:%M:%SZ') WARNING: $*"
+    line="$(date -u '+%Y-%m-%dT%H:%M:%SZ') [${INSTALLER_RUN_ID:-unassigned}] WARNING: $*"
     printf '%s\n' "$line" >&2
     if [[ -n "${INSTALLER_LOG_FD:-}" ]]; then
         printf '%s\n' "$line" >&"$INSTALLER_LOG_FD"
@@ -139,7 +140,7 @@ die() {
     fi
     printf 'ERROR: %s\n' "$*" >&2
     if [[ -n "${INSTALLER_LOG_FD:-}" ]]; then
-        printf '%s ERROR: %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >&"$INSTALLER_LOG_FD"
+        printf '%s [%s] ERROR: %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "${INSTALLER_RUN_ID:-unassigned}" "$*" >&"$INSTALLER_LOG_FD"
     fi
     if [[ "$ACTIVE_WORK_DIR" == /run/sana-db-provision-???????? ||
           "$ACTIVE_WORK_DIR" == /run/sana-traccar-credentials-???????? ||
@@ -373,7 +374,7 @@ from pathlib import Path
 log_root, run_root, active_s, retention_s = sys.argv[1:]
 root, runs, active = Path(log_root), Path(run_root), Path(active_s)
 retention = int(retention_s)
-pattern = re.compile(r"installer-[0-9]{8}T[0-9]{6}Z-[0-9]+-[A-Za-z0-9]{8}\.log")
+pattern = re.compile(r"installer-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{32}-[A-Za-z0-9]{8}\.log")
 
 def trusted_directory(path):
     info = path.lstat()
@@ -393,7 +394,7 @@ if (active.parent != runs or not pattern.fullmatch(active.name)
 latest = root / "latest.log"
 pointer_status = "updated"
 if latest.is_symlink():
-    if not re.fullmatch(r"runs/installer-[0-9]{8}T[0-9]{6}Z-[0-9]+-[A-Za-z0-9]{8}\.log", os.readlink(latest)):
+    if not re.fullmatch(r"runs/installer-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{32}-[A-Za-z0-9]{8}\.log", os.readlink(latest)):
         pointer_status = "preserved"
 elif latest.exists():
     pointer_status = "preserved"
@@ -456,10 +457,12 @@ initialize_run_context() {
     flock -n 9 || die "Another SANA installer operation is already running. No changes were made."
 
     local timestamp log_file pointer_status previous_umask
+    INSTALLER_RUN_ID="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+    [[ "$INSTALLER_RUN_ID" =~ ^[a-f0-9]{32}$ ]] || die "Could not create a valid unique installer run identifier."
     timestamp="$(date -u '+%Y%m%dT%H%M%SZ')"
     previous_umask="$(umask)"
     umask 077
-    log_file="$(mktemp "$LOG_RUN_ROOT/installer-$timestamp-$$-XXXXXXXX.log")" ||
+    log_file="$(mktemp "$LOG_RUN_ROOT/installer-$timestamp-$INSTALLER_RUN_ID-XXXXXXXX.log")" ||
         die "Could not create a private installer run report."
     umask "$previous_umask"
     chmod 0600 "$log_file"
