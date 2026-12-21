@@ -43,6 +43,15 @@ ACTIVE_PROGRESS_PID=""
 ACTIVE_PROGRESS_TTY_PATH=""
 CURRENT_STAGE_PROGRESS_LABEL=""
 ACTIVE_WORK_DIR=""
+RUN_PLANNED_STAGES=()
+RUN_STAGES_STARTED=()
+RUN_STAGES_COMPLETED=()
+RUN_STAGES_VERIFIED=()
+RUN_STAGES_FAILED=()
+RUN_STAGES_SKIPPED=()
+RUN_WARNING_COUNT=0
+RUN_ERROR_COUNT=0
+RUN_SUMMARY_WRITTEN=false
 
 TRACCAR_ROLLBACK_ACTIVE=false
 TRACCAR_EXISTING_INSTALL_ACTIVE=false
@@ -113,6 +122,99 @@ rollback_traccar_installation() {
 
 # Persist only explicit operational events. Child stdout/stderr, prompts, raw
 # diagnostics, configuration contents, and credentials are never copied here.
+append_run_stage() {
+    local kind="$1" stage="$2" item
+    case "$kind" in
+        planned)
+            for item in "${RUN_PLANNED_STAGES[@]}"; do [[ "$item" == "$stage" ]] && return 0; done
+            RUN_PLANNED_STAGES+=("$stage")
+            ;;
+        started)
+            for item in "${RUN_STAGES_STARTED[@]}"; do [[ "$item" == "$stage" ]] && return 0; done
+            RUN_STAGES_STARTED+=("$stage")
+            ;;
+        completed)
+            for item in "${RUN_STAGES_COMPLETED[@]}"; do [[ "$item" == "$stage" ]] && return 0; done
+            RUN_STAGES_COMPLETED+=("$stage")
+            ;;
+        verified)
+            for item in "${RUN_STAGES_VERIFIED[@]}"; do [[ "$item" == "$stage" ]] && return 0; done
+            RUN_STAGES_VERIFIED+=("$stage")
+            ;;
+        failed)
+            for item in "${RUN_STAGES_FAILED[@]}"; do [[ "$item" == "$stage" ]] && return 0; done
+            RUN_STAGES_FAILED+=("$stage")
+            ;;
+        *) return 2 ;;
+    esac
+}
+
+run_stage_is_tracked() {
+    local stage="$1" item
+    shift
+    for item in "$@"; do [[ "$item" == "$stage" ]] && return 0; done
+    return 1
+}
+
+join_run_stages() {
+    local IFS=", "
+    if (( $# == 0 )); then
+        printf 'none'
+    else
+        printf '%s' "$*"
+    fi
+}
+
+emit_run_summary_line() {
+    local message="$1" timestamp
+    timestamp="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+    printf '%s [%s] SUMMARY: %s\n' "$timestamp" "${INSTALLER_RUN_ID:-unassigned}" "$message"
+    if [[ -n "${INSTALLER_LOG_FD:-}" ]]; then
+        printf '%s [%s] SUMMARY: %s\n' "$timestamp" "${INSTALLER_RUN_ID:-unassigned}" "$message" >&"$INSTALLER_LOG_FD"
+    fi
+}
+
+finalize_run_summary() {
+    local exit_status="${1:-0}" result="success" stage
+    local -a skipped=()
+    [[ "${RUN_SUMMARY_WRITTEN:-false}" == true ]] && return 0
+    RUN_SUMMARY_WRITTEN=true
+    trap - EXIT
+    for stage in "${RUN_PLANNED_STAGES[@]}"; do
+        if run_stage_is_tracked "$stage" "${RUN_STAGES_STARTED[@]}" ||
+           run_stage_is_tracked "$stage" "${RUN_STAGES_COMPLETED[@]}" ||
+           run_stage_is_tracked "$stage" "${RUN_STAGES_VERIFIED[@]}" ||
+           run_stage_is_tracked "$stage" "${RUN_STAGES_FAILED[@]}"; then
+            continue
+        fi
+        skipped+=("$stage")
+    done
+    RUN_STAGES_SKIPPED=("${skipped[@]}")
+    if (( exit_status == 130 || exit_status == 143 )); then
+        result="interrupted"
+    elif (( exit_status != 0 || RUN_ERROR_COUNT > 0 || ${#RUN_STAGES_FAILED[@]} > 0 )); then
+        result="failed"
+    elif (( ${#skipped[@]} > 0 )); then
+        result="partial"
+    elif (( RUN_WARNING_COUNT > 0 )); then
+        result="success_with_warnings"
+    fi
+    emit_run_summary_line "=== RUN SUMMARY ==="
+    emit_run_summary_line "Run ID: ${INSTALLER_RUN_ID:-unassigned}"
+    emit_run_summary_line "Result: $result"
+    emit_run_summary_line "Exit code: $exit_status"
+    emit_run_summary_line "Warnings: $RUN_WARNING_COUNT"
+    emit_run_summary_line "Errors: $RUN_ERROR_COUNT"
+    emit_run_summary_line "Stages planned: $(join_run_stages "${RUN_PLANNED_STAGES[@]}")"
+    emit_run_summary_line "Stages started: $(join_run_stages "${RUN_STAGES_STARTED[@]}")"
+    emit_run_summary_line "Stages completed: $(join_run_stages "${RUN_STAGES_COMPLETED[@]}")"
+    emit_run_summary_line "Stages verified: $(join_run_stages "${RUN_STAGES_VERIFIED[@]}")"
+    emit_run_summary_line "Stages failed: $(join_run_stages "${RUN_STAGES_FAILED[@]}")"
+    emit_run_summary_line "Stages skipped: $(join_run_stages "${RUN_STAGES_SKIPPED[@]}")"
+    emit_run_summary_line "=== END RUN SUMMARY ==="
+    return 0
+}
+
 log() {
     local line
     line="$(date -u '+%Y-%m-%dT%H:%M:%SZ') [${INSTALLER_RUN_ID:-unassigned}] INFO $*"
