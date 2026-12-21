@@ -11,6 +11,7 @@ User=sana
 Group=sana
 WorkingDirectory=/opt/sana/current/sana-gps
 EnvironmentFile=/etc/sana-gps.env
+Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/opt/sana/current/sana-gps/.venv/bin/python -m app.main
 Restart=on-failure
 RestartSec=10
