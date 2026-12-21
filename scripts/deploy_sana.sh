@@ -234,6 +234,15 @@ run_django migrate --noinput
 echo "Collecting static files..."
 run_django collectstatic --noinput
 
+# The release root inherits Nginx's default ACL from /opt/sana/releases.
+# Normalize the completed tree so the service group can read/traverse every
+# runtime file, including nested directories created by archive extraction,
+# npm, pip, and collectstatic.
+echo "Applying production release permissions..."
+sudo chgrp -R sana "$RELEASE_DIR"
+sudo chmod -R g+rX "$RELEASE_DIR"
+sudo chmod 2750 "$RELEASE_DIR"
+
 validate_release_access
 
 echo "Activating release..."
