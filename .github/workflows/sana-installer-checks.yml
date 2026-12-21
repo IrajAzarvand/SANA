@@ -258,7 +258,7 @@ jobs:
               return match.group(0)
 
           functions = "\n\n".join(extract(name) for name in (
-              "log", "warn", "die", "handle_unexpected_error", "handle_interruption", "maintain_installer_log_retention", "initialize_run_context"
+              "append_run_stage", "run_stage_is_tracked", "join_run_stages", "emit_run_summary_line", "finalize_run_summary", "log", "warn", "die", "handle_unexpected_error", "handle_interruption", "maintain_installer_log_retention", "initialize_run_context"
           ))
           harness = r"""
           set -Eeuo pipefail
@@ -268,6 +268,16 @@ jobs:
           LOG_RETENTION_COUNT=30
           LOCK_FILE="$LOG_ROOT/test.lock"
           INSTALLER_LOG_FD=""
+          INSTALLER_RUN_ID=""
+          RUN_PLANNED_STAGES=()
+          RUN_STAGES_STARTED=()
+          RUN_STAGES_COMPLETED=()
+          RUN_STAGES_VERIFIED=()
+          RUN_STAGES_FAILED=()
+          RUN_STAGES_SKIPPED=()
+          RUN_WARNING_COUNT=0
+          RUN_ERROR_COUNT=0
+          RUN_SUMMARY_WRITTEN=false
           ACTIVE_WORK_DIR=""
           JOURNAL_STAGE=""
           TRACCAR_API_BIND_CHANGE_PENDING=false
@@ -331,7 +341,19 @@ jobs:
           initialize_run_context
           [[ ! -L "$LOG_ROOT/latest.log" ]]
           grep -Fq 'keep legacy pointer file' "$LOG_ROOT/latest.log"
-          exec {INSTALLER_LOG_FD}>&-
+          active_report="$(find "$LOG_RUN_ROOT" -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+          run_id="$(basename "$active_report" | sed -E 's/^installer-[0-9]{8}T[0-9]{6}Z-([a-f0-9]{32})-[A-Za-z0-9]{8}\\.log$/\\1/')"
+          append_run_stage planned stage-one
+          append_run_stage planned stage-two
+          append_run_stage planned stage-three
+          append_run_stage started stage-one
+          append_run_stage completed stage-one
+          append_run_stage started stage-two
+          append_run_stage failed stage-two
+          RUN_WARNING_COUNT=2
+          RUN_ERROR_COUNT=1
+          printf 'SUMMARY_REPORT=%s\\n' "$active_report"
+          exit 23
           """
           harness = harness.replace("__FUNCTIONS__", functions)
           with tempfile.TemporaryDirectory(prefix="sana-log-retention-") as directory:
@@ -339,9 +361,23 @@ jobs:
                   ["bash", "-c", harness, "test", str(Path(directory) / "logs")],
                   text=True, capture_output=True,
               )
-              if result.returncode:
-                  raise SystemExit("Installer log retention test failed:\n" + result.stdout + result.stderr)
-          print("PASS private operational-only logs, 0600/0700 permissions, latest pointer, 30-report retention, and legacy preservation.")
+              if result.returncode != 23:
+                  raise SystemExit("Run summary changed the installer exit status or the harness failed:\\n" + result.stdout + result.stderr)
+              report_path = next(line.split("=", 1)[1] for line in result.stdout.splitlines() if line.startswith("SUMMARY_REPORT="))
+              report = Path(report_path).read_text(encoding="utf-8")
+              assert "SUMMARY: === RUN SUMMARY ===" in report
+              assert "SUMMARY: Result: failed" in report
+              assert "SUMMARY: Exit code: 23" in report
+              assert "SUMMARY: Warnings: 2" in report
+              assert "SUMMARY: Errors: 1" in report
+              assert "SUMMARY: Stages planned: stage-one, stage-two, stage-three" in report
+              assert "SUMMARY: Stages started: stage-one, stage-two" in report
+              assert "SUMMARY: Stages completed: stage-one" in report
+              assert "SUMMARY: Stages failed: stage-two" in report
+              assert "SUMMARY: Stages skipped: stage-three" in report
+              run_id = Path(report_path).name.split("-")[2]
+              assert all(f"[{run_id}] SUMMARY:" in line for line in report.splitlines() if "SUMMARY:" in line)
+          print("PASS private logs, 30-report retention, run IDs, warning/error history, and per-run summaries.")
           PY
       - name: Exercise child supervisor launch-time signal handling
         run: |
