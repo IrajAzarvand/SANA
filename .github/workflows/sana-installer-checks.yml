@@ -366,7 +366,7 @@ jobs:
               report_path = next(line.split("=", 1)[1] for line in result.stdout.splitlines() if line.startswith("SUMMARY_REPORT="))
               report = Path(report_path).read_text(encoding="utf-8")
               if "SUMMARY: === RUN SUMMARY ===" not in report:
-                  raise SystemExit(f"Summary missing from {report_path}; stdout={result.stdout!r}; stderr={result.stderr!r}; report={report!r}; reports={[str(p) for p in Path(LOG_ROOT).rglob('*.log')]}")
+                  raise SystemExit(f"Summary missing from {report_path}; stdout={result.stdout!r}; stderr={result.stderr!r}; report={report!r}; reports={[str(p) for p in Path(report_path).parent.parent.rglob('*.log')]}")
               assert report.count("SUMMARY: === RUN SUMMARY ===") == 1
               assert "SUMMARY: Result: failed" in report
               assert "SUMMARY: Exit code: 23" in report
