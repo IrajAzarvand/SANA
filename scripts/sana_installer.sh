@@ -110,6 +110,8 @@ rollback_traccar_installation() {
     log "Traccar rollback procedure completed; prior service enabled/active states were restored where applicable."
 }
 
+# Persist only explicit operational events. Child stdout/stderr, prompts, raw
+# diagnostics, configuration contents, and credentials are never copied here.
 log() {
     local line
     line="$(date -u '+%Y-%m-%dT%H:%M:%SZ') $*"
