@@ -3566,6 +3566,9 @@ try: server=json.loads(body)
 except Exception: raise SystemExit("Traccar returned invalid server metadata.")
 if server.get("newServer") is True:
     status,body=call("/users","POST",{"name":email,"email":email,"password":password})
+    if status in (400,409,422):
+        print("INPUT_REJECTED")
+        raise SystemExit(21)
     if status not in (200,201): raise SystemExit(f"First-user registration failed (HTTP {status}); no existing user was changed.")
     outcome="registered"
 else:
@@ -3596,7 +3599,7 @@ PY
             break
         else
             local verify_status=$?
-            if (( verify_status == 20 )); then
+            if (( verify_status == 20 || verify_status == 21 )); then
                 warn "Traccar rejected these administrator credentials. Please enter the correct email and password."
                 prompt_credentials
                 run_metadata_manager store-traccar-credentials install '{}' "$credential_file"
