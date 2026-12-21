@@ -1558,7 +1558,7 @@ jobs:
           printf 'CORRUPTED CONFIG\n' | sudo tee /etc/sana/installer.conf >/dev/null
           printf 'CORRUPTED SECRETS\n' | sudo tee /etc/sana/secrets.env.cred >/dev/null
           printf 'CORRUPTED STATE\n' | sudo tee /var/lib/sana-installer/state.json >/dev/null
-          if sudo env GITHUB_ACTIONS=true SANA_INSTALLER_CI_TEST_INTERRUPT_METADATA_RESTORE_AFTER=1 bash scripts/sana_installer.sh --initialize-installation; then
+          if sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_INTERRUPT_METADATA_RESTORE_AFTER=1 bash scripts/sana_installer.sh --initialize-installation; then
             echo "Metadata restore interruption hook did not interrupt the restore" >&2
             exit 1
           fi
