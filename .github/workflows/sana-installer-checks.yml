@@ -366,6 +366,7 @@ jobs:
               report_path = next(line.split("=", 1)[1] for line in result.stdout.splitlines() if line.startswith("SUMMARY_REPORT="))
               report = Path(report_path).read_text(encoding="utf-8")
               assert "SUMMARY: === RUN SUMMARY ===" in report
+              assert report.count("SUMMARY: === RUN SUMMARY ===") == 1
               assert "SUMMARY: Result: failed" in report
               assert "SUMMARY: Exit code: 23" in report
               assert "SUMMARY: Warnings: 2" in report
