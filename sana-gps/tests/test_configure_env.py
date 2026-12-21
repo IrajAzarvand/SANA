@@ -22,7 +22,7 @@ def _decode(content):
     result = {}
     for line in content.splitlines():
         key, value = line.split("=", 1)
-        result[key] = base64.b64decode(value, validate=True).decode("utf-8")
+        result[key.removesuffix("_B64")] = base64.b64decode(value, validate=True).decode("utf-8")
     return result
 
 
