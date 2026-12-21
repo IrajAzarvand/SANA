@@ -278,6 +278,9 @@ jobs:
           initialize_run_context
           active_report="$(readlink -f "$LOG_ROOT/latest.log")"
           [[ -f "$active_report" && ! -L "$active_report" ]]
+          run_id="$(basename "$active_report" | sed -E 's/^installer-[0-9]{8}T[0-9]{6}Z-([a-f0-9]{32})-[A-Za-z0-9]{8}\.log$/\1/')"
+          [[ "$run_id" =~ ^[a-f0-9]{32}$ ]]
+          [[ "$(basename "$active_report")" == *"$run_id"* ]]
           [[ "$(stat -c '%a:%u:%h' "$active_report")" == "600:0:1" ]]
           [[ "$(stat -c '%a' "$LOG_ROOT")" == 700 ]]
           [[ "$(stat -c '%a' "$LOG_RUN_ROOT")" == 700 ]]
@@ -293,9 +296,13 @@ jobs:
           fi
           grep -Fq 'Operational event: stage started' "$active_report"
           grep -Fq 'WARNING: Operational warning: safe retry' "$active_report"
+          grep -Fq "[$run_id] INFO Operational event: stage started" "$active_report"
+          grep -Fq "[$run_id] WARNING: Operational warning: safe retry" "$active_report"
+          (die "Safe test failure code") || true
+          grep -Fq "[$run_id] ERROR: Safe test failure code" "$active_report"
           printf 'legacy report\n' > "$LOG_ROOT/installer-20200101T000000Z-1.log"
           for n in $(seq -w 1 34); do
-              name="installer-20200101T0000${n}Z-$((1000 + 10#$n))-ABCDEFGH.log"
+              name="installer-20200101T0000${n}Z-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ABCDEFGH.log"
               printf 'old report\n' > "$LOG_RUN_ROOT/$name"
               chmod 600 "$LOG_RUN_ROOT/$name"
           done
