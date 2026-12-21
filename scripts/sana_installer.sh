@@ -1218,7 +1218,7 @@ def restore_metadata_snapshot():
         ]
         try:
             validate_backup_snapshot(snapshot_paths)
-            snapshot_contents = [backup.read_bytes() if backup == snapshot_paths[1] else backup.read_text(encoding="utf-8") for backup in snapshot_paths]
+            snapshot_contents = [backup.read_bytes() for backup in snapshot_paths]
         except (Exception, SystemExit):
             continue
         # Validate the complete three-file snapshot before replacing any live file.
