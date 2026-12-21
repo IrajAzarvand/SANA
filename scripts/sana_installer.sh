@@ -415,11 +415,12 @@ for candidate in runs.iterdir():
     if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0
             or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600):
         raise RuntimeError("a managed report failed ownership, type, link, or permission validation")
-    reports.append(candidate)
-reports.sort(key=lambda item: item.name, reverse=True)
-if active not in reports:
+    reports.append((info.st_mtime_ns, candidate.name, candidate))
+reports.sort(key=lambda item: (item[0], item[1]), reverse=True)
+ordered_reports = [item[2] for item in reports]
+if active not in ordered_reports:
     raise RuntimeError("current report was not found in the managed report set")
-for obsolete in reports[retention:]:
+for obsolete in ordered_reports[retention:]:
     if obsolete == active:
         raise RuntimeError("retention order would remove the active report")
     obsolete.unlink()
