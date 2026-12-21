@@ -179,7 +179,8 @@ emit_run_summary_line() {
 finalize_run_summary() {
     local exit_status="${1:-0}" result="success" stage
     local -a skipped=()
-    [[ "$BASHPID" == "$" ]] || return 0
+    (( BASH_SUBSHELL == 0 )) || return 0
+    [[ -n "${INSTALLER_LOG_FD:-}" ]] || return 0
     [[ "${RUN_SUMMARY_WRITTEN:-false}" == true ]] && return 0
     RUN_SUMMARY_WRITTEN=true
     trap - EXIT
@@ -589,7 +590,6 @@ initialize_run_context() {
     RUN_WARNING_COUNT=0
     RUN_ERROR_COUNT=0
     RUN_SUMMARY_WRITTEN=false
-    trap 'finalize_run_summary "$?"' EXIT
     pointer_status="$(maintain_installer_log_retention "$log_file")" ||
         die "Safe installer log rotation failed; no installation action was started."
     if [[ "$pointer_status" == "preserved" ]]; then
@@ -5008,4 +5008,5 @@ main() {
     esac
 }
 
+trap 'finalize_run_summary "$?"' EXIT
 main "$@"
