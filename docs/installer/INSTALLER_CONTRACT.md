@@ -926,6 +926,14 @@ Each persisted event line has a timestamp, run identifier, and severity
 the per-run operational history in that report; no separate unbounded event
 store is created.
 
+On graceful process exit, the same report receives a structured run summary:
+result, exit code, warning/error counts, and planned, started, completed,
+verified, failed, and skipped stages. A stage already completed on an earlier
+run is listed as verified only after its live state passes verification.
+Read-only commands that do not create a run report do not receive this summary.
+A forced kill or host power loss can prevent the exit summary from being
+written; the absence of its closing marker indicates an abrupt termination.
+
 Persistent reports contain only explicit operational messages (timestamps,
 stage transitions, safe action labels, outcomes, and sanitized failure
 messages). The installer does not tee or otherwise capture arbitrary
