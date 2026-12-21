@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "sana-gps/**"
+      - "deploy/systemd/sana-gps.service"
+      - "scripts/deploy_sana.sh"
       - "sana-backend/fleet/**"
       - "scripts/reset_sana_db.sh"
       - ".github/workflows/sana-gps-tests.yml"
