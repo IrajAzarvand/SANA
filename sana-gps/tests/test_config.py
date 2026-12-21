@@ -98,5 +98,42 @@ class AppConfigTests(unittest.TestCase):
                 AppConfig.from_env()
 
 
+    def test_loads_base64_encoded_production_environment_values(self):
+        import base64
+
+        def encoded(value):
+            return base64.b64encode(value.encode()).decode()
+
+        env = {
+            "SANA_GPS_DB_NAME_B64": encoded("sana_db"),
+            "SANA_GPS_DB_USER_B64": encoded("sana_user"),
+            "SANA_GPS_DB_PASSWORD_B64": encoded("p@ssword with spaces $:;!#"),
+            "SANA_GPS_DB_HOST_B64": encoded("127.0.0.1"),
+            "SANA_GPS_DB_PORT_B64": encoded("55432"),
+            "SANA_GPS_TRACCAR_API_USERNAME_B64": encoded("admin@example.test"),
+            "SANA_GPS_TRACCAR_API_PASSWORD_B64": encoded("traccar-secret"),
+            "NESHAN_MAP_MATCHING_API_KEY_B64": encoded("neshan-secret"),
+        }
+        with patch.dict(os.environ, env, clear=True):
+            config = AppConfig.from_env()
+
+        self.assertEqual(config.database.name, "sana_db")
+        self.assertEqual(config.database.port, 55432)
+        self.assertEqual(config.database.password, "p@ssword with spaces $:;!#")
+        self.assertEqual(config.traccar_api_username, "admin@example.test")
+        self.assertEqual(config.traccar_api_password, "traccar-secret")
+        self.assertEqual(config.neshan_map_matching_api_key, "neshan-secret")
+
+    def test_rejects_invalid_base64_production_secret(self):
+        env = {
+            "SANA_GPS_DB_NAME_B64": "%%%not-base64%%%",
+            "SANA_GPS_DB_USER": "sana_user",
+            "SANA_GPS_DB_PASSWORD": "test-secret",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaisesRegex(ConfigurationError, "valid base64"):
+                AppConfig.from_env()
+
+
 if __name__ == "__main__":
     unittest.main()

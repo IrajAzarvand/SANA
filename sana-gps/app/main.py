@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import asyncio
 import logging
 import signal
@@ -126,7 +127,45 @@ def _remove_signal_handlers(
             pass
 
 
+def check_runtime(config: AppConfig) -> int:
+    """Verify Production GPS configuration, PostgreSQL, and authenticated Traccar API."""
+    if config.database is None:
+        print("Database configuration is missing", file=sys.stderr)
+        return 2
+    if not config.traccar_api_username or not config.traccar_api_password:
+        print("Traccar API credentials are required for Production GPS", file=sys.stderr)
+        return 2
+
+    pool = DatabaseConnectionPool(config.database)
+    try:
+        pool.open()
+        client = TraccarClient(
+            api_url=config.traccar_api_url,
+            username=config.traccar_api_username,
+            password=config.traccar_api_password,
+        )
+        devices = client.list_devices()
+        print("PostgreSQL connection: OK")
+        print(f"Authenticated Traccar API: OK (devices={len(devices)})")
+        print("Production GPS preflight passed")
+        return 0
+    except Exception as exc:
+        logger.exception("Production GPS preflight failed")
+        print(f"Production GPS preflight failed: {exc.__class__.__name__}", file=sys.stderr)
+        return 3
+    finally:
+        pool.close()
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description="SANA GPS worker")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="validate configuration and required PostgreSQL/Traccar connections, then exit",
+    )
+    args = parser.parse_args()
+
     print("SANA GPS starting...")
     try:
         config = AppConfig.from_env()
@@ -135,6 +174,8 @@ def main() -> int:
         return 2
     configure_logging(config.log_level)
     logger.info("Configuration loaded; log level=%s", config.log_level)
+    if args.check:
+        return check_runtime(config)
 
     async def runner() -> int:
         shutdown_event = asyncio.Event()

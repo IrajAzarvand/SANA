@@ -7,6 +7,7 @@ CURRENT_LINK="$APP_ROOT/current"
 BACKEND_ENV="/etc/sana-backend.env"
 DOMAIN="sana.etminan.net"
 SERVICE="sana-backend-production.service"
+GPS_SERVICE="sana-gps.service"
 PRODUCTION_PORT=8001
 DEPLOY_USER="$(id -un)"
 
@@ -14,6 +15,10 @@ SWITCHED=0
 RELEASE_CREATED=0
 RELEASE_DIR=""
 PREVIOUS_TARGET=""
+GPS_DIR=""
+GPS_ENV_BACKUP=""
+GPS_ENV_EXISTED=0
+GPS_ENV_TOUCHED=0
 
 fail() {
     echo
@@ -61,6 +66,16 @@ validate_release_access() {
         fail "Production service user cannot read the Django WSGI entry point."
     sudo -u sana test -x "$BACKEND_DIR/.venv/bin/gunicorn" ||
         fail "Production service user cannot execute Gunicorn."
+    sudo -u sana test -x "$GPS_DIR" ||
+        fail "Production service user cannot traverse the GPS worker directory."
+    sudo -u sana test -r "$GPS_DIR/app/main.py" ||
+        fail "Production service user cannot read the GPS worker entry point."
+    sudo -u sana test -x "$GPS_DIR/.venv/bin/python" ||
+        fail "Production service user cannot execute the GPS runtime."
+    sudo -u sana test -r /etc/sana-gps.env ||
+        fail "Production GPS environment file is not readable by the service user."
+    [[ "$(sudo stat -c '%U:%G:%a' /etc/sana-gps.env)" == "root:sana:640" ]] ||
+        fail "Production GPS environment file must be owned by root:sana with mode 0640."
 
     sudo -u www-data test -x "$RELEASE_DIR/frontend/dist" ||
         fail "Nginx cannot traverse the release frontend directory."
@@ -106,6 +121,35 @@ validate_systemd_release_start() {
     echo "Prepared release passed the production systemd/Gunicorn preflight."
 }
 
+validate_systemd_gps_start() {
+    echo "Running the prepared GPS worker through its production systemd sandbox..."
+
+    sudo systemd-run \
+        --quiet --wait --pipe --collect \
+        --uid=sana \
+        --gid=sana \
+        --working-directory="$GPS_DIR" \
+        --property="EnvironmentFile=/etc/sana-gps.env" \
+        --property=UMask=0027 \
+        --property=NoNewPrivileges=true \
+        --property=PrivateTmp=true \
+        --property=PrivateDevices=true \
+        --property=ProtectSystem=strict \
+        --property=ProtectHome=true \
+        --property=ProtectKernelTunables=true \
+        --property=ProtectKernelModules=true \
+        --property=ProtectControlGroups=true \
+        --property=LockPersonality=true \
+        --property=RestrictSUIDSGID=true \
+        --property="RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6" \
+        --property=SystemCallArchitectures=native \
+        --property=Environment=PYTHONDONTWRITEBYTECODE=1 \
+        "$GPS_DIR/.venv/bin/python" -m app.main --check ||
+        fail "Prepared GPS worker failed its PostgreSQL/Traccar systemd preflight; current production release was not changed."
+
+    echo "Prepared GPS worker passed the production systemd preflight."
+}
+
 ensure_production_security_env() {
     echo "Validating required production secrets..."
 
@@ -138,6 +182,20 @@ ensure_production_security_env() {
 rollback() {
     local rc=$?
     if [[ "$rc" -ne 0 ]]; then
+        if [[ "$GPS_ENV_TOUCHED" -eq 1 ]]; then
+            if [[ "$GPS_ENV_EXISTED" -eq 1 && -n "$GPS_ENV_BACKUP" && -f "$GPS_ENV_BACKUP" ]]; then
+                sudo mv -f "$GPS_ENV_BACKUP" /etc/sana-gps.env
+                GPS_ENV_BACKUP=""
+                echo "Previous Production GPS environment restored."
+            else
+                sudo rm -f /etc/sana-gps.env
+                echo "New Production GPS environment removed."
+            fi
+        elif [[ -n "$GPS_ENV_BACKUP" ]]; then
+            sudo rm -f "$GPS_ENV_BACKUP"
+            GPS_ENV_BACKUP=""
+        fi
+
         if [[ "$SWITCHED" -eq 1 ]]; then
             echo
             echo "Deployment failed. Restoring previous release..."
@@ -147,6 +205,11 @@ rollback() {
                 sudo ln -s "$PREVIOUS_TARGET" "$APP_ROOT/current.rollback"
                 sudo mv -Tf "$APP_ROOT/current.rollback" "$CURRENT_LINK"
                 sudo systemctl restart "$SERVICE" || true
+                if [[ -x "$PREVIOUS_TARGET/sana-gps/.venv/bin/python" ]]; then
+                    sudo systemctl restart "$GPS_SERVICE" || true
+                else
+                    sudo systemctl disable --now "$GPS_SERVICE" || true
+                fi
                 echo "Previous release restored: $PREVIOUS_TARGET"
 
                 if [[ -n "$RELEASE_DIR" && -d "$RELEASE_DIR" ]]; then
@@ -215,8 +278,10 @@ git archive "$COMMIT" | tar -x -C "$RELEASE_DIR"
 
 BACKEND_DIR="$RELEASE_DIR/sana-backend"
 FRONTEND_DIR="$RELEASE_DIR/sana-panel"
+GPS_DIR="$RELEASE_DIR/sana-gps"
 
-[[ -d "$BACKEND_DIR" && -d "$FRONTEND_DIR" ]] || fail "Expected backend or frontend source directory is missing."
+[[ -d "$BACKEND_DIR" && -d "$FRONTEND_DIR" && -d "$GPS_DIR" ]] ||
+    fail "Expected backend, GPS worker, or frontend source directory is missing."
 
 echo "Preparing frontend environment..."
 cp "$REPO_ROOT/sana-panel/.env" "$FRONTEND_DIR/.env"
@@ -241,6 +306,30 @@ BACKEND_DIR="$RELEASE_DIR/backend"
 
 python3.12 -m venv "$BACKEND_DIR/.venv"
 "$BACKEND_DIR/.venv/bin/pip" install --index-url https://package-mirror.liara.ir/repository/pypi/simple/ --no-cache-dir -r "$BACKEND_DIR/requirements-production.lock"
+
+echo "Preparing GPS worker runtime..."
+[[ -f "$GPS_DIR/requirements-runtime.lock" ]] ||
+    fail "GPS runtime dependency lock is missing."
+python3.12 -m venv "$GPS_DIR/.venv"
+"$GPS_DIR/.venv/bin/pip" install --require-hashes --index-url https://package-mirror.liara.ir/repository/pypi/simple/ --no-cache-dir -r "$GPS_DIR/requirements-runtime.lock"
+
+echo "Provisioning restricted Production GPS credentials..."
+if sudo test -f /etc/sana-gps.env; then
+    GPS_ENV_BACKUP="$(sudo mktemp /etc/sana-gps.env.backup.XXXXXX)"
+    if ! sudo cp -p /etc/sana-gps.env "$GPS_ENV_BACKUP"; then
+        sudo rm -f "$GPS_ENV_BACKUP"
+        GPS_ENV_BACKUP=""
+        fail "Could not back up the existing Production GPS environment."
+    fi
+    GPS_ENV_EXISTED=1
+fi
+GPS_ENV_TOUCHED=1
+sudo systemd-run \
+    --quiet --wait --pipe --collect \
+    --working-directory="$GPS_DIR" \
+    --property="EnvironmentFile=$BACKEND_ENV" \
+    --property=Environment=PYTHONDONTWRITEBYTECODE=1 \
+    "$GPS_DIR/.venv/bin/python" -m app.configure_env --output /etc/sana-gps.env
 
 [[ -d "$APP_ROOT/shared/media" ]] || fail "Shared media directory is missing."
 ln -s "$APP_ROOT/shared/media" "$BACKEND_DIR/media"
@@ -274,6 +363,13 @@ sudo chmod 2750 "$RELEASE_DIR"
 
 validate_release_access
 validate_systemd_release_start
+validate_systemd_gps_start
+
+echo "Installing the Production GPS systemd unit..."
+sudo install -o root -g root -m 0644 \
+    "$RELEASE_DIR/deploy/systemd/sana-gps.service" \
+    "/etc/systemd/system/$GPS_SERVICE"
+sudo systemctl daemon-reload
 
 echo "Activating release..."
 sudo rm -f "$APP_ROOT/current.next"
@@ -284,6 +380,12 @@ SWITCHED=1
 echo "Restarting production backend..."
 sudo systemctl restart "$SERVICE"
 sudo systemctl is-active --quiet "$SERVICE" || fail "Production backend service is not active."
+
+echo "Restarting Production GPS worker..."
+sudo systemctl restart "$GPS_SERVICE"
+sudo systemctl is-active --quiet "$GPS_SERVICE" ||
+    fail "Production GPS worker service is not active."
+sudo systemctl enable "$GPS_SERVICE" >/dev/null
 
 echo "Waiting for backend on port $PRODUCTION_PORT..."
 
@@ -307,13 +409,26 @@ done
 [[ "$BACKEND_READY" -eq 1 ]] ||
     fail "Backend did not become ready within 30 seconds."
 
+if grep -q '^NESHAN_MAP_MATCHING_API_KEY_B64=' /etc/sana-gps.env; then
+    echo "Neshan map matching credentials are configured."
+else
+    echo "Neshan map matching is disabled until its optional API key is configured."
+fi
+
 echo "Checking frontend through local HTTPS..."
 curl --insecure --fail --silent --show-error --max-time 15 \
     --resolve "$DOMAIN:443:127.0.0.1" \
     "https://$DOMAIN/" \
     -o /dev/null || fail "Frontend health check failed."
 
+if [[ -n "$GPS_ENV_BACKUP" ]]; then
+    sudo rm -f "$GPS_ENV_BACKUP"
+    GPS_ENV_BACKUP=""
+fi
+GPS_ENV_TOUCHED=0
+GPS_ENV_EXISTED=0
 SWITCHED=0
+RELEASE_CREATED=0
 
 echo "Deployment successful."
 

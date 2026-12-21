@@ -1,0 +1,34 @@
+[Unit]
+Description=SANA GPS Worker (Traccar integration and on-demand map matching)
+Wants=network-online.target postgresql.service traccar.service
+After=network-online.target postgresql.service traccar.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=sana
+Group=sana
+WorkingDirectory=/opt/sana/current/sana-gps
+EnvironmentFile=/etc/sana-gps.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/sana/current/sana-gps/.venv/bin/python -m app.main
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
