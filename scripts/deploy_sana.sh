@@ -296,7 +296,9 @@ python3.12 -m venv "$GPS_DIR/.venv"
 echo "Provisioning restricted Production GPS credentials..."
 sudo systemd-run \
     --quiet --wait --pipe --collect \
+    --working-directory="$GPS_DIR" \
     --property="EnvironmentFile=$BACKEND_ENV" \
+    --property=Environment=PYTHONDONTWRITEBYTECODE=1 \
     "$GPS_DIR/.venv/bin/python" -m app.configure_env --output /etc/sana-gps.env
 
 [[ -d "$APP_ROOT/shared/media" ]] || fail "Shared media directory is missing."
