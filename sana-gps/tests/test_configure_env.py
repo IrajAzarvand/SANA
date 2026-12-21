@@ -1,0 +1,86 @@
+import base64
+
+import pytest
+
+from app.configure_env import build_environment, encode_environment
+
+
+def _source():
+    return {
+        "DB_NAME": "sana_db",
+        "DB_USER": "sana_user",
+        "DB_PASSWORD": "db secret with spaces ' \\"",
+        "DB_HOST": "127.0.0.1",
+        "DB_PORT": "5432",
+        "TRACCAR_API_URL": "http://127.0.0.1:8082/api",
+        "TRACCAR_API_USERNAME": "admin@example.test",
+        "TRACCAR_API_PASSWORD": "Traccar secret with spaces ' \\"",
+    }
+
+
+def _decode(content):
+    result = {}
+    for line in content.splitlines():
+        key, value = line.split("=", 1)
+        result[key] = base64.b64decode(value, validate=True).decode("utf-8")
+    return result
+
+
+def test_build_environment_exports_only_gps_runtime_values():
+    values = build_environment(_source())
+
+    assert set(values) == {
+        "SANA_GPS_DB_NAME",
+        "SANA_GPS_DB_USER",
+        "SANA_GPS_DB_PASSWORD",
+        "SANA_GPS_DB_HOST",
+        "SANA_GPS_DB_PORT",
+        "SANA_GPS_TRACCAR_API_USERNAME",
+        "SANA_GPS_TRACCAR_API_PASSWORD",
+        "SANA_GPS_TRACCAR_API_URL",
+    }
+    assert values["SANA_GPS_DB_PASSWORD"] == "db secret with spaces ' \\""
+    assert values["SANA_GPS_TRACCAR_API_PASSWORD"] == "Traccar secret with spaces ' \\""
+
+
+def test_encoded_environment_is_safe_for_systemd_and_round_trips_values():
+    values = build_environment(_source())
+    encoded = _decode(encode_environment(values))
+
+    assert encoded == values
+    assert "SECRET_KEY" not in encoded
+    assert "TRACCAR_API_PASSWORD" not in encoded
+
+
+def test_preserves_existing_optional_neshan_key_when_refreshing_credentials():
+    key = base64.b64encode(b"existing-neshan-key").decode()
+    values = build_environment(
+        _source(),
+        existing_content=f"NESHAN_MAP_MATCHING_API_KEY_B64={key}\\n",
+    )
+
+    assert values["NESHAN_MAP_MATCHING_API_KEY"] == "existing-neshan-key"
+
+
+def test_rejects_non_loopback_traccar_endpoint():
+    source = _source()
+    source["TRACCAR_API_URL"] = "http://192.0.2.10:8082/api"
+
+    with pytest.raises(ValueError, match="local HTTP endpoint"):
+        build_environment(source)
+
+
+def test_rejects_missing_traccar_credentials():
+    source = _source()
+    source["TRACCAR_API_PASSWORD"] = ""
+
+    with pytest.raises(ValueError, match="Missing required Production values"):
+        build_environment(source)
+
+
+def test_rejects_database_user_other_than_application_role():
+    source = _source()
+    source["DB_USER"] = "postgres"
+
+    with pytest.raises(ValueError, match="must be sana_user"):
+        build_environment(source)
