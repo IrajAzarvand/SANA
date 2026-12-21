@@ -759,8 +759,11 @@ stop without changing either object; this initial-install command never adopts,
 alters, resets, or drops pre-existing database resources.
 
 The explicit `--prepare-database-provision` command repeats that preflight,
-then asks for the PostgreSQL password twice with terminal echo disabled. An
-empty or mismatched password aborts before any PostgreSQL object is created.
+then asks for the PostgreSQL password twice with terminal echo disabled.
+An empty password, a mismatch, or a password exceeding 1024 characters causes
+the installer to clear the entered values and prompt again; it does not abort
+the stage for a correctable input error. No PostgreSQL object is created until
+a valid matching password has been supplied.
 The password is never placed in process arguments or environment variables.
 It is staged only in a root-owned 0700 workspace under `/run`, encrypted into
 `/etc/sana/secrets.env.cred`, and then used from a separate 0600 SQL file in
@@ -866,13 +869,19 @@ storage path, schema, and raw GPS data. Stage 6 does not create a Traccar
 database or database role, migrate data, or change device protocol ports.
 
 After the API is ready, the administrator enters a Traccar email and password
-twice-hidden. Traccar 6.16 exposes `newServer` in `GET /api/server`. If it is
+twice-hidden. Invalid email syntax, an empty/overlong/unsupported password,
+or a password mismatch causes an immediate re-prompt rather than aborting
+Stage 6. Traccar 6.16 exposes `newServer` in `GET /api/server`. If it is
 true, the installer registers the first user with `POST /api/users` using
 `name=email`, `email`, and `password`; Traccar's own `UserResource` assigns
-administrator privileges to the first user automatically. If `newServer` is
+administrator privileges to the first user automatically. If the registration
+endpoint rejects the submitted user data with HTTP 400, 409, or 422, the
+installer asks for corrected credentials and retries. If `newServer` is
 false, the installer does not attempt public registration: it verifies the
-supplied existing account instead and fails without creating or changing any
-user if authentication fails.
+supplied existing account instead and re-prompts after an authentication
+rejection. Network failures, unhealthy API responses, malformed server data,
+and other operational errors remain real Stage 6 failures and trigger the
+normal fail-closed recovery path; they are not mislabeled as credential typos.
 
 The credentials are stored only in the encrypted installer secrets file under
 both the backend keys `TRACCAR_API_USERNAME` / `TRACCAR_API_PASSWORD` and the
