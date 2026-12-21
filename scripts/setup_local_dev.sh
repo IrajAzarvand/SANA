@@ -225,7 +225,7 @@ update_env(gps, {
     "SANA_GPS_TRACCAR_API_USERNAME": "",
     "SANA_GPS_TRACCAR_API_PASSWORD": "",
 })
-update_env(panel, {"VITE_API_URL": "http://127.0.0.1:8000/api"})
+update_env(panel, {"VITE_API_URL": "/api"})
 print("Local env files updated; production secrets and Traccar credentials were not reused.")
 PY
 
