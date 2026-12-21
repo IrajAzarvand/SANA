@@ -20,7 +20,6 @@ class AppConfigTests(unittest.TestCase):
         with patch.dict(os.environ, env, clear=True):
             config = AppConfig.from_env()
         self.assertEqual(config.database.name, "sana_db")
-        self.assertEqual(config.database.port, 55432)
         self.assertEqual(config.database.user, "sana_user")
         self.assertEqual(config.traccar_api_url, "http://127.0.0.1:8082/api")
         self.assertEqual(config.traccar_api_username, "api-user")
@@ -119,6 +118,7 @@ class AppConfigTests(unittest.TestCase):
             config = AppConfig.from_env()
 
         self.assertEqual(config.database.name, "sana_db")
+        self.assertEqual(config.database.port, 55432)
         self.assertEqual(config.database.password, "p@ssword with spaces $:;!#")
         self.assertEqual(config.traccar_api_username, "admin@example.test")
         self.assertEqual(config.traccar_api_password, "traccar-secret")
