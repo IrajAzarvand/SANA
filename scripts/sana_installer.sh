@@ -420,9 +420,9 @@ reports.sort(key=lambda item: (item[0], item[1]), reverse=True)
 ordered_reports = [item[2] for item in reports]
 if active not in ordered_reports:
     raise RuntimeError("current report was not found in the managed report set")
+if active not in ordered_reports[:retention]:
+    raise RuntimeError("current report would fall outside the retention set; refusing partial cleanup")
 for obsolete in ordered_reports[retention:]:
-    if obsolete == active:
-        raise RuntimeError("retention order would remove the active report")
     obsolete.unlink()
 print(pointer_status)
 PY
