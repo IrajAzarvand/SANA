@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import math
 import os
 from dataclasses import dataclass
@@ -15,6 +17,19 @@ _DEFAULT_DB_POOL_MAX = 10
 
 class ConfigurationError(ValueError):
     """Raised when SANA GPS runtime configuration is invalid."""
+
+
+def _env_value(name: str, default: str = "") -> str:
+    direct = os.getenv(name)
+    if direct is not None:
+        return direct
+    encoded = os.getenv(f"{name}_B64")
+    if encoded is None:
+        return default
+    try:
+        return base64.b64decode(encoded, validate=True).decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError) as exc:
+        raise ConfigurationError(f"{name}_B64 must contain valid base64-encoded UTF-8") from exc
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,15 +49,15 @@ class DatabaseConfig:
 
     @classmethod
     def from_env(cls) -> "DatabaseConfig":
-        host = os.getenv("SANA_GPS_DB_HOST", _DEFAULT_DB_HOST).strip()
+        host = _env_value("SANA_GPS_DB_HOST", _DEFAULT_DB_HOST).strip()
         if not host:
             raise ConfigurationError("SANA_GPS_DB_HOST must not be empty")
         port = _parse_int_env("SANA_GPS_DB_PORT", _DEFAULT_DB_PORT, minimum=1, maximum=65535)
-        name = os.getenv("SANA_GPS_DB_NAME", "").strip()
-        user = os.getenv("SANA_GPS_DB_USER", "sana_user").strip()
+        name = _env_value("SANA_GPS_DB_NAME").strip()
+        user = _env_value("SANA_GPS_DB_USER", "sana_user").strip()
         # The GPS service may use its dedicated variable or inherit the shared
         # DB_PASSWORD from its protected EnvironmentFile. Never use a code default.
-        password = os.getenv("SANA_GPS_DB_PASSWORD", os.getenv("DB_PASSWORD", ""))
+        password = _env_value("SANA_GPS_DB_PASSWORD", _env_value("DB_PASSWORD"))
         if not name:
             raise ConfigurationError("SANA_GPS_DB_NAME must not be empty")
         if not user:
@@ -71,14 +86,14 @@ class AppConfig:
 
     @classmethod
     def from_env(cls) -> "AppConfig":
-        neshan_key = os.getenv("NESHAN_MAP_MATCHING_API_KEY", "").strip() or None
-        traccar_api_url = os.getenv("SANA_GPS_TRACCAR_API_URL", "http://127.0.0.1:8082/api").strip().rstrip("/")
-        traccar_username = os.getenv("SANA_GPS_TRACCAR_API_USERNAME", "").strip()
-        traccar_password = os.getenv("SANA_GPS_TRACCAR_API_PASSWORD", "")
+        neshan_key = _env_value("NESHAN_MAP_MATCHING_API_KEY").strip() or None
+        traccar_api_url = _env_value("SANA_GPS_TRACCAR_API_URL", "http://127.0.0.1:8082/api").strip().rstrip("/")
+        traccar_username = _env_value("SANA_GPS_TRACCAR_API_USERNAME").strip()
+        traccar_password = _env_value("SANA_GPS_TRACCAR_API_PASSWORD")
         if bool(traccar_username) != bool(traccar_password):
             raise ConfigurationError("SANA_GPS_TRACCAR_API_USERNAME and SANA_GPS_TRACCAR_API_PASSWORD must be set together")
         sync_interval = _parse_float_env("SANA_GPS_TRACCAR_SYNC_INTERVAL", 60.0, minimum=5.0)
-        log_level = os.getenv("SANA_GPS_LOG_LEVEL", _DEFAULT_LOG_LEVEL).strip().upper()
+        log_level = _env_value("SANA_GPS_LOG_LEVEL", _DEFAULT_LOG_LEVEL).strip().upper()
         if log_level not in _ALLOWED_LOG_LEVELS:
             allowed = ", ".join(sorted(_ALLOWED_LOG_LEVELS))
             raise ConfigurationError(f"SANA_GPS_LOG_LEVEL must be one of: {allowed}")
@@ -89,7 +104,7 @@ class AppConfig:
 
 
 def _parse_float_env(name: str, default: float, *, minimum: float | None = None) -> float:
-    raw_value = os.getenv(name, str(default)).strip()
+    raw_value = _env_value(name, str(default)).strip()
     try:
         value = float(raw_value)
     except ValueError as exc:
