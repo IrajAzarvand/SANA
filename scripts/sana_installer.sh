@@ -2190,7 +2190,7 @@ run_system_update_plan() {
 
     local simulation_output
     if ! simulation_output="$(apt-get -s upgrade 2>&1)"; then
-        die "APT upgrade simulation failed. No changes were made. Details: $simulation_output"
+        die "APT upgrade simulation failed. No changes were made; raw simulation output was not retained."
     fi
 
     printf 'Operation          apt-get upgrade (simulation only)\n'
@@ -4804,7 +4804,7 @@ main() {
             ;;
         *)
             usage >&2
-            die "Unknown option: $1"
+            die "Unknown installer option; the supplied argument was not recorded."
             ;;
     esac
 }
