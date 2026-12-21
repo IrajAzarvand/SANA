@@ -273,6 +273,7 @@ sudo chmod -R g+rX "$RELEASE_DIR"
 sudo chmod 2750 "$RELEASE_DIR"
 
 validate_release_access
+validate_systemd_release_start
 
 echo "Activating release..."
 sudo rm -f "$APP_ROOT/current.next"
