@@ -9,12 +9,12 @@ def _source():
     return {
         "DB_NAME": "sana_db",
         "DB_USER": "sana_user",
-        "DB_PASSWORD": "db secret with spaces ' \\"",
+        "DB_PASSWORD": "db secret with spaces $:;!#",
         "DB_HOST": "127.0.0.1",
         "DB_PORT": "5432",
         "TRACCAR_API_URL": "http://127.0.0.1:8082/api",
         "TRACCAR_API_USERNAME": "admin@example.test",
-        "TRACCAR_API_PASSWORD": "Traccar secret with spaces ' \\"",
+        "TRACCAR_API_PASSWORD": "Traccar secret with spaces $:;!#",
     }
 
 
@@ -39,8 +39,8 @@ def test_build_environment_exports_only_gps_runtime_values():
         "SANA_GPS_TRACCAR_API_PASSWORD",
         "SANA_GPS_TRACCAR_API_URL",
     }
-    assert values["SANA_GPS_DB_PASSWORD"] == "db secret with spaces ' \\""
-    assert values["SANA_GPS_TRACCAR_API_PASSWORD"] == "Traccar secret with spaces ' \\""
+    assert values["SANA_GPS_DB_PASSWORD"] == "db secret with spaces $:;!#"
+    assert values["SANA_GPS_TRACCAR_API_PASSWORD"] == "Traccar secret with spaces $:;!#"
 
 
 def test_encoded_environment_is_safe_for_systemd_and_round_trips_values():
@@ -56,7 +56,7 @@ def test_preserves_existing_optional_neshan_key_when_refreshing_credentials():
     key = base64.b64encode(b"existing-neshan-key").decode()
     values = build_environment(
         _source(),
-        existing_content=f"NESHAN_MAP_MATCHING_API_KEY_B64={key}\\n",
+        existing_content=f"NESHAN_MAP_MATCHING_API_KEY_B64={key}\n",
     )
 
     assert values["NESHAN_MAP_MATCHING_API_KEY"] == "existing-neshan-key"
