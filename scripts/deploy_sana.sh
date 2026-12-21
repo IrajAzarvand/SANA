@@ -77,6 +77,35 @@ validate_release_access() {
     echo "Release permissions are valid for both sana and www-data."
 }
 
+validate_systemd_release_start() {
+    echo "Running the prepared release through the production systemd sandbox..."
+
+    sudo systemd-run \
+        --quiet --wait --pipe --collect \
+        --uid=sana \
+        --gid=sana \
+        --working-directory="$BACKEND_DIR" \
+        --property="EnvironmentFile=$BACKEND_ENV" \
+        --property=UMask=0027 \
+        --property=NoNewPrivileges=true \
+        --property=PrivateTmp=true \
+        --property=PrivateDevices=true \
+        --property=ProtectSystem=strict \
+        --property=ProtectHome=true \
+        --property=ReadWritePaths="$APP_ROOT/shared/media" \
+        --property="RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6" \
+        "$BACKEND_DIR/.venv/bin/gunicorn" \
+        --check-config \
+        --bind 127.0.0.1:$PRODUCTION_PORT \
+        --workers 2 \
+        --timeout 60 \
+        --no-control-socket \
+        sana_core.wsgi:application ||
+        fail "Prepared release failed the production systemd/Gunicorn preflight; current production release was not changed."
+
+    echo "Prepared release passed the production systemd/Gunicorn preflight."
+}
+
 ensure_production_security_env() {
     echo "Validating required production secrets..."
 
