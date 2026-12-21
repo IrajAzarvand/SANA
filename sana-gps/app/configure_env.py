@@ -44,10 +44,14 @@ def build_environment(
     existing_content: str | None = None,
 ) -> dict[str, str]:
     """Map only the backend credentials needed by GPS into a dedicated env file."""
-    values = {
-        target: source.get(source_name, "").strip()
-        for target, source_name in _REQUIRED_SOURCE.items()
+    values = {}
+    secret_targets = {
+        "SANA_GPS_DB_PASSWORD",
+        "SANA_GPS_TRACCAR_API_PASSWORD",
     }
+    for target, source_name in _REQUIRED_SOURCE.items():
+        raw_value = source.get(source_name, "")
+        values[target] = raw_value if target in secret_targets else raw_value.strip()
     for key, default in _DEFAULTS.items():
         values[key] = source.get(
             "TRACCAR_API_URL" if key == "SANA_GPS_TRACCAR_API_URL" else
@@ -64,7 +68,7 @@ def build_environment(
             "SANA_GPS_TRACCAR_API_USERNAME",
             "SANA_GPS_TRACCAR_API_PASSWORD",
         )
-        if not values[key]
+        if not values[key].strip()
     ]
     if missing:
         raise ValueError("Missing required Production values: " + ", ".join(missing))
