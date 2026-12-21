@@ -1222,9 +1222,19 @@ def restore_metadata_snapshot():
         except (Exception, SystemExit):
             continue
         # Validate the complete three-file snapshot before replacing any live file.
+        restore_write_count = 0
         for path, content in zip(FILES, snapshot_contents):
             atomic_write(path, content)
-        print("Recovered installer metadata from a validated protected backup snapshot.")
+            restore_write_count += 1
+            if (
+                os.environ.get("GITHUB_ACTIONS") == "true"
+                and os.environ.get("SANA_INSTALLER_CI_TEST_INTERRUPT_METADATA_RESTORE_AFTER") == str(restore_write_count)
+            ):
+                os.kill(os.getpid(), 9)
+        validate_backup_snapshot(FILES)
+        if any(path.read_bytes() != content for path, content in zip(FILES, snapshot_contents)):
+            raise RuntimeError("restored metadata does not match the selected validated snapshot")
+        print("Recovered and revalidated installer metadata from a protected backup snapshot.")
         print("Configuration values and secret values were not displayed.")
         return True
     fail("metadata is missing or corrupt and no complete, valid protected backup snapshot is available; no files were recreated")
@@ -1309,6 +1319,31 @@ def current_metadata_needs_recovery(present):
     except Exception:
         return True
     return False
+
+def cleanup_metadata_atomic_temps():
+    removed = False
+    changed_directories = set()
+    for path in FILES:
+        for candidate in path.parent.glob("." + path.name + ".tmp.*"):
+            info = candidate.lstat()
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_uid != 0
+                or info.st_nlink != 1
+                or stat.S_IMODE(info.st_mode) != 0o600
+            ):
+                fail("stale metadata write temporary file has unsafe ownership, type, links, or permissions; refusing cleanup")
+            candidate.unlink()
+            changed_directories.add(path.parent)
+            removed = True
+    for directory in changed_directories:
+        directory_fd = os.open(directory, os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    if removed:
+        print("Removed stale interrupted metadata write temporary files.")
 
 def main():
     if action not in {"initialize", "reconcile", "status", "load", "stage-start", "stage-complete", "stage-fail", "store-db-password", "get-db-provisioning-token", "store-traccar-credentials", "get-traccar-credentials"}:
@@ -1680,6 +1715,7 @@ def main():
         print("Existing metadata validated; no migration was needed.")
     if action == "reconcile":
         ensure_current_metadata_snapshot()
+        cleanup_metadata_atomic_temps()
     print("Configuration values and secret values were not displayed.")
 
 try:
