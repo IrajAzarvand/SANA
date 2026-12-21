@@ -225,6 +225,7 @@ log() {
 }
 
 warn() {
+    RUN_WARNING_COUNT=$((RUN_WARNING_COUNT + 1))
     local line
     line="$(date -u '+%Y-%m-%dT%H:%M:%SZ') [${INSTALLER_RUN_ID:-unassigned}] WARNING: $*"
     printf '%s\n' "$line" >&2
@@ -234,6 +235,7 @@ warn() {
 }
 
 die() {
+    RUN_ERROR_COUNT=$((RUN_ERROR_COUNT + 1))
     rollback_traccar_installation || true
     if [[ "$TRACCAR_API_BIND_CHANGE_PENDING" == true ]]; then
         systemctl stop traccar.service >/dev/null 2>&1 || true
@@ -258,6 +260,7 @@ die() {
 }
 
 handle_unexpected_error() {
+    RUN_ERROR_COUNT=$((RUN_ERROR_COUNT + 1))
     rollback_traccar_installation || true
     if [[ "$TRACCAR_API_BIND_CHANGE_PENDING" == true ]]; then
         systemctl stop traccar.service >/dev/null 2>&1 || true
@@ -445,6 +448,7 @@ cleanup_interrupted_workspace() {
 }
 
 handle_interruption() {
+    RUN_ERROR_COUNT=$((RUN_ERROR_COUNT + 1))
     local signal_name="$1" exit_status="$2" failed_stage="$JOURNAL_STAGE"
     trap - INT TERM
     terminate_tracked_child
@@ -573,6 +577,16 @@ initialize_run_context() {
     umask "$previous_umask"
     chmod 0600 "$log_file"
     exec {INSTALLER_LOG_FD}>>"$log_file"
+    RUN_PLANNED_STAGES=()
+    RUN_STAGES_STARTED=()
+    RUN_STAGES_COMPLETED=()
+    RUN_STAGES_VERIFIED=()
+    RUN_STAGES_FAILED=()
+    RUN_STAGES_SKIPPED=()
+    RUN_WARNING_COUNT=0
+    RUN_ERROR_COUNT=0
+    RUN_SUMMARY_WRITTEN=false
+    trap 'finalize_run_summary "$?"' EXIT
     pointer_status="$(maintain_installer_log_retention "$log_file")" ||
         die "Safe installer log rotation failed; no installation action was started."
     if [[ "$pointer_status" == "preserved" ]]; then
