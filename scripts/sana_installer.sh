@@ -1724,6 +1724,7 @@ begin_stage() {
             return 1
         fi
     elif has_installer_metadata; then
+        append_run_stage failed "$stage"
         die "Installer metadata is incomplete; refusing to run an unjournaled installation stage."
     else
         warn "No accepted installer metadata exists; this explicitly invoked bootstrap stage will run without persistent stage journaling."
@@ -1771,8 +1772,10 @@ database_provisioning_state_matches() {
 }
 
 verify_database_provisioning_state() {
-    database_provisioning_state_matches ||
+    database_provisioning_state_matches || {
+        append_run_stage failed "database-provision"
         die "Database provisioning was previously journaled as complete, but the SANA role/database no longer match the accepted configuration. Automatic provisioning is blocked; inspect the database before continuing."
+    }
 }
 
 initialize_installation_metadata() {
