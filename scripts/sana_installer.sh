@@ -179,6 +179,7 @@ emit_run_summary_line() {
 finalize_run_summary() {
     local exit_status="${1:-0}" result="success" stage
     local -a skipped=()
+    [[ "$BASHPID" == "$" ]] || return 0
     [[ "${RUN_SUMMARY_WRITTEN:-false}" == true ]] && return 0
     RUN_SUMMARY_WRITTEN=true
     trap - EXIT
