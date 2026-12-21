@@ -287,6 +287,7 @@ jobs:
           record_stage_failure() { :; }
           terminate_tracked_child() { :; }
           __FUNCTIONS__
+          trap 'finalize_run_summary "$?"' EXIT
           initialize_run_context
           active_report="$(readlink -f "$LOG_ROOT/latest.log")"
           [[ -f "$active_report" && ! -L "$active_report" ]]
@@ -353,9 +354,6 @@ jobs:
           RUN_WARNING_COUNT=2
           RUN_ERROR_COUNT=1
           printf 'SUMMARY_REPORT=%s\n' "$active_report"
-          printf 'DEBUG_PID=%s:%s SUMMARY_WRITTEN=%s FD=%s\n' "$BASHPID" "$$" "$RUN_SUMMARY_WRITTEN" "$INSTALLER_LOG_FD"
-          trap -p EXIT
-          trap 'printf "EXIT_HOOK\\n"; finalize_run_summary "$?"' EXIT
           exit 23
           """
           harness = harness.replace("__FUNCTIONS__", functions)
