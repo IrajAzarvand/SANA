@@ -1889,6 +1889,10 @@ jobs:
           if not match:
               raise SystemExit("Could not extract the Traccar API registration helper.")
           helper = match.group(1)
+          if 'if status in (400,409,422):' not in helper or 'raise SystemExit(21)' not in helper:
+              raise SystemExit("Rejected first-user registration input must trigger a credential retry.")
+          if "verify_status == 20 || verify_status == 21" not in function:
+              raise SystemExit("Authentication and registration-input rejection must both trigger credential retry.")
 
           class Server(ThreadingHTTPServer):
               daemon_threads = True
