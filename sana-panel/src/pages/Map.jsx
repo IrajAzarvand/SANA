@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CarFront, MapPin, RefreshCw, Search, X,
+  CarFront, ChevronDown, MapPin, RefreshCw, Search, X,
 } from 'lucide-react';
 import apiClient from '../api/client';
 import { formatJalaliDateTime } from '../utils/dateUtils';
@@ -343,7 +343,16 @@ function groupDevicesByBranch(devices) {
 }
 
 function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setStatusFilter, onSelect, total, loading, error, counts }) {
+  const [collapsedBranches, setCollapsedBranches] = useState(() => new Set());
   const branchGroups = groupDevicesByBranch(devices);
+  const toggleBranch = (branchKey) => {
+    setCollapsedBranches((current) => {
+      const next = new Set(current);
+      if (next.has(branchKey)) next.delete(branchKey);
+      else next.add(branchKey);
+      return next;
+    });
+  };
   return (
     <>
       <div className="shrink-0 border-b border-border-base p-3">
@@ -409,12 +418,33 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
             data-branch-id={group.branchId ?? 'unassigned'}
             className="mb-2 last:mb-0"
           >
-            {group.branchName && (
-              <div className="sticky top-0 z-[1] mb-1 flex items-center justify-between rounded-md border border-border-base/70 bg-bg-elevated/95 px-2.5 py-2 backdrop-blur">
-                <span className="truncate text-[11px] font-bold text-text-primary">{group.branchName}</span>
-                <span className="shrink-0 rounded-md bg-bg-base px-1.5 py-0.5 text-[10px] tabular-nums text-text-muted">{group.devices.length.toLocaleString('fa-IR')}</span>
-              </div>
-            )}
+            {group.branchName && (() => {
+              const branchKey = group.branchId == null ? 'unassigned' : String(group.branchId);
+              const collapsed = collapsedBranches.has(branchKey);
+              const deviceListId = `live-map-branch-devices-${branchKey}`;
+              return (
+                <button
+                  type="button"
+                  data-testid="live-map-branch-toggle"
+                  data-branch-id={branchKey}
+                  aria-expanded={!collapsed}
+                  aria-controls={deviceListId}
+                  onClick={() => toggleBranch(branchKey)}
+                  className="sticky top-0 z-[1] mb-1 flex w-full items-center justify-between gap-2 rounded-md border border-border-base/70 bg-bg-elevated/95 px-2.5 py-2 text-right backdrop-blur transition hover:border-brand-400/40 hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <ChevronDown size={14} className={`shrink-0 text-text-muted transition-transform duration-200 ${collapsed ? '-rotate-90' : ''}`} />
+                    <span className="truncate text-[11px] font-bold text-text-primary">{group.branchName}</span>
+                  </span>
+                  <span className="shrink-0 rounded-md bg-bg-base px-1.5 py-0.5 text-[10px] tabular-nums text-text-muted">{group.devices.length.toLocaleString('fa-IR')}</span>
+                </button>
+              );
+            })()}
+            <div
+              id={group.branchName ? `live-map-branch-devices-${group.branchId == null ? 'unassigned' : String(group.branchId)}` : undefined}
+              data-testid="live-map-branch-device-list"
+              hidden={group.branchName ? collapsedBranches.has(group.branchId == null ? 'unassigned' : String(group.branchId)) : false}
+            >
             {group.devices.map((device) => {
               const meta = STATUS_META[device.status] || STATUS_META.unknown;
               const active = String(selectedId) === String(device.device_id);
@@ -436,6 +466,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                 </button>
               );
             })}
+            </div>
           </section>
         ))}
       </div>

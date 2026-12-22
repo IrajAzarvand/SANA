@@ -225,6 +225,38 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             scroll_region.get_by_test_id("live-map-branch-group").count(), 3,
             f"{viewport_name}: all non-empty company branches must be grouped.",
         )
+        first_branch_toggle = scroll_region.get_by_test_id("live-map-branch-toggle").first
+        first_branch_id = first_branch_toggle.get_attribute("data-branch-id")
+        first_branch_group = scroll_region.locator(
+            f'[data-testid="live-map-branch-group"][data-branch-id="{first_branch_id}"]'
+        )
+        first_branch_device_list = first_branch_group.get_by_test_id("live-map-branch-device-list")
+        self.assertEqual(first_branch_toggle.get_attribute("aria-expanded"), "true")
+        self.assertTrue(first_branch_device_list.is_visible())
+        first_branch_toggle.click()
+        self.assertEqual(first_branch_toggle.get_attribute("aria-expanded"), "false")
+        self.assertTrue(
+            first_branch_device_list.is_hidden(),
+            f"{viewport_name}: collapsing a branch must hide its device list.",
+        )
+        self.assertEqual(
+            scroll_region.get_by_test_id("live-map-device-row").count(), 24,
+            f"{viewport_name}: collapsing a branch must not remove other branch data.",
+        )
+        for branch_index in range(1, branch_groups.count()):
+            self.assertTrue(
+                branch_groups.nth(branch_index).get_by_test_id(
+                    "live-map-branch-device-list"
+                ).is_visible(),
+                f"{viewport_name}: collapsing one branch must leave other branches expanded.",
+            )
+        first_branch_toggle.click()
+        self.assertEqual(first_branch_toggle.get_attribute("aria-expanded"), "true")
+        self.assertTrue(first_branch_device_list.is_visible())
+        self.assertEqual(
+            scroll_region.get_by_test_id("live-map-device-row").count(), 24,
+            f"{viewport_name}: expanding a branch must keep all devices available.",
+        )
         online_filter = panel.get_by_test_id("live-map-status-filter-online")
         online_filter.scroll_into_view_if_needed()
         online_box = online_filter.bounding_box()
