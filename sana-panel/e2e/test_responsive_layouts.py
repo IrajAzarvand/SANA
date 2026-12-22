@@ -227,33 +227,35 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         )
         first_branch_toggle = scroll_region.get_by_test_id("live-map-branch-toggle").first
         first_branch_id = first_branch_toggle.get_attribute("data-branch-id")
-        self.assertEqual(first_branch_toggle.get_attribute("aria-expanded"), "true")
-        self.assertEqual(
-            scroll_region.locator(
-                f'[data-testid="live-map-branch-group"][data-branch-id="{first_branch_id}"] '
-                '[data-testid="live-map-device-row"]'
-            ).count(),
-            8,
+        first_branch_group = scroll_region.locator(
+            f'[data-testid="live-map-branch-group"][data-branch-id="{first_branch_id}"]'
         )
+        first_branch_device_list = first_branch_group.get_by_test_id("live-map-branch-device-list")
+        self.assertEqual(first_branch_toggle.get_attribute("aria-expanded"), "true")
+        self.assertTrue(first_branch_device_list.is_visible())
         first_branch_toggle.click()
         self.assertEqual(first_branch_toggle.get_attribute("aria-expanded"), "false")
-        self.assertEqual(
-            scroll_region.locator(
-                f'[data-testid="live-map-branch-group"][data-branch-id="{first_branch_id}"] '
-                '[data-testid="live-map-device-row"]'
-            ).count(),
-            0,
-            f"{viewport_name}: collapsing a branch must hide only its devices.",
+        self.assertTrue(
+            first_branch_device_list.is_hidden(),
+            f"{viewport_name}: collapsing a branch must hide its device list.",
         )
         self.assertEqual(
-            scroll_region.get_by_test_id("live-map-device-row").count(), 16,
-            f"{viewport_name}: collapsing a branch must leave other branches visible.",
+            scroll_region.get_by_test_id("live-map-device-row").count(), 24,
+            f"{viewport_name}: collapsing a branch must not remove other branch data.",
+        )
+        other_branch_lists = scroll_region.get_by_test_id("live-map-branch-device-list").filter(
+            has=page.locator(':not([hidden])')
+        )
+        self.assertEqual(
+            other_branch_lists.count(), 2,
+            f"{viewport_name}: only the selected branch should collapse.",
         )
         first_branch_toggle.click()
         self.assertEqual(first_branch_toggle.get_attribute("aria-expanded"), "true")
+        self.assertTrue(first_branch_device_list.is_visible())
         self.assertEqual(
             scroll_region.get_by_test_id("live-map-device-row").count(), 24,
-            f"{viewport_name}: expanding a branch must restore its devices.",
+            f"{viewport_name}: expanding a branch must keep all devices available.",
         )
         online_filter = panel.get_by_test_id("live-map-status-filter-online")
         online_filter.scroll_into_view_if_needed()
