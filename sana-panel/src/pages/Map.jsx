@@ -17,6 +17,7 @@ const STATUS_META = {
 
 const STATUS_FILTERS = [
   { value: 'all', label: 'همه' },
+  { value: 'online', label: 'آنلاین' },
   { value: 'moving', label: 'در حرکت' },
   { value: 'stopped', label: 'متوقف' },
   { value: 'offline', label: 'آفلاین' },
@@ -162,7 +163,8 @@ export default function Map() {
   const filteredDevices = useMemo(() => {
     const query = search.trim().toLowerCase();
     return positions.filter((item) => {
-      if (statusFilter !== 'all' && item.status !== statusFilter) return false;
+      if (statusFilter === 'online' && !['moving', 'stopped'].includes(item.status)) return false;
+      if (statusFilter !== 'all' && statusFilter !== 'online' && item.status !== statusFilter) return false;
       if (!query) return true;
       return [item.vehicle_plate, item.imei, item.phone]
         .some((value) => String(value || '').toLowerCase().includes(query));
@@ -361,7 +363,9 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
         </div>
         <div data-testid="live-map-status-filters" className="mt-2 flex flex-nowrap gap-1 overflow-x-auto overscroll-x-contain pb-1">
           {STATUS_FILTERS.map((item) => {
-            const count = item.value === 'all' ? counts.total : counts[item.value];
+            const count = item.value === 'all' ? counts.total
+              : item.value === 'online' ? counts.moving + counts.stopped
+                : counts[item.value];
             return (
               <button
                 type="button"
