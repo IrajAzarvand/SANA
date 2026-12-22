@@ -252,7 +252,7 @@ export default function Map() {
         <aside
           data-testid="live-device-panel"
           id="live-device-list"
-          className={`absolute right-3 bottom-16 top-auto z-[1001] flex h-[min(42vh,320px)] w-[min(380px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-bg-elevated/95 shadow-2xl backdrop-blur-xl transition-transform duration-200 sm:h-[min(42vh,360px)] lg:bottom-3 lg:left-auto lg:right-3 lg:top-3 lg:h-auto lg:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto'} `}
+          className={`absolute right-3 top-3 z-[1001] flex h-[min(72%,560px)] min-h-[220px] w-[min(380px,calc(100%-1.5rem))] min-h-0 flex-col overflow-hidden rounded-2xl border border-white/15 bg-bg-elevated/95 shadow-2xl backdrop-blur-xl transition-transform duration-200 xl:bottom-3 xl:left-auto xl:right-3 xl:top-3 xl:h-auto xl:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none xl:translate-x-0 xl:opacity-100 xl:pointer-events-auto'} `}
         >
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-base px-3 py-3 sm:px-4">
             <div className="min-w-0">
@@ -261,7 +261,7 @@ export default function Map() {
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <span className="rounded-lg bg-brand-500/10 px-2 py-1 text-xs font-bold tabular-nums text-brand-400">{positions.length.toLocaleString('fa-IR')}</span>
-              <button type="button" onClick={() => setMobileListOpen(false)} aria-label="بستن فهرست دستگاه‌ها" className="flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition hover:bg-bg-base hover:text-text-primary lg:hidden">
+              <button type="button" onClick={() => setMobileListOpen(false)} aria-label="بستن فهرست دستگاه‌ها" className="flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition hover:bg-bg-base hover:text-text-primary xl:hidden">
                 <X size={16} />
               </button>
             </div>
@@ -335,7 +335,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
             className="w-full rounded-lg border border-border-base bg-bg-base py-2 pr-8 pl-3 text-xs text-text-primary outline-none placeholder:text-text-muted focus:border-brand-400"
           />
         </div>
-        <div data-testid="live-map-status-filters" className="mt-2 flex flex-wrap gap-1">
+        <div data-testid="live-map-status-filters" className="mt-2 flex flex-nowrap gap-1 overflow-x-auto overscroll-x-contain pb-1">
           {STATUS_FILTERS.map((item) => {
             const count = item.value === 'all' ? counts.total : counts[item.value];
             return (
@@ -345,7 +345,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                 data-testid={`live-map-status-filter-${item.value}`}
                 aria-pressed={statusFilter === item.value}
                 onClick={() => setStatusFilter(item.value)}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[10px] font-medium tabular-nums transition ${statusFilter === item.value ? 'bg-brand-500/15 text-brand-400' : 'bg-bg-base text-text-muted hover:text-text-primary'}`}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-[10px] font-medium tabular-nums transition ${statusFilter === item.value ? 'bg-brand-500/15 text-brand-400' : 'bg-bg-base text-text-muted hover:text-text-primary'}`}
               >
                 <span>{item.label}</span>
                 <span data-testid="live-map-status-count" className="font-bold">{Number(count || 0).toLocaleString('fa-IR')}</span>
@@ -354,7 +354,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
           })}
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+      <div data-testid="live-device-scroll-region" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-2 [scrollbar-gutter:stable]">
         {loading && total === 0 ? (
           <div className="px-3 py-8 text-center text-xs text-text-muted">در حال دریافت فهرست دستگاه‌ها...</div>
         ) : error && total === 0 ? (
