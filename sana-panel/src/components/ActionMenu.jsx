@@ -5,6 +5,7 @@ import { LoaderCircle, MoreVertical } from 'lucide-react';
 export default function ActionMenu({ items }) {
   const [open, setOpen] = useState(false);
   const [pendingItem, setPendingItem] = useState(null);
+  const pendingItemRef = useRef(null);
   const [coords, setCoords] = useState({ top: 0, left: 0 });
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
@@ -170,12 +171,19 @@ export default function ActionMenu({ items }) {
                 disabled={Boolean(item.disabled) || isPending || pendingItem !== null}
                 aria-label={item.label}
                 onClick={() => {
-                  if (pendingItem !== null) return;
+                  if (pendingItemRef.current !== null) return;
                   setOpen(false);
                   const result = item.onClick?.();
                   if (result && typeof result.then === 'function') {
+                    pendingItemRef.current = itemKey;
                     setPendingItem(itemKey);
-                    Promise.resolve(result).then(() => setPendingItem(null), () => setPendingItem(null));
+                    Promise.resolve(result).then(() => {
+                      pendingItemRef.current = null;
+                      setPendingItem(null);
+                    }, () => {
+                      pendingItemRef.current = null;
+                      setPendingItem(null);
+                    });
                   }
                 }}
                 className={`w-full flex items-center gap-2 px-3 py-2 text-xs transition-colors
