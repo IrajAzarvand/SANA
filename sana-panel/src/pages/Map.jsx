@@ -235,7 +235,7 @@ export default function Map() {
           />
         </div>
 
-        <div className="pointer-events-none absolute left-3 right-3 top-3 z-[1000] lg:left-3 lg:right-[390px]">
+        <div data-testid="live-map-summary" className="pointer-events-none absolute left-3 right-3 top-3 z-[1000] lg:left-3 lg:right-[390px]">
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 sm:gap-2 lg:grid-cols-3 xl:grid-cols-6">
             <Summary label="کل دستگاه‌ها" value={counts.total} icon={<CarFront size={15} />} />
             <Summary label="دارای موقعیت" value={counts.withPosition} icon={<MapPin size={15} />} tone="text-brand-400" />
@@ -296,7 +296,7 @@ export default function Map() {
           </div>
         )}
 
-        <div className="absolute bottom-3 left-3 right-3 z-[1000] flex flex-wrap items-end justify-between gap-2 lg:left-3 lg:right-[390px]">
+        <div data-testid="live-map-controls" className="absolute bottom-3 left-3 right-3 z-[1000] flex flex-wrap items-end justify-between gap-2 lg:left-3 lg:right-[390px]">
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-bg-elevated/95 px-2.5 py-2 text-[11px] text-text-secondary shadow-xl backdrop-blur-md sm:gap-3 sm:px-3">
             <label className="flex items-center gap-2">
               <span>نقشه</span>
