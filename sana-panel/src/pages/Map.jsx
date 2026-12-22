@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CarFront, Clock3, MapPin, Navigation, PauseCircle,
+  CarFront, MapPin, Navigation, PauseCircle,
   RefreshCw, Search, WifiOff, X, CircleHelp,
 } from 'lucide-react';
 import apiClient from '../api/client';
