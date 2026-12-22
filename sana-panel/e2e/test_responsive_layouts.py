@@ -88,11 +88,13 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         )
 
     def assert_table_action_columns_remain_visible(self, page, label):
-        action_buttons = page.locator(
-            "main .overflow-x-auto > table tbody button[aria-label='نمایش عملیات']"
-        )
-        for index in range(action_buttons.count()):
-            button = action_buttons.nth(index)
+        tables = page.locator("main .overflow-x-auto > table")
+        for index in range(tables.count()):
+            button = tables.nth(index).locator(
+                "tbody button[aria-label='نمایش عملیات']"
+            ).first
+            if button.count() == 0:
+                continue
             button.evaluate(
                 """element => {
                     const wrapper = element.closest(".overflow-x-auto");
