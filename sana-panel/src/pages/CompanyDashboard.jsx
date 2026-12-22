@@ -138,7 +138,7 @@ export default function CompanyDashboard({ stats, onRefresh }) {
             <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-brand-500/20 bg-brand-500/10 px-3 py-1.5 text-xs font-medium text-brand-300">
               <Building2 size={14} /> مرکز مدیریت ناوگان شرکت
             </div>
-            <h2 className="text-xl font-bold leading-9 text-text-primary sm:text-2xl">عملکرد تمام شعب، در یک نگاه</h2>
+            <h2 className="text-lg font-bold leading-8 text-text-primary sm:text-xl">عملکرد تمام شعب، در یک نگاه</h2>
             <p className="mt-2 text-sm leading-7 text-text-secondary">
               شاخص‌های ناوگان و رانندگان را در سطح شرکت ببینید، وضعیت GPS را با تفکیک شعبه مقایسه کنید و برای بررسی جزئیات به فهرست همان بخش بروید.
             </p>
