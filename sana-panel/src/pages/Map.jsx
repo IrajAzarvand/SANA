@@ -249,7 +249,7 @@ export default function Map() {
         <aside
           data-testid="live-device-panel"
           id="live-device-list"
-          className={`absolute right-3 top-[126px] bottom-16 z-[1001] flex w-[min(380px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-bg-elevated/95 shadow-2xl backdrop-blur-xl transition-transform duration-200 sm:top-[76px] lg:bottom-3 lg:left-auto lg:right-3 lg:top-3 lg:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto'} `}
+          className={`absolute right-3 bottom-16 top-auto z-[1001] flex h-[min(42vh,320px)] w-[min(380px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-bg-elevated/95 shadow-2xl backdrop-blur-xl transition-transform duration-200 sm:h-[min(42vh,360px)] lg:bottom-3 lg:left-auto lg:right-3 lg:top-3 lg:h-auto lg:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto'} `}
         >
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-base px-3 py-3 sm:px-4">
             <div className="min-w-0">
