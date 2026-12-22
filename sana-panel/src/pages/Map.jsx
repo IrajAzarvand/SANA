@@ -236,7 +236,7 @@ export default function Map() {
         </div>
 
         <div className="pointer-events-none absolute left-3 right-3 top-3 z-[1000] lg:left-[390px]">
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 sm:gap-2">
+          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 sm:gap-2 lg:grid-cols-3 xl:grid-cols-6">
             <Summary label="کل دستگاه‌ها" value={counts.total} icon={<CarFront size={15} />} />
             <Summary label="دارای موقعیت" value={counts.withPosition} icon={<MapPin size={15} />} tone="text-brand-400" />
             <Summary label="در حرکت" value={counts.moving} icon={<Navigation size={15} />} tone="text-success" />
