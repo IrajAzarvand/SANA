@@ -398,7 +398,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             manager_detail = detail_response.json()
 
             page.get_by_placeholder("جستجوی نام، ایمیل یا نام شرکت...").fill(username)
-            row = page.locator("tr, article").filter(has_text=username).last
+            row = page.locator("tr:visible, article:visible").filter(has_text=username).last
             row.wait_for(state="visible", timeout=10000)
             row.get_by_role("button", name="نمایش عملیات").click()
             page.get_by_role("menuitem", name="ویرایش", exact=True).click()
@@ -521,7 +521,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertEqual(manager["national_id"], "0012345678")
             self.assertEqual(manager["address"], "نشانی اولیه مدیر شعبه")
 
-            manager_row = page.locator("tr, article").filter(
+            manager_row = page.locator("tr:visible, article:visible").filter(
                 has_text="e2e-ui-branch-manager"
             ).last
             manager_row.wait_for(state="visible", timeout=10000)
