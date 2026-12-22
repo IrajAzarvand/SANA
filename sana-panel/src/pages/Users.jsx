@@ -532,6 +532,7 @@ export default function Users() {
               <div>
                 <Input
                   label="نام کاربری"
+                  placeholder="company-username"
                   value={form.username}
                   onChange={(e) => {
                     const value = e.target.value;
@@ -559,6 +560,7 @@ export default function Users() {
                   error={usernameCheck.status === 'taken' ? 'این نام کاربری قبلاً ثبت شده است.' : undefined}
                   required
                 />
+                <p className="mt-1.5 text-xs text-text-muted">برای کاهش احتمال تداخل، نام کاربری را با شناسهٔ کوتاه شرکت شروع کنید؛ مثال: company-ahmad</p>
                 {usernameCheck.status === 'checking' && <p className="mt-1.5 text-xs text-text-muted">در حال بررسی نام کاربری...</p>}
                 {usernameCheck.status === 'available' && <p className="mt-1.5 text-xs text-success">این نام کاربری قابل استفاده است.</p>}
                 {usernameCheck.status === 'error' && <p className="mt-1.5 text-xs text-text-muted">بررسی نام کاربری انجام نشد؛ هنگام ذخیره دوباره اعتبارسنجی می‌شود.</p>}
