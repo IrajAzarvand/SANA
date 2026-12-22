@@ -243,13 +243,13 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             scroll_region.get_by_test_id("live-map-device-row").count(), 24,
             f"{viewport_name}: collapsing a branch must not remove other branch data.",
         )
-        other_branch_lists = scroll_region.get_by_test_id("live-map-branch-device-list").filter(
-            has=page.locator(':not([hidden])')
-        )
-        self.assertEqual(
-            other_branch_lists.count(), 2,
-            f"{viewport_name}: only the selected branch should collapse.",
-        )
+        for branch_index in range(1, branch_groups.count()):
+            self.assertTrue(
+                branch_groups.nth(branch_index).get_by_test_id(
+                    "live-map-branch-device-list"
+                ).is_visible(),
+                f"{viewport_name}: collapsing one branch must leave other branches expanded.",
+            )
         first_branch_toggle.click()
         self.assertEqual(first_branch_toggle.get_attribute("aria-expanded"), "true")
         self.assertTrue(first_branch_device_list.is_visible())
