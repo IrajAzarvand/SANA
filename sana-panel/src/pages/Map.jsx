@@ -211,7 +211,10 @@ export default function Map() {
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-base bg-bg-elevated px-3 py-2 text-[11px] text-text-secondary">
             <span className={`h-2 w-2 rounded-full ${error ? 'bg-danger' : refreshing ? 'bg-warning animate-pulse' : 'bg-success'}`} />
             <span>{error ? 'اختلال ارتباط' : refreshing ? 'در حال بروزرسانی' : 'اتصال برقرار'}</span>
-            {lastUpdated && <span className="border-r border-border-base pr-2 text-text-muted">{formatTime(lastUpdated.toISOString())}</span>}
+            <span className="border-r border-border-base pr-2 text-text-muted">
+              {lastUpdated ? formatTime(lastUpdated.toISOString()) : loading ? 'در انتظار اولین دریافت' : 'زمان دریافت نامشخص'}
+            </span>
+            <span className="border-r border-border-base pr-2 text-text-muted">هر {refreshIntervalSeconds.toLocaleString('fa-IR')} ثانیه</span>
           </div>
           <button
             type="button"
