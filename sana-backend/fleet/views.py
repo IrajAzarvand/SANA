@@ -1864,7 +1864,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
         # Archived devices are excluded from live operations for every role.
         # They remain available in archive views and historical reports.
         queryset = queryset.filter(is_archived=False)
-        devices = list(queryset.select_related('vehicle'))
+        devices = list(queryset.select_related('vehicle', 'branch'))
         if not devices:
             return Response([])
 
@@ -2004,6 +2004,26 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 'vehicle_plate': (
                     device.vehicle.plate
                     if device.vehicle_id and _device_vehicle_visible_to_user(device, request.user)
+                    else None
+                ),
+                # Branch labels are exposed only to the owning company's main
+                # user. Other roles retain their existing live-map payload.
+                'branch_id': (
+                    device.branch_id
+                    if request.user.is_main_user
+                    and request.user.organization_id
+                    and device.branch_id
+                    and device.branch.organization_id == request.user.organization_id
+                    else None
+                ),
+                'branch_name': (
+                    device.branch.name
+                    if request.user.is_main_user
+                    and request.user.organization_id
+                    and device.branch_id
+                    and device.branch.organization_id == request.user.organization_id
+                    else 'بدون شعبه'
+                    if request.user.is_main_user and request.user.organization_id and not device.branch_id
                     else None
                 ),
                 'latitude': latitude,
