@@ -86,7 +86,7 @@ const localizeGpsAlert = (item) => {
 export default function NotificationCenter() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const [panelPosition, setPanelPosition] = useState({ top: 72, right: 12 });
+  const [panelPosition, setPanelPosition] = useState({ top: 72, left: 12 });
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [updating, setUpdating] = useState('');
@@ -294,9 +294,11 @@ export default function NotificationCenter() {
             return;
           }
           const bell = event.currentTarget.getBoundingClientRect();
+          const panelWidth = Math.min(352, window.innerWidth - 24);
+          const maxLeft = Math.max(12, window.innerWidth - panelWidth - 12);
           setPanelPosition({
             top: Math.min(bell.bottom + 8, Math.max(12, window.innerHeight - 180)),
-            right: Math.max(12, window.innerWidth - bell.right),
+            left: Math.min(Math.max(12, bell.left), maxLeft),
           });
           setOpen(true);
           setError('');
@@ -316,7 +318,7 @@ export default function NotificationCenter() {
           className="fixed z-[101] flex min-w-0 flex-col overflow-hidden rounded-xl border border-border-base bg-bg-overlay shadow-xl"
           style={{
             top: panelPosition.top,
-            right: panelPosition.right,
+            left: panelPosition.left,
             width: 'min(22rem, calc(100vw - 1.5rem))',
             maxHeight: `min(42rem, calc(100dvh - ${panelPosition.top}px - 0.75rem))`,
           }}
