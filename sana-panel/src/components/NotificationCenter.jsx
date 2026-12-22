@@ -303,8 +303,8 @@ export default function NotificationCenter() {
       </button>
       {open && <>
         <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-        <section className="absolute right-0 top-full z-50 mt-2 flex max-h-[calc(100dvh-5rem)] w-[min(22rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-xl border border-border-base bg-bg-overlay shadow-xl" aria-label="مرکز اعلان‌ها">
-          <header className="flex items-center justify-between border-b border-border-base px-4 py-3">
+        <section className="fixed inset-x-3 top-[4.5rem] z-50 flex max-h-[calc(100dvh-5.5rem)] min-w-0 flex-col overflow-hidden rounded-xl border border-border-base bg-bg-overlay shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(42rem,calc(100dvh-5rem))] sm:w-[22rem] sm:max-w-[calc(100vw-2rem)]" aria-label="مرکز اعلان‌ها">
+          <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border-base px-4 py-3">
             <div>
               <h3 className="text-sm font-semibold text-text-primary">اعلان‌ها</h3>
               <p className="mt-0.5 text-xs text-text-muted">{unreadCount} خوانده‌نشده</p>
@@ -321,20 +321,20 @@ export default function NotificationCenter() {
                   type="button"
                   key={item.notification_key}
                   onClick={() => markRead(item)}
-                  className={`flex w-full gap-3 px-4 py-3 text-right transition-colors hover:bg-bg-hover ${!item.is_read ? 'bg-brand-500/5' : ''}`}
+                  className={`flex w-full min-w-0 items-start gap-3 px-4 py-3 text-right transition-colors hover:bg-bg-hover ${!item.is_read ? 'bg-brand-500/5' : ''}`}
                 >
                   <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${!item.is_read ? 'bg-brand-500' : 'bg-transparent'}`} />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-medium text-text-primary">{item.title}</span>
-                    <span data-latin-digits="true" className="mt-1 block text-[11px] text-text-muted">{item.message}</span>
-                    <span className="mt-1 block text-[10px] text-text-muted">{item.created_at ? formatJalaliDateTime(item.created_at) : 'زمان نامشخص'}</span>
+                    <span className="block break-words text-xs font-medium text-text-primary [overflow-wrap:anywhere]">{item.title}</span>
+                    <span data-latin-digits="true" className="mt-1 block break-words text-[11px] text-text-muted [overflow-wrap:anywhere]">{item.message}</span>
+                    <span className="mt-1 block break-words text-[10px] text-text-muted [overflow-wrap:anywhere]">{item.created_at ? formatJalaliDateTime(item.created_at) : 'زمان نامشخص'}</span>
                   </span>
                   {updating === item.notification_key ? <LoaderCircle size={14} className="animate-spin text-text-muted" /> : !item.is_read ? <Check size={14} className="text-text-muted" /> : null}
                 </button>
               ))}
               </div>}
           </div>
-          <footer className="border-t border-border-base">
+          <footer className="shrink-0 border-t border-border-base">
             <button type="button" onClick={openAll} className="flex w-full items-center justify-center gap-2 px-4 py-3 text-xs text-brand-500 hover:bg-bg-hover">
               مشاهده همه هشدارها <ExternalLink size={13} />
             </button>
