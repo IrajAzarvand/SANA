@@ -215,3 +215,20 @@ img, svg, video, canvas {
   background: transparent !important;
   border: none !important;
 }
+
+/* Keep the live device panel above every interactive map control on touch screens. */
+#live-device-list {
+  z-index: 1101;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+
+#live-device-list button,
+#live-device-list input {
+  touch-action: manipulation;
+}
+
+#live-map-workspace > button[aria-controls="live-device-list"] {
+  z-index: 1102;
+  touch-action: manipulation;
+}
