@@ -1096,3 +1096,105 @@ class UserManagementRoleBoundaryTests(TestCase):
         target.refresh_from_db()
         self.assertIsNotNone(session.revoked_at)
         self.assertTrue(target.check_password('Changed-Password-456!'))
+
+
+    def test_site_admin_can_create_and_edit_branch_manager_profile(self):
+        target_branch = self.second_branch
+        replacement_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Site Admin Replacement Branch',
+            code='ROLE-ADMIN-EDIT-BRANCH',
+        )
+        self.client.force_authenticate(self.admin)
+        created_response = self.client.post('/api/users/', {
+            'username': 'site-admin-created-branch-manager',
+            'password': 'test-password-123',
+            'account_type': 'organization',
+            'role': 'branch_manager',
+            'organization': self.organization.pk,
+            'branch': target_branch.pk,
+            'first_name': 'مدیر',
+            'last_name': 'اولیه',
+            'national_id': '0012345678',
+            'address': 'نشانی اولیه',
+        }, format='json')
+        self.assertEqual(created_response.status_code, 201, created_response.data)
+        target = User.objects.get(username='site-admin-created-branch-manager')
+        self.assertEqual(target.branch_id, target_branch.pk)
+        self.assertEqual(target.national_id, '0012345678')
+        self.assertEqual(target.address, 'نشانی اولیه')
+
+        updated_response = self.client.patch(
+            f'/api/users/{target.pk}/',
+            {
+                'first_name': 'مدیر ویرایش‌شده',
+                'last_name': 'نهایی',
+                'email': 'branch.manager@example.test',
+                'mobile': '09120000001',
+                'national_id': '0098765432',
+                'address': 'نشانی ویرایش‌شده',
+                'branch': replacement_branch.pk,
+            },
+            format='json',
+        )
+        self.assertEqual(updated_response.status_code, 200, updated_response.data)
+        target.refresh_from_db()
+        self.assertEqual(target.first_name, 'مدیر ویرایش‌شده')
+        self.assertEqual(target.last_name, 'نهایی')
+        self.assertEqual(target.email, 'branch.manager@example.test')
+        self.assertEqual(target.mobile, '09120000001')
+        self.assertEqual(target.national_id, '0098765432')
+        self.assertEqual(target.address, 'نشانی ویرایش‌شده')
+        self.assertEqual(target.organization_id, self.organization.pk)
+        self.assertEqual(target.branch_id, replacement_branch.pk)
+
+    def test_company_manager_can_create_and_edit_branch_manager_profile(self):
+        target_branch = self.second_branch
+        replacement_branch = Branch.objects.create(
+            organization=self.organization,
+            name='Company Manager Replacement Branch',
+            code='ROLE-COMPANY-EDIT-BRANCH',
+        )
+        self.client.force_authenticate(self.company_manager)
+        created_response = self.client.post('/api/users/', {
+            'username': 'company-created-branch-manager',
+            'password': 'test-password-123',
+            'account_type': 'organization',
+            'role': 'branch_manager',
+            'branch': target_branch.pk,
+            'first_name': 'مدیر',
+            'last_name': 'شرکت',
+            'national_id': '0011122233',
+            'address': 'نشانی شرکت',
+        }, format='json')
+        self.assertEqual(created_response.status_code, 201, created_response.data)
+        target = User.objects.get(username='company-created-branch-manager')
+        self.assertEqual(target.organization_id, self.organization.pk)
+        self.assertEqual(target.branch_id, target_branch.pk)
+
+        updated_response = self.client.patch(
+            f'/api/users/{target.pk}/',
+            {
+                'first_name': 'مدیر شعبه ویرایش‌شده',
+                'national_id': '0044455566',
+                'address': 'نشانی جدید شعبه',
+                'branch': replacement_branch.pk,
+            },
+            format='json',
+        )
+        self.assertEqual(updated_response.status_code, 200, updated_response.data)
+        target.refresh_from_db()
+        self.assertEqual(target.first_name, 'مدیر شعبه ویرایش‌شده')
+        self.assertEqual(target.national_id, '0044455566')
+        self.assertEqual(target.address, 'نشانی جدید شعبه')
+        self.assertEqual(target.organization_id, self.organization.pk)
+        self.assertEqual(target.branch_id, replacement_branch.pk)
+
+        rejected = self.client.patch(
+            f'/api/users/{target.pk}/',
+            {'branch': self.other_branch.pk},
+            format='json',
+        )
+        self.assertEqual(rejected.status_code, 400, rejected.data)
+        target.refresh_from_db()
+        self.assertEqual(target.branch_id, replacement_branch.pk)
