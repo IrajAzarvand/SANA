@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CarFront, Clock3, MapPin, Navigation, PauseCircle,
+  CarFront, MapPin, Navigation, PauseCircle,
   RefreshCw, Search, WifiOff, X, CircleHelp,
 } from 'lucide-react';
 import apiClient from '../api/client';
@@ -195,11 +195,26 @@ export default function Map() {
             <p className="mt-0.5 text-[11px] text-text-muted sm:text-xs">پایش لحظه‌ای ناوگان و وضعیت دستگاه‌های متصل</p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="flex items-center gap-2 rounded-xl border border-border-base bg-bg-elevated px-3 py-2 text-[11px] text-text-secondary">
+        <div data-testid="live-map-top-controls" className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto">
+          <label className="flex items-center gap-2 rounded-xl border border-border-base bg-bg-elevated px-3 py-2 text-[11px] text-text-secondary">
+            <span>نقشه</span>
+            <select
+              aria-label="انتخاب ارائه‌دهنده نقشه"
+              value={mapProvider}
+              onChange={(event) => setMapProvider(event.target.value)}
+              className="min-w-28 rounded-lg border border-border-base bg-bg-base px-2.5 py-1.5 text-xs text-text-primary outline-none focus:border-brand-400"
+            >
+              <option value={MAP_PROVIDERS.LEAFLET_OSM}>OpenStreetMap</option>
+              <option value={MAP_PROVIDERS.NESHAN_LEAFLET}>نشان</option>
+            </select>
+          </label>
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-base bg-bg-elevated px-3 py-2 text-[11px] text-text-secondary">
             <span className={`h-2 w-2 rounded-full ${error ? 'bg-danger' : refreshing ? 'bg-warning animate-pulse' : 'bg-success'}`} />
             <span>{error ? 'اختلال ارتباط' : refreshing ? 'در حال بروزرسانی' : 'اتصال برقرار'}</span>
-            {lastUpdated && <span className="hidden border-r border-border-base pr-2 text-text-muted sm:inline">{formatTime(lastUpdated.toISOString())}</span>}
+            <span className="border-r border-border-base pr-2 text-text-muted">
+              {lastUpdated ? formatTime(lastUpdated.toISOString()) : loading ? 'در انتظار اولین دریافت' : 'زمان دریافت نامشخص'}
+            </span>
+            <span className="border-r border-border-base pr-2 text-text-muted">هر {refreshIntervalSeconds.toLocaleString('fa-IR')} ثانیه</span>
           </div>
           <button
             type="button"
@@ -235,17 +250,6 @@ export default function Map() {
           />
         </div>
 
-        <div data-testid="live-map-summary" className="pointer-events-none absolute left-3 right-3 top-3 z-[1000] lg:left-3 lg:right-[390px]">
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 sm:gap-2 lg:grid-cols-3 xl:grid-cols-6">
-            <Summary label="کل دستگاه‌ها" value={counts.total} icon={<CarFront size={15} />} />
-            <Summary label="دارای موقعیت" value={counts.withPosition} icon={<MapPin size={15} />} tone="text-brand-400" />
-            <Summary label="در حرکت" value={counts.moving} icon={<Navigation size={15} />} tone="text-success" />
-            <Summary label="متوقف" value={counts.stopped} icon={<PauseCircle size={15} />} tone="text-warning" />
-            <Summary label="آفلاین" value={counts.offline} icon={<WifiOff size={15} />} tone="text-text-muted" />
-            <Summary label="نامشخص" value={counts.unknown} icon={<CircleHelp size={15} />} tone="text-text-secondary" />
-          </div>
-        </div>
-
         <aside
           data-testid="live-device-panel"
           id="live-device-list"
@@ -274,6 +278,7 @@ export default function Map() {
             total={positions.length}
             loading={loading}
             error={Boolean(error)}
+            counts={counts}
           />
         </aside>
 
@@ -282,7 +287,7 @@ export default function Map() {
           onClick={() => setMobileListOpen((value) => !value)}
           aria-expanded={mobileListOpen}
           aria-controls="live-device-list"
-          className="absolute right-3 top-[126px] z-[1002] sm:top-[76px] flex items-center gap-2 rounded-xl border border-white/15 bg-bg-elevated/95 px-3 py-2.5 text-xs font-semibold text-text-primary shadow-xl backdrop-blur-md lg:hidden"
+          className="absolute right-3 top-3 z-[1002] flex items-center gap-2 rounded-xl border border-white/15 bg-bg-elevated/95 px-3 py-2.5 text-xs font-semibold text-text-primary shadow-xl backdrop-blur-md lg:hidden"
         >
           <CarFront size={16} />
           فهرست دستگاه‌ها
@@ -295,33 +300,6 @@ export default function Map() {
             <DeviceDetails position={selectedDevice} onClose={() => setFollowedDeviceId(null)} />
           </div>
         )}
-
-        <div data-testid="live-map-controls" className="absolute bottom-3 left-3 right-3 z-[1000] flex flex-wrap items-end justify-between gap-2 lg:left-3 lg:right-[390px]">
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-bg-elevated/95 px-2.5 py-2 text-[11px] text-text-secondary shadow-xl backdrop-blur-md sm:gap-3 sm:px-3">
-            <label className="flex items-center gap-2">
-              <span>نقشه</span>
-              <select
-                aria-label="انتخاب ارائه‌دهنده نقشه"
-                value={mapProvider}
-                onChange={(event) => setMapProvider(event.target.value)}
-                className="min-w-28 rounded-lg border border-border-base bg-bg-base px-2.5 py-1.5 text-xs text-text-primary outline-none focus:border-brand-400"
-              >
-                <option value={MAP_PROVIDERS.LEAFLET_OSM}>OpenStreetMap</option>
-                <option value={MAP_PROVIDERS.NESHAN_LEAFLET}>نشان</option>
-              </select>
-            </label>
-            <span className="hidden h-4 w-px bg-border-strong sm:block" />
-            <span className="inline-flex items-center gap-1.5">
-              <span className={`h-2 w-2 rounded-full ${error ? 'bg-danger' : refreshing ? 'bg-warning animate-pulse' : 'bg-success'}`} />
-              {refreshing ? 'در حال دریافت' : error ? 'اختلال ارتباط' : 'دریافت زنده'}
-            </span>
-            <span>هر {refreshIntervalSeconds.toLocaleString('fa-IR')} ثانیه</span>
-          </div>
-          <div className="rounded-xl border border-white/15 bg-bg-elevated/95 px-3 py-2 text-[10px] text-text-muted shadow-xl backdrop-blur-md">
-            <Clock3 size={12} className="ml-1 inline" />
-            {lastUpdated ? formatTime(lastUpdated.toISOString()) : loading ? 'در انتظار اولین دریافت' : 'زمان دریافت نامشخص'}
-          </div>
-        </div>
 
         {!loading && !error && counts.total === 0 && (
           <div className="pointer-events-none absolute left-1/2 top-1/2 z-[1000] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border-base bg-bg-elevated/95 px-4 py-3 text-center text-xs text-text-primary shadow-lg backdrop-blur-md">
@@ -342,19 +320,17 @@ export default function Map() {
 
 function Summary({ label, value, tone = 'text-text-primary', icon }) {
   return (
-    <div className="pointer-events-auto flex min-h-[48px] min-w-0 items-center gap-1.5 rounded-lg border border-white/10 bg-bg-elevated/95 px-2 py-1.5 shadow-lg backdrop-blur-md sm:min-h-[54px] sm:gap-2 sm:rounded-xl sm:px-2.5">
-      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-bg-base/90 sm:h-8 sm:w-8 ${tone}`}>
-        {icon}
+    <div className="flex min-w-0 items-center justify-between gap-1 rounded-lg bg-bg-base/70 px-2 py-1.5">
+      <span className="flex min-w-0 items-center gap-1 text-[9px] leading-4 text-text-muted">
+        <span className={`shrink-0 ${tone}`}>{icon}</span>
+        <span className="truncate">{label}</span>
       </span>
-      <div className="min-w-0">
-        <div className="truncate text-[10px] leading-4 text-text-muted sm:text-[11px]">{label}</div>
-        <div className={`text-sm font-bold leading-5 tabular-nums sm:text-base ${tone}`}>{Number(value).toLocaleString('fa-IR')}</div>
-      </div>
+      <span className={`shrink-0 text-xs font-bold leading-4 tabular-nums ${tone}`}>{Number(value).toLocaleString('fa-IR')}</span>
     </div>
   );
 }
 
-function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setStatusFilter, onSelect, total, loading, error }) {
+function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setStatusFilter, onSelect, total, loading, error, counts }) {
   return (
     <>
       <div className="shrink-0 border-b border-border-base p-3">
@@ -371,6 +347,14 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
             aria-label="جست‌وجوی دستگاه"
             className="w-full rounded-lg border border-border-base bg-bg-base py-2 pr-8 pl-3 text-xs text-text-primary outline-none placeholder:text-text-muted focus:border-brand-400"
           />
+        </div>
+        <div data-testid="live-map-summary" className="mb-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+          <Summary label="کل دستگاه‌ها" value={counts.total} icon={<CarFront size={12} />} />
+          <Summary label="دارای موقعیت" value={counts.withPosition} icon={<MapPin size={12} />} tone="text-brand-400" />
+          <Summary label="در حرکت" value={counts.moving} icon={<Navigation size={12} />} tone="text-success" />
+          <Summary label="متوقف" value={counts.stopped} icon={<PauseCircle size={12} />} tone="text-warning" />
+          <Summary label="آفلاین" value={counts.offline} icon={<WifiOff size={12} />} tone="text-text-muted" />
+          <Summary label="نامشخص" value={counts.unknown} icon={<CircleHelp size={12} />} tone="text-text-secondary" />
         </div>
         <div className="mt-2 flex flex-wrap gap-1">
           {STATUS_FILTERS.map((item) => (

@@ -115,15 +115,20 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         self.assertGreaterEqual(panel_box["y"], workspace_box["y"] - 1, f"{viewport_name}: device panel starts above workspace: {panel_box}")
         self.assertLessEqual(panel_box["y"] + panel_box["height"], workspace_box["y"] + workspace_box["height"] + 1, f"{viewport_name}: device panel exceeds workspace: {panel_box}")
 
-        if viewport_name in {"tablet-landscape", "desktop", "desktop-wide", "desktop-large"}:
-            for test_id in ("live-map-summary", "live-map-controls"):
-                overlay = page.get_by_test_id(test_id).bounding_box()
-                self.assertIsNotNone(overlay, f"{viewport_name}: {test_id} must be rendered.")
-                self.assertLessEqual(
-                    overlay["x"] + overlay["width"],
-                    panel_box["x"] - 8,
-                    f"{viewport_name}: {test_id} overlaps the fleet panel: overlay={overlay}, panel={panel_box}",
-                )
+        summary = page.get_by_test_id("live-map-summary")
+        self.assertEqual(summary.count(), 1, f"{viewport_name}: device statistics must appear once.")
+        self.assertEqual(
+            panel.locator('[data-testid="live-map-summary"]').count(),
+            1,
+            f"{viewport_name}: device statistics must be inside the fleet panel.",
+        )
+        self.assertTrue(page.get_by_text("کل دستگاه‌ها", exact=True).is_visible())
+        self.assertTrue(page.get_by_label("انتخاب ارائه‌دهنده نقشه").is_visible())
+        self.assertEqual(
+            page.get_by_test_id("live-map-controls").count(),
+            0,
+            f"{viewport_name}: the old bottom map controls must be removed.",
+        )
 
     def assert_table_action_columns_remain_visible(self, page, label):
         tables = page.locator("main .overflow-x-auto > table")
