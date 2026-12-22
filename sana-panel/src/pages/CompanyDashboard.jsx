@@ -144,13 +144,13 @@ export default function CompanyDashboard({ stats, onRefresh }) {
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:min-w-72">
-            <div className="rounded-2xl border border-border-base bg-bg-base/80 p-4">
+            <div className="rounded-2xl border border-border-base bg-bg-base/80 px-4 py-2.5">
               <div className="text-xs text-text-muted">شعب شرکت</div>
-              <div className="mt-2 text-3xl font-bold tabular-nums text-text-primary">{number(stats?.branches)}</div>
+              <div className="mt-1 text-3xl font-bold tabular-nums text-text-primary">{number(stats?.branches)}</div>
             </div>
-            <div className="rounded-2xl border border-border-base bg-bg-base/80 p-4">
+            <div className="rounded-2xl border border-border-base bg-bg-base/80 px-4 py-2.5">
               <div className="text-xs text-text-muted">کاربران شرکت</div>
-              <div className="mt-2 text-3xl font-bold tabular-nums text-text-primary">{number(stats?.users)}</div>
+              <div className="mt-1 text-3xl font-bold tabular-nums text-text-primary">{number(stats?.users)}</div>
             </div>
           </div>
         </div>
