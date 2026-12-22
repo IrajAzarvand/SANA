@@ -29,6 +29,11 @@ ROUTES = (
     ("/panel/subscriptions", "قراردادها"),
     ("/panel/settings", "تنظیمات"),
     ("/panel/reports", "گزارش‌ها"),
+    ("/panel/reports/trips", "گزارش سفرها"),
+    ("/panel/reports/live-logs", "گزارش زنده"),
+    ("/panel/alerts", "هشدارها"),
+    ("/panel/announcements", "اطلاعیه‌ها"),
+    ("/panel/subscriptions/new", "قرارداد جدید"),
     ("/panel/map", "نقشه"),
 )
 
