@@ -33,7 +33,7 @@ export default function Users() {
   const [showArchived, setShowArchived] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [formError, setFormError] = useState('');
-  const emptyForm = { username: '', password: '', first_name: '', last_name: '', email: '', mobile: '', role: 'branch_manager', account_type: 'organization', organization: '', branch: '' };
+  const emptyForm = { username: '', password: '', first_name: '', last_name: '', email: '', mobile: '', national_id: '', address: '', role: 'branch_manager', account_type: 'organization', organization: '', branch: '' };
   const [form, setForm] = useState(emptyForm);
   const [usernameCheck, setUsernameCheck] = useState({ status: 'idle', username: '' });
 
@@ -124,6 +124,7 @@ export default function Users() {
       c.name.includes(search) ||
       c.users.some((u) =>
         `${u.first_name} ${u.last_name}`.includes(search) ||
+        u.username.includes(search) ||
         (u.email && u.email.includes(search)) ||
         (u.mobile && u.mobile.includes(search))
       )
@@ -151,7 +152,7 @@ export default function Users() {
         items.push({
           label: 'ویرایش',
           icon: Pencil,
-          onClick: () => { setEditingUser(user); setForm({ ...emptyForm, ...user, password: '', organization: user.organization || '', branch: user.branch || '' }); setFormError(''); setUsernameCheck({ status: 'idle', username: '' }); setModalOpen(true); },
+          onClick: () => { setEditingUser(user); setForm({ ...emptyForm, ...user, password: '', organization: user.organization || branches?.find((item) => String(item.id) === String(user.branch))?.organization || '', branch: user.branch || '' }); setFormError(''); setUsernameCheck({ status: 'idle', username: '' }); setModalOpen(true); },
         });
       }
       if (user.id === currentUser?.id) return items;
@@ -303,7 +304,7 @@ export default function Users() {
                         {company.users.map((u) => {
                           const role = roleMap[u.role] || roleMap.personal_user;
                           return (
-                            <article key={u.id} className="rounded-card border border-border-base bg-bg-base p-3">
+                            <article key={u.id} data-user-id={u.id} className="rounded-card border border-border-base bg-bg-base p-3">
                               <div className="flex items-start justify-between gap-3">
                                 <div className="min-w-0">
                                   <div className="font-medium text-text-primary">{u.full_name || u.username}</div>
@@ -337,7 +338,7 @@ export default function Users() {
                             {company.users.map((u) => {
                               const role = roleMap[u.role] || roleMap.personal_user;
                               return (
-                                <tr key={u.id} className="border-b border-border-base last:border-0 hover:bg-bg-hover transition-colors">
+                                <tr key={u.id} data-user-id={u.id} className="border-b border-border-base last:border-0 hover:bg-bg-hover transition-colors">
                                   <td className="py-3 px-4">
                                     <div className="flex items-center gap-3">
                                       <div className="w-8 h-8 rounded-full bg-brand-900/40 flex items-center justify-center text-brand-400 font-bold text-xs">
@@ -500,6 +501,8 @@ export default function Users() {
                   last_name: form.last_name,
                   email: form.email,
                   mobile: form.mobile,
+                  national_id: form.national_id,
+                  address: form.address,
                   branch: form.branch ? Number(form.branch) : null,
                 };
                 if (!editingUser) {
@@ -568,11 +571,14 @@ export default function Users() {
               <Input type="password" label="رمز عبور" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} required />
             </div>
           )}
+          {editingUser && <Input label="نام کاربری (غیرقابل تغییر)" value={form.username || ''} disabled />}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Input label="نام" value={form.first_name || ''} onChange={(e) => setForm((f) => ({ ...f, first_name: e.target.value }))} />
             <Input label="نام خانوادگی" value={form.last_name || ''} onChange={(e) => setForm((f) => ({ ...f, last_name: e.target.value }))} />
             <Input label="ایمیل" value={form.email || ''} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
             <Input label="موبایل" value={form.mobile || ''} onChange={(e) => setForm((f) => ({ ...f, mobile: e.target.value }))} />
+            <Input label="کد ملی" value={form.national_id || ''} onChange={(e) => setForm((f) => ({ ...f, national_id: e.target.value }))} />
+            <Input label="نشانی" value={form.address || ''} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} />
           </div>
           {isSiteAdmin && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -596,7 +602,7 @@ export default function Users() {
               )}
             </div>
           )}
-          {(form.role === 'branch_manager' || (!isSiteAdmin && !editingUser)) && (
+          {form.role === 'branch_manager' && (
             <div>
               <label className="block text-sm text-text-secondary mb-2">شعبه</label>
               <select value={form.branch || ''} onChange={(e) => setForm((f) => ({ ...f, branch: e.target.value }))} className="w-full bg-bg-base border border-border-base rounded-field px-4 py-2.5 text-sm text-text-primary">

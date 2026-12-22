@@ -136,6 +136,8 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                             self.exercise_device_archive_restore(page)
                         if role == "site_admin" and route_key == "settings":
                             self.exercise_system_settings(page)
+                        if role == "site_admin" and route_key == "users":
+                            self.exercise_site_admin_branch_manager_edit(page, context)
                         if role == "site_admin" and route_key == "subscriptionNew":
                             self.exercise_subscription_wizard(page)
 
@@ -381,6 +383,70 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         )
         dialog.locator("select").nth(select_index).select_option(label=branch_name)
 
+    def exercise_site_admin_branch_manager_edit(self, page, context):
+        username = "e2e-branch-manager"
+        api = self.authenticated_api(page, context)
+        try:
+            users_response = api.get("users/?page_size=1000")
+            self.assertEqual(users_response.status, 200, users_response.text())
+            manager = next(
+                item for item in self.response_items(users_response)
+                if item.get("username") == username
+            )
+            detail_response = api.get(f"users/{manager['id']}/")
+            self.assertEqual(detail_response.status, 200, detail_response.text())
+            manager_detail = detail_response.json()
+            branches_response = api.get("branches/?page_size=1000")
+            self.assertEqual(branches_response.status, 200, branches_response.text())
+            manager_branch = next(
+                item for item in self.response_items(branches_response)
+                if item.get("id") == manager_detail["branch"]
+            )
+            expected_organization_id = (
+                manager_detail["organization"] or manager_branch["organization"]
+            )
+
+            # Reload after the API preflight so the UI list is guaranteed to
+            # reflect the same persisted records used by the assertions below.
+            page.reload(wait_until="domcontentloaded")
+            search = page.get_by_placeholder("جستجوی نام، ایمیل یا نام شرکت...")
+            search.wait_for(state="visible", timeout=15000)
+            search.fill(username)
+            row = page.locator(f'[data-user-id="{manager["id"]}"]:visible')
+            row.wait_for(state="visible", timeout=15000)
+            row.get_by_role("button", name="نمایش عملیات").click()
+            page.get_by_role("menuitem", name="ویرایش", exact=True).click()
+            dialog = page.get_by_role("dialog")
+            inputs = dialog.locator("input")
+            self.assertEqual(inputs.nth(0).input_value(), manager_detail["username"])
+            self.assertEqual(inputs.nth(1).input_value(), manager_detail["first_name"])
+            self.assertEqual(inputs.nth(2).input_value(), manager_detail["last_name"])
+            self.assertEqual(inputs.nth(3).input_value(), manager_detail["email"] or "")
+            self.assertEqual(inputs.nth(4).input_value(), manager_detail["mobile"] or "")
+            self.assertEqual(inputs.nth(5).input_value(), manager_detail["national_id"] or "")
+            self.assertEqual(inputs.nth(6).input_value(), manager_detail["address"] or "")
+            selects = dialog.locator("select")
+            self.assertEqual(selects.nth(0).input_value(), "branch_manager")
+            self.assertEqual(selects.nth(1).input_value(), str(expected_organization_id))
+            self.assertEqual(selects.nth(2).input_value(), str(manager_detail["branch"]))
+
+            inputs.nth(5).fill("0099911122")
+            inputs.nth(6).fill("نشانی ویرایش‌شده توسط ادمین")
+            with page.expect_response(
+                lambda response: response.request.method == "PATCH"
+                and response.url.endswith(f"/api/users/{manager['id']}/")
+            ) as update_info:
+                dialog.get_by_role("button", name="ذخیره", exact=True).click()
+            update_response = update_info.value
+            self.assertEqual(update_response.status, 200, update_response.text())
+            dialog.wait_for(state="hidden", timeout=10000)
+            saved = api.get(f"users/{manager['id']}/")
+            self.assertEqual(saved.status, 200, saved.text())
+            self.assertEqual(saved.json()["national_id"], "0099911122")
+            self.assertEqual(saved.json()["address"], "نشانی ویرایش‌شده توسط ادمین")
+        finally:
+            api.dispose()
+
     def exercise_company_manager_forms(self, page, context):
         branch_name = "SANA E2E UI Branch"
         branch_code = "SANA-E2E-UI-BRANCH"
@@ -400,6 +466,15 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 any(item.get("name") == branch_name for item in self.response_items(branches_response)),
                 self.response_items(branches_response),
             )
+
+            second_branch_name = "SANA E2E UI Replacement Branch"
+            page.goto(f"{BASE_URL}/panel/branches", wait_until="domcontentloaded")
+            page.get_by_role("button", name="افزودن شعبه", exact=True).click()
+            second_branch_dialog = page.get_by_role("dialog")
+            second_branch_dialog.locator("input").nth(0).fill(second_branch_name)
+            second_branch_dialog.locator("input").nth(1).fill("SANA-E2E-UI-BRANCH-2")
+            second_branch_dialog.get_by_role("button", name="ذخیره", exact=True).click()
+            second_branch_dialog.wait_for(state="hidden", timeout=10000)
 
             page.goto(f"{BASE_URL}/panel/vehicles", wait_until="domcontentloaded")
             page.get_by_role("button", name="افزودن خودرو", exact=True).click()
@@ -446,18 +521,61 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             user_inputs.nth(2).fill("مدیر")
             user_inputs.nth(3).fill("آزمون")
             user_inputs.nth(5).fill("09123456781")
+            user_inputs.nth(6).fill("0012345678")
+            user_inputs.nth(7).fill("نشانی اولیه مدیر شعبه")
             self.select_branch_in_dialog(page, dialog, 0, branch_name)
             dialog.get_by_role("button", name="ذخیره", exact=True).click()
             dialog.wait_for(state="hidden", timeout=10000)
             users_response = api.get("users/?page_size=1000")
             self.assertEqual(users_response.status, 200, users_response.text())
-            self.assertTrue(
-                any(
-                    item.get("username") == "e2e-ui-branch-manager"
-                    for item in self.response_items(users_response)
-                ),
-                self.response_items(users_response),
+            manager = next(
+                item for item in self.response_items(users_response)
+                if item.get("username") == "e2e-ui-branch-manager"
             )
+            self.assertEqual(manager["national_id"], "0012345678")
+            self.assertEqual(manager["address"], "نشانی اولیه مدیر شعبه")
+
+            # The create flow refetches in place; reload as an independent
+            # persistence check before opening the newly created user's row.
+            page.reload(wait_until="domcontentloaded")
+            search = page.get_by_placeholder("جستجوی نام، ایمیل یا نام شرکت...")
+            search.wait_for(state="visible", timeout=15000)
+            search.fill("e2e-ui-branch-manager")
+            manager_row = page.locator(f'[data-user-id="{manager["id"]}"]:visible')
+            manager_row.wait_for(state="visible", timeout=15000)
+            manager_row.get_by_role("button", name="نمایش عملیات").click()
+            page.get_by_role("menuitem", name="ویرایش", exact=True).click()
+            edit_dialog = page.get_by_role("dialog")
+            edit_inputs = edit_dialog.locator("input")
+            self.assertEqual(edit_inputs.nth(0).input_value(), "e2e-ui-branch-manager")
+            self.assertEqual(edit_inputs.nth(1).input_value(), "مدیر")
+            self.assertEqual(edit_inputs.nth(2).input_value(), "آزمون")
+            self.assertEqual(edit_inputs.nth(5).input_value(), "0012345678")
+            self.assertEqual(edit_inputs.nth(6).input_value(), "نشانی اولیه مدیر شعبه")
+            self.assertEqual(
+                edit_dialog.locator("select").nth(0).input_value(),
+                str(manager["branch"]),
+            )
+            self.select_branch_in_dialog(
+                page, edit_dialog, 0, second_branch_name
+            )
+            edit_inputs.nth(1).fill("مدیر ویرایش‌شده")
+            edit_inputs.nth(5).fill("0098765432")
+            edit_inputs.nth(6).fill("نشانی جدید مدیر شعبه")
+            with page.expect_response(
+                lambda response: response.request.method == "PATCH"
+                and response.url.endswith(f"/api/users/{manager['id']}/")
+            ) as update_info:
+                edit_dialog.get_by_role("button", name="ذخیره", exact=True).click()
+            update_response = update_info.value
+            self.assertEqual(update_response.status, 200, update_response.text())
+            edit_dialog.wait_for(state="hidden", timeout=10000)
+            saved = api.get(f"users/{manager['id']}/")
+            self.assertEqual(saved.status, 200, saved.text())
+            self.assertEqual(saved.json()["first_name"], "مدیر ویرایش‌شده")
+            self.assertEqual(saved.json()["national_id"], "0098765432")
+            self.assertEqual(saved.json()["address"], "نشانی جدید مدیر شعبه")
+            self.assertEqual(saved.json()["branch_name"], second_branch_name)
         finally:
             api.dispose()
 
