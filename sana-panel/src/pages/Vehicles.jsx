@@ -1,3 +1,4 @@
+import Form from '../components/Form.jsx';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, Plus, Truck, Pencil, Archive, Eye, RotateCcw } from 'lucide-react';
@@ -690,7 +691,7 @@ export default function Vehicles() {
             </>
           }
         >
-          <form id="add-vehicle-form" onSubmit={handleSubmit} className="space-y-4">
+          <Form id="add-vehicle-form" onSubmit={handleSubmit} className="space-y-4">
             {vehicleTypesError && <ErrorState error={vehicleTypesError} onRetry={refetchVehicleTypes} compact />}
             {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
             {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
@@ -726,7 +727,7 @@ export default function Vehicles() {
                 options={assignableBranchOptions}
               />
             )}
-          </form>
+          </Form>
         </Modal>
       )}
 

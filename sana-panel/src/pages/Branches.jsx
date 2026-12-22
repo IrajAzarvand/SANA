@@ -1,3 +1,4 @@
+import Form from '../components/Form.jsx';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { Search, Plus, Building2, Pencil, Archive, RotateCcw, Eye, Phone, MapPin } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
@@ -468,7 +469,7 @@ export default function Branches() {
             </>
           }
         >
-          <form id="add-branch-form" onSubmit={handleSubmit} className="space-y-4">
+          <Form id="add-branch-form" onSubmit={handleSubmit} className="space-y-4">
             {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
 
             {isSiteAdmin && (
@@ -525,7 +526,7 @@ export default function Branches() {
               placeholder="آدرس کامل شعبه"
             />
 
-          </form>
+          </Form>
         </Modal>
       )}
 

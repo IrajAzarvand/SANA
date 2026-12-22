@@ -1,3 +1,4 @@
+import Form from '../components/Form.jsx';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
@@ -77,7 +78,7 @@ export default function Login() {
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <Form onSubmit={handleSubmit} className="space-y-5">
 
             <div>
               <label className="block text-sm text-text-secondary mb-2">
@@ -165,7 +166,7 @@ export default function Login() {
               {loading ? 'در حال ورود...' : 'ورود'}
             </button>
 
-          </form>
+          </Form>
 
         </div>
 
