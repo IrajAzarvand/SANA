@@ -117,7 +117,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         notification_box["y"] + notification_box["height"], height + 1,
                         f"{viewport_name}: notification panel exceeds viewport height: {notification_box}",
                     )
-                    page.locator("div.fixed.inset-0.z-40").click(position={"x": 5, "y": 5})
+                    page.get_by_test_id("notification-backdrop").click(position={"x": 5, "y": 5})
 
                     if viewport_name in {"mobile", "mobile-narrow", "tablet"}:
                         menu_button = page.get_by_role("button", name="باز کردن منو", exact=True)
