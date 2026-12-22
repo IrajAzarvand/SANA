@@ -554,7 +554,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             edit_inputs.nth(5).fill("0098765432")
             edit_inputs.nth(6).fill("نشانی جدید مدیر شعبه")
             with page.expect_response(
-                lambda response: response.request.method == "PUT"
+                lambda response: response.request.method == "PATCH"
                 and response.url.endswith(f"/api/users/{manager['id']}/")
             ) as update_info:
                 edit_dialog.get_by_role("button", name="ذخیره", exact=True).click()
