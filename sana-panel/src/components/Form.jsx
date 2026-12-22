@@ -3,7 +3,7 @@ import { createSubmissionGuard } from '../utils/submissionGuard.js';
 /** Locks every submit control associated with a form before its async handler runs. */
 export default function Form({ onSubmit, children, ...props }) {
   const guardRef = useRef(null);
-  if (!guardRef.current) guardRef.current = createSubmissionGuard();
+  if (guardRef.current == null) guardRef.current = createSubmissionGuard();
   const handleSubmit = (event) => {
     event.preventDefault();
     const form = event.currentTarget;
