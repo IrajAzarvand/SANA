@@ -184,28 +184,32 @@ export default function Map() {
   };
 
   return (
-    <div className="flex min-h-[calc(100dvh-6.5rem)] flex-col gap-3 lg:h-full lg:min-h-[600px]">
-      <header className="flex shrink-0 items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-base font-semibold text-text-primary sm:text-lg">نقشه زنده</h1>
-          <p className="mt-0.5 text-[11px] text-text-muted sm:text-xs">
-            نمای لحظه‌ای موقعیت و وضعیت دستگاه‌های مجاز حساب شما
-          </p>
+    <div className="flex min-h-0 flex-col gap-3">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-brand-400/20 bg-brand-500/10 text-brand-400">
+            <MapPin size={19} />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-base font-bold text-text-primary sm:text-lg">مرکز کنترل نقشه زنده</h1>
+            <p className="mt-0.5 text-[11px] text-text-muted sm:text-xs">پایش لحظه‌ای ناوگان و وضعیت دستگاه‌های متصل</p>
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2 text-[10px] text-text-muted">
-          <span className={`h-2 w-2 rounded-full ${error ? 'bg-danger' : refreshing ? 'bg-warning animate-pulse' : 'bg-success'}`} />
-          <span className="hidden sm:inline">
-            {error ? 'اختلال ارتباط' : refreshing ? 'در حال بروزرسانی' : 'اتصال برقرار'}
-          </span>
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="flex items-center gap-2 rounded-xl border border-border-base bg-bg-elevated px-3 py-2 text-[11px] text-text-secondary">
+            <span className={`h-2 w-2 rounded-full ${error ? 'bg-danger' : refreshing ? 'bg-warning animate-pulse' : 'bg-success'}`} />
+            <span>{error ? 'اختلال ارتباط' : refreshing ? 'در حال بروزرسانی' : 'اتصال برقرار'}</span>
+            {lastUpdated && <span className="hidden border-r border-border-base pr-2 text-text-muted sm:inline">{formatTime(lastUpdated.toISOString())}</span>}
+          </div>
           <button
             type="button"
             onClick={() => setRefreshKey((value) => value + 1)}
             disabled={refreshing}
             title="بروزرسانی موقعیت‌ها"
             aria-label="بروزرسانی موقعیت‌ها"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-base bg-bg-elevated text-text-secondary transition hover:text-text-primary disabled:opacity-50"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-border-base bg-bg-elevated text-text-secondary transition hover:border-brand-400/40 hover:text-brand-400 disabled:opacity-50"
           >
-            <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} />
+            <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
           </button>
         </div>
       </header>
@@ -217,7 +221,10 @@ export default function Map() {
         </div>
       )}
 
-      <section className="relative isolate z-0 flex min-h-[520px] flex-1 flex-col overflow-hidden rounded-2xl border border-border-base bg-bg-elevated shadow-sm sm:min-h-[580px]">
+      <section
+        data-testid="live-map-workspace"
+        className="relative isolate h-[calc(100dvh-13rem)] min-h-[420px] overflow-hidden rounded-2xl border border-border-base bg-bg-elevated shadow-xl"
+      >
         <div className="absolute inset-0">
           <LiveDeviceMap
             positions={filteredDevices}
@@ -228,7 +235,7 @@ export default function Map() {
           />
         </div>
 
-        <div className="pointer-events-none absolute inset-x-2 top-2 z-[1000] sm:inset-x-3 sm:top-3">
+        <div className="pointer-events-none absolute left-3 right-3 top-3 z-[1000] lg:left-[390px]">
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 sm:gap-2">
             <Summary label="کل دستگاه‌ها" value={counts.total} icon={<CarFront size={15} />} />
             <Summary label="دارای موقعیت" value={counts.withPosition} icon={<MapPin size={15} />} tone="text-brand-400" />
@@ -239,7 +246,22 @@ export default function Map() {
           </div>
         </div>
 
-        <div className="absolute right-2 top-[126px] z-[1000] hidden w-[276px] bottom-[72px] flex-col overflow-hidden rounded-xl border border-white/10 bg-bg-elevated/95 shadow-xl backdrop-blur-md lg:flex">
+        <aside
+          data-testid="live-device-panel"
+          className={`absolute right-3 top-[76px] bottom-16 z-[1001] flex w-[min(380px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-bg-elevated/95 shadow-2xl backdrop-blur-xl transition-transform duration-200 lg:bottom-3 lg:left-auto lg:right-3 lg:top-3 lg:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto'} `}
+        >
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-base px-3 py-3 sm:px-4">
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-text-primary">دستگاه‌های ناوگان</div>
+              <div className="mt-0.5 text-[10px] text-text-muted">انتخاب دستگاه برای مشاهده روی نقشه و دنبال‌کردن مسیر</div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="rounded-lg bg-brand-500/10 px-2 py-1 text-xs font-bold tabular-nums text-brand-400">{positions.length.toLocaleString('fa-IR')}</span>
+              <button type="button" onClick={() => setMobileListOpen(false)} aria-label="بستن فهرست دستگاه‌ها" className="flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition hover:bg-bg-base hover:text-text-primary lg:hidden">
+                <X size={16} />
+              </button>
+            </div>
+          </div>
           <DeviceList
             devices={filteredDevices}
             selectedId={activeFollowedDeviceId}
@@ -252,43 +274,29 @@ export default function Map() {
             loading={loading}
             error={Boolean(error)}
           />
-        </div>
+        </aside>
 
         <button
           type="button"
           onClick={() => setMobileListOpen((value) => !value)}
-          className="absolute right-2 top-[126px] z-[1000] flex items-center gap-2 rounded-lg border border-white/10 bg-bg-elevated/95 px-3 py-2 text-xs font-semibold text-text-primary shadow-lg backdrop-blur-md lg:hidden"
+          aria-expanded={mobileListOpen}
+          aria-controls="live-device-list"
+          className="absolute right-3 top-[76px] z-[1002] flex items-center gap-2 rounded-xl border border-white/15 bg-bg-elevated/95 px-3 py-2.5 text-xs font-semibold text-text-primary shadow-xl backdrop-blur-md lg:hidden"
         >
-          <CarFront size={15} />
-          دستگاه‌ها ({positions.length.toLocaleString('fa-IR')})
+          <CarFront size={16} />
+          فهرست دستگاه‌ها
+          <span className="rounded-md bg-brand-500/15 px-1.5 py-0.5 text-[10px] text-brand-400">{positions.length.toLocaleString('fa-IR')}</span>
           {mobileListOpen ? <X size={14} /> : <Search size={14} />}
         </button>
 
-        {mobileListOpen && (
-          <div className="absolute inset-x-2 bottom-[68px] top-[172px] z-[1000] flex flex-col overflow-hidden rounded-xl border border-white/10 bg-bg-elevated/95 shadow-xl backdrop-blur-md lg:hidden">
-            <DeviceList
-              devices={filteredDevices}
-              selectedId={activeFollowedDeviceId}
-              search={search}
-              setSearch={setSearch}
-              statusFilter={statusFilter}
-              setStatusFilter={setStatusFilter}
-              onSelect={selectDevice}
-              total={positions.length}
-            loading={loading}
-            error={Boolean(error)}
-            />
-          </div>
-        )}
-
         {selectedDevice && !mobileListOpen && (
-          <div className="absolute bottom-[76px] left-2 z-[1100] w-[min(320px,calc(100%-16px))] sm:left-3">
+          <div className="absolute bottom-[76px] left-3 z-[1000] w-[min(340px,calc(100%-24px))] sm:bottom-20">
             <DeviceDetails position={selectedDevice} onClose={() => setFollowedDeviceId(null)} />
           </div>
         )}
 
-        <div className="absolute inset-x-2 bottom-2 z-[1000] flex flex-wrap items-center justify-between gap-2 sm:inset-x-3 sm:bottom-3">
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-bg-elevated/95 px-2.5 py-2 text-[11px] text-text-secondary shadow-lg backdrop-blur-md sm:gap-3 sm:px-3">
+        <div className="absolute bottom-3 left-3 right-3 z-[1000] flex flex-wrap items-end justify-between gap-2 lg:left-[390px]">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-bg-elevated/95 px-2.5 py-2 text-[11px] text-text-secondary shadow-xl backdrop-blur-md sm:gap-3 sm:px-3">
             <label className="flex items-center gap-2">
               <span>نقشه</span>
               <select
@@ -308,7 +316,7 @@ export default function Map() {
             </span>
             <span>هر {refreshIntervalSeconds.toLocaleString('fa-IR')} ثانیه</span>
           </div>
-          <div className="rounded-lg border border-white/10 bg-bg-elevated/95 px-2.5 py-2 text-[10px] text-text-muted shadow-lg backdrop-blur-md">
+          <div className="rounded-xl border border-white/15 bg-bg-elevated/95 px-3 py-2 text-[10px] text-text-muted shadow-xl backdrop-blur-md">
             <Clock3 size={12} className="ml-1 inline" />
             {lastUpdated ? formatTime(lastUpdated.toISOString()) : loading ? 'در انتظار اولین دریافت' : 'زمان دریافت نامشخص'}
           </div>
