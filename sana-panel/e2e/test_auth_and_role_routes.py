@@ -397,9 +397,14 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertEqual(detail_response.status, 200, detail_response.text())
             manager_detail = detail_response.json()
 
-            page.get_by_placeholder("جستجوی نام، ایمیل یا نام شرکت...").fill(username)
+            # Reload after the API preflight so the UI list is guaranteed to
+            # reflect the same persisted records used by the assertions below.
+            page.reload(wait_until="domcontentloaded")
+            search = page.get_by_placeholder("جستجوی نام، ایمیل یا نام شرکت...")
+            search.wait_for(state="visible", timeout=15000)
+            search.fill(username)
             row = page.locator("tr:visible, article:visible").filter(has_text=username).last
-            row.wait_for(state="visible", timeout=10000)
+            row.wait_for(state="visible", timeout=15000)
             row.get_by_role("button", name="نمایش عملیات").click()
             page.get_by_role("menuitem", name="ویرایش", exact=True).click()
             dialog = page.get_by_role("dialog")
@@ -521,10 +526,16 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertEqual(manager["national_id"], "0012345678")
             self.assertEqual(manager["address"], "نشانی اولیه مدیر شعبه")
 
+            # The create flow refetches in place; reload as an independent
+            # persistence check before opening the newly created user's row.
+            page.reload(wait_until="domcontentloaded")
+            search = page.get_by_placeholder("جستجوی نام، ایمیل یا نام شرکت...")
+            search.wait_for(state="visible", timeout=15000)
+            search.fill("e2e-ui-branch-manager")
             manager_row = page.locator("tr:visible, article:visible").filter(
                 has_text="e2e-ui-branch-manager"
             ).last
-            manager_row.wait_for(state="visible", timeout=10000)
+            manager_row.wait_for(state="visible", timeout=15000)
             manager_row.get_by_role("button", name="نمایش عملیات").click()
             page.get_by_role("menuitem", name="ویرایش", exact=True).click()
             edit_dialog = page.get_by_role("dialog")
