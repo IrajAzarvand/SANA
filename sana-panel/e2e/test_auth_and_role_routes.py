@@ -6,6 +6,7 @@ disposable CI database. They never use production accounts or services.
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import os
+import time
 import unittest
 from datetime import date, timedelta
 
@@ -94,6 +95,36 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.wait_for_url(f"{BASE_URL}/panel/dashboard", timeout=15000)
         page.locator("header").first.wait_for(state="visible", timeout=10000)
         return page
+
+    def test_double_submit_sends_only_one_login_request(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        requests = []
+        page.on("request", lambda request: requests.append(request.url) if request.method == "POST" and request.url.endswith("/auth/login/") else None)
+
+        def delay_login(route):
+            time.sleep(0.6)
+            route.continue_()
+
+        page.route("**/auth/login/", delay_login)
+        try:
+            page.goto(f"{BASE_URL}/login", wait_until="domcontentloaded")
+            page.get_by_placeholder("نام کاربری خود را وارد کنید").fill("e2e-site-admin")
+            page.get_by_placeholder("رمز عبور خود را وارد کنید").fill(PASSWORD)
+            submit_disabled = page.evaluate("""() => {
+                const form = document.querySelector("form");
+                const submit = () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+                submit();
+                const disabledImmediately = form.querySelector('button[type="submit"]').disabled;
+                submit();
+                return disabledImmediately;
+            }""")
+            self.assertTrue(submit_disabled, "The submit control must disable synchronously on the first submit")
+            page.wait_for_url(f"{BASE_URL}/panel/dashboard", timeout=15000)
+            page.wait_for_timeout(250)
+            self.assertEqual(len(requests), 1, f"Expected one login request after a double submit, got {requests!r}")
+        finally:
+            context.close()
 
     def test_real_login_and_all_panel_routes_for_each_role(self):
         for role, username, role_label in USERS:

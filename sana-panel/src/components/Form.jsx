@@ -9,7 +9,7 @@ export default function Form({ onSubmit, children, ...props }) {
     const form = event.currentTarget;
     const outcome = guardRef.current.run(() => onSubmit?.(event));
     if (!outcome.accepted) return;
-    const controls = Array.from(document.querySelectorAll('button, input[type="submit"], input[type="image"]')).filter((control) => control.form === form && (control.tagName !== 'BUTTON' || control.type === 'submit'));
+    const controls = Array.from(document.querySelectorAll('button, input[type="submit"], input[type="image"]')).filter((control) => control.form === form);
     const previousDisabled = controls.map((control) => [control, control.disabled]);
     controls.forEach((control) => { control.disabled = true; control.setAttribute('aria-busy', 'true'); });
     form.setAttribute('aria-busy', 'true');
