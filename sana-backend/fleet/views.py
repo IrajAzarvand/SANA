@@ -1991,6 +1991,15 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     latitude, longitude = match['latitude'], match['longitude']
 
             has_position = bool(valid) and latitude is not None and longitude is not None
+            branch_id = None
+            branch_name = None
+            if request.user.is_main_user and request.user.organization_id:
+                if device.branch_id:
+                    if device.branch.organization_id == request.user.organization_id:
+                        branch_id = device.branch_id
+                        branch_name = device.branch.name
+                else:
+                    branch_name = 'بدون شعبه'
             traccar_status = str((traccar_device or {}).get('status') or '').strip().lower()
             status = traccar_connection_status(
                 traccar_device, position, now, has_position
@@ -2008,24 +2017,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 ),
                 # Branch labels are exposed only to the owning company's main
                 # user. Other roles retain their existing live-map payload.
-                'branch_id': (
-                    device.branch_id
-                    if request.user.is_main_user
-                    and request.user.organization_id
-                    and device.branch_id
-                    and device.branch.organization_id == request.user.organization_id
-                    else None
-                ),
-                'branch_name': (
-                    device.branch.name
-                    if request.user.is_main_user
-                    and request.user.organization_id
-                    and device.branch_id
-                    and device.branch.organization_id == request.user.organization_id
-                    else 'بدون شعبه'
-                    if request.user.is_main_user and request.user.organization_id and not device.branch_id
-                    else None
-                ),
+                'branch_id': branch_id,
+                'branch_name': branch_name,
                 'latitude': latitude,
                 'longitude': longitude,
                 'has_position': has_position,
