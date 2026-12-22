@@ -94,6 +94,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
 
     def assert_live_map_workspace(self, page, viewport_name):
         workspace = page.get_by_test_id("live-map-workspace")
+        workspace.wait_for(state="visible", timeout=10000)
         workspace_box = workspace.bounding_box()
         self.assertIsNotNone(workspace_box, f"{viewport_name}: live map workspace must be rendered.")
         self.assertGreaterEqual(workspace_box["height"], 420, f"{viewport_name}: map workspace is too short: {workspace_box}")
