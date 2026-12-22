@@ -1,7 +1,6 @@
 """Responsive browser smoke tests for mobile, tablet, and desktop panel layouts."""
 import json
 import os
-import re
 import unittest
 
 from playwright.sync_api import sync_playwright
@@ -436,7 +435,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                                 for i in range(24)
                             ]
                             page.route(
-                                re.compile(r".*/devices/map-positions/?(?:\\?.*)?$"),
+                                "**/devices/map-positions/",
                                 lambda request_route: request_route.fulfill(
                                     status=200,
                                     content_type="application/json",
