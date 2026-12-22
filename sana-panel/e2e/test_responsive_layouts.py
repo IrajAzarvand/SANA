@@ -93,7 +93,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             f"{label}: main content overflowed instead of containing wide content: {measurements}",
         )
 
-    def assert_live_map_workspace(self, page, viewport_name):
+    def assert_live_map_workspace(self, page, viewport_name, width):
         workspace = page.get_by_test_id("live-map-workspace")
         workspace.wait_for(state="visible", timeout=10000)
         workspace_box = workspace.bounding_box()
@@ -378,7 +378,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                             page, f"{viewport_name} {route}"
                         )
                         if route == "/panel/map":
-                            self.assert_live_map_workspace(page, viewport_name)
+                            self.assert_live_map_workspace(page, viewport_name, width)
                         self.assertGreater(
                             page.locator("main").first.bounding_box()["width"],
                             0,
