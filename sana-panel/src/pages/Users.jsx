@@ -152,7 +152,7 @@ export default function Users() {
         items.push({
           label: 'ویرایش',
           icon: Pencil,
-          onClick: () => { setEditingUser(user); setForm({ ...emptyForm, ...user, password: '', organization: user.organization || '', branch: user.branch || '' }); setFormError(''); setUsernameCheck({ status: 'idle', username: '' }); setModalOpen(true); },
+          onClick: () => { setEditingUser(user); setForm({ ...emptyForm, ...user, password: '', organization: user.organization || branches?.find((item) => String(item.id) === String(user.branch))?.organization || '', branch: user.branch || '' }); setFormError(''); setUsernameCheck({ status: 'idle', username: '' }); setModalOpen(true); },
         });
       }
       if (user.id === currentUser?.id) return items;
