@@ -22,15 +22,15 @@ function Metric({ label, value, icon: Icon, tone = 'brand', detail }) {
     muted: 'bg-bg-hover text-text-secondary',
   };
   return (
-    <div className="rounded-2xl border border-border-base bg-bg-elevated p-4 sm:p-5">
+    <div className="rounded-2xl border border-border-base bg-bg-elevated p-3 sm:p-4">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm text-text-secondary">{label}</span>
-        <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${tones[tone] || tones.brand}`}>
-          <Icon size={19} />
+        <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${tones[tone] || tones.brand}`}>
+          <Icon size={17} />
         </span>
       </div>
-      <div className="mt-3 text-2xl font-bold tabular-nums text-text-primary sm:text-3xl">{number(value)}</div>
-      {detail && <p className="mt-1 text-[11px] leading-5 text-text-muted">{detail}</p>}
+      <div className="mt-2 text-xl font-bold tabular-nums text-text-primary sm:text-2xl">{number(value)}</div>
+      {detail && <p className="mt-0.5 text-[10px] leading-4 text-text-muted">{detail}</p>}
     </div>
   );
 }
@@ -64,7 +64,7 @@ function GpsSummary({ status, compact = false }) {
     <div className="space-y-3">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <div className="text-2xl font-bold tabular-nums text-text-primary">{number(online)} <span className="text-xs font-normal text-text-muted">آنلاین</span></div>
+          <div className="text-xl font-bold tabular-nums text-text-primary">{number(online)} <span className="text-xs font-normal text-text-muted">آنلاین</span></div>
           <div className="mt-1 text-[11px] text-text-muted">از {number(total)} دستگاه دارای دسترسی معتبر</div>
         </div>
         <div className="text-left text-sm font-semibold tabular-nums text-success">{number(onlinePercent)}٪</div>
@@ -144,13 +144,13 @@ export default function CompanyDashboard({ stats, onRefresh }) {
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:min-w-72">
-            <div className="rounded-2xl border border-border-base bg-bg-base/80 px-4 py-2.5">
+            <div className="rounded-2xl border border-border-base bg-bg-base/80 px-4 py-2">
               <div className="text-xs text-text-muted">شعب شرکت</div>
-              <div className="mt-1 text-3xl font-bold tabular-nums text-text-primary">{number(stats?.branches)}</div>
+              <div className="mt-0.5 text-2xl font-bold tabular-nums text-text-primary">{number(stats?.branches)}</div>
             </div>
-            <div className="rounded-2xl border border-border-base bg-bg-base/80 px-4 py-2.5">
+            <div className="rounded-2xl border border-border-base bg-bg-base/80 px-4 py-2">
               <div className="text-xs text-text-muted">کاربران شرکت</div>
-              <div className="mt-1 text-3xl font-bold tabular-nums text-text-primary">{number(stats?.users)}</div>
+              <div className="mt-0.5 text-2xl font-bold tabular-nums text-text-primary">{number(stats?.users)}</div>
             </div>
           </div>
         </div>
@@ -175,20 +175,20 @@ export default function CompanyDashboard({ stats, onRefresh }) {
             </Link>
           </div>
         </Card>
-        <Card title="وضعیت قراردادها" subtitle="نمای کلی قراردادهای سازمان" className="xl:col-span-2">
+        <Card title="وضعیت قراردادها" subtitle="نمای کلی قراردادهای سازمان" className="xl:col-span-2" headerClassName="px-4 py-3" bodyClassName="p-4">
           <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl bg-bg-base p-4">
+            <div className="rounded-xl bg-bg-base px-3 py-2.5">
               <div className="text-xs text-text-muted">کل قراردادها</div>
-              <div className="mt-2 text-2xl font-bold tabular-nums text-text-primary">{number(stats?.subscriptions_total)}</div>
+              <div className="mt-1 text-xl font-bold tabular-nums text-text-primary">{number(stats?.subscriptions_total)}</div>
             </div>
-            <div className="rounded-xl bg-bg-base p-4">
+            <div className="rounded-xl bg-bg-base px-3 py-2.5">
               <div className="text-xs text-text-muted">دارای وضعیت فعال</div>
-              <div className="mt-2 text-2xl font-bold tabular-nums text-success">{number(stats?.subscriptions_active)}</div>
+              <div className="mt-1 text-xl font-bold tabular-nums text-success">{number(stats?.subscriptions_active)}</div>
             </div>
           </div>
-          <div className="mt-3 flex items-center justify-between rounded-xl border border-warning/20 bg-warning/5 p-3">
+          <div className="mt-2 flex items-center justify-between rounded-xl border border-warning/20 bg-warning/5 px-3 py-2">
             <span className="text-xs text-text-secondary">نزدیک به پایان (۳۰ روز آینده)</span>
-            <span className="text-lg font-bold tabular-nums text-warning">{number(stats?.subscriptions_expiring_soon)}</span>
+            <span className="text-base font-bold tabular-nums text-warning">{number(stats?.subscriptions_expiring_soon)}</span>
           </div>
           <Link to="/panel/subscriptions" className="mt-4 inline-flex items-center gap-2 text-xs font-medium text-brand-400 hover:text-brand-300">
             مشاهده قراردادها <ArrowUpLeft size={14} />
@@ -243,7 +243,7 @@ export default function CompanyDashboard({ stats, onRefresh }) {
               const isExpanded = expandedBranch === branch.id;
               return (
                 <article key={branch.id} className="overflow-hidden rounded-2xl border border-border-base bg-bg-elevated">
-                  <button type="button" onClick={() => setExpandedBranch(isExpanded ? null : branch.id)} aria-expanded={isExpanded} className="w-full p-4 text-right transition-colors hover:bg-bg-hover sm:p-5">
+                  <button type="button" onClick={() => setExpandedBranch(isExpanded ? null : branch.id)} aria-expanded={isExpanded} className="w-full p-3 text-right transition-colors hover:bg-bg-hover sm:p-4">
                     <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
                       <div className="flex min-w-0 flex-1 items-center gap-3">
                         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-400"><Building2 size={20} /></span>
@@ -257,28 +257,28 @@ export default function CompanyDashboard({ stats, onRefresh }) {
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:min-w-[520px]">
-                        <div className="rounded-lg bg-bg-base px-3 py-2"><div className="text-[10px] text-text-muted">خودرو</div><div className="mt-1 text-lg font-bold tabular-nums text-text-primary">{number(branch.vehicles)}</div></div>
-                        <div className="rounded-lg bg-bg-base px-3 py-2"><div className="text-[10px] text-text-muted">راننده</div><div className="mt-1 text-lg font-bold tabular-nums text-text-primary">{number(branch.drivers)}</div></div>
-                        <div className="rounded-lg bg-bg-base px-3 py-2"><div className="text-[10px] text-text-muted">دستگاه مجاز</div><div className="mt-1 text-lg font-bold tabular-nums text-text-primary">{number(branch.devices)}</div></div>
-                        <div className="rounded-lg bg-bg-base px-3 py-2"><div className="text-[10px] text-text-muted">GPS آنلاین</div><div className={`mt-1 text-lg font-bold tabular-nums ${available ? 'text-success' : 'text-text-muted'}`}>{available ? number(branchGps.online) : '—'}</div></div>
+                        <div className="rounded-lg bg-bg-base px-3 py-1.5"><div className="text-[10px] text-text-muted">خودرو</div><div className="mt-0.5 text-base font-bold tabular-nums text-text-primary">{number(branch.vehicles)}</div></div>
+                        <div className="rounded-lg bg-bg-base px-3 py-1.5"><div className="text-[10px] text-text-muted">راننده</div><div className="mt-0.5 text-base font-bold tabular-nums text-text-primary">{number(branch.drivers)}</div></div>
+                        <div className="rounded-lg bg-bg-base px-3 py-1.5"><div className="text-[10px] text-text-muted">دستگاه مجاز</div><div className="mt-0.5 text-base font-bold tabular-nums text-text-primary">{number(branch.devices)}</div></div>
+                        <div className="rounded-lg bg-bg-base px-3 py-1.5"><div className="text-[10px] text-text-muted">GPS آنلاین</div><div className={`mt-0.5 text-base font-bold tabular-nums ${available ? 'text-success' : 'text-text-muted'}`}>{available ? number(branchGps.online) : '—'}</div></div>
                       </div>
                       <span className="self-end text-text-muted lg:self-center">{isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</span>
                     </div>
                   </button>
                   {isExpanded && (
-                    <div className="border-t border-border-base bg-bg-base/60 p-4 sm:p-5">
+                    <div className="border-t border-border-base bg-bg-base/60 p-3 sm:p-4">
                       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                        <div className="rounded-xl border border-border-base bg-bg-elevated p-4">
-                          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-text-primary"><Activity size={16} className="text-brand-400" /> وضعیت GPS شعبه</div>
+                        <div className="rounded-xl border border-border-base bg-bg-elevated p-3">
+                          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-text-primary"><Activity size={16} className="text-brand-400" /> وضعیت GPS شعبه</div>
                           <GpsSummary status={branchGps} compact />
                         </div>
-                        <div className="rounded-xl border border-border-base bg-bg-elevated p-4">
-                          <div className="mb-3 text-sm font-semibold text-text-primary">ترکیب ناوگان</div>
+                        <div className="rounded-xl border border-border-base bg-bg-elevated p-3">
+                          <div className="mb-2 text-sm font-semibold text-text-primary">ترکیب ناوگان</div>
                           <div className="grid grid-cols-2 gap-3">
-                            <div className="rounded-lg bg-bg-base p-3"><div className="text-xs text-text-muted">دارای دستگاه مجاز</div><div className="mt-1 text-xl font-bold text-success">{number(branch.vehicles_by_status?.with_device)}</div></div>
-                            <div className="rounded-lg bg-bg-base p-3"><div className="text-xs text-text-muted">بدون دستگاه مجاز</div><div className="mt-1 text-xl font-bold text-text-secondary">{number(branch.vehicles_by_status?.without_device)}</div></div>
-                            <div className="rounded-lg bg-bg-base p-3"><div className="text-xs text-text-muted">GPS آفلاین</div><div className="mt-1 text-xl font-bold text-text-secondary">{available ? number(branchGps.offline) : '—'}</div></div>
-                            <div className="rounded-lg bg-bg-base p-3"><div className="text-xs text-text-muted">در حال حرکت</div><div className="mt-1 text-xl font-bold text-brand-400">{available ? number(branchGps.moving) : '—'}</div></div>
+                            <div className="rounded-lg bg-bg-base px-3 py-2"><div className="text-xs text-text-muted">دارای دستگاه مجاز</div><div className="mt-0.5 text-lg font-bold text-success">{number(branch.vehicles_by_status?.with_device)}</div></div>
+                            <div className="rounded-lg bg-bg-base px-3 py-2"><div className="text-xs text-text-muted">بدون دستگاه مجاز</div><div className="mt-0.5 text-lg font-bold text-text-secondary">{number(branch.vehicles_by_status?.without_device)}</div></div>
+                            <div className="rounded-lg bg-bg-base px-3 py-2"><div className="text-xs text-text-muted">GPS آفلاین</div><div className="mt-0.5 text-lg font-bold text-text-secondary">{available ? number(branchGps.offline) : '—'}</div></div>
+                            <div className="rounded-lg bg-bg-base px-3 py-2"><div className="text-xs text-text-muted">در حال حرکت</div><div className="mt-0.5 text-lg font-bold text-brand-400">{available ? number(branchGps.moving) : '—'}</div></div>
                           </div>
                         </div>
                       </div>
