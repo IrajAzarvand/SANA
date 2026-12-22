@@ -400,14 +400,14 @@ export default function SubscriptionWizard() {
       />
 
       <Card>
-        <div className="flex items-center justify-between gap-2">
+        <div className="grid min-w-0 grid-cols-6 items-start gap-1">
           {STEPS.map((s, idx) => {
             const Icon = s.icon;
             const isActive = step === s.id;
             const isDone = step > s.id;
             return (
-              <div key={s.id} className="flex items-center flex-1">
-                <div className="flex flex-col items-center gap-2 flex-1">
+              <div key={s.id} className="flex min-w-0 items-center">
+                <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
                   <div
                     className={`w-10 h-10 rounded-full flex items-center justify-center transition-all
                       ${isDone ? 'bg-success text-bg-base' : ''}
@@ -417,12 +417,12 @@ export default function SubscriptionWizard() {
                   >
                     {isDone ? <Check size={18} /> : <Icon size={18} />}
                   </div>
-                  <span className={`text-[10px] text-center ${isActive ? 'text-text-primary font-medium' : 'text-text-muted'}`}>
+                  <span className={`min-w-0 break-words px-0.5 text-center text-[10px] leading-4 ${isActive ? 'text-text-primary font-medium' : 'text-text-muted'}`}>
                     {s.title}
                   </span>
                 </div>
                 {idx < STEPS.length - 1 && (
-                  <div className={`h-px flex-1 mx-2 mb-5 ${step > s.id ? 'bg-success' : 'bg-border-base'}`} />
+                  <div className={`h-px min-w-0 flex-1 mx-0.5 mb-5 ${step > s.id ? 'bg-success' : 'bg-border-base'}`} />
                 )}
               </div>
             );

@@ -12,14 +12,28 @@ VIEWPORTS = (
     ("mobile-narrow", 320, 720),
     ("mobile", 390, 844),
     ("tablet", 768, 1024),
+    ("tablet-landscape", 1024, 900),
     ("desktop", 1280, 900),
+    ("desktop-wide", 1440, 1000),
+    ("desktop-large", 1920, 1080),
 )
 
 ROUTES = (
     ("/panel/dashboard", "داشبورد"),
     ("/panel/devices", "دستگاه‌ها"),
     ("/panel/vehicles", "خودروها"),
+    ("/panel/drivers", "رانندگان"),
+    ("/panel/companies", "شرکت‌ها"),
+    ("/panel/branches", "شعب"),
+    ("/panel/users", "کاربران"),
+    ("/panel/subscriptions", "قراردادها"),
+    ("/panel/settings", "تنظیمات"),
     ("/panel/reports", "گزارش‌ها"),
+    ("/panel/reports/trips", "گزارش سفرها"),
+    ("/panel/reports/live-logs", "گزارش زنده"),
+    ("/panel/alerts", "هشدارها"),
+    ("/panel/announcements", "اطلاعیه‌ها"),
+    ("/panel/subscriptions/new", "قرارداد جدید"),
     ("/panel/map", "نقشه"),
 )
 
@@ -77,6 +91,55 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             measurements["mainClient"] + 1,
             f"{label}: main content overflowed instead of containing wide content: {measurements}",
         )
+
+    def assert_table_action_columns_remain_visible(self, page, label):
+        tables = page.locator("main .overflow-x-auto > table")
+        for index in range(tables.count()):
+            table = tables.nth(index)
+            button = table.locator(
+                "tbody button[aria-label='نمایش عملیات']"
+            ).first
+            if button.count() == 0:
+                continue
+
+            for scroll_position in ("start", "middle", "end"):
+                button.evaluate(
+                    """(element, position) => {
+                        const wrapper = element.closest(".overflow-x-auto");
+                        if (!wrapper) return;
+                        const maxScroll = Math.max(
+                            0, wrapper.scrollWidth - wrapper.clientWidth
+                        );
+                        const offsets = {
+                            start: 0,
+                            middle: -Math.ceil(maxScroll / 2),
+                            end: -maxScroll,
+                        };
+                        wrapper.scrollLeft = offsets[position];
+                    }""",
+                    scroll_position,
+                )
+                bounds = button.evaluate(
+                    """element => {
+                        const rect = element.getBoundingClientRect();
+                        const wrapper = element.closest(".overflow-x-auto");
+                        const wrapperRect = wrapper.getBoundingClientRect();
+                        return {
+                            buttonLeft: rect.left,
+                            buttonRight: rect.right,
+                            wrapperLeft: wrapperRect.left,
+                            wrapperRight: wrapperRect.right,
+                        };
+                    }"""
+                )
+                self.assertGreaterEqual(
+                    bounds["buttonLeft"], bounds["wrapperLeft"] - 1,
+                    f"{label}: row action button is clipped on {scroll_position}: {bounds}",
+                )
+                self.assertLessEqual(
+                    bounds["buttonRight"], bounds["wrapperRight"] + 1,
+                    f"{label}: row action button is clipped on {scroll_position}: {bounds}",
+                )
 
     def test_panel_routes_and_navigation_at_mobile_tablet_and_desktop_widths(self):
         for viewport_name, width, height in VIEWPORTS:
@@ -170,6 +233,9 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         page.locator("header").first.wait_for(state="visible", timeout=10000)
                         page.locator("main").first.wait_for(state="visible", timeout=10000)
                         self.assert_no_horizontal_page_overflow(
+                            page, f"{viewport_name} {route}"
+                        )
+                        self.assert_table_action_columns_remain_visible(
                             page, f"{viewport_name} {route}"
                         )
                         self.assertGreater(

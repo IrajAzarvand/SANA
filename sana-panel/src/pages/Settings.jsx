@@ -701,7 +701,7 @@ function BranchesSection() {
           ) : branches.length === 0 ? (
             <p className="py-8 text-center text-sm text-text-muted">هنوز شعبه‌ای برای این سازمان ثبت نشده است.</p>
           ) : (
-            <div className="overflow-x-auto -mx-5">
+            <div className="w-full min-w-0 overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border-base">
@@ -893,7 +893,7 @@ function NotificationsSection() {
       <p role="note" className="mb-4 text-xs leading-6 text-text-muted">
         در حال حاضر فقط نمایش هشدارها در مرکز هشدارها قابل تنظیم است. ارسال اعلان از طریق ایمیل، پیامک و پوش هنوز در سامانه فعال نیست.
       </p>
-      <div className="overflow-x-auto -m-5">
+      <div className="w-full min-w-0 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border-base">

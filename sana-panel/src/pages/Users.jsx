@@ -299,7 +299,7 @@ export default function Users() {
 
                   {isExpanded && (
                     <div className="mt-4 pt-4 border-t border-border-base">
-                      <div className="grid grid-cols-1 gap-3 sm:hidden">
+                      <div className="grid grid-cols-1 gap-3 lg:hidden">
                         {company.users.map((u) => {
                           const role = roleMap[u.role] || roleMap.personal_user;
                           return (
@@ -321,7 +321,7 @@ export default function Users() {
                           );
                         })}
                       </div>
-                      <div className="hidden overflow-x-auto sm:block">
+                      <div className="hidden w-full min-w-0 overflow-x-auto lg:block">
                         <table className="w-full text-sm">
                           <thead>
                             <tr className="border-b border-border-base">
@@ -405,7 +405,7 @@ export default function Users() {
 
               {showPersonal && (
                 <div className="mt-4 pt-4 border-t border-border-base">
-                  <div className="grid grid-cols-1 gap-3 sm:hidden">
+                  <div className="grid grid-cols-1 gap-3 lg:hidden">
                     {filteredPersonal.map((u) => {
                       const role = roleMap[u.role] || roleMap.personal_user;
                       return (
@@ -426,7 +426,7 @@ export default function Users() {
                       );
                     })}
                   </div>
-                  <div className="hidden overflow-x-auto sm:block">
+                  <div className="hidden w-full min-w-0 overflow-x-auto lg:block">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-border-base">
