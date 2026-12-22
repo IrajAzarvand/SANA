@@ -1,6 +1,7 @@
 """Responsive browser smoke tests for mobile, tablet, and desktop panel layouts."""
 import json
 import os
+import re
 import unittest
 
 from playwright.sync_api import sync_playwright
@@ -334,6 +335,8 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                     has_touch=viewport_name != "desktop",
                 )
                 page = context.new_page()
+                browser_errors = []
+                page.on("pageerror", lambda error: browser_errors.append(str(error)))
                 try:
                     self.login(page)
                     self.assert_no_horizontal_page_overflow(page, f"{viewport_name} dashboard")
@@ -432,9 +435,24 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                                 }
                                 for i in range(24)
                             ]
-                            page.route("**/devices/map-positions/**", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(mock_positions)))
+                            page.route(
+                                re.compile(r".*/devices/map-positions/?(?:\\?.*)?$"),
+                                lambda request_route: request_route.fulfill(
+                                    status=200,
+                                    content_type="application/json",
+                                    body=json.dumps(mock_positions),
+                                ),
+                            )
                         page.goto(f"{BASE_URL}{route}", wait_until="domcontentloaded")
-                        page.locator("header").first.wait_for(state="visible", timeout=10000)
+                        try:
+                            page.locator("header").first.wait_for(state="visible", timeout=10000)
+                        except Exception as error:
+                            body_text = page.locator("body").inner_text(timeout=2000)[:1200]
+                            raise AssertionError(
+                                f"{viewport_name} {route}: panel header did not render; "
+                                f"url={page.url!r}, title={page.title()!r}, "
+                                f"page_errors={browser_errors!r}, body={body_text!r}"
+                            ) from error
                         page.locator("main").first.wait_for(state="visible", timeout=10000)
                         self.assert_no_horizontal_page_overflow(
                             page, f"{viewport_name} {route}"
