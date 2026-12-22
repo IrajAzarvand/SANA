@@ -115,6 +115,16 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         self.assertGreaterEqual(panel_box["y"], workspace_box["y"] - 1, f"{viewport_name}: device panel starts above workspace: {panel_box}")
         self.assertLessEqual(panel_box["y"] + panel_box["height"], workspace_box["y"] + workspace_box["height"] + 1, f"{viewport_name}: device panel exceeds workspace: {panel_box}")
 
+        if viewport_name in {"tablet-landscape", "desktop", "desktop-wide", "desktop-large"}:
+            for test_id in ("live-map-summary", "live-map-controls"):
+                overlay = page.get_by_test_id(test_id).bounding_box()
+                self.assertIsNotNone(overlay, f"{viewport_name}: {test_id} must be rendered.")
+                self.assertLessEqual(
+                    overlay["x"] + overlay["width"],
+                    panel_box["x"] - 8,
+                    f"{viewport_name}: {test_id} overlaps the fleet panel: overlay={overlay}, panel={panel_box}",
+                )
+
     def assert_table_action_columns_remain_visible(self, page, label):
         tables = page.locator("main .overflow-x-auto > table")
         for index in range(tables.count()):
