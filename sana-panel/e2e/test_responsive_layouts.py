@@ -133,7 +133,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         )
         filters = panel.get_by_test_id("live-map-status-filters")
         self.assertEqual(filters.count(), 1, f"{viewport_name}: status filters must appear once.")
-        expected_filters = ("all", "moving", "stopped", "offline", "unknown")
+        expected_filters = ("all", "online", "moving", "stopped", "offline", "unknown")
         self.assertEqual(
             filters.locator("button").count(),
             len(expected_filters),
@@ -225,6 +225,37 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             scroll_region.get_by_test_id("live-map-branch-group").count(), 3,
             f"{viewport_name}: all non-empty company branches must be grouped.",
         )
+        online_filter = panel.get_by_test_id("live-map-status-filter-online")
+        online_filter.scroll_into_view_if_needed()
+        online_box = online_filter.bounding_box()
+        self.assertIsNotNone(online_box)
+        if viewport_name != "desktop":
+            page.touchscreen.tap(
+                online_box["x"] + online_box["width"] / 2,
+                online_box["y"] + online_box["height"] / 2,
+            )
+        else:
+            online_filter.click()
+        self.assertEqual(online_filter.get_attribute("aria-pressed"), "true")
+        self.assertEqual(
+            {branch_groups.nth(index).get_attribute("data-branch-id") for index in range(branch_groups.count())},
+            {"101", "303"},
+            f"{viewport_name}: online filter must hide branches with no online devices.",
+        )
+        self.assertEqual(
+            scroll_region.get_by_test_id("live-map-device-row").count(), 12,
+            f"{viewport_name}: online filter must include moving and stopped devices only.",
+        )
+        all_filter.scroll_into_view_if_needed()
+        all_box = all_filter.bounding_box()
+        if viewport_name != "desktop":
+            page.touchscreen.tap(
+                all_box["x"] + all_box["width"] / 2,
+                all_box["y"] + all_box["height"] / 2,
+            )
+        else:
+            all_filter.click()
+        self.assertEqual(all_filter.get_attribute("aria-pressed"), "true")
         rows = scroll_region.get_by_test_id("live-map-device-row")
         self.assertEqual(rows.count(), 24, f"{viewport_name}: mocked device rows did not render.")
         last_device = rows.last
