@@ -304,7 +304,7 @@ export default function Users() {
                         {company.users.map((u) => {
                           const role = roleMap[u.role] || roleMap.personal_user;
                           return (
-                            <article key={u.id} className="rounded-card border border-border-base bg-bg-base p-3">
+                            <article key={u.id} data-user-id={u.id} className="rounded-card border border-border-base bg-bg-base p-3">
                               <div className="flex items-start justify-between gap-3">
                                 <div className="min-w-0">
                                   <div className="font-medium text-text-primary">{u.full_name || u.username}</div>
@@ -338,7 +338,7 @@ export default function Users() {
                             {company.users.map((u) => {
                               const role = roleMap[u.role] || roleMap.personal_user;
                               return (
-                                <tr key={u.id} className="border-b border-border-base last:border-0 hover:bg-bg-hover transition-colors">
+                                <tr key={u.id} data-user-id={u.id} className="border-b border-border-base last:border-0 hover:bg-bg-hover transition-colors">
                                   <td className="py-3 px-4">
                                     <div className="flex items-center gap-3">
                                       <div className="w-8 h-8 rounded-full bg-brand-900/40 flex items-center justify-center text-brand-400 font-bold text-xs">
