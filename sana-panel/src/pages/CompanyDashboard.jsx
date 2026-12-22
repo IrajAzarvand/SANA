@@ -30,7 +30,7 @@ function Metric({ label, value, icon: Icon, tone = 'brand', detail }) {
         </span>
       </div>
       <div className="mt-2 text-xl font-bold tabular-nums text-text-primary sm:text-2xl">{number(value)}</div>
-      {detail && <p className="mt-0.5 text-[10px] leading-4 text-text-muted">{detail}</p>}
+      {detail && <p className="mt-0.5 text-[11px] leading-4 text-text-muted">{detail}</p>}
     </div>
   );
 }
