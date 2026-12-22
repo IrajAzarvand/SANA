@@ -1,4 +1,5 @@
 """Responsive browser smoke tests for mobile, tablet, and desktop panel layouts."""
+import json
 import os
 import unittest
 
@@ -92,7 +93,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             f"{label}: main content overflowed instead of containing wide content: {measurements}",
         )
 
-    def assert_live_map_workspace(self, page, viewport_name):
+    def assert_live_map_workspace(self, page, viewport_name, width):
         workspace = page.get_by_test_id("live-map-workspace")
         workspace.wait_for(state="visible", timeout=10000)
         workspace_box = workspace.bounding_box()
@@ -101,12 +102,12 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         self.assertGreater(workspace_box["width"], 0)
 
         panel = page.get_by_test_id("live-device-panel")
-        if viewport_name in {"mobile-narrow", "mobile", "tablet"}:
+        if width < 1280:
             toggle = page.locator('[aria-controls="live-device-list"]')
             toggle.wait_for(state="visible", timeout=5000)
             toggle_box = toggle.bounding_box()
             self.assertIsNotNone(toggle_box)
-            if viewport_name != "desktop":
+            if width < 1280:
                 page.touchscreen.tap(
                     toggle_box["x"] + toggle_box["width"] / 2,
                     toggle_box["y"] + toggle_box["height"] / 2,
@@ -117,7 +118,9 @@ class ResponsivePanelE2ETests(unittest.TestCase):
 
         panel_box = panel.bounding_box()
         self.assertIsNotNone(panel_box, f"{viewport_name}: device list panel must be rendered.")
-        self.assertGreater(panel_box["height"], 180, f"{viewport_name}: device list panel is too short: {panel_box}")
+        self.assertGreater(panel_box["height"], 220, f"{viewport_name}: device list panel is too short: {panel_box}")
+        self.assertAlmostEqual(panel_box["y"], workspace_box["y"] + 12, delta=3)
+        self.assertAlmostEqual(panel_box["x"] + panel_box["width"], workspace_box["x"] + workspace_box["width"] - 12, delta=3)
         self.assertGreaterEqual(panel_box["x"], workspace_box["x"] - 1, f"{viewport_name}: device panel starts outside workspace: {panel_box}")
         self.assertLessEqual(panel_box["x"] + panel_box["width"], workspace_box["x"] + workspace_box["width"] + 1, f"{viewport_name}: device panel exceeds workspace: {panel_box}")
         self.assertGreaterEqual(panel_box["y"], workspace_box["y"] - 1, f"{viewport_name}: device panel starts above workspace: {panel_box}")
@@ -144,6 +147,11 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                 1,
                 f"{viewport_name}: {status} filter must show its count inline.",
             )
+        scroll_region = panel.get_by_test_id("live-device-scroll-region")
+        scroll_metrics = scroll_region.evaluate("element => ({clientHeight: element.clientHeight, scrollHeight: element.scrollHeight, overflowY: getComputedStyle(element).overflowY})")
+        self.assertGreater(scroll_metrics["clientHeight"], 40, f"{viewport_name}: no usable device-list height: {scroll_metrics}")
+        self.assertEqual(scroll_metrics["overflowY"], "auto")
+        self.assertGreater(scroll_metrics["scrollHeight"], scroll_metrics["clientHeight"], f"{viewport_name}: list is not scrollable: {scroll_metrics}")
         search_input = panel.get_by_label("جست‌وجوی دستگاه")
         search_box = search_input.bounding_box()
         self.assertIsNotNone(search_box, f"{viewport_name}: device search must be visible.")
@@ -178,6 +186,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         all_filter = panel.get_by_test_id("live-map-status-filter-all")
         self.assertEqual(all_filter.get_attribute("aria-pressed"), "true")
         offline_filter = panel.get_by_test_id("live-map-status-filter-offline")
+        offline_filter.scroll_into_view_if_needed()
         offline_box = offline_filter.bounding_box()
         self.assertIsNotNone(offline_box)
         if viewport_name != "desktop":
@@ -192,6 +201,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             "true",
             f"{viewport_name}: status buttons must act as filters.",
         )
+        all_filter.scroll_into_view_if_needed()
         all_box = all_filter.bounding_box()
         if viewport_name != "desktop":
             page.touchscreen.tap(
@@ -201,6 +211,16 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         else:
             all_filter.click()
         self.assertEqual(all_filter.get_attribute("aria-pressed"), "true")
+        rows = scroll_region.locator("button")
+        self.assertEqual(rows.count(), 24, f"{viewport_name}: mocked device rows did not render.")
+        last_device = rows.last
+        last_device.scroll_into_view_if_needed()
+        last_device.click()
+        if width < 1280:
+            toggle = page.locator('[aria-controls="live-device-list"]')
+            toggle.wait_for(state="visible", timeout=5000)
+            toggle.click()
+        self.assertIn("border-brand-400/50", last_device.get_attribute("class"))
         self.assertTrue(page.get_by_label("انتخاب ارائه‌دهنده نقشه").is_visible())
         self.assertEqual(
             page.get_by_test_id("live-map-controls").count(),
@@ -345,6 +365,9 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         self.assertTrue(sidebar.is_visible())
 
                     for route, heading in ROUTES:
+                        if route == "/panel/map":
+                            mock_positions = [{"device_id": 1000 + i, "status": ("moving", "stopped", "offline")[i % 3], "vehicle_plate": f"TEST-{i + 1:03d}", "imei": f"359000000000{i:03d}", "phone": "", "has_position": False, "latitude": None, "longitude": None} for i in range(24)]
+                            page.route("**/devices/map-positions/**", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(mock_positions)))
                         page.goto(f"{BASE_URL}{route}", wait_until="domcontentloaded")
                         page.locator("header").first.wait_for(state="visible", timeout=10000)
                         page.locator("main").first.wait_for(state="visible", timeout=10000)
@@ -355,7 +378,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                             page, f"{viewport_name} {route}"
                         )
                         if route == "/panel/map":
-                            self.assert_live_map_workspace(page, viewport_name)
+                            self.assert_live_map_workspace(page, viewport_name, width)
                         self.assertGreater(
                             page.locator("main").first.bounding_box()["width"],
                             0,
