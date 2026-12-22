@@ -70,11 +70,31 @@ jobs:
           cache: npm
           cache-dependency-path: sana-panel/package-lock.json
 
+      - name: Restore cached APT package archives
+        uses: actions/cache@v4
+        with:
+          path: /var/cache/apt/archives/*.deb
+          key: ubuntu-24.04-apt-gis-clean-install-v1
+
       - name: Install GIS and PostgreSQL system dependencies
         run: |
           while IFS= read -r source; do
             sudo mv "$source" "${source}.disabled"
           done < <(grep -rl 'packages.microsoft.com' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true)
+          # Use the standard Ubuntu archive mirror instead of the runner's Azure mirror.
+          # Keep the Ubuntu suites and security archive unchanged.
+          for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [[ -f "$source" ]] || continue
+            sudo sed -i \
+              -e 's|azure.archive.ubuntu.com/ubuntu|archive.ubuntu.com/ubuntu|g' \
+              -e 's|mirror+file:/etc/apt/apt-mirrors.txt|http://archive.ubuntu.com/ubuntu|g' \
+              "$source"
+          done
+          # Ubuntu 24.04 hosted runners may keep the Azure mirror list in a
+          # separate file referenced by deb822 sources.
+          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
+            sudo sed -i 's|azure.archive.ubuntu.com/ubuntu|archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
+          fi
           sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y --no-install-recommends gdal-bin libgdal-dev libgeos-dev libproj-dev postgresql-client-16
 
