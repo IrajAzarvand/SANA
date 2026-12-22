@@ -326,7 +326,7 @@ function groupDevicesByBranch(devices) {
     return [{ branchId: null, branchName: null, devices }];
   }
 
-  const groups = new Map();
+  const groups = new globalThis.Map();
   devices.forEach((device) => {
     const branchId = device.branch_id == null ? null : String(device.branch_id);
     const key = branchId ?? 'unassigned';
