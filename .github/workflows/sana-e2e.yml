@@ -76,6 +76,12 @@ jobs:
           cache: npm
           cache-dependency-path: sana-panel/package-lock.json
 
+      - name: Restore cached APT package archives
+        uses: actions/cache@v4
+        with:
+          path: /var/cache/apt/archives/*.deb
+          key: ubuntu-24.04-apt-gis-e2e-v1
+
       - name: Install GIS and PostgreSQL system dependencies
         run: |
           # GitHub's Ubuntu image may include an optional Microsoft package feed.
@@ -84,6 +90,12 @@ jobs:
           while IFS= read -r source; do
             sudo mv "$source" "${source}.disabled"
           done < <(grep -rl 'packages.microsoft.com' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true)
+          # Use the standard Ubuntu archive mirror instead of the runner's Azure mirror.
+          # Keep the Ubuntu suites and security archive unchanged.
+          for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [[ -f "$source" ]] || continue
+            sudo sed -i 's|azure.archive.ubuntu.com/ubuntu|archive.ubuntu.com/ubuntu|g' "$source"
+          done
           sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y --no-install-recommends gdal-bin libgdal-dev libgeos-dev libproj-dev postgresql-client-16
 
