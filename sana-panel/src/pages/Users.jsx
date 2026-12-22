@@ -33,7 +33,7 @@ export default function Users() {
   const [showArchived, setShowArchived] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [formError, setFormError] = useState('');
-  const emptyForm = { username: '', password: '', first_name: '', last_name: '', email: '', mobile: '', role: 'branch_manager', account_type: 'organization', organization: '', branch: '' };
+  const emptyForm = { username: '', password: '', first_name: '', last_name: '', email: '', mobile: '', national_id: '', address: '', role: 'branch_manager', account_type: 'organization', organization: '', branch: '' };
   const [form, setForm] = useState(emptyForm);
   const [usernameCheck, setUsernameCheck] = useState({ status: 'idle', username: '' });
 
@@ -500,6 +500,8 @@ export default function Users() {
                   last_name: form.last_name,
                   email: form.email,
                   mobile: form.mobile,
+                  national_id: form.national_id,
+                  address: form.address,
                   branch: form.branch ? Number(form.branch) : null,
                 };
                 if (!editingUser) {
@@ -566,11 +568,14 @@ export default function Users() {
               <Input type="password" label="رمز عبور" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} required />
             </div>
           )}
+          {editingUser && <Input label="نام کاربری (غیرقابل تغییر)" value={form.username || ''} disabled />}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Input label="نام" value={form.first_name || ''} onChange={(e) => setForm((f) => ({ ...f, first_name: e.target.value }))} />
             <Input label="نام خانوادگی" value={form.last_name || ''} onChange={(e) => setForm((f) => ({ ...f, last_name: e.target.value }))} />
             <Input label="ایمیل" value={form.email || ''} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
             <Input label="موبایل" value={form.mobile || ''} onChange={(e) => setForm((f) => ({ ...f, mobile: e.target.value }))} />
+            <Input label="کد ملی" value={form.national_id || ''} onChange={(e) => setForm((f) => ({ ...f, national_id: e.target.value }))} />
+            <Input label="نشانی" value={form.address || ''} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} />
           </div>
           {isSiteAdmin && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -594,7 +599,7 @@ export default function Users() {
               )}
             </div>
           )}
-          {(form.role === 'branch_manager' || (!isSiteAdmin && !editingUser)) && (
+          {form.role === 'branch_manager' && (
             <div>
               <label className="block text-sm text-text-secondary mb-2">شعبه</label>
               <select value={form.branch || ''} onChange={(e) => setForm((f) => ({ ...f, branch: e.target.value }))} className="w-full bg-bg-base border border-border-base rounded-field px-4 py-2.5 text-sm text-text-primary">
