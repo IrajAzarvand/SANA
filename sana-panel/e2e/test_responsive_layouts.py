@@ -104,7 +104,15 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         if viewport_name in {"mobile-narrow", "mobile", "tablet"}:
             toggle = page.locator('[aria-controls="live-device-list"]')
             toggle.wait_for(state="visible", timeout=5000)
-            toggle.click()
+            toggle_box = toggle.bounding_box()
+            self.assertIsNotNone(toggle_box)
+            if viewport_name != "desktop":
+                page.touchscreen.tap(
+                    toggle_box["x"] + toggle_box["width"] / 2,
+                    toggle_box["y"] + toggle_box["height"] / 2,
+                )
+            else:
+                toggle.click()
             page.wait_for_timeout(250)
 
         panel_box = panel.bounding_box()
@@ -136,15 +144,62 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                 1,
                 f"{viewport_name}: {status} filter must show its count inline.",
             )
+        search_input = panel.get_by_label("جست‌وجوی دستگاه")
+        search_box = search_input.bounding_box()
+        self.assertIsNotNone(search_box, f"{viewport_name}: device search must be visible.")
+        if viewport_name != "desktop":
+            hit_test = page.evaluate(
+                """({x, y}) => {
+                    const hit = document.elementFromPoint(x, y);
+                    const panel = document.querySelector("#live-device-list");
+                    return Boolean(hit && panel && panel.contains(hit));
+                }""",
+                {"x": search_box["x"] + search_box["width"] / 2,
+                 "y": search_box["y"] + search_box["height"] / 2},
+            )
+            self.assertTrue(
+                hit_test,
+                f"{viewport_name}: the map is intercepting touches intended for the device panel.",
+            )
+            page.touchscreen.tap(
+                search_box["x"] + search_box["width"] / 2,
+                search_box["y"] + search_box["height"] / 2,
+            )
+            page.keyboard.type("touch-test")
+        else:
+            search_input.fill("touch-test")
+        self.assertEqual(
+            search_input.input_value(),
+            "touch-test",
+            f"{viewport_name}: device search must accept user input.",
+        )
+        search_input.fill("")
+
         all_filter = panel.get_by_test_id("live-map-status-filter-all")
         self.assertEqual(all_filter.get_attribute("aria-pressed"), "true")
-        panel.get_by_test_id("live-map-status-filter-offline").click()
+        offline_filter = panel.get_by_test_id("live-map-status-filter-offline")
+        offline_box = offline_filter.bounding_box()
+        self.assertIsNotNone(offline_box)
+        if viewport_name != "desktop":
+            page.touchscreen.tap(
+                offline_box["x"] + offline_box["width"] / 2,
+                offline_box["y"] + offline_box["height"] / 2,
+            )
+        else:
+            offline_filter.click()
         self.assertEqual(
-            panel.get_by_test_id("live-map-status-filter-offline").get_attribute("aria-pressed"),
+            offline_filter.get_attribute("aria-pressed"),
             "true",
             f"{viewport_name}: status buttons must act as filters.",
         )
-        all_filter.click()
+        all_box = all_filter.bounding_box()
+        if viewport_name != "desktop":
+            page.touchscreen.tap(
+                all_box["x"] + all_box["width"] / 2,
+                all_box["y"] + all_box["height"] / 2,
+            )
+        else:
+            all_filter.click()
         self.assertEqual(all_filter.get_attribute("aria-pressed"), "true")
         self.assertTrue(page.get_by_label("انتخاب ارائه‌دهنده نقشه").is_visible())
         self.assertEqual(
