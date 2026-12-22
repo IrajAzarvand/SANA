@@ -195,7 +195,7 @@ export default function Map() {
             <p className="mt-0.5 text-[11px] text-text-muted sm:text-xs">پایش لحظه‌ای ناوگان و وضعیت دستگاه‌های متصل</p>
           </div>
         </div>
-        <div data-testid="live-map-top-controls" className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        <div data-testid="live-map-top-controls" className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto">
           <label className="flex items-center gap-2 rounded-xl border border-border-base bg-bg-elevated px-3 py-2 text-[11px] text-text-secondary">
             <span>نقشه</span>
             <select
