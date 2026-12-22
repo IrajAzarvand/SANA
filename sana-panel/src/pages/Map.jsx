@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CarFront, MapPin, Navigation, PauseCircle,
-  RefreshCw, Search, WifiOff, X, CircleHelp,
+  CarFront, MapPin, RefreshCw, Search, X,
 } from 'lucide-react';
 import apiClient from '../api/client';
 import { formatJalaliDateTime } from '../utils/dateUtils';
@@ -318,18 +317,6 @@ export default function Map() {
   );
 }
 
-function Summary({ label, value, tone = 'text-text-primary', icon }) {
-  return (
-    <div className="flex min-w-0 items-center justify-between gap-1 rounded-lg bg-bg-base/70 px-2 py-1.5">
-      <span className="flex min-w-0 items-center gap-1 text-[9px] leading-4 text-text-muted">
-        <span className={`shrink-0 ${tone}`}>{icon}</span>
-        <span className="truncate">{label}</span>
-      </span>
-      <span className={`shrink-0 text-xs font-bold leading-4 tabular-nums ${tone}`}>{Number(value).toLocaleString('fa-IR')}</span>
-    </div>
-  );
-}
-
 function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setStatusFilter, onSelect, total, loading, error, counts }) {
   return (
     <>
@@ -348,25 +335,23 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
             className="w-full rounded-lg border border-border-base bg-bg-base py-2 pr-8 pl-3 text-xs text-text-primary outline-none placeholder:text-text-muted focus:border-brand-400"
           />
         </div>
-        <div data-testid="live-map-summary" className="mb-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-          <Summary label="کل دستگاه‌ها" value={counts.total} icon={<CarFront size={12} />} />
-          <Summary label="دارای موقعیت" value={counts.withPosition} icon={<MapPin size={12} />} tone="text-brand-400" />
-          <Summary label="در حرکت" value={counts.moving} icon={<Navigation size={12} />} tone="text-success" />
-          <Summary label="متوقف" value={counts.stopped} icon={<PauseCircle size={12} />} tone="text-warning" />
-          <Summary label="آفلاین" value={counts.offline} icon={<WifiOff size={12} />} tone="text-text-muted" />
-          <Summary label="نامشخص" value={counts.unknown} icon={<CircleHelp size={12} />} tone="text-text-secondary" />
-        </div>
-        <div className="mt-2 flex flex-wrap gap-1">
-          {STATUS_FILTERS.map((item) => (
-            <button
-              type="button"
-              key={item.value}
-              onClick={() => setStatusFilter(item.value)}
-              className={`rounded-md px-2 py-1 text-[10px] transition ${statusFilter === item.value ? 'bg-brand-500/15 text-brand-400' : 'bg-bg-base text-text-muted hover:text-text-primary'}`}
-            >
-              {item.label}
-            </button>
-          ))}
+        <div data-testid="live-map-status-filters" className="mt-2 flex flex-wrap gap-1">
+          {STATUS_FILTERS.map((item) => {
+            const count = item.value === 'all' ? counts.total : counts[item.value];
+            return (
+              <button
+                type="button"
+                key={item.value}
+                data-testid={`live-map-status-filter-${item.value}`}
+                aria-pressed={statusFilter === item.value}
+                onClick={() => setStatusFilter(item.value)}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[10px] font-medium tabular-nums transition ${statusFilter === item.value ? 'bg-brand-500/15 text-brand-400' : 'bg-bg-base text-text-muted hover:text-text-primary'}`}
+              >
+                <span>{item.label}</span>
+                <span data-testid="live-map-status-count" className="font-bold">{Number(count || 0).toLocaleString('fa-IR')}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
