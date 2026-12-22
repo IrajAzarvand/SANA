@@ -403,7 +403,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             search = page.get_by_placeholder("جستجوی نام، ایمیل یا نام شرکت...")
             search.wait_for(state="visible", timeout=15000)
             search.fill(username)
-            row = page.locator("tr:visible, article:visible").filter(has_text=username).last
+            row = page.locator(f'[data-user-id="{manager["id"]}"]:visible')
             row.wait_for(state="visible", timeout=15000)
             row.get_by_role("button", name="نمایش عملیات").click()
             page.get_by_role("menuitem", name="ویرایش", exact=True).click()
@@ -424,7 +424,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             inputs.nth(5).fill("0099911122")
             inputs.nth(6).fill("نشانی ویرایش‌شده توسط ادمین")
             with page.expect_response(
-                lambda response: response.request.method == "PUT"
+                lambda response: response.request.method == "PATCH"
                 and response.url.endswith(f"/api/users/{manager['id']}/")
             ) as update_info:
                 dialog.get_by_role("button", name="ذخیره", exact=True).click()
@@ -532,9 +532,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             search = page.get_by_placeholder("جستجوی نام، ایمیل یا نام شرکت...")
             search.wait_for(state="visible", timeout=15000)
             search.fill("e2e-ui-branch-manager")
-            manager_row = page.locator("tr:visible, article:visible").filter(
-                has_text="e2e-ui-branch-manager"
-            ).last
+            manager_row = page.locator(f'[data-user-id="{manager["id"]}"]:visible')
             manager_row.wait_for(state="visible", timeout=15000)
             manager_row.get_by_role("button", name="نمایش عملیات").click()
             page.get_by_role("menuitem", name="ویرایش", exact=True).click()
