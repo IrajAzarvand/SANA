@@ -194,7 +194,7 @@ img, svg, video, canvas {
 .table-scroll > table:has(tbody button[aria-label="نمایش عملیات"]) thead th:last-child,
 .table-scroll > table:has(tbody button[aria-label="نمایش عملیات"]) tbody td:last-child {
   position: sticky;
-  right: 0;
+  left: 0;
   z-index: 2;
   background-color: #16213A;
 }

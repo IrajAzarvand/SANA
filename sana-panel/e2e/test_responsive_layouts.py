@@ -97,15 +97,20 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             if button.count() == 0:
                 continue
 
-            wrapper = table.locator("xpath=..")
             for scroll_position in ("start", "middle", "end"):
                 button.evaluate(
                     """(element, position) => {
                         const wrapper = element.closest(".overflow-x-auto");
                         if (!wrapper) return;
-                        if (position === "start") wrapper.scrollLeft = 0;
-                        else if (position === "end") wrapper.scrollLeft = -wrapper.scrollWidth;
-                        else wrapper.scrollLeft = -Math.floor(wrapper.scrollWidth / 2);
+                        const maxScroll = Math.max(
+                            0, wrapper.scrollWidth - wrapper.clientWidth
+                        );
+                        const offsets = {
+                            start: 0,
+                            middle: -Math.ceil(maxScroll / 2),
+                            end: -maxScroll,
+                        };
+                        wrapper.scrollLeft = offsets[position];
                     }""",
                     scroll_position,
                 )
