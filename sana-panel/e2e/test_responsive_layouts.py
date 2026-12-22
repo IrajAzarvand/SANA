@@ -92,6 +92,28 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             f"{label}: main content overflowed instead of containing wide content: {measurements}",
         )
 
+    def assert_live_map_workspace(self, page, viewport_name):
+        workspace = page.get_by_test_id("live-map-workspace")
+        workspace_box = workspace.bounding_box()
+        self.assertIsNotNone(workspace_box, f"{viewport_name}: live map workspace must be rendered.")
+        self.assertGreaterEqual(workspace_box["height"], 420, f"{viewport_name}: map workspace is too short: {workspace_box}")
+        self.assertGreater(workspace_box["width"], 0)
+
+        panel = page.get_by_test_id("live-device-panel")
+        if viewport_name in {"mobile-narrow", "mobile", "tablet"}:
+            toggle = page.locator('[aria-controls="live-device-list"]')
+            toggle.wait_for(state="visible", timeout=5000)
+            toggle.click()
+            page.wait_for_timeout(250)
+
+        panel_box = panel.bounding_box()
+        self.assertIsNotNone(panel_box, f"{viewport_name}: device list panel must be rendered.")
+        self.assertGreater(panel_box["height"], 180, f"{viewport_name}: device list panel is too short: {panel_box}")
+        self.assertGreaterEqual(panel_box["x"], workspace_box["x"] - 1, f"{viewport_name}: device panel starts outside workspace: {panel_box}")
+        self.assertLessEqual(panel_box["x"] + panel_box["width"], workspace_box["x"] + workspace_box["width"] + 1, f"{viewport_name}: device panel exceeds workspace: {panel_box}")
+        self.assertGreaterEqual(panel_box["y"], workspace_box["y"] - 1, f"{viewport_name}: device panel starts above workspace: {panel_box}")
+        self.assertLessEqual(panel_box["y"] + panel_box["height"], workspace_box["y"] + workspace_box["height"] + 1, f"{viewport_name}: device panel exceeds workspace: {panel_box}")
+
     def assert_table_action_columns_remain_visible(self, page, label):
         tables = page.locator("main .overflow-x-auto > table")
         for index in range(tables.count()):
@@ -238,6 +260,8 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         self.assert_table_action_columns_remain_visible(
                             page, f"{viewport_name} {route}"
                         )
+                        if route == "/panel/map":
+                            self.assert_live_map_workspace(page, viewport_name)
                         self.assertGreater(
                             page.locator("main").first.bounding_box()["width"],
                             0,
