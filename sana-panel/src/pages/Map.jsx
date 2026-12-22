@@ -17,6 +17,7 @@ const STATUS_META = {
 
 const STATUS_FILTERS = [
   { value: 'all', label: 'همه' },
+  { value: 'online', label: 'آنلاین' },
   { value: 'moving', label: 'در حرکت' },
   { value: 'stopped', label: 'متوقف' },
   { value: 'offline', label: 'آفلاین' },
@@ -162,7 +163,8 @@ export default function Map() {
   const filteredDevices = useMemo(() => {
     const query = search.trim().toLowerCase();
     return positions.filter((item) => {
-      if (statusFilter !== 'all' && item.status !== statusFilter) return false;
+      if (statusFilter === 'online' && !['moving', 'stopped'].includes(item.status)) return false;
+      if (statusFilter !== 'all' && statusFilter !== 'online' && item.status !== statusFilter) return false;
       if (!query) return true;
       return [item.vehicle_plate, item.imei, item.phone]
         .some((value) => String(value || '').toLowerCase().includes(query));
@@ -317,7 +319,31 @@ export default function Map() {
   );
 }
 
+function groupDevicesByBranch(devices) {
+  // Branch metadata is supplied only to company accounts. Keep other roles'
+  // existing flat device list unchanged.
+  if (!devices.some((device) => device.branch_name)) {
+    return [{ branchId: null, branchName: null, devices }];
+  }
+
+  const groups = new globalThis.Map();
+  devices.forEach((device) => {
+    const branchId = device.branch_id == null ? null : String(device.branch_id);
+    const key = branchId ?? 'unassigned';
+    if (!groups.has(key)) {
+      groups.set(key, {
+        branchId,
+        branchName: device.branch_name || 'بدون شعبه',
+        devices: [],
+      });
+    }
+    groups.get(key).devices.push(device);
+  });
+  return [...groups.values()];
+}
+
 function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setStatusFilter, onSelect, total, loading, error, counts }) {
+  const branchGroups = groupDevicesByBranch(devices);
   return (
     <>
       <div className="shrink-0 border-b border-border-base p-3">
@@ -337,7 +363,9 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
         </div>
         <div data-testid="live-map-status-filters" className="mt-2 flex flex-nowrap gap-1 overflow-x-auto overscroll-x-contain pb-1">
           {STATUS_FILTERS.map((item) => {
-            const count = item.value === 'all' ? counts.total : counts[item.value];
+            const count = item.value === 'all' ? counts.total
+              : item.value === 'online' ? counts.moving + counts.stopped
+                : counts[item.value];
             return (
               <button
                 type="button"
@@ -374,26 +402,42 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
               </button>
             )}
           </div>
-        ) : devices.map((device) => {
-          const meta = STATUS_META[device.status] || STATUS_META.unknown;
-          const active = String(selectedId) === String(device.device_id);
-          return (
-            <button
-              type="button"
-              key={device.device_id}
-              onClick={() => onSelect(device.device_id)}
-              className={`mb-1.5 flex w-full items-start gap-2 rounded-lg border px-2.5 py-2.5 text-right transition ${active ? 'border-brand-400/50 bg-brand-500/10' : 'border-transparent bg-bg-base/70 hover:border-border-base'}`}
-            >
-              <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
-              <span className="min-w-0 flex-1">
-                <span data-latin-digits="true" className="block truncate text-xs font-semibold text-text-primary">{device.vehicle_plate || device.imei || `دستگاه ${device.device_id}`}</span>
-                <span data-latin-digits="true" className="mt-1 block truncate text-[10px] text-text-muted" dir="ltr">{device.imei || 'IMEI ثبت نشده'}</span>
-                <span className={`mt-1 block text-[10px] ${meta.tone}`}>{meta.label} · {device.speed == null ? 'سرعت نامشخص' : `${Number(device.speed).toLocaleString('fa-IR')} km/h`}</span>
-                <span className="mt-0.5 block truncate text-[9px] text-text-muted">آخرین دریافت: {formatTime(device.last_seen)}</span>
-              </span>
-            </button>
-          );
-        })}
+        ) : branchGroups.map((group) => (
+          <section
+            key={group.branchId ?? 'unassigned'}
+            data-testid="live-map-branch-group"
+            data-branch-id={group.branchId ?? 'unassigned'}
+            className="mb-2 last:mb-0"
+          >
+            {group.branchName && (
+              <div className="sticky top-0 z-[1] mb-1 flex items-center justify-between rounded-md border border-border-base/70 bg-bg-elevated/95 px-2.5 py-2 backdrop-blur">
+                <span className="truncate text-[11px] font-bold text-text-primary">{group.branchName}</span>
+                <span className="shrink-0 rounded-md bg-bg-base px-1.5 py-0.5 text-[10px] tabular-nums text-text-muted">{group.devices.length.toLocaleString('fa-IR')}</span>
+              </div>
+            )}
+            {group.devices.map((device) => {
+              const meta = STATUS_META[device.status] || STATUS_META.unknown;
+              const active = String(selectedId) === String(device.device_id);
+              return (
+                <button
+                  type="button"
+                  key={device.device_id}
+                  data-testid="live-map-device-row"
+                  onClick={() => onSelect(device.device_id)}
+                  className={`mb-1.5 flex w-full items-start gap-2 rounded-lg border px-2.5 py-2.5 text-right transition ${active ? 'border-brand-400/50 bg-brand-500/10' : 'border-transparent bg-bg-base/70 hover:border-border-base'}`}
+                >
+                  <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
+                  <span className="min-w-0 flex-1">
+                    <span data-latin-digits="true" className="block truncate text-xs font-semibold text-text-primary">{device.vehicle_plate || device.imei || `دستگاه ${device.device_id}`}</span>
+                    <span data-latin-digits="true" className="mt-1 block truncate text-[10px] text-text-muted" dir="ltr">{device.imei || 'IMEI ثبت نشده'}</span>
+                    <span className={`mt-1 block text-[10px] ${meta.tone}`}>{meta.label} · {device.speed == null ? 'سرعت نامشخص' : `${Number(device.speed).toLocaleString('fa-IR')} km/h`}</span>
+                    <span className="mt-0.5 block truncate text-[9px] text-text-muted">آخرین دریافت: {formatTime(device.last_seen)}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </section>
+        ))}
       </div>
     </>
   );

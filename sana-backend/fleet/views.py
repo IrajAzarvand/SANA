@@ -1864,7 +1864,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
         # Archived devices are excluded from live operations for every role.
         # They remain available in archive views and historical reports.
         queryset = queryset.filter(is_archived=False)
-        devices = list(queryset.select_related('vehicle'))
+        devices = list(queryset.select_related('vehicle', 'branch'))
         if not devices:
             return Response([])
 
@@ -1991,6 +1991,22 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     latitude, longitude = match['latitude'], match['longitude']
 
             has_position = bool(valid) and latitude is not None and longitude is not None
+            branch_id = None
+            branch_name = None
+            request_user = getattr(request, 'user', None)
+            organization_id = getattr(request_user, 'organization_id', None)
+            is_company_main_user = bool(
+                getattr(request_user, 'is_main_user', False) and organization_id
+            )
+            if is_company_main_user:
+                device_branch_id = getattr(device, 'branch_id', None)
+                if device_branch_id:
+                    device_branch = getattr(device, 'branch', None)
+                    if device_branch and device_branch.organization_id == organization_id:
+                        branch_id = device_branch_id
+                        branch_name = device_branch.name
+                else:
+                    branch_name = 'بدون شعبه'
             traccar_status = str((traccar_device or {}).get('status') or '').strip().lower()
             status = traccar_connection_status(
                 traccar_device, position, now, has_position
@@ -2006,6 +2022,10 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     if device.vehicle_id and _device_vehicle_visible_to_user(device, request.user)
                     else None
                 ),
+                # Branch labels are exposed only to the owning company's main
+                # user. Other roles retain their existing live-map payload.
+                'branch_id': branch_id,
+                'branch_name': branch_name,
                 'latitude': latitude,
                 'longitude': longitude,
                 'has_position': has_position,

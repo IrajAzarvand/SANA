@@ -133,7 +133,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         )
         filters = panel.get_by_test_id("live-map-status-filters")
         self.assertEqual(filters.count(), 1, f"{viewport_name}: status filters must appear once.")
-        expected_filters = ("all", "moving", "stopped", "offline", "unknown")
+        expected_filters = ("all", "online", "moving", "stopped", "offline", "unknown")
         self.assertEqual(
             filters.locator("button").count(),
             len(expected_filters),
@@ -201,6 +201,16 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             "true",
             f"{viewport_name}: status buttons must act as filters.",
         )
+        branch_groups = scroll_region.get_by_test_id("live-map-branch-group")
+        self.assertEqual(
+            branch_groups.count(), 1,
+            f"{viewport_name}: branches without offline devices must be hidden.",
+        )
+        self.assertEqual(branch_groups.first.get_attribute("data-branch-id"), "202")
+        self.assertEqual(
+            scroll_region.get_by_test_id("live-map-device-row").count(), 8,
+            f"{viewport_name}: offline filter must show only matching branch devices.",
+        )
         all_filter.scroll_into_view_if_needed()
         all_box = all_filter.bounding_box()
         if viewport_name != "desktop":
@@ -211,7 +221,42 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         else:
             all_filter.click()
         self.assertEqual(all_filter.get_attribute("aria-pressed"), "true")
-        rows = scroll_region.locator("button")
+        self.assertEqual(
+            scroll_region.get_by_test_id("live-map-branch-group").count(), 3,
+            f"{viewport_name}: all non-empty company branches must be grouped.",
+        )
+        online_filter = panel.get_by_test_id("live-map-status-filter-online")
+        online_filter.scroll_into_view_if_needed()
+        online_box = online_filter.bounding_box()
+        self.assertIsNotNone(online_box)
+        if viewport_name != "desktop":
+            page.touchscreen.tap(
+                online_box["x"] + online_box["width"] / 2,
+                online_box["y"] + online_box["height"] / 2,
+            )
+        else:
+            online_filter.click()
+        self.assertEqual(online_filter.get_attribute("aria-pressed"), "true")
+        self.assertEqual(
+            {branch_groups.nth(index).get_attribute("data-branch-id") for index in range(branch_groups.count())},
+            {"101", "303"},
+            f"{viewport_name}: online filter must hide branches with no online devices.",
+        )
+        self.assertEqual(
+            scroll_region.get_by_test_id("live-map-device-row").count(), 12,
+            f"{viewport_name}: online filter must include moving and stopped devices only.",
+        )
+        all_filter.scroll_into_view_if_needed()
+        all_box = all_filter.bounding_box()
+        if viewport_name != "desktop":
+            page.touchscreen.tap(
+                all_box["x"] + all_box["width"] / 2,
+                all_box["y"] + all_box["height"] / 2,
+            )
+        else:
+            all_filter.click()
+        self.assertEqual(all_filter.get_attribute("aria-pressed"), "true")
+        rows = scroll_region.get_by_test_id("live-map-device-row")
         self.assertEqual(rows.count(), 24, f"{viewport_name}: mocked device rows did not render.")
         last_device = rows.last
         last_device.scroll_into_view_if_needed()
@@ -289,6 +334,8 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                     has_touch=viewport_name != "desktop",
                 )
                 page = context.new_page()
+                browser_errors = []
+                page.on("pageerror", lambda error: browser_errors.append(str(error)))
                 try:
                     self.login(page)
                     self.assert_no_horizontal_page_overflow(page, f"{viewport_name} dashboard")
@@ -366,10 +413,45 @@ class ResponsivePanelE2ETests(unittest.TestCase):
 
                     for route, heading in ROUTES:
                         if route == "/panel/map":
-                            mock_positions = [{"device_id": 1000 + i, "status": ("moving", "stopped", "offline")[i % 3], "vehicle_plate": f"TEST-{i + 1:03d}", "imei": f"359000000000{i:03d}", "phone": "", "has_position": False, "latitude": None, "longitude": None} for i in range(24)]
-                            page.route("**/devices/map-positions/**", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(mock_positions)))
+                            mock_positions = [
+                                {
+                                    "device_id": 1000 + i,
+                                    "status": (
+                                        ("moving", "stopped")[i % 2]
+                                        if i < 8
+                                        else "offline"
+                                        if i < 16
+                                        else ("unknown", "moving")[(i - 16) % 2]
+                                    ),
+                                    "branch_id": 101 if i < 8 else 202 if i < 16 else 303,
+                                    "branch_name": "شعبه مرکزی" if i < 8 else "شعبه شمال" if i < 16 else "شعبه جنوب",
+                                    "vehicle_plate": f"TEST-{i + 1:03d}",
+                                    "imei": f"359000000000{i:03d}",
+                                    "phone": "",
+                                    "has_position": False,
+                                    "latitude": None,
+                                    "longitude": None,
+                                }
+                                for i in range(24)
+                            ]
+                            page.route(
+                                "**/devices/map-positions/",
+                                lambda request_route: request_route.fulfill(
+                                    status=200,
+                                    content_type="application/json",
+                                    body=json.dumps(mock_positions),
+                                ),
+                            )
                         page.goto(f"{BASE_URL}{route}", wait_until="domcontentloaded")
-                        page.locator("header").first.wait_for(state="visible", timeout=10000)
+                        try:
+                            page.locator("header").first.wait_for(state="visible", timeout=10000)
+                        except Exception as error:
+                            body_text = page.locator("body").inner_text(timeout=2000)[:1200]
+                            raise AssertionError(
+                                f"{viewport_name} {route}: panel header did not render; "
+                                f"url={page.url!r}, title={page.title()!r}, "
+                                f"page_errors={browser_errors!r}, body={body_text!r}"
+                            ) from error
                         page.locator("main").first.wait_for(state="visible", timeout=10000)
                         self.assert_no_horizontal_page_overflow(
                             page, f"{viewport_name} {route}"

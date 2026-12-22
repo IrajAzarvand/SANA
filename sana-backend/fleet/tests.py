@@ -2213,6 +2213,70 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
         self.assertTrue(all(item["has_position"] is False for item in response.data))
 
 
+    @patch("fleet.views.traccar_current_positions", return_value=[])
+    @patch("fleet.views.traccar_devices", return_value=[])
+    def test_map_exposes_only_own_company_branch_metadata(
+        self, _traccar_devices, _positions
+    ):
+        own_branch = SimpleNamespace(organization_id=42, name="شعبه خودی")
+        foreign_branch = SimpleNamespace(organization_id=99, name="شعبه شرکت دیگر")
+        devices = [
+            SimpleNamespace(
+                pk=1, imei="352016703005861", vehicle_id=None, vehicle=None,
+                branch_id=10, branch=own_branch,
+            ),
+            SimpleNamespace(
+                pk=2, imei="352016703005862", vehicle_id=None, vehicle=None,
+                branch_id=20, branch=foreign_branch,
+            ),
+            SimpleNamespace(
+                pk=3, imei="352016703005863", vehicle_id=None, vehicle=None,
+                branch_id=None, branch=None,
+            ),
+        ]
+        queryset = MagicMock()
+        queryset.filter.return_value.select_related.return_value = devices
+        view = DeviceViewSet()
+        view.get_queryset = MagicMock(return_value=queryset)
+        view.filter_queryset = MagicMock(return_value=queryset)
+        request = SimpleNamespace(
+            user=SimpleNamespace(is_main_user=True, organization_id=42)
+        )
+
+        response = view.map_positions(request)
+
+        self.assertEqual(
+            [(item["branch_id"], item["branch_name"]) for item in response.data],
+            [(10, "شعبه خودی"), (None, None), (None, "بدون شعبه")],
+        )
+
+    def test_map_does_not_expose_branch_metadata_to_other_roles(self):
+        device = SimpleNamespace(
+            pk=1,
+            imei="352016703005861",
+            vehicle_id=None,
+            vehicle=None,
+            branch_id=10,
+            branch=SimpleNamespace(organization_id=42, name="شعبه خودی"),
+        )
+        queryset = MagicMock()
+        queryset.filter.return_value.select_related.return_value = [device]
+        view = DeviceViewSet()
+        view.get_queryset = MagicMock(return_value=queryset)
+        view.filter_queryset = MagicMock(return_value=queryset)
+        request = SimpleNamespace(
+            user=SimpleNamespace(is_main_user=False, organization_id=42)
+        )
+
+        with (
+            patch("fleet.views.traccar_devices", return_value=[]),
+            patch("fleet.views.traccar_current_positions", return_value=[]),
+        ):
+            response = view.map_positions(request)
+
+        self.assertIsNone(response.data[0]["branch_id"])
+        self.assertIsNone(response.data[0]["branch_name"])
+
     def test_map_reports_traccar_offline_status_without_a_valid_position(self):
         now = parse_datetime("2026-12-03T12:00:00Z")
         status = traccar_connection_status(
