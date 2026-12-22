@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Bell, Check, ExternalLink, LoaderCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { notificationsAPI } from '../api/services/fleet';
@@ -85,6 +86,7 @@ const localizeGpsAlert = (item) => {
 export default function NotificationCenter() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [panelPosition, setPanelPosition] = useState({ top: 72, left: 12 });
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [updating, setUpdating] = useState('');
@@ -286,13 +288,22 @@ export default function NotificationCenter() {
     <div className="relative">
       <button
         type="button"
-        onClick={() => {
-          setOpen((value) => !value);
-          if (!open) {
-            setError('');
-            setLoading(true);
-            load({ showError: true }).finally(() => setLoading(false));
+        onClick={(event) => {
+          if (open) {
+            setOpen(false);
+            return;
           }
+          const bell = event.currentTarget.getBoundingClientRect();
+          const panelWidth = Math.min(352, window.innerWidth - 24);
+          const maxLeft = Math.max(12, window.innerWidth - panelWidth - 12);
+          setPanelPosition({
+            top: Math.min(bell.bottom + 8, Math.max(12, window.innerHeight - 180)),
+            left: Math.min(Math.max(12, bell.left), maxLeft),
+          });
+          setOpen(true);
+          setError('');
+          setLoading(true);
+          load({ showError: true }).finally(() => setLoading(false));
         }}
         className="relative rounded-field p-2 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
         aria-label={unreadCount ? `اعلان‌ها، ${unreadCount} خوانده‌نشده` : 'اعلان‌ها'}
@@ -301,10 +312,19 @@ export default function NotificationCenter() {
         <Bell size={20} />
         {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-[17px] rounded-full bg-danger px-1 text-center text-[10px] leading-[17px] text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>}
       </button>
-      {open && <>
-        <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-        <section className="absolute right-0 top-full z-50 mt-2 flex max-h-[calc(100dvh-5rem)] w-[min(22rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-xl border border-border-base bg-bg-overlay shadow-xl" aria-label="مرکز اعلان‌ها">
-          <header className="flex items-center justify-between border-b border-border-base px-4 py-3">
+      {open && createPortal(<>
+        <div data-testid="notification-backdrop" className="fixed inset-0 z-[100]" onClick={() => setOpen(false)} />
+        <section
+          className="fixed z-[101] flex min-w-0 flex-col overflow-hidden rounded-xl border border-border-base bg-bg-overlay shadow-xl"
+          style={{
+            top: panelPosition.top,
+            left: panelPosition.left,
+            width: 'min(22rem, calc(100vw - 1.5rem))',
+            maxHeight: `min(42rem, calc(100dvh - ${panelPosition.top}px - 0.75rem))`,
+          }}
+          aria-label="مرکز اعلان‌ها"
+        >
+          <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border-base px-4 py-3">
             <div>
               <h3 className="text-sm font-semibold text-text-primary">اعلان‌ها</h3>
               <p className="mt-0.5 text-xs text-text-muted">{unreadCount} خوانده‌نشده</p>
@@ -321,26 +341,26 @@ export default function NotificationCenter() {
                   type="button"
                   key={item.notification_key}
                   onClick={() => markRead(item)}
-                  className={`flex w-full gap-3 px-4 py-3 text-right transition-colors hover:bg-bg-hover ${!item.is_read ? 'bg-brand-500/5' : ''}`}
+                  className={`flex w-full min-w-0 items-start gap-3 px-4 py-3 text-right transition-colors hover:bg-bg-hover ${!item.is_read ? 'bg-brand-500/5' : ''}`}
                 >
                   <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${!item.is_read ? 'bg-brand-500' : 'bg-transparent'}`} />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-medium text-text-primary">{item.title}</span>
-                    <span data-latin-digits="true" className="mt-1 block text-[11px] text-text-muted">{item.message}</span>
-                    <span className="mt-1 block text-[10px] text-text-muted">{item.created_at ? formatJalaliDateTime(item.created_at) : 'زمان نامشخص'}</span>
+                    <span className="block break-words text-xs font-medium text-text-primary [overflow-wrap:anywhere]">{item.title}</span>
+                    <span data-latin-digits="true" className="mt-1 block break-words text-[11px] text-text-muted [overflow-wrap:anywhere]">{item.message}</span>
+                    <span className="mt-1 block break-words text-[10px] text-text-muted [overflow-wrap:anywhere]">{item.created_at ? formatJalaliDateTime(item.created_at) : 'زمان نامشخص'}</span>
                   </span>
                   {updating === item.notification_key ? <LoaderCircle size={14} className="animate-spin text-text-muted" /> : !item.is_read ? <Check size={14} className="text-text-muted" /> : null}
                 </button>
               ))}
               </div>}
           </div>
-          <footer className="border-t border-border-base">
+          <footer className="shrink-0 border-t border-border-base">
             <button type="button" onClick={openAll} className="flex w-full items-center justify-center gap-2 px-4 py-3 text-xs text-brand-500 hover:bg-bg-hover">
               مشاهده همه هشدارها <ExternalLink size={13} />
             </button>
           </footer>
         </section>
-      </>}
+      </>, document.body)}
     </div>
   );
 }

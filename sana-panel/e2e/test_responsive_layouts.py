@@ -94,6 +94,31 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                     self.login(page)
                     self.assert_no_horizontal_page_overflow(page, f"{viewport_name} dashboard")
 
+                    notification_button = page.locator('header button[aria-label^="اعلان‌ها"]')
+                    notification_button.wait_for(state="visible", timeout=5000)
+                    notification_button.click()
+                    notification_panel = page.get_by_role("region", name="مرکز اعلان‌ها")
+                    notification_panel.wait_for(state="visible", timeout=5000)
+                    notification_box = notification_panel.bounding_box()
+                    self.assertIsNotNone(notification_box, f"{viewport_name}: notification panel must be rendered.")
+                    self.assertGreaterEqual(
+                        notification_box["x"], 0,
+                        f"{viewport_name}: notification panel starts outside the viewport: {notification_box}",
+                    )
+                    self.assertLessEqual(
+                        notification_box["x"] + notification_box["width"], width + 1,
+                        f"{viewport_name}: notification panel exceeds viewport width: {notification_box}",
+                    )
+                    self.assertGreaterEqual(
+                        notification_box["y"], 0,
+                        f"{viewport_name}: notification panel starts above the viewport: {notification_box}",
+                    )
+                    self.assertLessEqual(
+                        notification_box["y"] + notification_box["height"], height + 1,
+                        f"{viewport_name}: notification panel exceeds viewport height: {notification_box}",
+                    )
+                    page.get_by_test_id("notification-backdrop").click(position={"x": 5, "y": 5})
+
                     if viewport_name in {"mobile", "mobile-narrow", "tablet"}:
                         menu_button = page.get_by_role("button", name="باز کردن منو", exact=True)
                         menu_button.wait_for(state="visible", timeout=5000)
