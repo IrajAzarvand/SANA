@@ -201,6 +201,16 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             "true",
             f"{viewport_name}: status buttons must act as filters.",
         )
+        branch_groups = scroll_region.get_by_test_id("live-map-branch-group")
+        self.assertEqual(
+            branch_groups.count(), 1,
+            f"{viewport_name}: branches without offline devices must be hidden.",
+        )
+        self.assertEqual(branch_groups.first.get_attribute("data-branch-id"), "202")
+        self.assertEqual(
+            scroll_region.get_by_test_id("live-map-device-row").count(), 8,
+            f"{viewport_name}: offline filter must show only matching branch devices.",
+        )
         all_filter.scroll_into_view_if_needed()
         all_box = all_filter.bounding_box()
         if viewport_name != "desktop":
@@ -211,7 +221,11 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         else:
             all_filter.click()
         self.assertEqual(all_filter.get_attribute("aria-pressed"), "true")
-        rows = scroll_region.locator("button")
+        self.assertEqual(
+            scroll_region.get_by_test_id("live-map-branch-group").count(), 3,
+            f"{viewport_name}: all non-empty company branches must be grouped.",
+        )
+        rows = scroll_region.get_by_test_id("live-map-device-row")
         self.assertEqual(rows.count(), 24, f"{viewport_name}: mocked device rows did not render.")
         last_device = rows.last
         last_device.scroll_into_view_if_needed()
@@ -366,7 +380,27 @@ class ResponsivePanelE2ETests(unittest.TestCase):
 
                     for route, heading in ROUTES:
                         if route == "/panel/map":
-                            mock_positions = [{"device_id": 1000 + i, "status": ("moving", "stopped", "offline")[i % 3], "vehicle_plate": f"TEST-{i + 1:03d}", "imei": f"359000000000{i:03d}", "phone": "", "has_position": False, "latitude": None, "longitude": None} for i in range(24)]
+                            mock_positions = [
+                                {
+                                    "device_id": 1000 + i,
+                                    "status": (
+                                        ("moving", "stopped")[i % 2]
+                                        if i < 8
+                                        else "offline"
+                                        if i < 16
+                                        else ("unknown", "moving")[(i - 16) % 2]
+                                    ),
+                                    "branch_id": 101 if i < 8 else 202 if i < 16 else 303,
+                                    "branch_name": "شعبه مرکزی" if i < 8 else "شعبه شمال" if i < 16 else "شعبه جنوب",
+                                    "vehicle_plate": f"TEST-{i + 1:03d}",
+                                    "imei": f"359000000000{i:03d}",
+                                    "phone": "",
+                                    "has_position": False,
+                                    "latitude": None,
+                                    "longitude": None,
+                                }
+                                for i in range(24)
+                            ]
                             page.route("**/devices/map-positions/**", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(mock_positions)))
                         page.goto(f"{BASE_URL}{route}", wait_until="domcontentloaded")
                         page.locator("header").first.wait_for(state="visible", timeout=10000)
