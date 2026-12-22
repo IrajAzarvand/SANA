@@ -186,6 +186,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         all_filter = panel.get_by_test_id("live-map-status-filter-all")
         self.assertEqual(all_filter.get_attribute("aria-pressed"), "true")
         offline_filter = panel.get_by_test_id("live-map-status-filter-offline")
+        offline_filter.scroll_into_view_if_needed()
         offline_box = offline_filter.bounding_box()
         self.assertIsNotNone(offline_box)
         if viewport_name != "desktop":
@@ -200,6 +201,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             "true",
             f"{viewport_name}: status buttons must act as filters.",
         )
+        all_filter.scroll_into_view_if_needed()
         all_box = all_filter.bounding_box()
         if viewport_name != "desktop":
             page.touchscreen.tap(
