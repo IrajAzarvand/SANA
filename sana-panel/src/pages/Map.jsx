@@ -252,7 +252,7 @@ export default function Map() {
         <aside
           data-testid="live-device-panel"
           id="live-device-list"
-          className={`absolute right-3 top-3 z-[1001] flex h-[min(72%,560px)] min-h-[220px] w-[min(380px,calc(100%-1.5rem))] min-h-0 flex-col overflow-hidden rounded-2xl border border-white/15 bg-bg-elevated/95 shadow-2xl backdrop-blur-xl transition-transform duration-200 xl:bottom-3 xl:left-auto xl:right-3 xl:top-3 xl:h-auto xl:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none xl:translate-x-0 xl:opacity-100 xl:pointer-events-auto'} `}
+          className={`absolute right-3 top-3 z-[1001] flex h-[min(72%,560px)] min-h-[220px] w-[min(380px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-bg-elevated/95 shadow-2xl backdrop-blur-xl transition-transform duration-200 xl:bottom-3 xl:left-auto xl:right-3 xl:top-3 xl:h-auto xl:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none xl:translate-x-0 xl:opacity-100 xl:pointer-events-auto'} `}
         >
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-base px-3 py-3 sm:px-4">
             <div className="min-w-0">
@@ -286,7 +286,7 @@ export default function Map() {
           onClick={() => setMobileListOpen((value) => !value)}
           aria-expanded={mobileListOpen}
           aria-controls="live-device-list"
-          className="absolute right-3 top-3 z-[1002] flex items-center gap-2 rounded-xl border border-white/15 bg-bg-elevated/95 px-3 py-2.5 text-xs font-semibold text-text-primary shadow-xl backdrop-blur-md lg:hidden"
+          className="absolute right-3 top-3 z-[1002] flex items-center gap-2 rounded-xl border border-white/15 bg-bg-elevated/95 px-3 py-2.5 text-xs font-semibold text-text-primary shadow-xl backdrop-blur-md xl:hidden"
         >
           <CarFront size={16} />
           فهرست دستگاه‌ها
