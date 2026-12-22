@@ -228,7 +228,7 @@ img, svg, video, canvas {
   touch-action: manipulation;
 }
 
-#live-map-workspace > button[aria-controls="live-device-list"] {
+[data-testid="live-map-workspace"] > button[aria-controls="live-device-list"] {
   z-index: 1102;
   touch-action: manipulation;
 }
