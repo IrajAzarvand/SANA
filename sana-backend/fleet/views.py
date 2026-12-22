@@ -1993,11 +1993,18 @@ class DeviceViewSet(viewsets.ModelViewSet):
             has_position = bool(valid) and latitude is not None and longitude is not None
             branch_id = None
             branch_name = None
-            if request.user.is_main_user and request.user.organization_id:
-                if device.branch_id:
-                    if device.branch.organization_id == request.user.organization_id:
-                        branch_id = device.branch_id
-                        branch_name = device.branch.name
+            request_user = getattr(request, 'user', None)
+            organization_id = getattr(request_user, 'organization_id', None)
+            is_company_main_user = bool(
+                getattr(request_user, 'is_main_user', False) and organization_id
+            )
+            if is_company_main_user:
+                device_branch_id = getattr(device, 'branch_id', None)
+                if device_branch_id:
+                    device_branch = getattr(device, 'branch', None)
+                    if device_branch and device_branch.organization_id == organization_id:
+                        branch_id = device_branch_id
+                        branch_name = device_branch.name
                 else:
                     branch_name = 'بدون شعبه'
             traccar_status = str((traccar_device or {}).get('status') or '').strip().lower()
