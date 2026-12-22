@@ -303,7 +303,7 @@ export default function NotificationCenter() {
       </button>
       {open && <>
         <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-        <section className="fixed inset-x-3 top-[4.5rem] z-50 flex max-h-[calc(100dvh-5.5rem)] min-w-0 flex-col overflow-hidden rounded-xl border border-border-base bg-bg-overlay shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(42rem,calc(100dvh-5rem))] sm:w-[22rem] sm:max-w-[calc(100vw-2rem)]" aria-label="مرکز اعلان‌ها">
+        <section className="fixed right-3 top-[4.5rem] z-50 flex max-h-[calc(100dvh-5.5rem)] w-[min(22rem,calc(100vw-1.5rem))] min-w-0 flex-col overflow-hidden rounded-xl border border-border-base bg-bg-overlay shadow-xl sm:right-4 sm:w-[22rem] sm:max-w-[calc(100vw-2rem)] sm:max-h-[min(42rem,calc(100dvh-5rem))]" aria-label="مرکز اعلان‌ها">
           <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border-base px-4 py-3">
             <div>
               <h3 className="text-sm font-semibold text-text-primary">اعلان‌ها</h3>
