@@ -172,12 +172,36 @@ img, svg, video, canvas {
   max-width: 100%;
 }
 
-/* Keep wide data grids scrollable without expanding the whole page. */
+/* Keep wide data grids inside their layout column and make their own viewport scrollable. */
 .table-scroll,
 .overflow-x-auto {
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
   overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
+}
+
+.overflow-x-auto > table,
+.table-scroll > table {
+  width: max-content;
+  min-width: 100%;
+}
+
+/* Keep row actions reachable while the user scrolls wide RTL tables. */
+.overflow-x-auto > table:has(tbody button[aria-label="نمایش عملیات"]) thead th:last-child,
+.overflow-x-auto > table:has(tbody button[aria-label="نمایش عملیات"]) tbody td:last-child,
+.table-scroll > table:has(tbody button[aria-label="نمایش عملیات"]) thead th:last-child,
+.table-scroll > table:has(tbody button[aria-label="نمایش عملیات"]) tbody td:last-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background-color: #16213A;
+}
+
+.overflow-x-auto > table:has(tbody button[aria-label="نمایش عملیات"]) thead th:last-child,
+.table-scroll > table:has(tbody button[aria-label="نمایش عملیات"]) thead th:last-child {
+  z-index: 3;
 }
 
 @media (max-width: 639px) {

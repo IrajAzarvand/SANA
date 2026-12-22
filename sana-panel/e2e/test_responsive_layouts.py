@@ -12,13 +12,22 @@ VIEWPORTS = (
     ("mobile-narrow", 320, 720),
     ("mobile", 390, 844),
     ("tablet", 768, 1024),
+    ("tablet-landscape", 1024, 900),
     ("desktop", 1280, 900),
+    ("desktop-wide", 1440, 1000),
+    ("desktop-large", 1920, 1080),
 )
 
 ROUTES = (
     ("/panel/dashboard", "داشبورد"),
     ("/panel/devices", "دستگاه‌ها"),
     ("/panel/vehicles", "خودروها"),
+    ("/panel/drivers", "رانندگان"),
+    ("/panel/companies", "شرکت‌ها"),
+    ("/panel/branches", "شعب"),
+    ("/panel/users", "کاربران"),
+    ("/panel/subscriptions", "قراردادها"),
+    ("/panel/settings", "تنظیمات"),
     ("/panel/reports", "گزارش‌ها"),
     ("/panel/map", "نقشه"),
 )
@@ -77,6 +86,43 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             measurements["mainClient"] + 1,
             f"{label}: main content overflowed instead of containing wide content: {measurements}",
         )
+
+    def assert_table_action_columns_remain_visible(self, page, label):
+        action_buttons = page.locator(
+            "main .overflow-x-auto > table tbody button[aria-label='نمایش عملیات']"
+        )
+        for index in range(action_buttons.count()):
+            button = action_buttons.nth(index)
+            button.evaluate(
+                """element => {
+                    const wrapper = element.closest(".overflow-x-auto");
+                    if (wrapper) wrapper.scrollLeft = -wrapper.scrollWidth;
+                }"""
+            )
+            bounds = button.evaluate(
+                """element => {
+                    const cell = element.closest("td");
+                    const wrapper = element.closest(".overflow-x-auto");
+                    if (!cell || !wrapper) return null;
+                    const cellRect = cell.getBoundingClientRect();
+                    const wrapperRect = wrapper.getBoundingClientRect();
+                    return {
+                        cellLeft: cellRect.left,
+                        cellRight: cellRect.right,
+                        wrapperLeft: wrapperRect.left,
+                        wrapperRight: wrapperRect.right,
+                    };
+                }"""
+            )
+            self.assertIsNotNone(bounds, f"{label}: action cell must have a scroll container.")
+            self.assertGreaterEqual(
+                bounds["cellLeft"], bounds["wrapperLeft"] - 1,
+                f"{label}: row actions are clipped at the left edge: {bounds}",
+            )
+            self.assertLessEqual(
+                bounds["cellRight"], bounds["wrapperRight"] + 1,
+                f"{label}: row actions are clipped at the right edge: {bounds}",
+            )
 
     def test_panel_routes_and_navigation_at_mobile_tablet_and_desktop_widths(self):
         for viewport_name, width, height in VIEWPORTS:
@@ -170,6 +216,9 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         page.locator("header").first.wait_for(state="visible", timeout=10000)
                         page.locator("main").first.wait_for(state="visible", timeout=10000)
                         self.assert_no_horizontal_page_overflow(
+                            page, f"{viewport_name} {route}"
+                        )
+                        self.assert_table_action_columns_remain_visible(
                             page, f"{viewport_name} {route}"
                         )
                         self.assertGreater(

@@ -443,7 +443,7 @@ export default function Companies() {
           />
         ) : (
           <>
-          <div className="grid grid-cols-1 gap-3 sm:hidden">
+          <div className="grid grid-cols-1 gap-3 lg:hidden">
             {/* eslint-disable-next-line react-hooks/refs -- getMenuItems returns click callbacks; ref reads occur only after a user click. */}
             {filtered.map((c) => (
               <article key={c.id} className="rounded-card border border-border-base bg-bg-base p-3">
@@ -462,7 +462,7 @@ export default function Companies() {
               </article>
             ))}
           </div>
-          <div className="hidden overflow-x-auto -m-5 sm:block">
+          <div className="hidden w-full min-w-0 overflow-x-auto lg:block">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border-base">

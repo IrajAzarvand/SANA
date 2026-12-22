@@ -158,7 +158,7 @@ export default function Subscriptions() {
           />
         ) : (
           <>
-          <div className="grid grid-cols-1 gap-3 sm:hidden">
+          <div className="grid grid-cols-1 gap-3 lg:hidden">
             {filtered.map((s) => {
               const st = statusMap[s.status] || statusMap.expired;
               const daysLeft = s.days_until_expiry;
@@ -185,7 +185,7 @@ export default function Subscriptions() {
               );
             })}
           </div>
-          <div className="hidden overflow-x-auto -m-5 sm:block">
+          <div className="hidden w-full min-w-0 overflow-x-auto lg:block">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border-base">

@@ -460,7 +460,7 @@ export default function Drivers() {
           />
         ) : (
           <>
-          <div className="grid grid-cols-1 gap-3 sm:hidden">
+          <div className="grid grid-cols-1 gap-3 lg:hidden">
             {filtered.map((d) => {
               const positionLabel = positions.find((p) => p.value === d.position)?.label || d.position;
               return (
@@ -483,7 +483,7 @@ export default function Drivers() {
               );
             })}
           </div>
-          <div className="hidden overflow-x-auto -m-5 sm:block">
+          <div className="hidden w-full min-w-0 overflow-x-auto lg:block">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border-base">
