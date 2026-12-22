@@ -90,41 +90,46 @@ class ResponsivePanelE2ETests(unittest.TestCase):
     def assert_table_action_columns_remain_visible(self, page, label):
         tables = page.locator("main .overflow-x-auto > table")
         for index in range(tables.count()):
-            button = tables.nth(index).locator(
+            table = tables.nth(index)
+            button = table.locator(
                 "tbody button[aria-label='نمایش عملیات']"
             ).first
             if button.count() == 0:
                 continue
-            button.evaluate(
-                """element => {
-                    const wrapper = element.closest(".overflow-x-auto");
-                    if (wrapper) wrapper.scrollLeft = -wrapper.scrollWidth;
-                }"""
-            )
-            bounds = button.evaluate(
-                """element => {
-                    const cell = element.closest("td");
-                    const wrapper = element.closest(".overflow-x-auto");
-                    if (!cell || !wrapper) return null;
-                    const cellRect = cell.getBoundingClientRect();
-                    const wrapperRect = wrapper.getBoundingClientRect();
-                    return {
-                        cellLeft: cellRect.left,
-                        cellRight: cellRect.right,
-                        wrapperLeft: wrapperRect.left,
-                        wrapperRight: wrapperRect.right,
-                    };
-                }"""
-            )
-            self.assertIsNotNone(bounds, f"{label}: action cell must have a scroll container.")
-            self.assertGreaterEqual(
-                bounds["cellLeft"], bounds["wrapperLeft"] - 1,
-                f"{label}: row actions are clipped at the left edge: {bounds}",
-            )
-            self.assertLessEqual(
-                bounds["cellRight"], bounds["wrapperRight"] + 1,
-                f"{label}: row actions are clipped at the right edge: {bounds}",
-            )
+
+            wrapper = table.locator("xpath=..")
+            for scroll_position in ("start", "middle", "end"):
+                button.evaluate(
+                    """(element, position) => {
+                        const wrapper = element.closest(".overflow-x-auto");
+                        if (!wrapper) return;
+                        if (position === "start") wrapper.scrollLeft = 0;
+                        else if (position === "end") wrapper.scrollLeft = -wrapper.scrollWidth;
+                        else wrapper.scrollLeft = -Math.floor(wrapper.scrollWidth / 2);
+                    }""",
+                    scroll_position,
+                )
+                bounds = button.evaluate(
+                    """element => {
+                        const rect = element.getBoundingClientRect();
+                        const wrapper = element.closest(".overflow-x-auto");
+                        const wrapperRect = wrapper.getBoundingClientRect();
+                        return {
+                            buttonLeft: rect.left,
+                            buttonRight: rect.right,
+                            wrapperLeft: wrapperRect.left,
+                            wrapperRight: wrapperRect.right,
+                        };
+                    }"""
+                )
+                self.assertGreaterEqual(
+                    bounds["buttonLeft"], bounds["wrapperLeft"] - 1,
+                    f"{label}: row action button is clipped on {scroll_position}: {bounds}",
+                )
+                self.assertLessEqual(
+                    bounds["buttonRight"], bounds["wrapperRight"] + 1,
+                    f"{label}: row action button is clipped on {scroll_position}: {bounds}",
+                )
 
     def test_panel_routes_and_navigation_at_mobile_tablet_and_desktop_widths(self):
         for viewport_name, width, height in VIEWPORTS:
