@@ -396,6 +396,15 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             detail_response = api.get(f"users/{manager['id']}/")
             self.assertEqual(detail_response.status, 200, detail_response.text())
             manager_detail = detail_response.json()
+            branches_response = api.get("branches/?page_size=1000")
+            self.assertEqual(branches_response.status, 200, branches_response.text())
+            manager_branch = next(
+                item for item in self.response_items(branches_response)
+                if item.get("id") == manager_detail["branch"]
+            )
+            expected_organization_id = (
+                manager_detail["organization"] or manager_branch["organization"]
+            )
 
             # Reload after the API preflight so the UI list is guaranteed to
             # reflect the same persisted records used by the assertions below.
@@ -418,7 +427,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertEqual(inputs.nth(6).input_value(), manager_detail["address"] or "")
             selects = dialog.locator("select")
             self.assertEqual(selects.nth(0).input_value(), "branch_manager")
-            self.assertEqual(selects.nth(1).input_value(), str(manager_detail["organization"]))
+            self.assertEqual(selects.nth(1).input_value(), str(expected_organization_id))
             self.assertEqual(selects.nth(2).input_value(), str(manager_detail["branch"]))
 
             inputs.nth(5).fill("0099911122")
