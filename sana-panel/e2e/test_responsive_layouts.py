@@ -225,6 +225,36 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             scroll_region.get_by_test_id("live-map-branch-group").count(), 3,
             f"{viewport_name}: all non-empty company branches must be grouped.",
         )
+        first_branch_toggle = scroll_region.get_by_test_id("live-map-branch-toggle").first
+        first_branch_id = first_branch_toggle.get_attribute("data-branch-id")
+        self.assertEqual(first_branch_toggle.get_attribute("aria-expanded"), "true")
+        self.assertEqual(
+            scroll_region.locator(
+                f'[data-testid="live-map-branch-group"][data-branch-id="{first_branch_id}"] '
+                '[data-testid="live-map-device-row"]'
+            ).count(),
+            8,
+        )
+        first_branch_toggle.click()
+        self.assertEqual(first_branch_toggle.get_attribute("aria-expanded"), "false")
+        self.assertEqual(
+            scroll_region.locator(
+                f'[data-testid="live-map-branch-group"][data-branch-id="{first_branch_id}"] '
+                '[data-testid="live-map-device-row"]'
+            ).count(),
+            0,
+            f"{viewport_name}: collapsing a branch must hide only its devices.",
+        )
+        self.assertEqual(
+            scroll_region.get_by_test_id("live-map-device-row").count(), 16,
+            f"{viewport_name}: collapsing a branch must leave other branches visible.",
+        )
+        first_branch_toggle.click()
+        self.assertEqual(first_branch_toggle.get_attribute("aria-expanded"), "true")
+        self.assertEqual(
+            scroll_region.get_by_test_id("live-map-device-row").count(), 24,
+            f"{viewport_name}: expanding a branch must restore its devices.",
+        )
         online_filter = panel.get_by_test_id("live-map-status-filter-online")
         online_filter.scroll_into_view_if_needed()
         online_box = online_filter.bounding_box()
