@@ -115,14 +115,37 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         self.assertGreaterEqual(panel_box["y"], workspace_box["y"] - 1, f"{viewport_name}: device panel starts above workspace: {panel_box}")
         self.assertLessEqual(panel_box["y"] + panel_box["height"], workspace_box["y"] + workspace_box["height"] + 1, f"{viewport_name}: device panel exceeds workspace: {panel_box}")
 
-        summary = page.get_by_test_id("live-map-summary")
-        self.assertEqual(summary.count(), 1, f"{viewport_name}: device statistics must appear once.")
         self.assertEqual(
-            panel.locator('[data-testid="live-map-summary"]').count(),
-            1,
-            f"{viewport_name}: device statistics must be inside the fleet panel.",
+            page.get_by_test_id("live-map-summary").count(),
+            0,
+            f"{viewport_name}: standalone device-statistics cards must be removed.",
         )
-        self.assertTrue(page.get_by_text("کل دستگاه‌ها", exact=True).is_visible())
+        filters = panel.get_by_test_id("live-map-status-filters")
+        self.assertEqual(filters.count(), 1, f"{viewport_name}: status filters must appear once.")
+        expected_filters = ("all", "moving", "stopped", "offline", "unknown")
+        self.assertEqual(
+            filters.locator("button").count(),
+            len(expected_filters),
+            f"{viewport_name}: each status must have exactly one combined filter/count button.",
+        )
+        for status in expected_filters:
+            filter_button = panel.get_by_test_id(f"live-map-status-filter-{status}")
+            self.assertEqual(filter_button.count(), 1, f"{viewport_name}: missing {status} filter.")
+            self.assertEqual(
+                filter_button.get_by_test_id("live-map-status-count").count(),
+                1,
+                f"{viewport_name}: {status} filter must show its count inline.",
+            )
+        all_filter = panel.get_by_test_id("live-map-status-filter-all")
+        self.assertEqual(all_filter.get_attribute("aria-pressed"), "true")
+        panel.get_by_test_id("live-map-status-filter-offline").click()
+        self.assertEqual(
+            panel.get_by_test_id("live-map-status-filter-offline").get_attribute("aria-pressed"),
+            "true",
+            f"{viewport_name}: status buttons must act as filters.",
+        )
+        all_filter.click()
+        self.assertEqual(all_filter.get_attribute("aria-pressed"), "true")
         self.assertTrue(page.get_by_label("انتخاب ارائه‌دهنده نقشه").is_visible())
         self.assertEqual(
             page.get_by_test_id("live-map-controls").count(),
