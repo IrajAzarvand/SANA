@@ -248,7 +248,8 @@ export default function Map() {
 
         <aside
           data-testid="live-device-panel"
-          className={`absolute right-3 top-[76px] bottom-16 z-[1001] flex w-[min(380px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-bg-elevated/95 shadow-2xl backdrop-blur-xl transition-transform duration-200 lg:bottom-3 lg:left-auto lg:right-3 lg:top-3 lg:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto'} `}
+          id="live-device-list"
+          className={`absolute right-3 top-[126px] bottom-16 z-[1001] flex w-[min(380px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-bg-elevated/95 shadow-2xl backdrop-blur-xl transition-transform duration-200 sm:top-[76px] lg:bottom-3 lg:left-auto lg:right-3 lg:top-3 lg:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto'} `}
         >
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-base px-3 py-3 sm:px-4">
             <div className="min-w-0">
@@ -276,18 +277,18 @@ export default function Map() {
           />
         </aside>
 
-        <button
+        {!mobileListOpen && <button
           type="button"
           onClick={() => setMobileListOpen((value) => !value)}
           aria-expanded={mobileListOpen}
           aria-controls="live-device-list"
-          className="absolute right-3 top-[76px] z-[1002] flex items-center gap-2 rounded-xl border border-white/15 bg-bg-elevated/95 px-3 py-2.5 text-xs font-semibold text-text-primary shadow-xl backdrop-blur-md lg:hidden"
+          className="absolute right-3 top-[126px] z-[1002] sm:top-[76px] flex items-center gap-2 rounded-xl border border-white/15 bg-bg-elevated/95 px-3 py-2.5 text-xs font-semibold text-text-primary shadow-xl backdrop-blur-md lg:hidden"
         >
           <CarFront size={16} />
           فهرست دستگاه‌ها
           <span className="rounded-md bg-brand-500/15 px-1.5 py-0.5 text-[10px] text-brand-400">{positions.length.toLocaleString('fa-IR')}</span>
-          {mobileListOpen ? <X size={14} /> : <Search size={14} />}
-        </button>
+          <Search size={14} />
+        </button>}
 
         {selectedDevice && !mobileListOpen && (
           <div className="absolute bottom-[76px] left-3 z-[1000] w-[min(340px,calc(100%-24px))] sm:bottom-20">
