@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Bell, Check, ExternalLink, LoaderCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { notificationsAPI } from '../api/services/fleet';
@@ -85,6 +86,7 @@ const localizeGpsAlert = (item) => {
 export default function NotificationCenter() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [panelPosition, setPanelPosition] = useState({ top: 72, right: 12 });
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [updating, setUpdating] = useState('');
@@ -286,13 +288,20 @@ export default function NotificationCenter() {
     <div className="relative">
       <button
         type="button"
-        onClick={() => {
-          setOpen((value) => !value);
-          if (!open) {
-            setError('');
-            setLoading(true);
-            load({ showError: true }).finally(() => setLoading(false));
+        onClick={(event) => {
+          if (open) {
+            setOpen(false);
+            return;
           }
+          const bell = event.currentTarget.getBoundingClientRect();
+          setPanelPosition({
+            top: Math.min(bell.bottom + 8, Math.max(12, window.innerHeight - 180)),
+            right: Math.max(12, window.innerWidth - bell.right),
+          });
+          setOpen(true);
+          setError('');
+          setLoading(true);
+          load({ showError: true }).finally(() => setLoading(false));
         }}
         className="relative rounded-field p-2 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
         aria-label={unreadCount ? `اعلان‌ها، ${unreadCount} خوانده‌نشده` : 'اعلان‌ها'}
@@ -301,9 +310,18 @@ export default function NotificationCenter() {
         <Bell size={20} />
         {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-[17px] rounded-full bg-danger px-1 text-center text-[10px] leading-[17px] text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>}
       </button>
-      {open && <>
-        <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-        <section className="fixed right-3 top-[4.5rem] z-50 flex max-h-[calc(100dvh-5.5rem)] w-[min(22rem,calc(100vw-1.5rem))] min-w-0 flex-col overflow-hidden rounded-xl border border-border-base bg-bg-overlay shadow-xl sm:right-4 sm:w-[22rem] sm:max-w-[calc(100vw-2rem)] sm:max-h-[min(42rem,calc(100dvh-5rem))]" aria-label="مرکز اعلان‌ها">
+      {open && createPortal(<>
+        <div data-testid="notification-backdrop" className="fixed inset-0 z-[100]" onClick={() => setOpen(false)} />
+        <section
+          className="fixed z-[101] flex min-w-0 flex-col overflow-hidden rounded-xl border border-border-base bg-bg-overlay shadow-xl"
+          style={{
+            top: panelPosition.top,
+            right: panelPosition.right,
+            width: 'min(22rem, calc(100vw - 1.5rem))',
+            maxHeight: `min(42rem, calc(100dvh - ${panelPosition.top}px - 0.75rem))`,
+          }}
+          aria-label="مرکز اعلان‌ها"
+        >
           <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border-base px-4 py-3">
             <div>
               <h3 className="text-sm font-semibold text-text-primary">اعلان‌ها</h3>
@@ -340,7 +358,7 @@ export default function NotificationCenter() {
             </button>
           </footer>
         </section>
-      </>}
+      </>, document.body)}
     </div>
   );
 }
