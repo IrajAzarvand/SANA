@@ -1,3 +1,4 @@
+import Form from '../components/Form.jsx';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, Plus, Users, Pencil, Archive, RotateCcw, Phone, CreditCard, Eye, Car, X } from 'lucide-react';
@@ -620,7 +621,7 @@ export default function Drivers() {
             {canEdit && <>
             <div className="border-t border-border-base" />
 
-            <form onSubmit={handleCreateAssignment} className="space-y-4">
+            <Form onSubmit={handleCreateAssignment} className="space-y-4">
               {vehiclesError && <ErrorState error={vehiclesError} onRetry={refetchVehicles} compact />}
               {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
               <h4 className="text-xs font-medium text-text-muted">تخصیص جدید</h4>
@@ -660,7 +661,7 @@ export default function Drivers() {
                   {assignmentSaving ? 'در حال ذخیره...' : 'ثبت تخصیص'}
                 </Button>
               </div>
-            </form>
+            </Form>
             </>}
           </div>
         </Modal>
@@ -689,7 +690,7 @@ export default function Drivers() {
             </>
           }
         >
-          <form id="add-driver-form" onSubmit={handleSubmit} className="space-y-5">
+          <Form id="add-driver-form" onSubmit={handleSubmit} className="space-y-5">
             {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
             {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
 
@@ -794,7 +795,7 @@ export default function Drivers() {
               </div>
             </div>
 
-          </form>
+          </Form>
         </Modal>
       )}
 

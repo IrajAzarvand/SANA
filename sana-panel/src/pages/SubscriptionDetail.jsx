@@ -1,3 +1,4 @@
+import Form from '../components/Form.jsx';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   ArrowRight, Building2, User as UserIcon, Package, CreditCard,
@@ -1439,7 +1440,7 @@ export default function SubscriptionDetail() {
           </>
         }
       >
-        <form id="edit-form" onSubmit={handleModify} className="space-y-4 pl-1">
+        <Form id="edit-form" onSubmit={handleModify} className="space-y-4 pl-1">
           {actionError && <div className="bg-danger/10 border border-danger/30 rounded-field p-3"><p className="text-xs text-danger whitespace-pre-line">{actionError}</p></div>}
 
           <div className="border border-border-base rounded-card p-4 space-y-4">
@@ -1564,7 +1565,7 @@ export default function SubscriptionDetail() {
             ))}
             {(!subscription.payments || subscription.payments.length === 0) && <p className="text-xs text-text-muted">پرداختی برای این قرارداد ثبت نشده است.</p>}
           </div>
-        </form>
+        </Form>
       </Modal>
 
       {/* ═══ مودال تمدید ═══ */}
@@ -1584,7 +1585,7 @@ export default function SubscriptionDetail() {
           </>
         }
       >
-        <form id="renew-form" onSubmit={handleRenew} className="space-y-3 pl-1">
+        <Form id="renew-form" onSubmit={handleRenew} className="space-y-3 pl-1">
           {actionError && (
             <div className="bg-danger/10 border border-danger/30 rounded-field p-3">
               <p className="text-xs text-danger whitespace-pre-line">{actionError}</p>
@@ -1751,7 +1752,7 @@ export default function SubscriptionDetail() {
             هر چیزی که در این فرم تغییر دهید در قالب یک <strong>عملیات تمدید</strong> ثبت می‌شود؛
             یعنی تاریخ، اطلاعات مشتری و پرداخت‌ها به یک رویداد واحد متصل خواهند بود؛ تغییرات دستگاه‌ها در تاریخچه عملیات مستقل ثبت می‌شوند.
           </div>
-        </form>
+        </Form>
       </Modal>
 
       <Modal
@@ -1833,7 +1834,7 @@ export default function SubscriptionDetail() {
           </>
         }
       >
-        <form id="add-device-form" onSubmit={handleAddDevice} className="space-y-4">
+        <Form id="add-device-form" onSubmit={handleAddDevice} className="space-y-4">
           {actionError && (
             <div className="bg-danger/10 border border-danger/30 rounded-field p-3">
               <p className="text-xs text-danger whitespace-pre-line">{actionError}</p>
@@ -1873,7 +1874,7 @@ export default function SubscriptionDetail() {
             onChange={(val) => setDeviceForm({ ...deviceForm, end_date: val })}
             required
           />
-        </form>
+        </Form>
       </Modal>
 
       {/* ═══ مودال افزودن پرداخت ═══ */}
@@ -1892,7 +1893,7 @@ export default function SubscriptionDetail() {
           </>
         }
       >
-        <form id="add-payment-form" onSubmit={handleAddPayment} className="space-y-4">
+        <Form id="add-payment-form" onSubmit={handleAddPayment} className="space-y-4">
           {actionError && (
             <div className="bg-danger/10 border border-danger/30 rounded-field p-3">
               <p className="text-xs text-danger whitespace-pre-line">{actionError}</p>
@@ -1952,7 +1953,7 @@ export default function SubscriptionDetail() {
             onChange={(e) => setPaymentForm({ ...paymentForm, description: e.target.value })}
             placeholder="مثلاً پرداخت برای ۲ دستگاه"
           />
-        </form>
+        </Form>
       </Modal>
 
       <Modal
@@ -1968,7 +1969,7 @@ export default function SubscriptionDetail() {
           </>
         }
       >
-        <form id="reverse-payment-form" onSubmit={handleReversePayment} className="space-y-4">
+        <Form id="reverse-payment-form" onSubmit={handleReversePayment} className="space-y-4">
           {actionError && <div role="alert" className="bg-danger/10 border border-danger/30 rounded-field p-3"><p className="text-xs text-danger whitespace-pre-line">{actionError}</p></div>}
           <p className="text-xs text-text-secondary leading-6">
             پرداخت اصلی حذف یا بازنویسی نمی‌شود. مبلغ برگشت به‌صورت سابقه مستقل ثبت می‌شود و در صورت نیاز، مبلغ اصلاح‌شده را می‌توان با یک پرداخت جدید ثبت کرد.
@@ -1986,7 +1987,7 @@ export default function SubscriptionDetail() {
             onChange={(e) => setReversalForm({ ...reversalForm, reason: e.target.value })}
             required
           />
-        </form>
+        </Form>
       </Modal>
 
       <Modal
@@ -2000,7 +2001,7 @@ export default function SubscriptionDetail() {
           </>
         }
       >
-        <form id="revise-installment-plan-form" onSubmit={handleReviseInstallmentPlan} className="space-y-4">
+        <Form id="revise-installment-plan-form" onSubmit={handleReviseInstallmentPlan} className="space-y-4">
           {actionError && <div className="bg-danger/10 border border-danger/30 rounded-field p-3"><p className="text-xs text-danger whitespace-pre-line">{actionError}</p></div>}
           <Input
             label="مبلغ جدید قرارداد (ریال؛ اختیاری)"
@@ -2036,7 +2037,7 @@ export default function SubscriptionDetail() {
           <p className="text-[11px] text-text-muted leading-5">
             اگر مبلغ جدید وارد شود، مبلغ قرارداد تغییر می‌کند و برنامه بر اساس مبلغ‌های قبلاً تخصیص‌یافته دوباره محاسبه می‌شود؛ در غیر این صورت فقط مانده برنامه فعلی بازتنظیم خواهد شد. مبالغ اقساط تسویه‌شده، بخش پرداخت‌شده اقساط نیمه‌تسویه و تخصیص‌های قبلی تغییر نمی‌کنند و نسخه قبلی برای تاریخچه باقی می‌ماند.
           </p>
-        </form>
+        </Form>
       </Modal>
 
       <Modal
@@ -2050,7 +2051,7 @@ export default function SubscriptionDetail() {
           </>
         }
       >
-        <form id="allocate-credit-form" onSubmit={handleAllocateExistingReceipt} className="space-y-4">
+        <Form id="allocate-credit-form" onSubmit={handleAllocateExistingReceipt} className="space-y-4">
           {actionError && <div className="bg-danger/10 border border-danger/30 rounded-field p-3"><p className="text-xs text-danger whitespace-pre-line">{actionError}</p></div>}
           <Select
             label="روش تخصیص"
@@ -2076,7 +2077,7 @@ export default function SubscriptionDetail() {
               ))}
             </div>
           )}
-        </form>
+        </Form>
       </Modal>
 
       {/* ═══ مودال لغو قرارداد ═══ */}

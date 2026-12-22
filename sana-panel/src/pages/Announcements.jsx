@@ -1,3 +1,4 @@
+import Form from '../components/Form.jsx';
 import { useCallback, useMemo, useState } from 'react';
 import { BellRing, Megaphone, RefreshCw, Send, History, FileCheck2 } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
@@ -170,7 +171,7 @@ export default function Announcements() {
         {(error || lookupError) && <div role="alert" className="mb-4 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{error || 'دریافت اطلاعات مخاطبان یا سوابق اطلاعیه‌ها ناموفق بود.'}</div>}
         {success && <div role="status" className="mb-4 rounded-lg border border-success/30 bg-success/5 px-3 py-2 text-sm text-success">{success}</div>}
 
-        <form onSubmit={submit} className="space-y-4">
+        <Form onSubmit={submit} className="space-y-4">
           <div>
             <label htmlFor="announcement-title" className="mb-1.5 block text-xs font-medium text-text-secondary">عنوان اطلاعیه</label>
             <input id="announcement-title" value={form.title} onChange={(event) => updateForm('title', event.target.value)} maxLength={200} required className="w-full rounded-xl border border-border-base bg-bg-base px-3 py-3 text-sm text-text-primary outline-none focus:border-brand-500" placeholder="عنوان کوتاه و روشن" />
@@ -253,7 +254,7 @@ export default function Announcements() {
             </button>
             {form.revisionOf && <button type="button" onClick={resetForm} className="rounded-xl border border-border-base px-4 py-3 text-sm text-text-secondary hover:bg-bg-hover">لغو اصلاحیه</button>}
           </div>
-        </form>
+        </Form>
       </section>
 
       <section className="rounded-2xl border border-border-base bg-bg-elevated p-4 sm:p-6">

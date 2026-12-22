@@ -1,3 +1,4 @@
+import Form from './Form.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Package, Hash, Phone, ChevronDown, Search } from 'lucide-react';
 import Modal from './Modal';
@@ -230,7 +231,7 @@ export default function AddDeviceModal({ open, onClose, onSuccess }) {
         </>
       }
     >
-      <form id="add-device-modal-form" onSubmit={handleSubmit} className="space-y-4">
+      <Form id="add-device-modal-form" onSubmit={handleSubmit} className="space-y-4">
         {error && (
           <div className="bg-danger/10 border border-danger/30 rounded-field p-3">
             <p className="text-xs text-danger whitespace-pre-line">{error}</p>
@@ -295,7 +296,7 @@ export default function AddDeviceModal({ open, onClose, onSuccess }) {
             فقط شناسه دستگاه (IMEI) برای ثبت اجباری است. برند و مدل اختیاری‌اند؛ پس از ثبت و زمانی که Traccar مدل معتبر و قابل تطبیقی گزارش کند، سانا آن را تکمیل می‌کند. اگر Traccar مدل را گزارش نکند یا تطبیق مطمئن نباشد، اطلاعات خالی می‌ماند و حدس زده نمی‌شود.
           </p>
         </div>
-      </form>
+      </Form>
     </Modal>
   );
 }

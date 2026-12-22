@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MoreVertical } from 'lucide-react';
+import { LoaderCircle, MoreVertical } from 'lucide-react';
 
 export default function ActionMenu({ items }) {
   const [open, setOpen] = useState(false);
+  const [pendingItem, setPendingItem] = useState(null);
   const [coords, setCoords] = useState({ top: 0, left: 0 });
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
@@ -158,17 +159,24 @@ export default function ActionMenu({ items }) {
         >
           {items.map((item, idx) => {
             const Icon = item.icon;
+            const itemKey = item.key || item.label || idx;
+            const isPending = pendingItem === itemKey;
             return (
               <button
                 key={item.key || item.label || idx}
                 type="button"
                 role="menuitem"
                 tabIndex={-1}
-                disabled={Boolean(item.disabled)}
+                disabled={Boolean(item.disabled) || isPending || pendingItem !== null}
                 aria-label={item.label}
                 onClick={() => {
+                  if (pendingItem !== null) return;
                   setOpen(false);
-                  item.onClick?.();
+                  const result = item.onClick?.();
+                  if (result && typeof result.then === 'function') {
+                    setPendingItem(itemKey);
+                    Promise.resolve(result).then(() => setPendingItem(null), () => setPendingItem(null));
+                  }
                 }}
                 className={`w-full flex items-center gap-2 px-3 py-2 text-xs transition-colors
                   disabled:cursor-not-allowed disabled:opacity-50
@@ -177,8 +185,8 @@ export default function ActionMenu({ items }) {
                     : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
                   }`}
               >
-                {Icon && <Icon aria-hidden="true" size={14} />}
-                {item.label}
+                {isPending ? <LoaderCircle aria-hidden="true" size={14} className="animate-spin" /> : Icon && <Icon aria-hidden="true" size={14} />}
+                {isPending ? 'در حال انجام...' : item.label}
               </button>
             );
           })}

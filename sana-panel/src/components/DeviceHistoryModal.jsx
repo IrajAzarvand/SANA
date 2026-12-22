@@ -1,3 +1,4 @@
+import Form from './Form.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Plus, RotateCcw } from 'lucide-react';
 import Badge from './Badge';
@@ -781,7 +782,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                         : 'تا زمان بررسی و تعیین تکلیف جایگزینی موقتِ باز، عملیات دیگری روی این دستگاه در دسترس نیست.'}
                     </p>
                   ) : (
-                  <form onSubmit={handleDeviceOperation} className="space-y-4">
+                  <Form onSubmit={handleDeviceOperation} className="space-y-4">
                     {operationTargetsError && (
                       <div role="alert" className="rounded-field border border-warning/30 bg-warning/10 p-3 text-xs text-text-secondary">
                         {getApiErrorMessage(operationTargetsError)}؛ لطفاً مشتری یا نوع عملیات مقصد را دوباره انتخاب کنید.
@@ -898,7 +899,7 @@ export default function DeviceHistoryModal({ open, deviceId, onClose, onOperatio
                     <Select label="دلیل" value={operationForm.reason} onChange={(e) => setOperationForm({ ...operationForm, reason: e.target.value })} options={[{ value: 'repair', label: 'تعمیر' }, { value: 'replacement', label: 'تعویض' }, { value: 'defective', label: 'خرابی' }, { value: 'other', label: 'سایر' }]} />
                     <Input label="شرح" value={operationForm.description} onChange={(e) => setOperationForm({ ...operationForm, description: e.target.value })} placeholder="شرح کامل عملیات..." />
                     <div className="flex justify-end"><Button type="submit" disabled={operationSaving || (operationForm.operation_type === 'transfer_customer' && (Boolean(operationForm.target_organization) === Boolean(operationForm.target_user) || !operationForm.target_subscription)) || (operationForm.operation_type === 'transfer_branch' && !operationForm.target_branch) || (operationForm.operation_type === 'transfer_vehicle' && !operationForm.target_vehicle) || (operationForm.operation_type === 'return_replacement' && !operationForm.replacement_device)}>{operationSaving ? 'در حال ثبت...' : 'ثبت عملیات'}</Button></div>
-                  </form>
+                  </Form>
                   )}
                 </div>
                 <AddDeviceModal open={replacementModalOpen} onClose={() => setReplacementModalOpen(false)} onSuccess={handleReplacementCreated} />

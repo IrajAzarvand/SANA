@@ -1,3 +1,4 @@
+import Form from '../components/Form.jsx';
 import { useState, useMemo, useCallback, useRef } from 'react';
 import { Search, Plus, Building2, Pencil, Archive, Eye } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
@@ -610,7 +611,7 @@ export default function Companies() {
               </div>
               {detailSectionLoading.branches || detailErrors.branches ? renderSectionFallback('branches') : detailBranches.length ? <ul className="space-y-1">{detailBranches.map((branch) => <li key={branch.id} className="flex justify-between gap-2 border-b last:border-0 border-border-base py-1"><span>{branch.name}</span><span className="text-text-muted">{branch.code}</span></li>)}</ul> : <p className="text-text-muted">شعبه‌ای ثبت نشده است.</p>}
               {branchFormOpen && isSiteAdmin && detailOrganization.status === 'active' && (
-                <form onSubmit={handleCreateBranch} className="mt-4 space-y-3 border-t border-border-base pt-4">
+                <Form onSubmit={handleCreateBranch} className="mt-4 space-y-3 border-t border-border-base pt-4">
                   <Input label="نام شعبه" value={branchForm.name} onChange={(event) => setBranchForm((current) => ({ ...current, name: event.target.value }))} required />
                   <Input label="کد شعبه" value={branchForm.code} onChange={(event) => setBranchForm((current) => ({ ...current, code: event.target.value }))} required />
                   <Input label="تلفن" value={branchForm.phone} onChange={(event) => setBranchForm((current) => ({ ...current, phone: event.target.value }))} />
@@ -619,7 +620,7 @@ export default function Companies() {
                     <Button type="button" variant="secondary" disabled={branchSaving} onClick={() => setBranchFormOpen(false)}>انصراف</Button>
                     <Button type="submit" disabled={branchSaving}>{branchSaving ? 'در حال ثبت...' : 'ثبت شعبه'}</Button>
                   </div>
-                </form>
+                </Form>
               )}
             </div>
             <p className="text-xs text-text-muted">آرشیو شرکت هیچ سابقه‌ای را حذف نمی‌کند؛ برای بازگشت شرکت به چرخه فعال، مدیر سایت می‌تواند آن را از بایگانی بازیابی کند.</p>
@@ -666,7 +667,7 @@ export default function Companies() {
             </>
           }
         >
-          <form id="add-company-form" onSubmit={handleAdd} className="space-y-4">
+          <Form id="add-company-form" onSubmit={handleAdd} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Input
                 label="نام شرکت"
@@ -733,7 +734,7 @@ export default function Companies() {
                 </select>
               </div>
             )}
-          </form>
+          </Form>
         </Modal>
       )}
 

@@ -1,3 +1,4 @@
+import Form from '../components/Form.jsx';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { formatJalaliDate, formatJalaliDateTime, todayGregorian } from '../utils/dateUtils';
 import {
@@ -899,7 +900,7 @@ function DevicesTab() {
           )}
         >
           {branchModalDevice && (
-            <form id="device-branch-form" onSubmit={handleBranchSubmit} className="space-y-4">
+            <Form id="device-branch-form" onSubmit={handleBranchSubmit} className="space-y-4">
               <div className="rounded-field border border-border-base bg-bg-subtle p-3 text-xs text-text-secondary">
                 <div data-latin-digits="true" className="font-mono text-text-primary">{branchModalDevice.imei}</div>
                 <div className="mt-1">قرارداد: {branchModalDevice.subscription_number || '—'}</div>
@@ -936,7 +937,7 @@ function DevicesTab() {
                   : 'تخصیص فقط برای قرارداد فعال انجام می‌شود. پس از پایان تاریخ انتخاب‌شده، دسترسی سازمانی دوباره برقرار خواهد شد.'}
                 {branchModalDevice.vehicle_plate ? ' شعبه خودروی متصل نیز در همین عملیات و به‌صورت هم‌زمان تغییر می‌کند.' : ''}
               </p>
-            </form>
+            </Form>
           )}
         </Modal>
       )}
@@ -971,7 +972,7 @@ function DevicesTab() {
             </>
           }
         >
-          <form id="edit-device-form" onSubmit={handleEditSubmit} className="space-y-4">
+          <Form id="edit-device-form" onSubmit={handleEditSubmit} className="space-y-4">
             {editError && (
               <div className="bg-danger/10 border border-danger/30 rounded-field p-3">
                 <p className="text-xs text-danger whitespace-pre-line">{editError}</p>
@@ -1037,7 +1038,7 @@ function DevicesTab() {
                 شناسه IMEI پس از ثبت ثابت می‌ماند. برند و مدل از کاتالوگ سانا انتخاب می‌شوند و اطلاعات مدل دستگاه در سانا نگهداری و مدیریت می‌شود.
               </p>
             </div>
-          </form>
+          </Form>
         </Modal>
       )}
     </div>
