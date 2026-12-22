@@ -107,7 +107,7 @@ class UserCreateSerializer(serializers.ModelSerializer):
             'username', 'password', 'email', 'mobile',
             'first_name', 'last_name', 'national_id',
             'account_type', 'role',
-            'organization', 'branch',
+            'organization', 'branch', 'address',
         ]
 
     def validate(self, attrs):
@@ -207,7 +207,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             'email', 'mobile', 'first_name', 'last_name', 'national_id',
-            'branch',
+            'address', 'branch',
         ]
 
     def get_fields(self):
