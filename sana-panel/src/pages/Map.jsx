@@ -166,7 +166,7 @@ export default function Map() {
       if (statusFilter === 'online' && !['moving', 'stopped'].includes(item.status)) return false;
       if (statusFilter !== 'all' && statusFilter !== 'online' && item.status !== statusFilter) return false;
       if (!query) return true;
-      return [item.vehicle_plate, item.imei, item.phone]
+      return [item.vehicle_plate, item.imei, item.sim_number]
         .some((value) => String(value || '').toLowerCase().includes(query));
     });
   }, [positions, search, statusFilter]);
@@ -365,7 +365,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="جست‌وجوی پلاک یا IMEI"
+            placeholder="جست‌وجوی پلاک، IMEI یا سیم‌کارت"
             aria-label="جست‌وجوی دستگاه"
             className="w-full rounded-lg border border-border-base bg-bg-base py-2 pr-8 pl-3 text-xs text-text-primary outline-none placeholder:text-text-muted focus:border-brand-400"
           />
@@ -493,8 +493,9 @@ function DeviceDetails({ position, onClose }) {
         </button>
       </div>
       <div className="grid grid-cols-2 gap-x-4 gap-y-2 px-3 py-2 text-[10px]">
+        <Info label="IMEI" value={position.imei || 'نامشخص'} latinDigits />
         <Info label="سرعت" value={position.speed == null ? '—' : `${Number(position.speed).toLocaleString('fa-IR')} km/h`} />
-        <Info label="شماره سیم‌کارت" value={position.phone || 'ثبت نشده'} latinDigits />
+        <Info label="شماره سیم‌کارت" value={position.sim_number || 'ثبت نشده'} latinDigits />
         <Info label="آخرین دریافت Traccar" value={formatTime(position.last_seen)} />
         <Info label="زمان پیام دستگاه" value={formatTime(position.device_time)} />
         <Info label="موقعیت" value={hasCoordinates(position) ? (position.position_is_current ? 'Fix معتبر' : 'آخرین مختصات معتبر') : 'مختصات موجود نیست'} />
