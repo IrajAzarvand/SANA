@@ -1,24 +1,31 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { createSubmissionGuard } from '../utils/submissionGuard.js';
-/** Locks every submit control associated with a form before its async handler runs. */
+
+/** Prevents duplicate submissions and lets React manage the pending UI state. */
 export default function Form({ onSubmit, children, ...props }) {
+  const [submitting, setSubmitting] = useState(false);
   const guardRef = useRef(null);
   if (guardRef.current == null) guardRef.current = createSubmissionGuard();
+
   const handleSubmit = (event) => {
     event.preventDefault();
-    const form = event.currentTarget;
     const outcome = guardRef.current.run(() => onSubmit?.(event));
     if (!outcome.accepted) return;
-    const controls = Array.from(document.querySelectorAll('button, input[type="submit"], input[type="image"]')).filter((control) => control.form === form && (control.tagName !== 'BUTTON' || control.type === 'submit'));
-    const previousDisabled = controls.map((control) => [control, control.disabled]);
-    controls.forEach((control) => { control.disabled = true; control.setAttribute('aria-busy', 'true'); });
-    form.setAttribute('aria-busy', 'true');
-    const release = () => {
-      previousDisabled.forEach(([control, wasDisabled]) => { if (!control.isConnected) return; control.disabled = wasDisabled; control.removeAttribute('aria-busy'); });
-      if (form.isConnected) form.removeAttribute('aria-busy');
-    };
-    if (outcome.value && typeof outcome.value.then === 'function') Promise.resolve(outcome.value).then(release, release);
-    else release();
+
+    if (outcome.value && typeof outcome.value.then === 'function') {
+      setSubmitting(true);
+      Promise.resolve(outcome.value).then(
+        () => setSubmitting(false),
+        () => setSubmitting(false),
+      );
+    }
   };
-  return <form {...props} onSubmit={handleSubmit}>{children}</form>;
+
+  return (
+    <form {...props} onSubmit={handleSubmit} aria-busy={submitting || undefined}>
+      <fieldset disabled={submitting} className="m-0 min-w-0 border-0 p-0">
+        {children}
+      </fieldset>
+    </form>
+  );
 }
