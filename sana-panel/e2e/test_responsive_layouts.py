@@ -458,26 +458,41 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         self.assertTrue(map_icon.is_visible())
                         self.assertEqual(map_icon.get_attribute("title"), "نقشه زنده")
 
+                        # Force a short desktop sidebar so the navigation must scroll
+                        # independently from the fixed role/account footer.
+                        sidebar.evaluate("(element) => { element.style.height = '360px'; }")
+                        nav = sidebar.get_by_test_id("sidebar-navigation")
+                        nav_metrics = nav.evaluate("element => ({clientHeight: element.clientHeight, scrollHeight: element.scrollHeight, overflowY: getComputedStyle(element).overflowY, overflowX: getComputedStyle(element).overflowX})")
+                        self.assertEqual(nav_metrics["overflowY"], "auto", f"{viewport_name}: main navigation must retain vertical scrolling: {nav_metrics}")
+                        self.assertEqual(nav_metrics["overflowX"], "hidden", f"{viewport_name}: main navigation must not scroll horizontally: {nav_metrics}")
+                        self.assertGreater(nav_metrics["scrollHeight"], nav_metrics["clientHeight"], f"{viewport_name}: short sidebar must make the main menu vertically scrollable: {nav_metrics}")
+                        nav.evaluate("(element) => { element.scrollTop = element.scrollHeight; }")
+                        self.assertGreater(nav.evaluate("(element) => element.scrollTop"), 0, f"{viewport_name}: menu must scroll vertically")
+
                         reports_button = sidebar.locator('button[aria-label="گزارش‌ها"]')
-                        self.assertTrue(reports_button.is_visible())
-                        reports_button.click()
-                        nav = sidebar.locator("nav")
-                        nav_metrics = nav.evaluate("element => ({scrollLeft: element.scrollLeft, overflowX: getComputedStyle(element).overflowX})")
-                        self.assertEqual(nav_metrics["scrollLeft"], 0, f"{viewport_name}: reports flyout must not scroll the navigation horizontally: {nav_metrics}")
-                        self.assertEqual(nav_metrics["overflowX"], "visible", f"{viewport_name}: desktop flyout must escape nav clipping: {nav_metrics}")
-                        reports_link = sidebar.get_by_role("link", name="گزارش مسیرها", exact=True)
-                        self.assertTrue(reports_link.is_visible())
-                        reports_box = reports_link.bounding_box()
+                        reports_button.hover()
+                        flyout = sidebar.get_by_test_id("sidebar-flyout")
+                        flyout.wait_for(state="visible", timeout=3000)
+                        reports_link = flyout.get_by_role("link", name="گزارش مسیرها", exact=True)
+                        self.assertTrue(reports_link.is_visible(), f"{viewport_name}: hovering reports must open its submenu")
+                        reports_box = flyout.bounding_box()
                         self.assertIsNotNone(reports_box)
-                        self.assertGreaterEqual(
-                            reports_box["x"], 0,
-                            f"{viewport_name}: reports flyout is clipped beyond the left viewport edge: {reports_box}",
-                        )
-                        self.assertLessEqual(
-                            reports_box["x"] + reports_box["width"], sidebar_box["x"] + 1,
-                            f"{viewport_name}: RTL reports flyout must open to the left of the navigation rail: {reports_box}, sidebar={sidebar_box}",
-                        )
-                        reports_button.click()
+                        self.assertGreaterEqual(reports_box["x"], 0, f"{viewport_name}: flyout starts outside viewport: {reports_box}")
+                        self.assertLessEqual(reports_box["x"] + reports_box["width"], sidebar_box["x"] + 1, f"{viewport_name}: flyout must open to the left of the sidebar: {reports_box}, sidebar={sidebar_box}")
+                        self.assertGreaterEqual(reports_box["y"], 0, f"{viewport_name}: flyout starts above viewport: {reports_box}")
+                        self.assertLessEqual(reports_box["y"] + reports_box["height"], height, f"{viewport_name}: flyout exceeds viewport height: {reports_box}")
+                        reports_link.hover()
+                        self.assertTrue(reports_link.is_visible(), f"{viewport_name}: flyout must stay open while pointer enters it")
+
+                        role_footer = sidebar.locator(":scope > div.border-t").last
+                        self.assertTrue(role_footer.is_visible(), f"{viewport_name}: role footer must remain visible")
+                        footer_box = role_footer.bounding_box()
+                        self.assertIsNotNone(footer_box)
+                        self.assertGreaterEqual(footer_box["y"], sidebar_box["y"], f"{viewport_name}: role footer moved outside sidebar: {footer_box}")
+                        self.assertLessEqual(footer_box["y"] + footer_box["height"], sidebar_box["y"] + 360 + 1, f"{viewport_name}: role footer must remain pinned to sidebar bottom: {footer_box}")
+
+                        reports_link.click()
+                        page.wait_for_url(f"{BASE_URL}/panel/reports/trips", timeout=10000)
 
                     for route, heading in ROUTES:
                         if route == "/panel/map":
