@@ -293,7 +293,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         last_device = rows.last
         last_device.scroll_into_view_if_needed()
         last_device.click()
-        if width < 1280:
+        if width < 1024:
             toggle = page.locator('[aria-controls="live-device-list"]')
             toggle.wait_for(state="visible", timeout=5000)
             toggle.click()
