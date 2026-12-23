@@ -102,12 +102,12 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         self.assertGreater(workspace_box["width"], 0)
 
         panel = page.get_by_test_id("live-device-panel")
-        if width < 1280:
+        if width < 1024:
             toggle = page.locator('[aria-controls="live-device-list"]')
             toggle.wait_for(state="visible", timeout=5000)
             toggle_box = toggle.bounding_box()
             self.assertIsNotNone(toggle_box)
-            if width < 1280:
+            if width < 1024:
                 page.touchscreen.tap(
                     toggle_box["x"] + toggle_box["width"] / 2,
                     toggle_box["y"] + toggle_box["height"] / 2,
@@ -120,7 +120,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         self.assertIsNotNone(panel_box, f"{viewport_name}: device list panel must be rendered.")
         self.assertGreater(panel_box["height"], 220, f"{viewport_name}: device list panel is too short: {panel_box}")
         self.assertAlmostEqual(panel_box["y"], workspace_box["y"] + 12, delta=3)
-        if width >= 1280:
+        if width >= 1024:
             self.assertAlmostEqual(panel_box["x"], workspace_box["x"] + 12, delta=3)
         else:
             self.assertAlmostEqual(panel_box["x"] + panel_box["width"], workspace_box["x"] + workspace_box["width"] - 12, delta=3)
