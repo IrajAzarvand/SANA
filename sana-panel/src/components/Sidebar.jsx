@@ -25,12 +25,10 @@ export default function Sidebar({ isOpen, onClose }) {
     return () => window.removeEventListener('sana:notification-count-updated', syncUnreadCount);
   }, []);
 
-  useEffect(() => {
-    setActiveMenuId(null);
-  }, [location.pathname]);
-
   const menuItems = buildSidebarMenu(user?.role, unreadCount);
-  const activeMenu = menuItems.find((item) => (item.id || item.path) === activeMenuId && item.children?.length);
+  const activeMenu = activeMenuId?.pathname === location.pathname
+    ? menuItems.find((item) => (item.id || item.path) === activeMenuId.id && item.children?.length)
+    : null;
 
   const openMenu = (item, element) => {
     if (!item.children?.length) return;
@@ -40,7 +38,7 @@ export default function Sidebar({ isOpen, onClose }) {
     setFlyoutPosition({
       top: Math.max(8, Math.min(rect.top - (sidebarRect?.top ?? 0), window.innerHeight - panelHeight - 8)),
     });
-    setActiveMenuId(item.id || item.path);
+    setActiveMenuId({ id: item.id || item.path, pathname: location.pathname });
   };
 
   return (
@@ -73,7 +71,7 @@ export default function Sidebar({ isOpen, onClose }) {
             {menuItems.map((item) => {
               const Icon = item.icon;
               const itemId = item.id || item.path;
-              const isExpanded = activeMenuId === itemId;
+              const isExpanded = activeMenuId?.id === itemId && activeMenuId?.pathname === location.pathname;
               const isActive = item.path
                 ? location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)
                 : item.id === 'reports' && location.pathname.startsWith('/panel/reports');
@@ -162,7 +160,7 @@ export default function Sidebar({ isOpen, onClose }) {
             data-testid="sidebar-flyout"
             className="absolute right-full mr-1 z-[1200] hidden w-56 max-w-[calc(100vw-5rem)] overflow-y-auto rounded-xl border border-border-base bg-bg-elevated p-2 shadow-2xl lg:block"
             style={{ top: flyoutPosition.top, maxHeight: 'calc(100dvh - 16px)' }}
-            onMouseEnter={() => setActiveMenuId(activeMenu.id || activeMenu.path)}
+            onMouseEnter={() => setActiveMenuId({ id: activeMenu.id || activeMenu.path, pathname: location.pathname })}
           >
             <div className="px-3 py-2 text-xs font-semibold text-text-muted">{activeMenu.label}</div>
             {activeMenu.children.map((child) => (
