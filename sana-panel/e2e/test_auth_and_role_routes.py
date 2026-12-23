@@ -269,9 +269,11 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             503,
             f"Expected the mocked settings PATCH to return 503; observed {save_responses!r}",
         )
-        page.get_by_role("alert").get_by_text(
-            "E2E temporary save failure", exact=True
-        ).wait_for(state="visible", timeout=10000)
+        failure_alert = page.locator('[role="alert"]').filter(
+            has_text="E2E temporary save failure"
+        )
+        failure_alert.wait_for(state="visible", timeout=10000)
+        self.assertIn("E2E temporary save failure", failure_alert.inner_text())
         page.wait_for_function(
             """() => {
                 const button = document.querySelector('[data-testid="system-settings-save"]');
@@ -292,9 +294,10 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         )
         self.assertTrue(save_button.is_disabled(), "Retry must disable the save button while the request is pending")
         self.assertEqual(save_button.inner_text(), "در حال ذخیره…")
-        page.get_by_role("status").get_by_text(
-            "تنظیمات با موفقیت ذخیره شد.", exact=False
-        ).wait_for(state="visible", timeout=10000)
+        success_status = page.locator('[role="status"]').filter(
+            has_text="تنظیمات با موفقیت ذخیره شد."
+        )
+        success_status.wait_for(state="visible", timeout=10000)
         page.wait_for_function(
             """() => {
                 const button = document.querySelector('[data-testid="system-settings-save"]');
