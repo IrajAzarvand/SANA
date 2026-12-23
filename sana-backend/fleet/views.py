@@ -2028,7 +2028,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 'imei': device.imei,
                 # SIM ownership and registration live in SANA, not in the
                 # optional Traccar device.phone field.
-                'sim_number': device.sim_number or None,
+                'sim_number': getattr(device, 'sim_number', '') or None,
                 # Keep Traccar's optional phone value for API compatibility;
                 # the live-map UI must display sim_number above.
                 'phone': (traccar_device or {}).get('phone'),
