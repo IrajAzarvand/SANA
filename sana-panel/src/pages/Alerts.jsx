@@ -176,15 +176,15 @@ function NotificationCard({ item, personal, busy, onRead, onReview, onResolve, o
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
           {!item.is_read && (
-            <button type="button" onClick={() => onRead(item)} disabled={busy} title="علامت‌گذاری به‌عنوان خوانده‌شده" aria-label="خوانده شد" className="rounded-lg p-2 text-text-muted transition-colors hover:bg-brand-500/10 hover:text-brand-500 disabled:opacity-40">
+            <button type="button" onClick={() => onRead(item)} disabled={busy} aria-busy={busy || undefined} title={busy ? "در حال ثبت وضعیت…" : "علامت‌گذاری به‌عنوان خوانده‌شده"} aria-label="خوانده شد" className="rounded-lg p-2 text-text-muted transition-colors hover:bg-brand-500/10 hover:text-brand-500 disabled:opacity-40">
               {busy ? <RefreshCw size={16} className="animate-spin" /> : <Check size={17} />}
             </button>
           )}
           {personal && isGps && item.status === 'unread' && (
-            <button type="button" onClick={() => onReview(item)} disabled={busy} title="بررسی شد" aria-label="بررسی شد" className="rounded-lg p-2 text-text-muted hover:bg-warning/10 hover:text-warning disabled:opacity-40"><Eye size={16} /></button>
+            <button type="button" onClick={() => onReview(item)} disabled={busy} aria-busy={busy || undefined} title={busy ? "در حال ثبت وضعیت…" : "بررسی شد"} aria-label="بررسی شد" className="rounded-lg p-2 text-text-muted hover:bg-warning/10 hover:text-warning disabled:opacity-40">{busy ? <RefreshCw size={16} className="animate-spin" /> : <Eye size={16} />}</button>
           )}
           {personal && isGps && !item.is_resolved && ['unread', 'read', 'reviewed'].includes(item.status) && (
-            <button type="button" onClick={() => onResolve(item)} disabled={busy} title="رفع شد" aria-label="رفع شد" className="rounded-lg p-2 text-text-muted hover:bg-success/10 hover:text-success disabled:opacity-40"><CheckCheck size={16} /></button>
+            <button type="button" onClick={() => onResolve(item)} disabled={busy} aria-busy={busy || undefined} title={busy ? "در حال ثبت وضعیت…" : "رفع شد"} aria-label="رفع شد" className="rounded-lg p-2 text-text-muted hover:bg-success/10 hover:text-success disabled:opacity-40">{busy ? <RefreshCw size={16} className="animate-spin" /> : <CheckCheck size={16} />}</button>
           )}
           {item.path && (
             <button type="button" onClick={() => onNavigate(item)} title="مشاهده جزئیات" aria-label="مشاهده جزئیات" className="rounded-lg p-2 text-text-muted hover:bg-bg-hover hover:text-text-primary"><ArrowUpRight size={17} /></button>
@@ -491,8 +491,8 @@ export default function Alerts() {
             </div>
           </div>
           {unreadCount > 0 && (
-            <button type="button" onClick={markAllRead} disabled={!!updating} className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50">
-              <CheckCheck size={15} /> خواندن همه اعلان‌ها
+            <button type="button" onClick={markAllRead} disabled={!!updating} aria-busy={updating === 'all' || undefined} className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50">
+              {updating === 'all' ? <><RefreshCw size={15} className="animate-spin" /> در حال خواندن…</> : <><CheckCheck size={15} /> خواندن همه اعلان‌ها</>}
             </button>
           )}
         </div>
