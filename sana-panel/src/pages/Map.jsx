@@ -384,7 +384,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
           <div className="px-3 py-8 text-center text-xs text-text-muted">در حال دریافت فهرست دستگاه‌ها...</div>
         ) : error && total === 0 ? (
           <div role="alert" className="px-3 py-8 text-center text-xs leading-6 text-danger">
-            دریافت فهرست دستگاه‌ها ناموفق بود. از دکمهٔ به‌روزرسانی نقشه دوباره تلاش کنید.
+            دریافت فهرست دستگاه‌ها ناموفق بود. سامانه به‌صورت خودکار برای برقراری مجدد ارتباط تلاش می‌کند.
           </div>
         ) : devices.length === 0 ? (
           <div className="px-3 py-8 text-center text-xs leading-6 text-text-muted">
