@@ -91,15 +91,7 @@ export default function Sidebar({ isOpen, onClose }) {
                         aria-haspopup="true"
                         onMouseEnter={(event) => openMenu(item, event.currentTarget)}
                         onFocus={(event) => openMenu(item, event.currentTarget)}
-                        onClick={(event) => {
-                          if (window.matchMedia('(hover: hover)').matches) {
-                            openMenu(item, event.currentTarget);
-                          } else if (isExpanded) {
-                            setActiveMenuId(null);
-                          } else {
-                            openMenu(item, event.currentTarget);
-                          }
-                        }}
+                        onClick={(event) => openMenu(item, event.currentTarget)}
                         title={item.label}
                         className={`group flex min-h-11 w-full items-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all text-right lg:px-0 lg:justify-center
                           ${isActive
