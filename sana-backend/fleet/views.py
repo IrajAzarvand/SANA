@@ -140,11 +140,20 @@ def traccar_connection_status(traccar_device, position, now, has_position):
         return 'unknown'
 
     attributes = position.get('attributes') if isinstance(position.get('attributes'), dict) else {}
-    try:
-        speed_kmh = float(position.get('speed') or 0) * 1.852
-    except (TypeError, ValueError, OverflowError):
-        speed_kmh = 0
-    return 'moving' if attributes.get('motion') is True or speed_kmh >= 3 else 'stopped'
+    motion = attributes.get('motion')
+    raw_speed = position.get('speed')
+    speed_kmh = None
+    if raw_speed not in (None, ''):
+        try:
+            speed_kmh = float(raw_speed) * 1.852
+        except (TypeError, ValueError, OverflowError):
+            speed_kmh = None
+
+    if motion is True or (speed_kmh is not None and speed_kmh >= 3):
+        return 'moving'
+    if motion is False or speed_kmh is not None:
+        return 'stopped'
+    return 'unknown'
 
 
 def _validated_traccar_device_id(raw_value):
@@ -1980,10 +1989,12 @@ class DeviceViewSet(viewsets.ModelViewSet):
 
                 attributes = position.get('attributes') if isinstance(position.get('attributes'), dict) else {}
                 valid = bool(position.get('valid', True))
-                try:
-                    speed_kmh = round(float(position.get('speed') or 0) * 1.852, 1)
-                except (TypeError, ValueError, OverflowError):
-                    speed_kmh = None
+                raw_speed = position.get('speed')
+                if raw_speed not in (None, ''):
+                    try:
+                        speed_kmh = round(float(raw_speed) * 1.852, 1)
+                    except (TypeError, ValueError, OverflowError):
+                        speed_kmh = None
                 heading = position.get('course')
                 device_time = position.get('fixTime') or position.get('deviceTime')
                 match = matches.get(position_id) if position_id is not None else None
@@ -2015,6 +2026,11 @@ class DeviceViewSet(viewsets.ModelViewSet):
             output.append({
                 'device_id': device.pk,
                 'imei': device.imei,
+                # SIM ownership and registration live in SANA, not in the
+                # optional Traccar device.phone field.
+                'sim_number': device.sim_number or None,
+                # Keep Traccar's optional phone value for API compatibility;
+                # the live-map UI must display sim_number above.
                 'phone': (traccar_device or {}).get('phone'),
                 'vehicle_id': device.vehicle_id,
                 'vehicle_plate': (
