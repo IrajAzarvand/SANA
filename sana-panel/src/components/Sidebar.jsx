@@ -38,8 +38,7 @@ export default function Sidebar({ isOpen, onClose }) {
     const sidebarRect = element.closest('aside')?.getBoundingClientRect();
     const panelHeight = Math.min(240, window.innerHeight - 16);
     setFlyoutPosition({
-      top: Math.max(8, Math.min(rect.top, window.innerHeight - panelHeight - 8)),
-      right: Math.max(8, window.innerWidth - (sidebarRect?.left ?? rect.left) + 6),
+      top: Math.max(8, Math.min(rect.top - (sidebarRect?.top ?? 0), window.innerHeight - panelHeight - 8)),
     });
     setActiveMenuId(item.id || item.path);
   };
@@ -55,7 +54,7 @@ export default function Sidebar({ isOpen, onClose }) {
         onMouseLeave={() => setActiveMenuId(null)}
         className={`
           fixed inset-y-0 right-0 z-50 h-dvh max-h-dvh w-[min(15rem,calc(100vw-3rem))] bg-bg-elevated border-l border-border-base
-          flex flex-col lg:static lg:h-auto lg:max-h-none lg:w-16 lg:shrink-0
+          flex flex-col lg:static lg:h-auto lg:max-h-none lg:w-16 lg:shrink-0 lg:overflow-visible
           transition-transform duration-300 ease-in-out
           ${isOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'}
         `}
@@ -68,6 +67,7 @@ export default function Sidebar({ isOpen, onClose }) {
           data-testid="sidebar-navigation"
           aria-label="منوی اصلی"
           className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain py-3 px-2"
+          onScroll={() => setActiveMenuId(null)}
         >
           <ul className="space-y-1">
             {menuItems.map((item) => {
