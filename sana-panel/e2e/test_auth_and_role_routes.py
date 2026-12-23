@@ -305,7 +305,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         self.assertFalse(save_button.is_disabled(), "Save button must re-enable after success")
         self.assertEqual(save_button.inner_text(), "ذخیره تنظیمات")
         self.assertEqual(len(patch_requests), 2, "Expected one failed save and exactly one successful retry")
-        page.unroute("**/site-settings/", fail_first_save_then_continue)
+        page.unroute("**/api/site-settings/**", fail_first_save_then_continue)
         self.assertEqual(page_errors, [], f"Unexpected browser runtime errors: {page_errors!r}")
 
         page.reload(wait_until="domcontentloaded")
