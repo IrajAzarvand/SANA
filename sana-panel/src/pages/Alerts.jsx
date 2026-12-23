@@ -205,11 +205,23 @@ export default function Alerts() {
   const [category, setCategory] = useState('all');
   const [readFilter, setReadFilter] = useState('all');
   const [updating, setUpdating] = useState('');
+  const updatingRef = useRef('');
   const [feedCounts, setFeedCounts] = useState({ business: 0, gps: 0, announcements: 0 });
   const [feedTotals, setFeedTotals] = useState({ business: 0, gps: 0, announcements: 0 });
   const feedTotalsRef = useRef(feedTotals);
   const [page, setPage] = useState(1);
   const loadSequenceRef = useRef(0);
+
+  const beginUpdate = (key) => {
+    if (updatingRef.current) return false;
+    updatingRef.current = key;
+    setUpdating(key);
+    return true;
+  };
+  const endUpdate = () => {
+    updatingRef.current = '';
+    setUpdating('');
+  };
 
   const loadNotifications = useCallback(async () => {
     const requestSequence = ++loadSequenceRef.current;
@@ -399,8 +411,7 @@ export default function Alerts() {
   }, [items, category, readFilter, search]);
 
   const markRead = async (item) => {
-    if (item.is_read) return;
-    setUpdating(item.notification_key);
+    if (item.is_read || !beginUpdate(item.notification_key)) return;
     setError('');
     try {
       await notificationsAPI.markRead({
@@ -418,12 +429,12 @@ export default function Alerts() {
     } catch {
       setError('ثبت وضعیت خواندن اعلان ناموفق بود.');
     } finally {
-      setUpdating('');
+      endUpdate();
     }
   };
 
   const updateGpsStatus = async (item, status) => {
-    setUpdating(item.notification_key);
+    if (!beginUpdate(item.notification_key)) return;
     setError('');
     try {
       await notificationsAPI.updateGpsStatus({ deviceId: item.device_id, eventId: item.id, status });
@@ -436,13 +447,12 @@ export default function Alerts() {
     } catch {
       setError('ثبت وضعیت هشدار انجام نشد. لطفاً دوباره تلاش کنید.');
     } finally {
-      setUpdating('');
+      endUpdate();
     }
   };
 
   const markAllRead = async () => {
-    if (!unreadCount) return;
-    setUpdating('all');
+    if (!unreadCount || !beginUpdate('all')) return;
     setError('');
     try {
       const [businessResult, gpsResult, announcementResult] = await notificationsAPI.markAllRead();
@@ -465,7 +475,7 @@ export default function Alerts() {
     } catch {
       setError('خواندن همه اعلان‌ها ناموفق بود.');
     } finally {
-      setUpdating('');
+      endUpdate();
     }
   };
 
