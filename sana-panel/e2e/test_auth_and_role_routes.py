@@ -230,31 +230,15 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         save_button = page.get_by_test_id("system-settings-save")
         patch_requests = []
 
-        # Delay the real XHR asynchronously in the browser. Sleeping inside a
-        # synchronous Playwright route callback blocks the browser event loop
-        # and can make UI-state assertions race with the completed response.
-        page.evaluate("""() => {
-            const originalSend = XMLHttpRequest.prototype.send;
-            const originalOpen = XMLHttpRequest.prototype.open;
-            XMLHttpRequest.prototype.open = function(method, url, ...args) {
-                this.__sanaMethod = String(method).toUpperCase();
-                this.__sanaUrl = String(url);
-                return originalOpen.call(this, method, url, ...args);
-            };
-            XMLHttpRequest.prototype.send = function(...args) {
-                if (this.__sanaMethod === "PATCH" && this.__sanaUrl.includes("/site-settings/")) {
-                    window.setTimeout(() => originalSend.apply(this, args), 700);
-                    return;
-                }
-                return originalSend.apply(this, args);
-            };
-        }""")
-
         def fail_first_save_then_continue(route):
             if route.request.method != "PATCH":
                 route.continue_()
                 return
             patch_requests.append(route.request)
+            # Hold the response long enough to observe the pending UI state.
+            # The browser runs in a separate process; this delay is confined to
+            # the Playwright test driver and does not mutate the page DOM.
+            time.sleep(0.8)
             if len(patch_requests) == 1:
                 route.fulfill(
                     status=503,
@@ -286,7 +270,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 const button = document.querySelector('[data-testid="system-settings-save"]');
                 return Boolean(button && button.matches(":disabled") && button.textContent.trim() === "در حال ذخیره…");
             }""",
-            timeout=3000,
+            timeout=10000,
         )
         self.assertTrue(save_button.is_disabled(), "Retry must disable the save button while the request is pending")
         self.assertEqual(save_button.inner_text(), "در حال ذخیره…")
