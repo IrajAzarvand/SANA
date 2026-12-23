@@ -227,7 +227,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         interval.wait_for(state="visible", timeout=10000)
         interval.fill("15")
 
-        save_button = page.get_by_role("button", name="ذخیره تنظیمات", exact=True)
+        save_button = page.get_by_test_id("system-settings-save")
         patch_requests = []
 
         def fail_first_save_then_continue(route):
@@ -255,8 +255,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         ).wait_for(state="visible", timeout=10000)
         page.wait_for_function(
             """() => {
-                const button = Array.from(document.querySelectorAll("button"))
-                    .find((item) => item.textContent.includes("ذخیره تنظیمات"));
+                const button = document.querySelector('[data-testid="system-settings-save"]');
                 return Boolean(button && !button.disabled && button.textContent.trim() === "ذخیره تنظیمات");
             }""",
             timeout=10000,
