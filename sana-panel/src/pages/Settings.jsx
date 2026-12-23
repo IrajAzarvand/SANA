@@ -1063,8 +1063,13 @@ function SystemSection() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-base pt-4">
             <p className="text-xs text-text-muted">تغییرات فقط پس از ذخیره، برای بارگذاری‌های بعدی صفحه نقشه اعمال می‌شوند.</p>
-            <Button data-testid="system-settings-save" onClick={saveSettings} disabled={loading || saving}>
-              {saving ? 'در حال ذخیره…' : loading ? 'در حال دریافت…' : 'ذخیره تنظیمات'}
+            <Button
+              data-testid="system-settings-save"
+              onClick={saveSettings}
+              pendingText="در حال ذخیره…"
+              disabled={loading || saving}
+            >
+              {loading ? 'در حال دریافت…' : 'ذخیره تنظیمات'}
             </Button>
           </div>
         </div>
