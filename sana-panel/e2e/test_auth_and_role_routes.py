@@ -654,7 +654,8 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 else:
                     route.continue_()
 
-            page.on("dialog", lambda browser_dialog: browser_dialog.accept())
+            accept_browser_dialog = lambda browser_dialog: browser_dialog.accept()
+            page.on("dialog", accept_browser_dialog)
             page.route("**/api/branches/", fail_first_branch_create)
             save_button = dialog.locator('button[type="submit"]')
             save_button.click()
@@ -688,7 +689,12 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             )
             dialog.wait_for(state="hidden", timeout=10000)
             page.unroute("**/api/branches/", fail_first_branch_create)
-            self.assertEqual(len(branch_create_requests), 2, "A double click must not duplicate the failed branch request")
+            page.remove_listener("dialog", accept_browser_dialog)
+            self.assertEqual(
+                len(branch_create_requests),
+                2,
+                "A double click must not duplicate the failed branch request",
+            )
             branches_response = api.get("branches/?page_size=1000")
             self.assertEqual(branches_response.status, 200, branches_response.text())
             self.assertTrue(
