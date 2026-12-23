@@ -13,6 +13,7 @@ export default function Sidebar({ isOpen, onClose }) {
   const avatarInitial = (user?.first_name || user?.full_name || user?.username || 'ک').trim().charAt(0);
   const location = useLocation();
   const [activeMenuId, setActiveMenuId] = useState(null);
+  const [hoveredItem, setHoveredItem] = useState(null);
   const [flyoutPosition, setFlyoutPosition] = useState({ top: 8, maxHeight: 720 });
   const [unreadCount, setUnreadCount] = useState(0);
 
@@ -42,6 +43,7 @@ export default function Sidebar({ isOpen, onClose }) {
       top: Math.max(8, Math.min(rect.top - sidebarTop, maxTop)),
       maxHeight: availableHeight,
     });
+    setHoveredItem(null);
     setActiveMenuId({ id: item.id || item.path, pathname: location.pathname });
   };
 
@@ -53,7 +55,7 @@ export default function Sidebar({ isOpen, onClose }) {
 
       <aside
         data-testid="panel-sidebar"
-        onMouseLeave={() => setActiveMenuId(null)}
+        onMouseLeave={() => { setActiveMenuId(null); setHoveredItem(null); }}
         className={`
           fixed inset-y-0 right-0 z-50 h-dvh max-h-dvh w-[min(15rem,calc(100vw-3rem))] bg-bg-elevated border-l border-border-base
           flex flex-col lg:relative lg:inset-auto lg:h-auto lg:max-h-none lg:w-16 lg:shrink-0 lg:overflow-visible
@@ -69,7 +71,7 @@ export default function Sidebar({ isOpen, onClose }) {
           data-testid="sidebar-navigation"
           aria-label="منوی اصلی"
           className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain py-3 px-2"
-          onScroll={() => setActiveMenuId(null)}
+          onScroll={() => { setActiveMenuId(null); setHoveredItem(null); }}
         >
           <ul className="space-y-1">
             {menuItems.map((item) => {
@@ -84,8 +86,18 @@ export default function Sidebar({ isOpen, onClose }) {
                 <li
                   key={itemId}
                   className="relative"
-                  onMouseEnter={() => {
-                    if (!item.children?.length) setActiveMenuId(null);
+                  onMouseEnter={(event) => {
+                    if (item.children?.length) {
+                      setHoveredItem(null);
+                      return;
+                    }
+                    setActiveMenuId(null);
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const sidebarRect = event.currentTarget.closest('aside')?.getBoundingClientRect();
+                    setHoveredItem({
+                      label: item.label,
+                      top: Math.max(8, rect.top - (sidebarRect?.top ?? 0)),
+                    });
                   }}
                 >
                   {item.children?.length ? (
@@ -156,12 +168,6 @@ export default function Sidebar({ isOpen, onClose }) {
                           <Icon size={17} className={linkActive ? 'text-brand-500' : 'text-text-muted group-hover:text-text-secondary'} />
                           <span className="flex-1 lg:hidden">{item.label}</span>
                           {item.badge > 0 && <span className="bg-danger text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center lg:absolute lg:right-1 lg:top-1 lg:min-w-0 lg:px-1">{item.badge > 99 ? '99+' : item.badge}</span>}
-                          <span
-                            data-testid="sidebar-item-tooltip"
-                            className="pointer-events-none absolute right-full mr-2 top-1/2 z-[1200] hidden -translate-y-1/2 whitespace-nowrap rounded-lg border border-border-base bg-bg-elevated px-3 py-2 text-xs text-text-primary shadow-xl opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 lg:block"
-                          >
-                            {item.label}
-                          </span>
                         </>
                       )}
                     </NavLink>
@@ -171,6 +177,16 @@ export default function Sidebar({ isOpen, onClose }) {
             })}
           </ul>
         </nav>
+
+        {hoveredItem && (
+          <div
+            data-testid="sidebar-item-tooltip"
+            className="pointer-events-none absolute right-full mr-2 z-[1200] hidden whitespace-nowrap rounded-lg border border-border-base bg-bg-elevated px-3 py-2 text-xs text-text-primary shadow-xl lg:block"
+            style={{ top: hoveredItem.top }}
+          >
+            {hoveredItem.label}
+          </div>
+        )}
 
         {activeMenu && (
           <div
