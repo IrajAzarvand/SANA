@@ -1424,18 +1424,16 @@ function TraccarPortManager() {
             variant="secondary"
             disabled={busy || captureRunning}
             onClick={() => {
-              if (window.confirm('مالکیت و مجوز خواندن فایل تنظیمات فقط برای کاربر سرویس Traccar اصلاح و سرویس دوباره راه‌اندازی می‌شود. هیچ قانون فایروالی تغییر نمی‌کند. ادامه می‌دهید؟')) {
-                runOperation('repair-permissions');
-              }
+              if (!window.confirm('مالکیت و مجوز خواندن فایل تنظیمات فقط برای کاربر سرویس Traccar اصلاح و سرویس دوباره راه‌اندازی می‌شود. هیچ قانون فایروالی تغییر نمی‌کند. ادامه می‌دهید؟')) return;
+              return runOperation('repair-permissions');
             }}
           >ترمیم دسترسی فایل تنظیمات Traccar</Button>
           <Button
             variant="secondary"
             disabled={busy}
             onClick={() => {
-              if (window.confirm('آخرین نسخه پشتیبان traccar.xml بازیابی و مجوز دسترسی سرویس نیز اصلاح می‌شود؛ سپس Traccar راه‌اندازی مجدد می‌شود. هیچ قانون فایروالی تغییر نمی‌کند. ادامه می‌دهید؟')) {
-                runOperation('restore');
-              }
+              if (!window.confirm('آخرین نسخه پشتیبان traccar.xml بازیابی و مجوز دسترسی سرویس نیز اصلاح می‌شود؛ سپس Traccar راه‌اندازی مجدد می‌شود. هیچ قانون فایروالی تغییر نمی‌کند. ادامه می‌دهید؟')) return;
+              return runOperation('restore');
             }}
           >بازیابی آخرین نسخه پشتیبان</Button>
           <Button variant="secondary" disabled={busy || captureRunning} onClick={() => runOperation('test')}>آزمون ترافیک ورودی (۲۰ ثانیه)</Button>
