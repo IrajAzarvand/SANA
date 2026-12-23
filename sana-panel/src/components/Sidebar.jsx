@@ -120,7 +120,7 @@ export default function Sidebar({ isOpen, onClose }) {
         </nav>
 
         {isSiteAdmin && (
-          <div className="p-3 border-t border-border-base">
+          <div className="border-t border-border-base p-3 lg:p-1">
             <div title="ادمین کل سایت" className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-danger/10 border border-danger/30 lg:px-0">
               <div className="w-8 h-8 rounded-field bg-danger/20 flex items-center justify-center">
                 <Globe size={16} className="text-danger" />
@@ -134,12 +134,12 @@ export default function Sidebar({ isOpen, onClose }) {
         )}
 
         {isOrganization && (
-          <div className="p-3 border-t border-border-base">
+          <div className="border-t border-border-base p-3 lg:p-1">
             <div title={isBranchManager ? user.branch?.name : "همه شعب"} className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base hover:border-border-strong transition-colors text-right lg:px-0">
               <div className="w-8 h-8 rounded-field bg-brand-900 flex items-center justify-center">
                 <Building2 size={16} className="text-brand-400" />
               </div>
-              <div className="flex-1">
+              <div className="flex-1 lg:hidden">
                 <div className="text-[10px] text-text-muted leading-tight">
                   {isBranchManager ? 'شعبه' : 'شعبه فعال'}
                 </div>
@@ -153,7 +153,7 @@ export default function Sidebar({ isOpen, onClose }) {
         )}
 
         {isPersonal && (
-          <div className="p-3 border-t border-border-base">
+          <div className="border-t border-border-base p-3 lg:p-1">
             <div title={fullName} className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base lg:px-0">
               <div className="w-8 h-8 rounded-full bg-brand-500 flex items-center justify-center text-bg-base font-bold text-sm">
                 {avatarInitial}
