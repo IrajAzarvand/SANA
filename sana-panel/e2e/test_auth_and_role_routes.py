@@ -526,7 +526,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                                 ? "شروع شد"
                                 : "متوقف شد";
                             return Promise.resolve(new Response(
-                                "data: " + JSON.stringify({ line }) + "\n\n",
+                                "data: " + JSON.stringify({ line }) + "\\n\\n",
                                 { status: 200, headers: { "Content-Type": "text/event-stream" } },
                             ));
                         }
