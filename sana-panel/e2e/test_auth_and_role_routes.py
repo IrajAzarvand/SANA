@@ -253,7 +253,14 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.get_by_role("alert").get_by_text(
             "E2E temporary save failure", exact=True
         ).wait_for(state="visible", timeout=10000)
-        save_button.wait_for(state="visible", timeout=5000)
+        page.wait_for_function(
+            """() => {
+                const button = Array.from(document.querySelectorAll("button"))
+                    .find((item) => item.textContent.includes("ذخیره تنظیمات"));
+                return Boolean(button && !button.disabled && button.textContent.trim() === "ذخیره تنظیمات");
+            }""",
+            timeout=10000,
+        )
         self.assertFalse(save_button.is_disabled(), "Save button must re-enable after a failed request")
         self.assertEqual(save_button.inner_text(), "ذخیره تنظیمات")
 
@@ -263,6 +270,14 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.get_by_role("status").get_by_text(
             "تنظیمات با موفقیت ذخیره شد.", exact=False
         ).wait_for(state="visible", timeout=10000)
+        page.wait_for_function(
+            """() => {
+                const button = Array.from(document.querySelectorAll("button"))
+                    .find((item) => item.textContent.includes("ذخیره تنظیمات"));
+                return Boolean(button && !button.disabled && button.textContent.trim() === "ذخیره تنظیمات");
+            }""",
+            timeout=10000,
+        )
         self.assertFalse(save_button.is_disabled(), "Save button must re-enable after success")
         self.assertEqual(save_button.inner_text(), "ذخیره تنظیمات")
         self.assertEqual(len(patch_requests), 2, "Expected one failed save and exactly one successful retry")
