@@ -1,4 +1,17 @@
 /**
+ * Validate an assignment window against its contract window.
+ * ISO date strings are lexicographically sortable.
+ */
+export function isValidContractDeviceDateRange(startDate, endDate, contractStart, contractEnd) {
+  return Boolean(
+    startDate && endDate && contractStart && contractEnd
+    && startDate >= contractStart
+    && endDate <= contractEnd
+    && startDate <= endDate
+  );
+}
+
+/**
  * Build a de-duplicated batch of contract-device assignments.
  * IDs already staged in the form are excluded to prevent duplicate links.
  */
