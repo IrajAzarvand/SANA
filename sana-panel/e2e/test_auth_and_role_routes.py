@@ -249,16 +249,22 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             # be asserted before returning a deterministic server error.
             time.sleep(0.8)
             if len(patch_requests) == 1:
+                # The frontend API origin is configured independently from
+                # the preview origin. Echo the browser's actual Origin instead
+                # of assuming the preview host/port, otherwise Chromium treats
+                # the mocked 503 as a CORS network failure and Axios has no
+                # response body to display in the settings error state.
+                origin = route.request.headers.get("origin")
+                self.assertTrue(origin, "Expected a cross-origin settings request with an Origin header")
                 route.fulfill(
                     status=503,
                     content_type="application/json",
                     headers={
-                        # The preview app and API use different origins in CI.
-                        # Preserve CORS on the synthetic response so Axios can
-                        # read the intended 503 JSON body instead of receiving
-                        # a browser-level CORS/network error.
-                        "Access-Control-Allow-Origin": "http://127.0.0.1:4173",
+                        "Access-Control-Allow-Origin": origin,
                         "Access-Control-Allow-Credentials": "true",
+                        "Access-Control-Allow-Headers": "Authorization, Content-Type",
+                        "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+                        "Vary": "Origin",
                     },
                     body='{"detail":"E2E temporary save failure"}',
                 )
