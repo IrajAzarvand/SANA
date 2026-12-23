@@ -163,7 +163,12 @@ export default function SubscriptionDetail() {
     return fetchAllPages(devicesAPI.list, { in_warehouse: 'true', page_size: 200 });
   }, [deviceModalOpen, renewModalOpen, editModalOpen]);
 
-  const { data: warehouseDevices, refetch: refetchWarehouseDevices } = useApi(
+  const {
+    data: warehouseDevices,
+    loading: warehouseDevicesLoading,
+    error: warehouseDevicesError,
+    refetch: refetchWarehouseDevices,
+  } = useApi(
     fetchWarehouseDevices,
     [deviceModalOpen, renewModalOpen, editModalOpen]
   );
@@ -506,13 +511,26 @@ export default function SubscriptionDetail() {
   // ═══ افزودن دستگاه ═══
   const handleAddDevice = async (e) => {
     e.preventDefault();
+    const startDate = deviceForm.start_date || subscription.start_date;
+    const endDate = deviceForm.end_date || subscription.end_date;
+    if (!deviceForm.device_ids.length) {
+      setActionError('حداقل یک دستگاه برای افزودن انتخاب کنید.');
+      return;
+    }
+    if (!startDate || !endDate
+      || startDate < subscription.start_date
+      || endDate > subscription.end_date
+      || startDate > endDate) {
+      setActionError('بازه تاریخ دستگاه‌ها باید کاملاً داخل بازه قرارداد باشد.');
+      return;
+    }
     const devicesToAdd = buildContractDeviceBatch(
       deviceForm.device_ids,
-      deviceForm.start_date || subscription.start_date,
-      deviceForm.end_date || subscription.end_date,
+      startDate,
+      endDate,
     );
     if (!devicesToAdd.length) {
-      setActionError('حداقل یک دستگاه برای افزودن انتخاب کنید.');
+      setActionError('دستگاه‌های انتخاب‌شده معتبر نیستند.');
       return;
     }
     setSaving(true);
@@ -974,7 +992,19 @@ export default function SubscriptionDetail() {
             <h3 className="text-sm font-semibold text-text-primary">دستگاه‌های قرارداد</h3>
             <p className="text-[11px] text-text-muted mt-1">{subscription.devices?.length || 0} دستگاه تخصیص‌یافته به این قرارداد</p>
           </div>
-
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            icon={Plus}
+            onClick={() => {
+              setDeviceForm({ device_ids: [], start_date: subscription.start_date, end_date: subscription.end_date });
+              setActionError('');
+              setDeviceModalOpen(true);
+            }}
+          >
+            افزودن دستگاه
+          </Button>
         </div>
         {(!subscription.devices || subscription.devices.length === 0) ? (
           <div className="py-10 text-center">
@@ -1885,7 +1915,11 @@ export default function SubscriptionDetail() {
               <span className="text-xs text-text-muted">{deviceForm.device_ids.length.toLocaleString('fa-IR')} انتخاب‌شده</span>
             </div>
             <div className="max-h-56 overflow-y-auto rounded-field border border-border-base divide-y divide-border-base">
-              {warehouseOptions.map((option) => {
+              {warehouseDevicesLoading ? (
+                <p className="p-3 text-xs text-text-muted">در حال بارگذاری دستگاه‌های انبار...</p>
+              ) : warehouseDevicesError ? (
+                <p className="p-3 text-xs text-danger">بارگذاری دستگاه‌های انبار ناموفق بود. فرم را ببندید و دوباره باز کنید.</p>
+              ) : warehouseOptions.map((option) => {
                 const selected = deviceForm.device_ids.includes(String(option.value));
                 return (
                   <label key={option.value} className="flex items-center gap-3 px-3 py-2.5 text-sm cursor-pointer hover:bg-bg-hover">
@@ -1905,7 +1939,7 @@ export default function SubscriptionDetail() {
             </div>
           </div>
 
-          {(!warehouseDevices || warehouseDevices.length === 0) && (
+          {!warehouseDevicesLoading && !warehouseDevicesError && warehouseDevices?.length === 0 && (
             <div className="bg-warning/10 border border-warning/30 rounded-field p-3">
               <p className="text-xs text-warning">
                 هیچ دستگاهی در انبار موجود نیست. ابتدا از بخش «دستگاه‌ها» دستگاه جدید اضافه کنید.
