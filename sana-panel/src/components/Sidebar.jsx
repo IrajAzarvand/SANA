@@ -35,7 +35,7 @@ export default function Sidebar({ isOpen, onClose }) {
       <aside
         className={`
           fixed inset-y-0 right-0 z-50 h-dvh max-h-dvh w-[min(15rem,calc(100vw-3rem))] bg-bg-elevated border-l border-border-base
-          flex flex-col lg:static lg:h-auto lg:max-h-none lg:w-52 lg:shrink-0
+          flex flex-col lg:static lg:h-auto lg:max-h-none lg:w-16 lg:shrink-0
           transition-transform duration-300 ease-in-out
           ${isOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'}
         `}
@@ -44,7 +44,7 @@ export default function Sidebar({ isOpen, onClose }) {
           <span className="text-2xl font-bold text-brand-500">سانا</span>
         </div>
 
-        <nav className="flex-1 overflow-y-auto py-3 px-2.5">
+        <nav className="min-h-0 flex-1 overflow-y-auto py-3 px-2">
           <ul className="space-y-1">
             {menuItems.map((item) => {
               const Icon = item.icon;
@@ -56,15 +56,16 @@ export default function Sidebar({ isOpen, onClose }) {
                         type="button"
                         aria-expanded={reportsExpanded}
                         onClick={() => setReportsExpanded((expanded) => !expanded)}
-                        className={`group flex min-h-11 w-full items-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all text-right
+                        title={item.label}
+                        className={`group flex min-h-11 w-full items-center justify-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all text-right lg:px-0
                           ${location.pathname.startsWith('/panel/reports')
                             ? 'bg-bg-hover text-text-primary font-medium'
                             : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
                           }`}
                       >
                         <Icon size={17} className={location.pathname.startsWith('/panel/reports') ? 'text-brand-500' : 'text-text-muted group-hover:text-text-secondary'} />
-                        <span className="flex-1">{item.label}</span>
-                        <ChevronDown size={15} className={`transition-transform ${reportsExpanded ? 'rotate-180' : ''}`} />
+                        <span className="flex-1 lg:hidden">{item.label}</span>
+                        <ChevronDown size={15} className={`transition-transform lg:hidden ${reportsExpanded ? 'rotate-180' : ''}`} />
                       </button>
                       {reportsExpanded && (
                         <ul className="mb-1 mt-1 space-y-1 pr-8">
@@ -92,8 +93,9 @@ export default function Sidebar({ isOpen, onClose }) {
                     <NavLink
                       to={item.path}
                       onClick={onClose}
+                      title={item.label}
                       className={({ isActive }) =>
-                        `group flex min-h-11 items-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all relative
+                        `group flex min-h-11 items-center justify-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all relative lg:px-0
                          ${isActive
                            ? 'bg-bg-hover text-text-primary font-medium'
                            : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
@@ -104,7 +106,7 @@ export default function Sidebar({ isOpen, onClose }) {
                         <>
                           {isActive && <span className="absolute right-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-brand-500 rounded-l" />}
                           <Icon size={17} className={isActive ? 'text-brand-500' : 'text-text-muted group-hover:text-text-secondary'} />
-                          <span className="flex-1">{item.label}</span>
+                          <span className="flex-1 lg:hidden">{item.label}</span>
                           {item.badge > 0 && <span className="bg-danger text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">{item.badge > 99 ? '99+' : item.badge}</span>}
                         </>
                       )}
@@ -118,7 +120,7 @@ export default function Sidebar({ isOpen, onClose }) {
 
         {isSiteAdmin && (
           <div className="p-3 border-t border-border-base">
-            <div className="flex items-center gap-3 px-3 py-2.5 rounded-field bg-danger/10 border border-danger/30">
+            <div title="ادمین کل سایت" className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-danger/10 border border-danger/30 lg:px-0">
               <div className="w-8 h-8 rounded-field bg-danger/20 flex items-center justify-center">
                 <Globe size={16} className="text-danger" />
               </div>
@@ -132,7 +134,7 @@ export default function Sidebar({ isOpen, onClose }) {
 
         {isOrganization && (
           <div className="p-3 border-t border-border-base">
-            <div className="flex items-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base hover:border-border-strong transition-colors text-right">
+            <div title={isBranchManager ? user.branch?.name : "همه شعب"} className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base hover:border-border-strong transition-colors text-right lg:px-0">
               <div className="w-8 h-8 rounded-field bg-brand-900 flex items-center justify-center">
                 <Building2 size={16} className="text-brand-400" />
               </div>
@@ -151,11 +153,11 @@ export default function Sidebar({ isOpen, onClose }) {
 
         {isPersonal && (
           <div className="p-3 border-t border-border-base">
-            <div className="flex items-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base">
+            <div title={fullName} className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base lg:px-0">
               <div className="w-8 h-8 rounded-full bg-brand-500 flex items-center justify-center text-bg-base font-bold text-sm">
                 {avatarInitial}
               </div>
-              <div className="flex-1 min-w-0">
+              <div className="flex-1 min-w-0 lg:hidden">
                 <div className="text-xs text-text-primary truncate">{fullName}</div>
                 <div className="text-[10px] text-text-muted leading-tight">مشتری شخصی</div>
               </div>
