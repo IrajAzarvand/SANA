@@ -104,8 +104,24 @@ jobs:
           if [[ -f /etc/apt/apt-mirrors.txt ]]; then
             sudo sed -i 's|azure.archive.ubuntu.com/ubuntu|archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
           fi
-          sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y --no-install-recommends gdal-bin libgdal-dev libgeos-dev libproj-dev postgresql-client-16
+          # Ubuntu mirrors can briefly publish package indexes before all referenced
+          # .deb files are synchronized. Refresh the indexes and retry installation
+          # instead of failing the entire browser suite on a transient mirror 404.
+          for attempt in 1 2 3; do
+            sudo rm -rf /var/lib/apt/lists/*
+            sudo apt-get update -o Acquire::Retries=3 || {
+              echo "APT index refresh failed (attempt ${attempt}/3)." >&2
+              sleep 5
+              continue
+            }
+            if sudo apt-get install -y --no-install-recommends gdal-bin libgdal-dev libgeos-dev libproj-dev postgresql-client-16; then
+              exit 0
+            fi
+            echo "APT package installation failed (attempt ${attempt}/3); refreshing package indexes before retry." >&2
+            sleep 5
+          done
+          echo "Unable to install GIS/PostgreSQL dependencies after 3 attempts." >&2
+          exit 1
 
       - name: Install backend and browser dependencies
         run: |
