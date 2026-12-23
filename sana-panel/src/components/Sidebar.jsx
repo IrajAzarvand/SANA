@@ -31,6 +31,16 @@ export default function Sidebar({ isOpen, onClose }) {
     ? menuItems.find((item) => (item.id || item.path) === activeMenuId.id && item.children?.length)
     : null;
 
+  const showItemTooltip = (item, element) => {
+    const rect = element.getBoundingClientRect();
+    const sidebarRect = element.closest('aside')?.getBoundingClientRect();
+    setActiveMenuId(null);
+    setHoveredItem({
+      label: item.label,
+      top: Math.max(8, rect.top - (sidebarRect?.top ?? 0)),
+    });
+  };
+
   const openMenu = (item, element) => {
     if (!item.children?.length) return;
     const rect = element.getBoundingClientRect();
@@ -71,7 +81,7 @@ export default function Sidebar({ isOpen, onClose }) {
           data-testid="sidebar-navigation"
           aria-label="منوی اصلی"
           className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain py-3 px-2"
-          onScroll={() => { setActiveMenuId(null); setHoveredItem(null); }}
+          onScroll={() => setActiveMenuId(null)}
         >
           <ul className="space-y-1">
             {menuItems.map((item) => {
@@ -86,19 +96,6 @@ export default function Sidebar({ isOpen, onClose }) {
                 <li
                   key={itemId}
                   className="relative"
-                  onMouseEnter={(event) => {
-                    if (item.children?.length) {
-                      setHoveredItem(null);
-                      return;
-                    }
-                    setActiveMenuId(null);
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    const sidebarRect = event.currentTarget.closest('aside')?.getBoundingClientRect();
-                    setHoveredItem({
-                      label: item.label,
-                      top: Math.max(8, rect.top - (sidebarRect?.top ?? 0)),
-                    });
-                  }}
                 >
                   {item.children?.length ? (
                     <>
@@ -157,6 +154,8 @@ export default function Sidebar({ isOpen, onClose }) {
                       }}
                       aria-label={item.label}
                       title={item.label}
+                      onMouseEnter={(event) => showItemTooltip(item, event.currentTarget)}
+                      onFocus={(event) => showItemTooltip(item, event.currentTarget)}
                       className={({ isActive: linkActive }) =>
                         `group flex min-h-11 items-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all relative lg:px-0 lg:justify-center
                          ${linkActive
