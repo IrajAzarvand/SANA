@@ -458,6 +458,23 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         self.assertTrue(map_icon.is_visible())
                         self.assertEqual(map_icon.get_attribute("title"), "نقشه زنده")
 
+                        reports_button = sidebar.locator('button[aria-label="گزارش‌ها"]')
+                        self.assertTrue(reports_button.is_visible())
+                        reports_button.click()
+                        reports_link = sidebar.get_by_role("link", name="گزارش مسیرها", exact=True)
+                        self.assertTrue(reports_link.is_visible())
+                        reports_box = reports_link.bounding_box()
+                        self.assertIsNotNone(reports_box)
+                        self.assertGreaterEqual(
+                            reports_box["x"], 0,
+                            f"{viewport_name}: reports flyout is clipped beyond the left viewport edge: {reports_box}",
+                        )
+                        self.assertLessEqual(
+                            reports_box["x"] + reports_box["width"], sidebar_box["x"] + 1,
+                            f"{viewport_name}: RTL reports flyout must open to the left of the navigation rail: {reports_box}, sidebar={sidebar_box}",
+                        )
+                        reports_button.click()
+
                     for route, heading in ROUTES:
                         if route == "/panel/map":
                             mock_positions = [
