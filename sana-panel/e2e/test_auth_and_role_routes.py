@@ -230,14 +230,23 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         save_button = page.get_by_test_id("system-settings-save")
         patch_requests = []
 
+        save_responses = []
+        page.on(
+            "response",
+            lambda response: save_responses.append(
+                (response.request.method, response.url, response.status)
+            )
+            if "site-settings" in response.url
+            else None,
+        )
+
         def fail_first_save_then_continue(route):
             if route.request.method != "PATCH":
                 route.continue_()
                 return
-            patch_requests.append(route.request)
-            # Hold the response long enough to observe the pending UI state.
-            # The browser runs in a separate process; this delay is confined to
-            # the Playwright test driver and does not mutate the page DOM.
+            patch_requests.append(route.request.url)
+            # Keep the first PATCH pending so the disabled/loading state can
+            # be asserted before returning a deterministic server error.
             time.sleep(0.8)
             if len(patch_requests) == 1:
                 route.fulfill(
@@ -248,9 +257,18 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             else:
                 route.continue_()
 
-        page.route("**/site-settings/", fail_first_save_then_continue)
+        page.route("**/api/site-settings/**", fail_first_save_then_continue)
 
-        save_button.click()
+        with page.expect_response(
+            lambda response: response.request.method == "PATCH"
+            and "/api/site-settings/" in response.url
+        ) as failed_save_response:
+            save_button.click()
+        self.assertEqual(
+            failed_save_response.value.status,
+            503,
+            f"Expected the mocked settings PATCH to return 503; observed {save_responses!r}",
+        )
         page.get_by_role("alert").get_by_text(
             "E2E temporary save failure", exact=True
         ).wait_for(state="visible", timeout=10000)
