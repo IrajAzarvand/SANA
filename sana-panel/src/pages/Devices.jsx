@@ -455,7 +455,7 @@ function DevicesTab() {
     const payload = {
       branch_id: branchModalValue ? Number(branchModalValue) : null,
     };
-    if (branchEndDate) payload.end_date = branchEndDate;
+    if (isSiteAdmin && branchEndDate) payload.end_date = branchEndDate;
     setBranchSaving(true);
     setBranchError('');
     try {
