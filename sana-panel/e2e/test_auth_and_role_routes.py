@@ -230,15 +230,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         save_button = page.get_by_test_id("system-settings-save")
         patch_requests = []
 
-        save_responses = []
-        page.on(
-            "response",
-            lambda response: save_responses.append(
-                (response.request.method, response.url, response.status)
-            )
-            if "site-settings" in response.url
-            else None,
-        )
+        request_failures = []
 
         def fail_first_save_then_continue(route):
             if route.request.method != "PATCH":
@@ -246,48 +238,36 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 return
             patch_requests.append(route.request.url)
             # Keep the first PATCH pending so the disabled/loading state can
-            # be asserted before returning a deterministic server error.
+            # be asserted before simulating a genuine transport failure.
             time.sleep(0.8)
             if len(patch_requests) == 1:
-                # The frontend API origin is configured independently from
-                # the preview origin. Echo the browser's actual Origin instead
-                # of assuming the preview host/port, otherwise Chromium treats
-                # the mocked 503 as a CORS network failure and Axios has no
-                # response body to display in the settings error state.
-                origin = route.request.headers.get("origin")
-                self.assertTrue(origin, "Expected a cross-origin settings request with an Origin header")
-                route.fulfill(
-                    status=503,
-                    content_type="application/json",
-                    headers={
-                        "Access-Control-Allow-Origin": origin,
-                        "Access-Control-Allow-Credentials": "true",
-                        "Access-Control-Allow-Headers": "Authorization, Content-Type",
-                        "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-                        "Vary": "Origin",
-                    },
-                    body='{"detail":"E2E temporary save failure"}',
-                )
+                route.abort("failed")
             else:
                 route.continue_()
 
+        page.on(
+            "requestfailed",
+            lambda request: request_failures.append(request.url)
+            if "site-settings" in request.url
+            else None,
+        )
         page.route("**/api/site-settings/**", fail_first_save_then_continue)
 
-        with page.expect_response(
-            lambda response: response.request.method == "PATCH"
-            and "/api/site-settings/" in response.url
-        ) as failed_save_response:
+        with page.expect_request_failed(
+            lambda request: request.method == "PATCH"
+            and "/api/site-settings/" in request.url
+        ) as failed_save_request:
             save_button.click()
-        self.assertEqual(
-            failed_save_response.value.status,
-            503,
-            f"Expected the mocked settings PATCH to return 503; observed {save_responses!r}",
+        self.assertIn(
+            "/api/site-settings/",
+            failed_save_request.value.url,
+            f"Expected the first settings PATCH to fail at the transport layer; failures: {request_failures!r}",
         )
         failure_alert = page.locator('[role="alert"]').filter(
-            has_text="E2E temporary save failure"
+            has_text="ذخیره تنظیمات انجام نشد؛ ارتباط با سرور را بررسی کنید."
         )
         failure_alert.wait_for(state="visible", timeout=10000)
-        self.assertIn("E2E temporary save failure", failure_alert.inner_text())
+        self.assertIn("ذخیره تنظیمات انجام نشد؛ ارتباط با سرور را بررسی کنید.", failure_alert.inner_text())
         page.wait_for_function(
             """() => {
                 const button = document.querySelector('[data-testid="system-settings-save"]');
