@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { createSubmissionGuard } from '../utils/submissionGuard.js';
 
 /** Prevents duplicate submissions and lets React manage the pending UI state. */
-export default function Form({ onSubmit, children, ...props }) {
+export default function Form({ onSubmit, children, className = '', ...props }) {
   const [submitting, setSubmitting] = useState(false);
   const guardRef = useRef(null);
   if (guardRef.current == null) guardRef.current = createSubmissionGuard();
@@ -23,7 +23,7 @@ export default function Form({ onSubmit, children, ...props }) {
 
   return (
     <form {...props} onSubmit={handleSubmit} aria-busy={submitting || undefined}>
-      <fieldset disabled={submitting} className="m-0 min-w-0 border-0 p-0">
+      <fieldset disabled={submitting} className={`m-0 min-w-0 border-0 p-0 ${className}`}>
         {children}
       </fieldset>
     </form>
