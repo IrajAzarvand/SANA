@@ -115,7 +115,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 const form = document.querySelector("form");
                 const submit = () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
                 submit();
-                const disabledImmediately = form.querySelector('button[type="submit"]').disabled;
+                const disabledImmediately = form.querySelector('button[type="submit"]').matches(":disabled");
                 submit();
                 return disabledImmediately;
             }""")
@@ -220,14 +220,91 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         )
 
     def exercise_system_settings(self, page):
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.get_by_role("button", name="تنظیمات سامانه", exact=True).click()
         interval = page.get_by_label("فاصله زمانی (ثانیه)")
         interval.wait_for(state="visible", timeout=10000)
         interval.fill("15")
-        page.get_by_role("button", name="ذخیره تنظیمات", exact=True).click()
-        page.get_by_role("status").get_by_text(
-            "تنظیمات با موفقیت ذخیره شد.", exact=False
-        ).wait_for(state="visible", timeout=10000)
+
+        save_button = page.get_by_test_id("system-settings-save")
+        patch_requests = []
+
+        request_failures = []
+
+        def fail_first_save_then_continue(route):
+            if route.request.method != "PATCH":
+                route.continue_()
+                return
+            patch_requests.append(route.request.url)
+            # Keep the first PATCH pending so the disabled/loading state can
+            # be asserted before simulating a genuine transport failure.
+            time.sleep(0.8)
+            if len(patch_requests) == 1:
+                route.abort("failed")
+            else:
+                route.continue_()
+
+        page.on(
+            "requestfailed",
+            lambda request: request_failures.append(request.url)
+            if "site-settings" in request.url
+            else None,
+        )
+        page.route("**/api/site-settings/**", fail_first_save_then_continue)
+
+        with page.expect_event(
+            "requestfailed",
+            predicate=lambda request: request.method == "PATCH"
+            and "/api/site-settings/" in request.url,
+        ) as failed_save_request:
+            save_button.click()
+        self.assertIn(
+            "/api/site-settings/",
+            failed_save_request.value.url,
+            f"Expected the first settings PATCH to fail at the transport layer; failures: {request_failures!r}",
+        )
+        failure_alert = page.locator('[role="alert"]').filter(
+            has_text="ذخیره تنظیمات انجام نشد؛ ارتباط با سرور را بررسی کنید."
+        )
+        failure_alert.wait_for(state="visible", timeout=10000)
+        self.assertIn("ذخیره تنظیمات انجام نشد؛ ارتباط با سرور را بررسی کنید.", failure_alert.inner_text())
+        page.wait_for_function(
+            """() => {
+                const button = document.querySelector('[data-testid="system-settings-save"]');
+                return Boolean(button && !button.disabled && button.textContent.trim() === "ذخیره تنظیمات");
+            }""",
+            timeout=10000,
+        )
+        self.assertFalse(save_button.is_disabled(), "Save button must re-enable after a failed request")
+        self.assertEqual(save_button.inner_text(), "ذخیره تنظیمات")
+
+        save_button.click()
+        page.wait_for_function(
+            """() => {
+                const button = document.querySelector('[data-testid="system-settings-save"]');
+                return Boolean(button && button.matches(":disabled") && button.textContent.trim() === "در حال ذخیره…");
+            }""",
+            timeout=10000,
+        )
+        self.assertTrue(save_button.is_disabled(), "Retry must disable the save button while the request is pending")
+        self.assertEqual(save_button.inner_text(), "در حال ذخیره…")
+        success_status = page.locator('[role="status"]').filter(
+            has_text="تنظیمات با موفقیت ذخیره شد."
+        )
+        success_status.wait_for(state="visible", timeout=10000)
+        page.wait_for_function(
+            """() => {
+                const button = document.querySelector('[data-testid="system-settings-save"]');
+                return Boolean(button && !button.disabled && button.textContent.trim() === "ذخیره تنظیمات");
+            }""",
+            timeout=10000,
+        )
+        self.assertFalse(save_button.is_disabled(), "Save button must re-enable after success")
+        self.assertEqual(save_button.inner_text(), "ذخیره تنظیمات")
+        self.assertEqual(len(patch_requests), 2, "Expected one failed save and exactly one successful retry")
+        page.unroute("**/api/site-settings/**", fail_first_save_then_continue)
+        self.assertEqual(page_errors, [], f"Unexpected browser runtime errors: {page_errors!r}")
 
         page.reload(wait_until="domcontentloaded")
         page.get_by_role("button", name="تنظیمات سامانه", exact=True).click()
