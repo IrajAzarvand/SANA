@@ -169,6 +169,8 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                             self.exercise_profile_save(page)
                             if role == "site_admin":
                                 self.exercise_system_settings(page)
+                            if role in {"branch_manager", "personal_user"}:
+                                self.exercise_notification_preferences(page)
                         if role == "site_admin" and route_key == "users":
                             self.exercise_site_admin_branch_manager_edit(page, context)
                         if role == "site_admin" and route_key == "subscriptionNew":
@@ -292,6 +294,76 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertEqual(page_errors, [], f"Unexpected browser runtime errors: {page_errors!r}")
         finally:
             page.unroute("**/api/users/me/", fail_first_profile_save)
+
+    def exercise_notification_preferences(self, page):
+        """Verify notification-preference save locking for personal-facing roles."""
+        page.get_by_role("button", name="اعلان‌ها", exact=True).click()
+        save_button = page.get_by_role("button", name="ذخیره تغییرات", exact=True)
+        save_button.wait_for(state="visible", timeout=10000)
+        update_requests = []
+
+        def fail_first_preferences_update(route):
+            if route.request.method != "PUT":
+                route.continue_()
+                return
+            update_requests.append(route.request.url)
+            time.sleep(0.6)
+            if len(update_requests) == 1:
+                route.abort("failed")
+            else:
+                route.continue_()
+
+        page.route("**/api/devices/alert-preferences/", fail_first_preferences_update)
+        try:
+            save_button.click()
+            page.wait_for_function(
+                """() => {
+                    const button = document.querySelector('button[aria-busy="true"]');
+                    return Boolean(button && button.disabled && button.textContent.trim() === "در حال انجام…");
+                }""",
+                timeout=5000,
+            )
+            page.evaluate("""() => {
+                document.querySelector('button[aria-busy="true"]')?.click();
+            }""")
+            page.get_by_text(
+                "ذخیره تنظیمات اعلان‌ها انجام نشد. دوباره تلاش کنید.",
+                exact=True,
+            ).wait_for(state="visible", timeout=10000)
+            page.wait_for_function(
+                """() => {
+                    const button = Array.from(document.querySelectorAll("button"))
+                        .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                    return Boolean(button && !button.disabled && !button.hasAttribute("aria-busy"));
+                }""",
+                timeout=10000,
+            )
+            self.assertFalse(save_button.is_disabled(), "Notification save must re-enable after failure")
+
+            save_button.click()
+            page.wait_for_function(
+                """() => {
+                    const button = document.querySelector('button[aria-busy="true"]');
+                    return Boolean(button && button.disabled && button.textContent.trim() === "در حال انجام…");
+                }""",
+                timeout=5000,
+            )
+            page.get_by_text(
+                "تنظیمات اعلان‌ها با موفقیت ذخیره شد.",
+                exact=True,
+            ).wait_for(state="visible", timeout=10000)
+            page.wait_for_function(
+                """() => {
+                    const button = Array.from(document.querySelectorAll("button"))
+                        .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                    return Boolean(button && !button.disabled && !button.hasAttribute("aria-busy"));
+                }""",
+                timeout=10000,
+            )
+            self.assertFalse(save_button.is_disabled(), "Notification save must re-enable after success")
+            self.assertEqual(len(update_requests), 2, "Expected one failed notification save and one retry")
+        finally:
+            page.unroute("**/api/devices/alert-preferences/", fail_first_preferences_update)
 
     def exercise_system_settings(self, page):
         page_errors = []
