@@ -186,7 +186,7 @@ class LiveMapDeviceDetailsApiTests(TestCase):
                         'TRACCAR-PERSONAL-PHONE',
                     )
 
-    def test_live_position_fields_keep_their_source_and_missing_speed_stays_unknown(self):
+    def test_live_position_fields_keep_their_source_and_missing_speed_stays_null(self):
         received_at = timezone.now().replace(microsecond=0)
         fix_at = received_at - timedelta(seconds=4)
         position = {
@@ -246,3 +246,24 @@ class LiveMapDeviceDetailsApiTests(TestCase):
         )
         self.assertEqual(row['speed'], 18.5)
         self.assertEqual(row['status'], 'moving')
+
+    def test_missing_speed_and_motion_attribute_does_not_claim_stopped(self):
+        now = timezone.now().replace(microsecond=0)
+        position = {
+            'id': 50103,
+            'deviceId': 10101,
+            'latitude': 35.7001,
+            'longitude': 51.4001,
+            'valid': True,
+            'serverTime': now.isoformat(),
+            'fixTime': now.isoformat(),
+            'attributes': {},
+        }
+
+        rows = self.fetch_map(self.main_user, [position])
+        row = next(
+            item for item in rows
+            if item['device_id'] == self.organization_device.pk
+        )
+        self.assertIsNone(row['speed'])
+        self.assertEqual(row['status'], 'unknown')
