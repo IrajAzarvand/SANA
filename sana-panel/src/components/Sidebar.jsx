@@ -33,6 +33,7 @@ export default function Sidebar({ isOpen, onClose }) {
       )}
 
       <aside
+        data-testid="panel-sidebar"
         className={`
           fixed inset-y-0 right-0 z-50 h-dvh max-h-dvh w-[min(15rem,calc(100vw-3rem))] bg-bg-elevated border-l border-border-base
           flex flex-col lg:static lg:h-auto lg:max-h-none lg:w-16 lg:shrink-0
@@ -54,6 +55,7 @@ export default function Sidebar({ isOpen, onClose }) {
                     <>
                       <button
                         type="button"
+                        aria-label={item.label}
                         aria-expanded={reportsExpanded}
                         onClick={() => setReportsExpanded((expanded) => !expanded)}
                         title={item.label}
