@@ -429,6 +429,12 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                             page.evaluate("window.innerWidth") + 1,
                             f"{viewport_name}: opened sidebar exceeds viewport width: {sidebar_box}",
                         )
+                        sidebar.locator('button[aria-label="گزارش‌ها"]').click()
+                        mobile_reports_link = sidebar.get_by_role("link", name="گزارش مسیرها", exact=True)
+                        self.assertTrue(mobile_reports_link.is_visible(), f"{viewport_name}: tapping reports must expand its inline submenu")
+                        mobile_reports_link.click()
+                        page.wait_for_url(f"{BASE_URL}/panel/reports/trips", timeout=10000)
+                        menu_button.click()
                         page.get_by_role("link", name="همه دستگاه‌ها", exact=True).click()
                         page.wait_for_url(f"{BASE_URL}/panel/devices", timeout=10000)
                         self.assert_no_horizontal_page_overflow(page, f"{viewport_name} devices")
@@ -484,6 +490,11 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         self.assertLessEqual(reports_box["y"] + reports_box["height"], height, f"{viewport_name}: flyout exceeds viewport height: {reports_box}")
                         reports_link.hover()
                         self.assertTrue(reports_link.is_visible(), f"{viewport_name}: flyout must stay open while pointer enters it")
+                        map_icon.hover()
+                        self.assertTrue(flyout.is_hidden(), f"{viewport_name}: moving to another primary item must close the flyout")
+                        reports_button.hover()
+                        flyout.wait_for(state="visible", timeout=3000)
+                        reports_link = flyout.get_by_role("link", name="گزارش مسیرها", exact=True)
 
                         role_footer = sidebar.locator(":scope > div.border-t").last
                         self.assertTrue(role_footer.is_visible(), f"{viewport_name}: role footer must remain visible")
