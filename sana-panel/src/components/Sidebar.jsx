@@ -129,6 +129,7 @@ export default function Sidebar({ isOpen, onClose }) {
                                 to={child.path}
                                 onClick={() => {
                                   setActiveMenuId(null);
+                                  setHoveredItem(null);
                                   onClose?.();
                                 }}
                                 className={({ isActive: childActive }) =>
@@ -151,6 +152,7 @@ export default function Sidebar({ isOpen, onClose }) {
                       to={item.path}
                       onClick={() => {
                         setActiveMenuId(null);
+                        setHoveredItem(null);
                         onClose?.();
                       }}
                       aria-label={item.label}
