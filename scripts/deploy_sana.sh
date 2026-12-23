@@ -20,7 +20,7 @@ GPS_ENV_BACKUP=""
 GPS_ENV_EXISTED=0
 GPS_ENV_TOUCHED=0
 BACKEND_UNIT_DIR="/etc/systemd/system/$SERVICE.d"
-BACKEND_UNIT_DROPIN="$BACKEND_UNIT_DIR/99-sana-gthread.conf"
+BACKEND_UNIT_DROPIN="$BACKEND_UNIT_DIR/zz-sana-gthread.conf"
 BACKEND_UNIT_BACKUP=""
 BACKEND_UNIT_EXISTED=0
 BACKEND_UNIT_TOUCHED=0
@@ -162,6 +162,11 @@ EOF
     sudo chmod 0644 "$temp_dropin"
     sudo mv -f "$temp_dropin" "$BACKEND_UNIT_DROPIN"
     sudo systemctl daemon-reload
+
+    local effective_exec
+    effective_exec="$(sudo systemctl show "$SERVICE" --property=ExecStart --value)"
+    [[ "$effective_exec" == *"--worker-class gthread"* && "$effective_exec" == *"--threads 4"* ]] ||
+        fail "Systemd did not load the expected Production Gunicorn gthread command."
 
     echo "Production Gunicorn is configured for 2 gthread workers with 4 threads each."
 }
