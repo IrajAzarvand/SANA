@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildContractDeviceBatch,
   getContractEditRemoveDeviceIds,
+  isValidContractDeviceDateRange,
 } from './subscriptionEdit.js';
 
 test('device batch contains every unique positive selected ID with shared dates', () => {
@@ -56,4 +57,18 @@ test('non-integer, numeric-string, zero, and negative values are rejected', () =
   for (const value of ['42', 42.5, 0, -1, NaN, Infinity]) {
     assert.deepEqual(getContractEditRemoveDeviceIds(value), []);
   }
+});
+
+test('contract device date range accepts the contract boundaries', () => {
+  assert.equal(
+    isValidContractDeviceDateRange('2026-12-01', '2026-12-31', '2026-12-01', '2026-12-31'),
+    true,
+  );
+});
+
+test('contract device date range rejects missing, reversed, and out-of-contract dates', () => {
+  assert.equal(isValidContractDeviceDateRange('', '2026-12-20', '2026-12-01', '2026-12-31'), false);
+  assert.equal(isValidContractDeviceDateRange('2026-12-21', '2026-12-20', '2026-12-01', '2026-12-31'), false);
+  assert.equal(isValidContractDeviceDateRange('2026-11-30', '2026-12-20', '2026-12-01', '2026-12-31'), false);
+  assert.equal(isValidContractDeviceDateRange('2026-12-02', '2027-01-01', '2026-12-01', '2026-12-31'), false);
 });
