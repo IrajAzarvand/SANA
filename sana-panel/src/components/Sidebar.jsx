@@ -59,7 +59,7 @@ export default function Sidebar({ isOpen, onClose }) {
                         aria-expanded={reportsExpanded}
                         onClick={() => setReportsExpanded((expanded) => !expanded)}
                         title={item.label}
-                        className={`group flex min-h-11 w-full items-center justify-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all text-right lg:px-0
+                        className={`group flex min-h-11 w-full items-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all text-right lg:px-0 lg:justify-center
                           ${location.pathname.startsWith('/panel/reports')
                             ? 'bg-bg-hover text-text-primary font-medium'
                             : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
@@ -98,7 +98,7 @@ export default function Sidebar({ isOpen, onClose }) {
                       aria-label={item.label}
                       title={item.label}
                       className={({ isActive }) =>
-                        `group flex min-h-11 items-center justify-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all relative lg:px-0
+                        `group flex min-h-11 items-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all relative lg:px-0 lg:justify-center
                          ${isActive
                            ? 'bg-bg-hover text-text-primary font-medium'
                            : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
@@ -123,7 +123,7 @@ export default function Sidebar({ isOpen, onClose }) {
 
         {isSiteAdmin && (
           <div className="border-t border-border-base p-3 lg:p-1">
-            <div title="ادمین کل سایت" className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-danger/10 border border-danger/30 lg:px-0">
+            <div title="ادمین کل سایت" className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-danger/10 border border-danger/30 lg:px-0 lg:justify-center">
               <div className="w-8 h-8 rounded-field bg-danger/20 flex items-center justify-center">
                 <Globe size={16} className="text-danger" />
               </div>
@@ -137,7 +137,7 @@ export default function Sidebar({ isOpen, onClose }) {
 
         {isOrganization && (
           <div className="border-t border-border-base p-3 lg:p-1">
-            <div title={isBranchManager ? user.branch?.name : "همه شعب"} className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base hover:border-border-strong transition-colors text-right lg:px-0">
+            <div title={isBranchManager ? user.branch?.name : "همه شعب"} className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base hover:border-border-strong transition-colors text-right lg:px-0 lg:justify-center">
               <div className="w-8 h-8 rounded-field bg-brand-900 flex items-center justify-center">
                 <Building2 size={16} className="text-brand-400" />
               </div>
@@ -156,7 +156,7 @@ export default function Sidebar({ isOpen, onClose }) {
 
         {isPersonal && (
           <div className="border-t border-border-base p-3 lg:p-1">
-            <div title={fullName} className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base lg:px-0">
+            <div title={fullName} className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base lg:px-0 lg:justify-center">
               <div className="w-8 h-8 rounded-full bg-brand-500 flex items-center justify-center text-bg-base font-bold text-sm">
                 {avatarInitial}
               </div>
