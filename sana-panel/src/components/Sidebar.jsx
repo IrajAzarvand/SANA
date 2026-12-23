@@ -13,7 +13,7 @@ export default function Sidebar({ isOpen, onClose }) {
   const avatarInitial = (user?.first_name || user?.full_name || user?.username || 'ک').trim().charAt(0);
   const location = useLocation();
   const [activeMenuId, setActiveMenuId] = useState(null);
-  const [flyoutPosition, setFlyoutPosition] = useState({ top: 8, right: 72 });
+  const [flyoutPosition, setFlyoutPosition] = useState({ top: 8, maxHeight: 720 });
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
@@ -34,9 +34,13 @@ export default function Sidebar({ isOpen, onClose }) {
     if (!item.children?.length) return;
     const rect = element.getBoundingClientRect();
     const sidebarRect = element.closest('aside')?.getBoundingClientRect();
-    const panelHeight = Math.min(240, window.innerHeight - 16);
+    const sidebarTop = sidebarRect?.top ?? 0;
+    const availableHeight = Math.max(120, window.innerHeight - sidebarTop - 8);
+    const panelHeight = Math.min(240, availableHeight);
+    const maxTop = Math.max(8, window.innerHeight - sidebarTop - panelHeight - 8);
     setFlyoutPosition({
-      top: Math.max(8, Math.min(rect.top - (sidebarRect?.top ?? 0), window.innerHeight - panelHeight - 8)),
+      top: Math.max(8, Math.min(rect.top - sidebarTop, maxTop)),
+      maxHeight: availableHeight,
     });
     setActiveMenuId({ id: item.id || item.path, pathname: location.pathname });
   };
@@ -88,8 +92,13 @@ export default function Sidebar({ isOpen, onClose }) {
                         onMouseEnter={(event) => openMenu(item, event.currentTarget)}
                         onFocus={(event) => openMenu(item, event.currentTarget)}
                         onClick={(event) => {
-                          if (isExpanded) setActiveMenuId(null);
-                          else openMenu(item, event.currentTarget);
+                          if (window.matchMedia('(hover: hover)').matches) {
+                            openMenu(item, event.currentTarget);
+                          } else if (isExpanded) {
+                            setActiveMenuId(null);
+                          } else {
+                            openMenu(item, event.currentTarget);
+                          }
                         }}
                         title={item.label}
                         className={`group flex min-h-11 w-full items-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all text-right lg:px-0 lg:justify-center
@@ -109,7 +118,10 @@ export default function Sidebar({ isOpen, onClose }) {
                             <li key={child.path}>
                               <NavLink
                                 to={child.path}
-                                onClick={onClose}
+                                onClick={() => {
+                                  setActiveMenuId(null);
+                                  onClose?.();
+                                }}
                                 className={({ isActive: childActive }) =>
                                   `block rounded-field px-3 py-2 text-xs transition-colors
                                    ${childActive
@@ -128,7 +140,10 @@ export default function Sidebar({ isOpen, onClose }) {
                   ) : (
                     <NavLink
                       to={item.path}
-                      onClick={onClose}
+                      onClick={() => {
+                        setActiveMenuId(null);
+                        onClose?.();
+                      }}
                       aria-label={item.label}
                       title={item.label}
                       className={({ isActive: linkActive }) =>
@@ -159,7 +174,7 @@ export default function Sidebar({ isOpen, onClose }) {
           <div
             data-testid="sidebar-flyout"
             className="absolute right-full mr-1 z-[1200] hidden w-56 max-w-[calc(100vw-5rem)] overflow-y-auto rounded-xl border border-border-base bg-bg-elevated p-2 shadow-2xl lg:block"
-            style={{ top: flyoutPosition.top, maxHeight: 'calc(100dvh - 16px)' }}
+            style={{ top: flyoutPosition.top, maxHeight: flyoutPosition.maxHeight }}
             onMouseEnter={() => setActiveMenuId({ id: activeMenu.id || activeMenu.path, pathname: location.pathname })}
           >
             <div className="px-3 py-2 text-xs font-semibold text-text-muted">{activeMenu.label}</div>
