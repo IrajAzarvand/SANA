@@ -168,7 +168,6 @@ ProtectSystem=no
 ProtectHome=false
 RestrictSUIDSGID=false
 RestrictAddressFamilies=
-CapabilityBoundingSet=
 EOF
     then
         sudo rm -f "$temp_dropin"
