@@ -496,8 +496,7 @@ function DeviceDetails({ position, onClose }) {
         <Info label="IMEI" value={position.imei || 'نامشخص'} latinDigits />
         <Info label="سرعت" value={position.speed == null ? '—' : `${Number(position.speed).toLocaleString('fa-IR')} km/h`} />
         <Info label="شماره سیم‌کارت" value={position.sim_number || 'ثبت نشده'} latinDigits />
-        <Info label="آخرین دریافت Traccar" value={formatTime(position.last_seen)} />
-        <Info label="زمان پیام دستگاه" value={formatTime(position.device_time)} />
+        <Info label="آخرین دریافت" value={formatTime(position.last_seen)} />
         <Info label="موقعیت" value={hasCoordinates(position) ? (position.position_is_current ? 'Fix معتبر' : 'آخرین مختصات معتبر') : 'مختصات موجود نیست'} />
         <Info label="تطبیق جاده‌ای" value={position.position_is_matched ? 'انجام شده' : 'انجام نشده'} />
       </div>
