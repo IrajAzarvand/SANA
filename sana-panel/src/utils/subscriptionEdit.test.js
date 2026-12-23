@@ -1,6 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getContractEditRemoveDeviceIds } from './subscriptionEdit.js';
+import {
+  buildContractDeviceBatch,
+  getContractEditRemoveDeviceIds,
+} from './subscriptionEdit.js';
+
+test('device batch contains every unique positive selected ID with shared dates', () => {
+  assert.deepEqual(
+    buildContractDeviceBatch(['12', 13, '12'], '2026-12-01', '2026-12-31'),
+    [
+      { device_id: 12, start_date: '2026-12-01', end_date: '2026-12-31' },
+      { device_id: 13, start_date: '2026-12-01', end_date: '2026-12-31' },
+    ],
+  );
+});
+
+test('device batch excludes already staged and invalid IDs', () => {
+  assert.deepEqual(
+    buildContractDeviceBatch(['12', '13', 0, -2, 'invalid', 13], '2026-12-01', '2026-12-31', [12]),
+    [{ device_id: 13, start_date: '2026-12-01', end_date: '2026-12-31' }],
+  );
+});
+
+test('non-array selection produces an empty device batch', () => {
+  assert.deepEqual(buildContractDeviceBatch(null, '2026-12-01', '2026-12-31'), []);
+});
 
 test('normal edit action without a device ID produces an empty removal list', () => {
   assert.deepEqual(getContractEditRemoveDeviceIds(), []);
@@ -16,7 +40,6 @@ test('click event objects are rejected and cannot enter the API payload', () => 
   button.self = button;
   const removeDeviceIds = getContractEditRemoveDeviceIds(button);
   const payload = { remove_device_ids: removeDeviceIds };
-
   assert.deepEqual(removeDeviceIds, []);
   assert.doesNotThrow(() => JSON.stringify(payload));
 });
@@ -24,10 +47,7 @@ test('click event objects are rejected and cannot enter the API payload', () => 
 test('window-like objects are rejected and cannot enter the API payload', () => {
   const windowLike = {};
   windowLike.window = windowLike;
-  const payload = {
-    remove_device_ids: getContractEditRemoveDeviceIds(windowLike),
-  };
-
+  const payload = { remove_device_ids: getContractEditRemoveDeviceIds(windowLike) };
   assert.deepEqual(payload.remove_device_ids, []);
   assert.doesNotThrow(() => JSON.stringify(payload));
 });
