@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, Check, ExternalLink, LoaderCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -90,6 +90,7 @@ export default function NotificationCenter() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [updating, setUpdating] = useState('');
+  const updatingRef = useRef('');
   const [error, setError] = useState('');
   const [feedCounts, setFeedCounts] = useState({ business: 0, gps: 0, announcements: 0 });
 
@@ -218,10 +219,21 @@ export default function NotificationCenter() {
     return () => window.removeEventListener('sana:notification-count-request', publishCount);
   }, [unreadCount]);
 
+  const beginUpdate = (key) => {
+    if (updatingRef.current) return false;
+    updatingRef.current = key;
+    setUpdating(key);
+    return true;
+  };
+  const endUpdate = () => {
+    updatingRef.current = '';
+    setUpdating('');
+  };
+
   const markRead = async (item) => {
     if (item.is_read) return true;
     const key = item.notification_key;
-    setUpdating(key);
+    if (!beginUpdate(key)) return false;
     try {
       if (item.is_gps_alert) {
         await notificationsAPI.markRead({ isGps: true, deviceId: item.device_id, eventId: item.id });
@@ -243,12 +255,12 @@ export default function NotificationCenter() {
       setError('وضعیت خواندن اعلان ثبت نشد. دوباره تلاش کنید.');
       return false;
     } finally {
-      setUpdating('');
+      endUpdate();
     }
   };
 
   const markAllRead = async () => {
-    setUpdating('all');
+    if (!beginUpdate('all')) return;
     try {
       const [businessResult, gpsResult, announcementResult] = await notificationsAPI.markAllRead();
       setItems((current) => current.map((item) => {
@@ -275,7 +287,7 @@ export default function NotificationCenter() {
     } catch {
       setError('خواندن همه اعلان‌ها ناموفق بود. دوباره تلاش کنید.');
     } finally {
-      setUpdating('');
+      endUpdate();
     }
   };
 
@@ -329,7 +341,7 @@ export default function NotificationCenter() {
               <h3 className="text-sm font-semibold text-text-primary">اعلان‌ها</h3>
               <p className="mt-0.5 text-xs text-text-muted">{unreadCount} خوانده‌نشده</p>
             </div>
-            {unreadCount > 0 && <button type="button" onClick={markAllRead} disabled={!!updating} className="text-xs text-brand-500 hover:underline disabled:opacity-50">خواندن همه</button>}
+            {unreadCount > 0 && <button type="button" onClick={markAllRead} disabled={!!updating} aria-busy={updating === 'all' || undefined} className="text-xs text-brand-500 hover:underline disabled:opacity-50">{updating === 'all' ? 'در حال خواندن…' : 'خواندن همه'}</button>}
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {loading ? <div className="flex justify-center py-8"><LoaderCircle size={20} className="animate-spin text-text-muted" /></div>
@@ -341,6 +353,8 @@ export default function NotificationCenter() {
                   type="button"
                   key={item.notification_key}
                   onClick={() => markRead(item)}
+                  disabled={!!updating}
+                  aria-busy={updating === item.notification_key || undefined}
                   className={`flex w-full min-w-0 items-start gap-3 px-4 py-3 text-right transition-colors hover:bg-bg-hover ${!item.is_read ? 'bg-brand-500/5' : ''}`}
                 >
                   <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${!item.is_read ? 'bg-brand-500' : 'bg-transparent'}`} />
