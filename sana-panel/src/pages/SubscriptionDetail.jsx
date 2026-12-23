@@ -21,7 +21,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorState from '../components/ErrorState';
 import JalaliDatePicker from '../components/JalaliDatePicker';
 import { useAuth } from '../context/AuthContext';
-import { subscriptionsAPI, subscriptionDevicesAPI, subscriptionPaymentsAPI } from '../api/services/subscriptions';
+import { subscriptionsAPI, subscriptionPaymentsAPI } from '../api/services/subscriptions';
 import { organizationsAPI } from '../api/services/organizations';
 import { devicesAPI } from '../api/services/fleet';
 import { usersAPI } from '../api/services/fleet';
@@ -31,7 +31,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchAllPages } from '../utils/fetchAllPages';
 import { paymentChangeFieldLabels, paymentChangeDateFields, formatPaymentChangeFieldValue } from '../utils/paymentChangeFields';
 import { getApiErrorMessages } from '../utils/apiErrorMessage.js';
-import { getContractEditRemoveDeviceIds } from '../utils/subscriptionEdit.js';
+import { buildContractDeviceBatch, getContractEditRemoveDeviceIds, isValidContractDeviceDateRange } from '../utils/subscriptionEdit.js';
 
 const statusMap = {
   active:    { label: 'فعال',          variant: 'success' },
@@ -87,7 +87,7 @@ export default function SubscriptionDetail() {
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editForm, setEditForm] = useState({ start_date: '', end_date: '', notes: '', remove_device_ids: [], add_devices: [], remove_added_device_indices: [] });
   const [editCustomer, setEditCustomer] = useState({});
-  const [editNewDevice, setEditNewDevice] = useState({ device_id: '', start_date: '', end_date: '' });
+  const [editNewDevice, setEditNewDevice] = useState({ device_ids: [], start_date: '', end_date: '' });
   const [editAddDeviceModalOpen, setEditAddDeviceModalOpen] = useState(false);
   const [editDevicePickerModalOpen, setEditDevicePickerModalOpen] = useState(false);
   const [editCustomerLoading, setEditCustomerLoading] = useState(false);
@@ -121,7 +121,7 @@ export default function SubscriptionDetail() {
 
   const [deviceModalOpen, setDeviceModalOpen] = useState(false);
   const [deviceForm, setDeviceForm] = useState({
-    device: '',
+    device_ids: [],
     start_date: '',
     end_date: '',
   });
@@ -163,7 +163,12 @@ export default function SubscriptionDetail() {
     return fetchAllPages(devicesAPI.list, { in_warehouse: 'true', page_size: 200 });
   }, [deviceModalOpen, renewModalOpen, editModalOpen]);
 
-  const { data: warehouseDevices, refetch: refetchWarehouseDevices } = useApi(
+  const {
+    data: warehouseDevices,
+    loading: warehouseDevicesLoading,
+    error: warehouseDevicesError,
+    refetch: refetchWarehouseDevices,
+  } = useApi(
     fetchWarehouseDevices,
     [deviceModalOpen, renewModalOpen, editModalOpen]
   );
@@ -191,7 +196,7 @@ export default function SubscriptionDetail() {
       remove_added_device_indices: [],
     });
     setEditCustomer(customerDefaults);
-    setEditNewDevice({ device_id: '', start_date: subscription.start_date, end_date: subscription.end_date });
+    setEditNewDevice({ device_ids: [], start_date: subscription.start_date, end_date: subscription.end_date });
     setActionError('');
     setEditCustomerLoadFailed(false);
     setEditCustomerLoading(true);
@@ -272,25 +277,42 @@ export default function SubscriptionDetail() {
   };
 
   const addEditDevice = () => {
-    if (!editNewDevice.device_id) {
-      setActionError('برای افزودن دستگاه، یک دستگاه انتخاب کنید.');
-      return;
+    if (!canAddDevices) {
+      setActionError('افزودن دستگاه فقط برای قرارداد فعال یا در انتظار شروع مجاز است.');
+      return false;
     }
     const deviceDates = (
       editNewDevice.start_date === subscription.start_date
       && editNewDevice.end_date === subscription.end_date
     ) ? { start_date: editForm.start_date, end_date: editForm.end_date }
       : { start_date: editNewDevice.start_date, end_date: editNewDevice.end_date };
-    if (deviceDates.start_date < editForm.start_date || deviceDates.end_date > editForm.end_date) {
-      setActionError('تاریخ دستگاه باید داخل بازه قرارداد باشد.');
-      return;
+    if (!editNewDevice.device_ids.length) {
+      setActionError('حداقل یک دستگاه برای افزودن انتخاب کنید.');
+      return false;
     }
-    setEditForm((prev) => ({
-      ...prev,
-      add_devices: [...prev.add_devices, { ...editNewDevice, ...deviceDates, device_id: Number(editNewDevice.device_id) }],
-    }));
-    setEditNewDevice({ device_id: '', start_date: editForm.start_date, end_date: editForm.end_date });
+    if (!isValidContractDeviceDateRange(
+      deviceDates.start_date,
+      deviceDates.end_date,
+      editForm.start_date,
+      editForm.end_date,
+    )) {
+      setActionError('بازه تاریخ دستگاه‌ها باید کاملاً داخل بازه قرارداد باشد.');
+      return false;
+    }
+    const devicesToAdd = buildContractDeviceBatch(
+      editNewDevice.device_ids,
+      deviceDates.start_date,
+      deviceDates.end_date,
+      editForm.add_devices.map((item) => item.device_id),
+    );
+    if (!devicesToAdd.length) {
+      setActionError('دستگاه‌های انتخاب‌شده قبلاً به فهرست افزودن اضافه شده‌اند.');
+      return false;
+    }
+    setEditForm((prev) => ({ ...prev, add_devices: [...prev.add_devices, ...devicesToAdd] }));
+    setEditNewDevice({ device_ids: [], start_date: editForm.start_date, end_date: editForm.end_date });
     setActionError('');
+    return true;
   };
 
   const openRenewModal = useCallback(async () => {
@@ -495,20 +517,49 @@ export default function SubscriptionDetail() {
   // ═══ افزودن دستگاه ═══
   const handleAddDevice = async (e) => {
     e.preventDefault();
+    if (!canAddDevices) {
+      setActionError('افزودن دستگاه فقط برای قرارداد فعال یا در انتظار شروع مجاز است.');
+      return;
+    }
+    const startDate = deviceForm.start_date || subscription.start_date;
+    const endDate = deviceForm.end_date || subscription.end_date;
+    if (!deviceForm.device_ids.length) {
+      setActionError('حداقل یک دستگاه برای افزودن انتخاب کنید.');
+      return;
+    }
+    if (!isValidContractDeviceDateRange(
+      startDate,
+      endDate,
+      subscription.start_date,
+      subscription.end_date,
+    )) {
+      setActionError('بازه تاریخ دستگاه‌ها باید کاملاً داخل بازه قرارداد باشد.');
+      return;
+    }
+    const devicesToAdd = buildContractDeviceBatch(
+      deviceForm.device_ids,
+      startDate,
+      endDate,
+    );
+    if (!devicesToAdd.length) {
+      setActionError('دستگاه‌های انتخاب‌شده معتبر نیستند.');
+      return;
+    }
     setSaving(true);
     setActionError('');
     try {
-      await subscriptionDevicesAPI.create({
-        subscription: Number(id),
-        device: Number(deviceForm.device),
-        start_date: deviceForm.start_date || subscription.start_date,
-        end_date: deviceForm.end_date || subscription.end_date,
+      // The modify endpoint adds the complete batch in one atomic operation.
+      await subscriptionsAPI.modify(id, {
+        contract_changes: {},
+        customer_changes: {},
+        remove_device_ids: [],
+        add_devices: devicesToAdd,
       });
       setDeviceModalOpen(false);
-      setDeviceForm({ device: '', start_date: '', end_date: '' });
+      setDeviceForm({ device_ids: [], start_date: '', end_date: '' });
       refetch();
     } catch (err) {
-      console.error('Error adding device:', err);
+      console.error('Error adding devices:', err);
       const msg = getApiErrorMessages(err).join('\n');
       setActionError(msg);
     } finally {
@@ -710,6 +761,8 @@ export default function SubscriptionDetail() {
   if (!subscription) return null;
 
   const st = statusMap[subscription.status] || statusMap.expired;
+  const canAddDevices = ['active', 'pending'].includes(subscription.status)
+    && !(isOrg && subscription.organization_status === 'archived');
   const daysLeft = subscription.days_until_expiry;
   const isCancelled = subscription.status === 'cancelled';
   const isArchivedCompany = isOrg && subscription.organization_status === 'archived';
@@ -953,7 +1006,21 @@ export default function SubscriptionDetail() {
             <h3 className="text-sm font-semibold text-text-primary">دستگاه‌های قرارداد</h3>
             <p className="text-[11px] text-text-muted mt-1">{subscription.devices?.length || 0} دستگاه تخصیص‌یافته به این قرارداد</p>
           </div>
-
+          {canAddDevices && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              icon={Plus}
+              onClick={() => {
+                setDeviceForm({ device_ids: [], start_date: subscription.start_date, end_date: subscription.end_date });
+                setActionError('');
+                setDeviceModalOpen(true);
+              }}
+            >
+              افزودن دستگاه
+            </Button>
+          )}
         </div>
         {(!subscription.devices || subscription.devices.length === 0) ? (
           <div className="py-10 text-center">
@@ -1506,9 +1573,11 @@ export default function SubscriptionDetail() {
           <div className="border border-border-base rounded-card p-4 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <h3 className="text-sm font-semibold text-text-primary">دستگاه‌های قرارداد</h3>
-              <Button type="button" size="sm" variant="secondary" icon={Plus} onClick={() => setEditDevicePickerModalOpen(true)}>
-                افزودن دستگاه جدید
-              </Button>
+              {canAddDevices && (
+                <Button type="button" size="sm" variant="secondary" icon={Plus} onClick={() => setEditDevicePickerModalOpen(true)}>
+                  افزودن دستگاه جدید
+                </Button>
+              )}
             </div>
             {(subscription.devices || []).map((d) => {
               const marked = editForm.remove_device_ids.includes(d.id);
@@ -1766,14 +1835,9 @@ export default function SubscriptionDetail() {
               انصراف
             </Button>
             <Button type="button" onClick={() => {
-              if (!editNewDevice.device_id) {
-                setActionError('برای افزودن دستگاه، یک دستگاه انتخاب کنید.');
-                return;
-              }
-              addEditDevice();
-              setEditDevicePickerModalOpen(false);
+              if (addEditDevice()) setEditDevicePickerModalOpen(false);
             }}>
-              افزودن به ویرایش
+              افزودن دستگاه‌های انتخاب‌شده به ویرایش
             </Button>
           </>
         }
@@ -1790,13 +1854,33 @@ export default function SubscriptionDetail() {
               افزودن دستگاه جدید
             </Button>
           </div>
-          <Select
-            label="دستگاه"
-            placeholder="انتخاب دستگاه انبار..."
-            value={editNewDevice.device_id}
-            onChange={(e) => setEditNewDevice({...editNewDevice,device_id:e.target.value})}
-            options={warehouseOptions.filter((option) => !editForm.add_devices.some((item) => Number(item.device_id) === Number(option.value)))}
-          />
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-sm text-text-secondary">دستگاه‌های انبار</label>
+              <span className="text-xs text-text-muted">{editNewDevice.device_ids.length.toLocaleString('fa-IR')} انتخاب‌شده</span>
+            </div>
+            <div className="max-h-56 overflow-y-auto rounded-field border border-border-base divide-y divide-border-base">
+              {warehouseOptions
+                .filter((option) => !editForm.add_devices.some((item) => Number(item.device_id) === Number(option.value)))
+                .map((option) => {
+                  const selected = editNewDevice.device_ids.includes(String(option.value));
+                  return (
+                    <label key={option.value} className="flex items-center gap-3 px-3 py-2.5 text-sm cursor-pointer hover:bg-bg-hover">
+                      <input type="checkbox" checked={selected}
+                        onChange={(event) => setEditNewDevice((prev) => ({
+                          ...prev,
+                          device_ids: event.target.checked
+                            ? [...prev.device_ids, String(option.value)]
+                            : prev.device_ids.filter((value) => value !== String(option.value)),
+                        }))}
+                        className="accent-brand-600"
+                      />
+                      <span className="font-mono text-xs" data-latin-digits="true">{option.label}</span>
+                    </label>
+                  );
+                })}
+            </div>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <JalaliDatePicker label="شروع دستگاه" value={editNewDevice.start_date} minDate={editForm.start_date} maxDate={editForm.end_date || null} onChange={(val) => setEditNewDevice((prev) => ({...prev, start_date: val, end_date: prev.end_date && val && prev.end_date < val ? '' : prev.end_date}))} required />
             <JalaliDatePicker label="پایان دستگاه" value={editNewDevice.end_date} minDate={editNewDevice.start_date || editForm.start_date} maxDate={editForm.end_date || null} onChange={(val) => setEditNewDevice({...editNewDevice,end_date:val})} required />
@@ -1810,11 +1894,12 @@ export default function SubscriptionDetail() {
         onClose={() => setEditAddDeviceModalOpen(false)}
         onSuccess={async (newDevice) => {
           await refetchWarehouseDevices();
-          setEditNewDevice({
-            device_id: newDevice.id,
+          setEditNewDevice((prev) => ({
+            ...prev,
+            device_ids: [...new Set([...prev.device_ids, String(newDevice.id)])],
             start_date: editForm.start_date,
             end_date: editForm.end_date,
-                  });
+          }));
           setActionError('');
         }}
       />
@@ -1842,16 +1927,37 @@ export default function SubscriptionDetail() {
             </div>
           )}
 
-          <Select
-            label="دستگاه"
-            placeholder="انتخاب کنید..."
-            value={deviceForm.device}
-            onChange={(e) => setDeviceForm({ ...deviceForm, device: e.target.value })}
-            options={warehouseOptions}
-            required
-          />
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-sm text-text-secondary">دستگاه‌های انبار</label>
+              <span className="text-xs text-text-muted">{deviceForm.device_ids.length.toLocaleString('fa-IR')} انتخاب‌شده</span>
+            </div>
+            <div className="max-h-56 overflow-y-auto rounded-field border border-border-base divide-y divide-border-base">
+              {warehouseDevicesLoading ? (
+                <p className="p-3 text-xs text-text-muted">در حال بارگذاری دستگاه‌های انبار...</p>
+              ) : warehouseDevicesError ? (
+                <p className="p-3 text-xs text-danger">بارگذاری دستگاه‌های انبار ناموفق بود. فرم را ببندید و دوباره باز کنید.</p>
+              ) : warehouseOptions.map((option) => {
+                const selected = deviceForm.device_ids.includes(String(option.value));
+                return (
+                  <label key={option.value} className="flex items-center gap-3 px-3 py-2.5 text-sm cursor-pointer hover:bg-bg-hover">
+                    <input type="checkbox" checked={selected}
+                      onChange={(event) => setDeviceForm((prev) => ({
+                        ...prev,
+                        device_ids: event.target.checked
+                          ? [...prev.device_ids, String(option.value)]
+                          : prev.device_ids.filter((value) => value !== String(option.value)),
+                      }))}
+                      className="accent-brand-600"
+                    />
+                    <span className="font-mono text-xs" data-latin-digits="true">{option.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
 
-          {(!warehouseDevices || warehouseDevices.length === 0) && (
+          {!warehouseDevicesLoading && !warehouseDevicesError && warehouseDevices?.length === 0 && (
             <div className="bg-warning/10 border border-warning/30 rounded-field p-3">
               <p className="text-xs text-warning">
                 هیچ دستگاهی در انبار موجود نیست. ابتدا از بخش «دستگاه‌ها» دستگاه جدید اضافه کنید.

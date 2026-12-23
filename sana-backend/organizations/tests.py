@@ -2460,6 +2460,47 @@ class SubscriptionDeviceCustomerAccessClosureTests(TestCase):
             1,
         )
 
+    def test_modify_adds_multiple_devices_in_one_atomic_operation(self):
+        devices = [
+            Device.objects.create(
+                imei='888888888888882',
+                management_status='warehouse',
+            ),
+            Device.objects.create(
+                imei='888888888888883',
+                management_status='warehouse',
+            ),
+        ]
+        response = self.client.post(
+            f'/api/subscriptions/{self.subscription.pk}/modify/',
+            {
+                'contract_changes': {},
+                'customer_changes': {},
+                'add_devices': [
+                    {
+                        'device_id': device.pk,
+                        'start_date': self.subscription.start_date.isoformat(),
+                        'end_date': self.subscription.end_date.isoformat(),
+                    }
+                    for device in devices
+                ],
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        links = self.subscription.subscription_devices.filter(
+            device__in=devices,
+            unassigned_at__isnull=True,
+        )
+        self.assertEqual(links.count(), 2)
+        operation = self.subscription.operations.get(operation_type='modify')
+        self.assertEqual(operation.added_devices.count(), 2)
+        self.assertEqual(
+            set(links.values_list('device_id', flat=True)),
+            {device.pk for device in devices},
+        )
+
     def test_renew_rejects_device_removal_without_changing_expiry_associations(self):
         new_end_date = timezone.localdate() + timedelta(days=180)
         response = self.client.post(
