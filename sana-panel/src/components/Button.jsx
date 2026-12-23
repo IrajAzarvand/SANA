@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { LoaderCircle } from 'lucide-react';
 import { createSubmissionGuard } from '../utils/submissionGuard.js';
 
@@ -33,7 +34,7 @@ export default function Button({ children, pendingText, pending: externallyPendi
       return;
     }
     if (outcome.value && typeof outcome.value.then === 'function') {
-      setPending(true);
+      flushSync(() => setPending(true));
       Promise.resolve(outcome.value).then(
         () => setPending(false),
         () => setPending(false),
