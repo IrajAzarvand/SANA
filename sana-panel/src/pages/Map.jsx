@@ -193,20 +193,6 @@ export default function Map() {
             <p className="mt-0.5 text-[11px] text-text-muted sm:text-xs">پایش لحظه‌ای ناوگان و وضعیت دستگاه‌های متصل</p>
           </div>
         </div>
-        <div data-testid="live-map-top-controls" className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto">
-          <label className="flex items-center gap-2 rounded-xl border border-border-base bg-bg-elevated px-3 py-2 text-[11px] text-text-secondary">
-            <span>نقشه</span>
-            <select
-              aria-label="انتخاب ارائه‌دهنده نقشه"
-              value={mapProvider}
-              onChange={(event) => setMapProvider(event.target.value)}
-              className="min-w-28 rounded-lg border border-border-base bg-bg-base px-2.5 py-1.5 text-xs text-text-primary outline-none focus:border-brand-400"
-            >
-              <option value={MAP_PROVIDERS.LEAFLET_OSM}>OpenStreetMap</option>
-              <option value={MAP_PROVIDERS.NESHAN_LEAFLET}>نشان</option>
-            </select>
-          </label>
-        </div>
       </header>
 
       {error && (
