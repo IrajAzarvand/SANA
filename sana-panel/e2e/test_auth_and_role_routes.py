@@ -229,6 +229,11 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         save_button = page.get_by_role("button", name="ذخیره تغییرات", exact=True)
         save_button.wait_for(state="visible", timeout=10000)
+        page.wait_for_function(
+            """() => Array.from(document.querySelectorAll("button"))
+                .some((button) => button.textContent.trim() === "ذخیره تغییرات" && !button.disabled)""",
+            timeout=10000,
+        )
         patch_requests = []
 
         def fail_first_profile_save(route):
@@ -317,6 +322,11 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         settings_nav.get_by_role("button", name="اعلان‌ها", exact=True).click()
         save_button = page.get_by_role("button", name="ذخیره تغییرات", exact=True)
         save_button.wait_for(state="visible", timeout=10000)
+        page.wait_for_function(
+            """() => Array.from(document.querySelectorAll("button"))
+                .some((button) => button.textContent.trim() === "ذخیره تغییرات" && !button.disabled)""",
+            timeout=10000,
+        )
         update_requests = []
 
         def fail_first_preferences_update(route):
@@ -762,6 +772,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page.on("dialog", accept_browser_dialog)
             page.route("**/api/branches/", fail_first_branch_create)
             save_button = dialog.locator('button[type="submit"]')
+            self.assertTrue(save_button.is_enabled(), "Branch submit must be enabled before the first attempt")
             pending_state = page.evaluate("""() => {
                 const button = document.querySelector('[role="dialog"] button[type="submit"]');
                 if (!button) return null;
