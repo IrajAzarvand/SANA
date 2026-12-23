@@ -252,6 +252,14 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 route.fulfill(
                     status=503,
                     content_type="application/json",
+                    headers={
+                        # The preview app and API use different origins in CI.
+                        # Preserve CORS on the synthetic response so Axios can
+                        # read the intended 503 JSON body instead of receiving
+                        # a browser-level CORS/network error.
+                        "Access-Control-Allow-Origin": "http://127.0.0.1:4173",
+                        "Access-Control-Allow-Credentials": "true",
+                    },
                     body='{"detail":"E2E temporary save failure"}',
                 )
             else:
