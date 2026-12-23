@@ -81,7 +81,13 @@ export default function Sidebar({ isOpen, onClose }) {
                 : item.id === 'reports' && location.pathname.startsWith('/panel/reports');
 
               return (
-                <li key={itemId} className="relative">
+                <li
+                  key={itemId}
+                  className="relative"
+                  onMouseEnter={() => {
+                    if (!item.children?.length) setActiveMenuId(null);
+                  }}
+                >
                   {item.children?.length ? (
                     <>
                       <button
