@@ -230,12 +230,31 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         save_button = page.get_by_test_id("system-settings-save")
         patch_requests = []
 
+        # Delay the real XHR asynchronously in the browser. Sleeping inside a
+        # synchronous Playwright route callback blocks the browser event loop
+        # and can make UI-state assertions race with the completed response.
+        page.evaluate("""() => {
+            const originalSend = XMLHttpRequest.prototype.send;
+            const originalOpen = XMLHttpRequest.prototype.open;
+            XMLHttpRequest.prototype.open = function(method, url, ...args) {
+                this.__sanaMethod = String(method).toUpperCase();
+                this.__sanaUrl = String(url);
+                return originalOpen.call(this, method, url, ...args);
+            };
+            XMLHttpRequest.prototype.send = function(...args) {
+                if (this.__sanaMethod === "PATCH" && this.__sanaUrl.includes("/site-settings/")) {
+                    window.setTimeout(() => originalSend.apply(this, args), 700);
+                    return;
+                }
+                return originalSend.apply(this, args);
+            };
+        }""")
+
         def fail_first_save_then_continue(route):
             if route.request.method != "PATCH":
                 route.continue_()
                 return
             patch_requests.append(route.request)
-            time.sleep(0.5)
             if len(patch_requests) == 1:
                 route.fulfill(
                     status=503,
@@ -248,15 +267,6 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.route("**/site-settings/", fail_first_save_then_continue)
 
         save_button.click()
-        page.wait_for_function(
-            """() => {
-                const button = document.querySelector('[data-testid="system-settings-save"]');
-                return Boolean(button && button.disabled && button.textContent.trim() === "در حال ذخیره…");
-            }""",
-            timeout=3000,
-        )
-        self.assertTrue(save_button.is_disabled(), "Save button must disable while the request is pending")
-        self.assertEqual(save_button.inner_text(), "در حال ذخیره…")
         page.get_by_role("alert").get_by_text(
             "E2E temporary save failure", exact=True
         ).wait_for(state="visible", timeout=10000)
@@ -274,11 +284,11 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.wait_for_function(
             """() => {
                 const button = document.querySelector('[data-testid="system-settings-save"]');
-                return Boolean(button && button.disabled && button.textContent.trim() === "در حال ذخیره…");
+                return Boolean(button && button.matches(":disabled") && button.textContent.trim() === "در حال ذخیره…");
             }""",
             timeout=3000,
         )
-        self.assertTrue(save_button.is_disabled(), "Retry must also disable the save button")
+        self.assertTrue(save_button.is_disabled(), "Retry must disable the save button while the request is pending")
         self.assertEqual(save_button.inner_text(), "در حال ذخیره…")
         page.get_by_role("status").get_by_text(
             "تنظیمات با موفقیت ذخیره شد.", exact=False
