@@ -457,7 +457,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         sidebar_box = sidebar.bounding_box()
                         self.assertIsNotNone(sidebar_box)
                         self.assertAlmostEqual(sidebar_box["width"], 64, delta=1)
-                        map_icon = sidebar.get_by_role("link", name="نقشه زنده", exact=True)
+                        map_icon = sidebar.locator('a[aria-label="نقشه زنده"]')
                         self.assertTrue(map_icon.is_visible())
                         self.assertEqual(map_icon.get_attribute("title"), "نقشه زنده")
 
