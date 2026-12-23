@@ -10,10 +10,16 @@ export default function Form({ onSubmit, children, className = '', ...props }) {
 
   const handleSubmit = (event) => {
     event.preventDefault();
-    const outcome = guardRef.current.run(() => {
-      flushSync(() => setSubmitting(true));
-      return onSubmit?.(event);
-    });
+    let outcome;
+    try {
+      outcome = guardRef.current.run(() => {
+        flushSync(() => setSubmitting(true));
+        return onSubmit?.(event);
+      });
+    } catch (error) {
+      setSubmitting(false);
+      throw error;
+    }
     if (!outcome.accepted) return;
 
     if (outcome.value && typeof outcome.value.then === 'function') {
