@@ -182,8 +182,8 @@ export default function Map() {
   };
 
   return (
-    <div className="flex min-h-0 flex-col gap-3">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-3 py-2 lg:hidden">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-brand-400/20 bg-brand-500/10 text-brand-400">
             <MapPin size={19} />
@@ -204,7 +204,7 @@ export default function Map() {
 
       <section
         data-testid="live-map-workspace"
-        className="relative isolate h-[calc(100dvh-13rem)] min-h-[420px] overflow-hidden rounded-2xl border border-border-base bg-bg-elevated shadow-xl"
+        className="relative isolate min-h-[420px] flex-1 overflow-hidden bg-bg-elevated lg:min-h-0"
       >
         <div className="absolute inset-0">
           <LiveDeviceMap
@@ -219,7 +219,7 @@ export default function Map() {
         <aside
           data-testid="live-device-panel"
           id="live-device-list"
-          className={`absolute right-3 top-3 z-[1001] flex h-[min(72%,560px)] min-h-[220px] w-[min(380px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-bg-elevated/95 shadow-2xl backdrop-blur-xl transition-transform duration-200 xl:bottom-3 xl:left-auto xl:right-3 xl:top-3 xl:h-auto xl:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none xl:translate-x-0 xl:opacity-100 xl:pointer-events-auto'} `}
+          className={`absolute right-3 top-3 z-[1001] flex h-[min(72%,560px)] min-h-[220px] w-[min(380px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-bg-elevated/95 shadow-2xl backdrop-blur-xl transition-transform duration-200 lg:bottom-3 lg:left-auto lg:right-3 lg:top-3 lg:h-auto lg:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto'} `}
         >
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-base px-3 py-3 sm:px-4">
             <div className="min-w-0">
@@ -237,7 +237,7 @@ export default function Map() {
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <span className="rounded-lg bg-brand-500/10 px-2 py-1 text-xs font-bold tabular-nums text-brand-400">{positions.length.toLocaleString('fa-IR')}</span>
-              <button type="button" onClick={() => setMobileListOpen(false)} aria-label="بستن فهرست دستگاه‌ها" className="flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition hover:bg-bg-base hover:text-text-primary xl:hidden">
+              <button type="button" onClick={() => setMobileListOpen(false)} aria-label="بستن فهرست دستگاه‌ها" className="flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition hover:bg-bg-base hover:text-text-primary lg:hidden">
                 <X size={16} />
               </button>
             </div>
@@ -262,7 +262,7 @@ export default function Map() {
           onClick={() => setMobileListOpen((value) => !value)}
           aria-expanded={mobileListOpen}
           aria-controls="live-device-list"
-          className="absolute right-3 top-3 z-[1002] flex items-center gap-2 rounded-xl border border-white/15 bg-bg-elevated/95 px-3 py-2.5 text-xs font-semibold text-text-primary shadow-xl backdrop-blur-md xl:hidden"
+          className="absolute right-3 top-3 z-[1002] flex items-center gap-2 rounded-xl border border-white/15 bg-bg-elevated/95 px-3 py-2.5 text-xs font-semibold text-text-primary shadow-xl backdrop-blur-md lg:hidden"
         >
           <CarFront size={16} />
           فهرست دستگاه‌ها
@@ -271,7 +271,7 @@ export default function Map() {
         </button>}
 
         {selectedDevice && !mobileListOpen && (
-          <div className="absolute bottom-[76px] left-3 z-[1000] w-[min(340px,calc(100%-24px))] sm:bottom-20">
+          <div className="absolute bottom-[76px] left-3 z-[1000] w-[min(340px,calc(100%-24px))] sm:bottom-20 lg:left-3">
             <DeviceDetails position={selectedDevice} onClose={() => setFollowedDeviceId(null)} />
           </div>
         )}

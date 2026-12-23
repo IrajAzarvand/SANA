@@ -102,12 +102,12 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         self.assertGreater(workspace_box["width"], 0)
 
         panel = page.get_by_test_id("live-device-panel")
-        if width < 1280:
+        if width < 1024:
             toggle = page.locator('[aria-controls="live-device-list"]')
             toggle.wait_for(state="visible", timeout=5000)
             toggle_box = toggle.bounding_box()
             self.assertIsNotNone(toggle_box)
-            if width < 1280:
+            if width < 1024:
                 page.touchscreen.tap(
                     toggle_box["x"] + toggle_box["width"] / 2,
                     toggle_box["y"] + toggle_box["height"] / 2,
@@ -293,7 +293,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         last_device = rows.last
         last_device.scroll_into_view_if_needed()
         last_device.click()
-        if width < 1280:
+        if width < 1024:
             toggle = page.locator('[aria-controls="live-device-list"]')
             toggle.wait_for(state="visible", timeout=5000)
             toggle.click()
@@ -449,8 +449,31 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         page.get_by_role("button", name="باز کردن منو", exact=True).wait_for(
                             state="hidden", timeout=5000
                         )
-                        sidebar = page.locator("aside").first
+                        sidebar = page.get_by_test_id("panel-sidebar")
                         self.assertTrue(sidebar.is_visible())
+                        sidebar_box = sidebar.bounding_box()
+                        self.assertIsNotNone(sidebar_box)
+                        self.assertAlmostEqual(sidebar_box["width"], 64, delta=1)
+                        map_icon = sidebar.locator('a[aria-label="نقشه زنده"]')
+                        self.assertTrue(map_icon.is_visible())
+                        self.assertEqual(map_icon.get_attribute("title"), "نقشه زنده")
+
+                        reports_button = sidebar.locator('button[aria-label="گزارش‌ها"]')
+                        self.assertTrue(reports_button.is_visible())
+                        reports_button.click()
+                        reports_link = sidebar.get_by_role("link", name="گزارش مسیرها", exact=True)
+                        self.assertTrue(reports_link.is_visible())
+                        reports_box = reports_link.bounding_box()
+                        self.assertIsNotNone(reports_box)
+                        self.assertGreaterEqual(
+                            reports_box["x"], 0,
+                            f"{viewport_name}: reports flyout is clipped beyond the left viewport edge: {reports_box}",
+                        )
+                        self.assertLessEqual(
+                            reports_box["x"] + reports_box["width"], sidebar_box["x"] + 1,
+                            f"{viewport_name}: RTL reports flyout must open to the left of the navigation rail: {reports_box}, sidebar={sidebar_box}",
+                        )
+                        reports_button.click()
 
                     for route, heading in ROUTES:
                         if route == "/panel/map":
