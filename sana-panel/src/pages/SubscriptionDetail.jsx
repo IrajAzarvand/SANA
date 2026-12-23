@@ -31,7 +31,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchAllPages } from '../utils/fetchAllPages';
 import { paymentChangeFieldLabels, paymentChangeDateFields, formatPaymentChangeFieldValue } from '../utils/paymentChangeFields';
 import { getApiErrorMessages } from '../utils/apiErrorMessage.js';
-import { buildContractDeviceBatch, getContractEditRemoveDeviceIds } from '../utils/subscriptionEdit.js';
+import { buildContractDeviceBatch, getContractEditRemoveDeviceIds, isValidContractDeviceDateRange } from '../utils/subscriptionEdit.js';
 
 const statusMap = {
   active:    { label: 'فعال',          variant: 'success' },
@@ -286,10 +286,12 @@ export default function SubscriptionDetail() {
       setActionError('حداقل یک دستگاه برای افزودن انتخاب کنید.');
       return false;
     }
-    if (!deviceDates.start_date || !deviceDates.end_date
-      || deviceDates.start_date < editForm.start_date
-      || deviceDates.end_date > editForm.end_date
-      || deviceDates.start_date > deviceDates.end_date) {
+    if (!isValidContractDeviceDateRange(
+      deviceDates.start_date,
+      deviceDates.end_date,
+      editForm.start_date,
+      editForm.end_date,
+    )) {
       setActionError('بازه تاریخ دستگاه‌ها باید کاملاً داخل بازه قرارداد باشد.');
       return false;
     }
@@ -517,10 +519,12 @@ export default function SubscriptionDetail() {
       setActionError('حداقل یک دستگاه برای افزودن انتخاب کنید.');
       return;
     }
-    if (!startDate || !endDate
-      || startDate < subscription.start_date
-      || endDate > subscription.end_date
-      || startDate > endDate) {
+    if (!isValidContractDeviceDateRange(
+      startDate,
+      endDate,
+      subscription.start_date,
+      subscription.end_date,
+    )) {
       setActionError('بازه تاریخ دستگاه‌ها باید کاملاً داخل بازه قرارداد باشد.');
       return;
     }
