@@ -81,7 +81,6 @@ export default function Sidebar({ isOpen, onClose }) {
           data-testid="sidebar-navigation"
           aria-label="منوی اصلی"
           className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain py-3 px-2"
-          onScroll={() => setActiveMenuId(null)}
         >
           <ul className="space-y-1">
             {menuItems.map((item) => {
