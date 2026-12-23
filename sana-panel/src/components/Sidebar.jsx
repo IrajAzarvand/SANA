@@ -98,7 +98,6 @@ export default function Sidebar({ isOpen, onClose }) {
                         onMouseEnter={(event) => openMenu(item, event.currentTarget)}
                         onFocus={(event) => openMenu(item, event.currentTarget)}
                         onClick={(event) => openMenu(item, event.currentTarget)}
-                        title={item.label}
                         className={`group flex min-h-11 w-full items-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all text-right lg:px-0 lg:justify-center
                           ${isActive
                             ? 'bg-bg-hover text-text-primary font-medium'
@@ -143,7 +142,6 @@ export default function Sidebar({ isOpen, onClose }) {
                         onClose?.();
                       }}
                       aria-label={item.label}
-                      title={item.label}
                       className={({ isActive: linkActive }) =>
                         `group flex min-h-11 items-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all relative lg:px-0 lg:justify-center
                          ${linkActive
@@ -158,6 +156,12 @@ export default function Sidebar({ isOpen, onClose }) {
                           <Icon size={17} className={linkActive ? 'text-brand-500' : 'text-text-muted group-hover:text-text-secondary'} />
                           <span className="flex-1 lg:hidden">{item.label}</span>
                           {item.badge > 0 && <span className="bg-danger text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center lg:absolute lg:right-1 lg:top-1 lg:min-w-0 lg:px-1">{item.badge > 99 ? '99+' : item.badge}</span>}
+                          <span
+                            data-testid="sidebar-item-tooltip"
+                            className="pointer-events-none absolute right-full mr-2 top-1/2 z-[1200] hidden -translate-y-1/2 whitespace-nowrap rounded-lg border border-border-base bg-bg-elevated px-3 py-2 text-xs text-text-primary shadow-xl opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 lg:block"
+                          >
+                            {item.label}
+                          </span>
                         </>
                       )}
                     </NavLink>
