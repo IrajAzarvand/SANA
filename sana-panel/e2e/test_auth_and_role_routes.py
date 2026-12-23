@@ -165,8 +165,10 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                         )
                         if role == "site_admin" and route_key == "devices":
                             self.exercise_device_archive_restore(page)
-                        if role == "site_admin" and route_key == "settings":
-                            self.exercise_system_settings(page)
+                        if route_key == "settings":
+                            self.exercise_profile_save(page)
+                            if role == "site_admin":
+                                self.exercise_system_settings(page)
                         if role == "site_admin" and route_key == "users":
                             self.exercise_site_admin_branch_manager_edit(page, context)
                         if role == "site_admin" and route_key == "subscriptionNew":
@@ -218,6 +220,78 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.locator("tr").filter(has_text=imei).last.wait_for(
             state="visible", timeout=10000
         )
+
+    def exercise_profile_save(self, page):
+        """Verify profile-save locking and recovery for every account role."""
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        save_button = page.get_by_role("button", name="ذخیره تغییرات", exact=True)
+        save_button.wait_for(state="visible", timeout=10000)
+        patch_requests = []
+
+        def fail_first_profile_save(route):
+            if route.request.method != "PATCH":
+                route.continue_()
+                return
+            patch_requests.append(route.request.url)
+            time.sleep(0.6)
+            if len(patch_requests) == 1:
+                route.abort("failed")
+            else:
+                route.continue_()
+
+        page.route("**/api/users/me/", fail_first_profile_save)
+        try:
+            save_button.click()
+            page.wait_for_function(
+                """() => {
+                    const button = document.querySelector('button[aria-busy="true"]');
+                    return Boolean(button && button.disabled && button.textContent.trim() === "در حال انجام…");
+                }""",
+                timeout=5000,
+            )
+            page.evaluate("""() => {
+                document.querySelector('button[aria-busy="true"]')?.click();
+            }""")
+            page.get_by_text(
+                "ذخیره اطلاعات پروفایل انجام نشد. دوباره تلاش کنید.",
+                exact=True,
+            ).wait_for(state="visible", timeout=10000)
+            page.wait_for_function(
+                """() => {
+                    const button = Array.from(document.querySelectorAll("button"))
+                        .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                    return Boolean(button && !button.disabled && !button.hasAttribute("aria-busy"));
+                }""",
+                timeout=10000,
+            )
+            self.assertFalse(save_button.is_disabled(), "Profile save must re-enable after a failed request")
+
+            save_button.click()
+            page.wait_for_function(
+                """() => {
+                    const button = document.querySelector('button[aria-busy="true"]');
+                    return Boolean(button && button.disabled && button.textContent.trim() === "در حال انجام…");
+                }""",
+                timeout=5000,
+            )
+            page.get_by_text(
+                "اطلاعات پروفایل با موفقیت ذخیره شد.",
+                exact=True,
+            ).wait_for(state="visible", timeout=10000)
+            page.wait_for_function(
+                """() => {
+                    const button = Array.from(document.querySelectorAll("button"))
+                        .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                    return Boolean(button && !button.disabled && !button.hasAttribute("aria-busy"));
+                }""",
+                timeout=10000,
+            )
+            self.assertFalse(save_button.is_disabled(), "Profile save must re-enable after success")
+            self.assertEqual(len(patch_requests), 2, "Expected one failed save and one successful retry")
+            self.assertEqual(page_errors, [], f"Unexpected browser runtime errors: {page_errors!r}")
+        finally:
+            page.unroute("**/api/users/me/", fail_first_profile_save)
 
     def exercise_system_settings(self, page):
         page_errors = []
@@ -566,8 +640,55 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             dialog = page.get_by_role("dialog")
             dialog.locator("input").nth(0).fill(branch_name)
             dialog.locator("input").nth(1).fill(branch_code)
-            dialog.get_by_role("button", name="ذخیره", exact=True).click()
+
+            branch_create_requests = []
+
+            def fail_first_branch_create(route):
+                if route.request.method != "POST":
+                    route.continue_()
+                    return
+                branch_create_requests.append(route.request.url)
+                time.sleep(0.8)
+                if len(branch_create_requests) == 1:
+                    route.abort("failed")
+                else:
+                    route.continue_()
+
+            page.on("dialog", lambda browser_dialog: browser_dialog.accept())
+            page.route("**/api/branches/", fail_first_branch_create)
+            save_button = dialog.locator('button[type="submit"]')
+            save_button.click()
+            page.wait_for_function(
+                """() => {
+                    const button = document.querySelector('[role="dialog"] button[type="submit"]');
+                    return Boolean(button && button.disabled && button.textContent.trim() === "در حال انجام…");
+                }""",
+                timeout=5000,
+            )
+            page.evaluate("""() => {
+                document.querySelector('[role="dialog"] button[type="submit"]')?.click();
+            }""")
+            page.wait_for_function(
+                """() => {
+                    const button = document.querySelector('[role="dialog"] button[type="submit"]');
+                    return Boolean(button && !button.disabled && button.textContent.trim() === "ذخیره");
+                }""",
+                timeout=10000,
+            )
+            self.assertFalse(save_button.is_disabled(), "External form submit button must recover after failure")
+            self.assertEqual(save_button.inner_text(), "ذخیره")
+
+            save_button.click()
+            page.wait_for_function(
+                """() => {
+                    const button = document.querySelector('[role="dialog"] button[type="submit"]');
+                    return Boolean(button && button.disabled && button.textContent.trim() === "در حال انجام…");
+                }""",
+                timeout=5000,
+            )
             dialog.wait_for(state="hidden", timeout=10000)
+            page.unroute("**/api/branches/", fail_first_branch_create)
+            self.assertEqual(len(branch_create_requests), 2, "A double click must not duplicate the failed branch request")
             branches_response = api.get("branches/?page_size=1000")
             self.assertEqual(branches_response.status, 200, branches_response.text())
             self.assertTrue(
