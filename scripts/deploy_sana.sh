@@ -19,6 +19,11 @@ GPS_DIR=""
 GPS_ENV_BACKUP=""
 GPS_ENV_EXISTED=0
 GPS_ENV_TOUCHED=0
+BACKEND_UNIT_DIR="/etc/systemd/system/$SERVICE.d"
+BACKEND_UNIT_DROPIN="$BACKEND_UNIT_DIR/99-sana-gthread.conf"
+BACKEND_UNIT_BACKUP=""
+BACKEND_UNIT_EXISTED=0
+BACKEND_UNIT_TOUCHED=0
 
 fail() {
     echo
@@ -116,11 +121,49 @@ validate_systemd_release_start() {
         --worker-class gthread \
         --threads 4 \
         --timeout 60 \
+        --access-logfile - \
+        --error-logfile - \
         --no-control-socket \
         sana_core.wsgi:application ||
         fail "Prepared release failed the production systemd/Gunicorn preflight; current production release was not changed."
 
     echo "Prepared release passed the production systemd/Gunicorn preflight."
+}
+
+install_production_backend_unit() {
+    echo "Installing the Production Gunicorn gthread systemd drop-in..."
+
+    sudo install -d -o root -g root -m 0755 "$BACKEND_UNIT_DIR"
+
+    if sudo test -e "$BACKEND_UNIT_DROPIN"; then
+        BACKEND_UNIT_BACKUP="$(sudo mktemp "$BACKEND_UNIT_DROPIN.backup.XXXXXX")"
+        if ! sudo cp -p "$BACKEND_UNIT_DROPIN" "$BACKEND_UNIT_BACKUP"; then
+            sudo rm -f "$BACKEND_UNIT_BACKUP"
+            BACKEND_UNIT_BACKUP=""
+            fail "Could not back up the existing Production Gunicorn systemd drop-in."
+        fi
+        BACKEND_UNIT_EXISTED=1
+    fi
+
+    BACKEND_UNIT_TOUCHED=1
+    local temp_dropin
+    temp_dropin="$(sudo mktemp "$BACKEND_UNIT_DROPIN.XXXXXX")"
+    if ! sudo tee "$temp_dropin" >/dev/null <<'EOF'
+[Service]
+ExecStart=
+ExecStart=/opt/sana/current/backend/.venv/bin/gunicorn sana_core.wsgi:application --bind 127.0.0.1:8001 --workers 2 --worker-class gthread --threads 4 --timeout 60 --access-logfile - --error-logfile - --no-control-socket
+EOF
+    then
+        sudo rm -f "$temp_dropin"
+        fail "Could not write the Production Gunicorn systemd drop-in."
+    fi
+
+    sudo chown root:root "$temp_dropin"
+    sudo chmod 0644 "$temp_dropin"
+    sudo mv -f "$temp_dropin" "$BACKEND_UNIT_DROPIN"
+    sudo systemctl daemon-reload
+
+    echo "Production Gunicorn is configured for 2 gthread workers with 4 threads each."
 }
 
 validate_systemd_gps_start() {
@@ -184,6 +227,22 @@ ensure_production_security_env() {
 rollback() {
     local rc=$?
     if [[ "$rc" -ne 0 ]]; then
+        if [[ "$BACKEND_UNIT_TOUCHED" -eq 1 ]]; then
+            echo "Restoring the previous Production Gunicorn systemd configuration..."
+            if [[ "$BACKEND_UNIT_EXISTED" -eq 1 && -n "$BACKEND_UNIT_BACKUP" && -f "$BACKEND_UNIT_BACKUP" ]]; then
+                sudo mv -f "$BACKEND_UNIT_BACKUP" "$BACKEND_UNIT_DROPIN"
+                BACKEND_UNIT_BACKUP=""
+            else
+                sudo rm -f "$BACKEND_UNIT_DROPIN"
+            fi
+            sudo systemctl daemon-reload || echo "WARNING: Could not reload systemd after restoring the Gunicorn configuration."
+            BACKEND_UNIT_TOUCHED=0
+            BACKEND_UNIT_EXISTED=0
+        elif [[ -n "$BACKEND_UNIT_BACKUP" ]]; then
+            sudo rm -f "$BACKEND_UNIT_BACKUP"
+            BACKEND_UNIT_BACKUP=""
+        fi
+
         if [[ "$GPS_ENV_TOUCHED" -eq 1 ]]; then
             if [[ "$GPS_ENV_EXISTED" -eq 1 && -n "$GPS_ENV_BACKUP" && -f "$GPS_ENV_BACKUP" ]]; then
                 sudo mv -f "$GPS_ENV_BACKUP" /etc/sana-gps.env
@@ -366,6 +425,7 @@ sudo chmod 2750 "$RELEASE_DIR"
 validate_release_access
 validate_systemd_release_start
 validate_systemd_gps_start
+install_production_backend_unit
 
 echo "Installing the Production GPS systemd unit..."
 sudo install -o root -g root -m 0644 \
@@ -427,6 +487,12 @@ if [[ -n "$GPS_ENV_BACKUP" ]]; then
     sudo rm -f "$GPS_ENV_BACKUP"
     GPS_ENV_BACKUP=""
 fi
+if [[ -n "$BACKEND_UNIT_BACKUP" ]]; then
+    sudo rm -f "$BACKEND_UNIT_BACKUP"
+    BACKEND_UNIT_BACKUP=""
+fi
+BACKEND_UNIT_TOUCHED=0
+BACKEND_UNIT_EXISTED=0
 GPS_ENV_TOUCHED=0
 GPS_ENV_EXISTED=0
 SWITCHED=0
