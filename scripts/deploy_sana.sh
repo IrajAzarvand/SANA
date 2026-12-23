@@ -131,6 +131,14 @@ validate_systemd_release_start() {
 }
 
 install_production_backend_unit() {
+    echo "Installing SANA administrative access and Traccar helpers..."
+    [[ -f "$RELEASE_DIR/scripts/install_sana_traccar_port_manager.sh" ]] ||
+        fail "SANA administrative access installer is missing from the prepared release."
+    sudo bash "$RELEASE_DIR/scripts/install_sana_traccar_port_manager.sh" ||
+        fail "Could not install SANA administrative sudo access and Traccar helpers."
+    sudo -u sana sudo -n true ||
+        fail "SANA cannot execute passwordless sudo after administrative access installation."
+
     echo "Installing the Production Gunicorn gthread systemd drop-in..."
 
     sudo install -d -o root -g root -m 0755 "$BACKEND_UNIT_DIR"
@@ -152,6 +160,16 @@ install_production_backend_unit() {
 [Service]
 ExecStart=
 ExecStart=/opt/sana/current/backend/.venv/bin/gunicorn sana_core.wsgi:application --bind 127.0.0.1:8001 --workers 2 --worker-class gthread --threads 4 --timeout 60 --access-logfile - --error-logfile - --no-control-socket
+# The SANA service account intentionally has unrestricted passwordless sudo.
+# Remove the systemd sandbox restrictions that would silently block privileged
+# commands after sudo changes the effective UID.
+NoNewPrivileges=false
+PrivateDevices=false
+ProtectSystem=off
+ProtectHome=false
+RestrictSUIDSGID=false
+RestrictAddressFamilies=
+CapabilityBoundingSet=
 EOF
     then
         sudo rm -f "$temp_dropin"
