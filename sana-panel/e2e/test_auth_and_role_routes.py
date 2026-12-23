@@ -248,6 +248,13 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.route("**/site-settings/", fail_first_save_then_continue)
 
         save_button.click()
+        page.wait_for_function(
+            """() => {
+                const button = document.querySelector('[data-testid="system-settings-save"]');
+                return Boolean(button && button.disabled && button.textContent.trim() === "در حال ذخیره…");
+            }""",
+            timeout=3000,
+        )
         self.assertTrue(save_button.is_disabled(), "Save button must disable while the request is pending")
         self.assertEqual(save_button.inner_text(), "در حال ذخیره…")
         page.get_by_role("alert").get_by_text(
@@ -264,6 +271,13 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         self.assertEqual(save_button.inner_text(), "ذخیره تنظیمات")
 
         save_button.click()
+        page.wait_for_function(
+            """() => {
+                const button = document.querySelector('[data-testid="system-settings-save"]');
+                return Boolean(button && button.disabled && button.textContent.trim() === "در حال ذخیره…");
+            }""",
+            timeout=3000,
+        )
         self.assertTrue(save_button.is_disabled(), "Retry must also disable the save button")
         self.assertEqual(save_button.inner_text(), "در حال ذخیره…")
         page.get_by_role("status").get_by_text(
