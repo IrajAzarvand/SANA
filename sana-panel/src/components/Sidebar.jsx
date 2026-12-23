@@ -49,7 +49,7 @@ export default function Sidebar({ isOpen, onClose }) {
             {menuItems.map((item) => {
               const Icon = item.icon;
               return (
-                <li key={item.id || item.path}>
+                <li key={item.id || item.path} className="relative group">
                   {item.children ? (
                     <>
                       <button
@@ -68,7 +68,7 @@ export default function Sidebar({ isOpen, onClose }) {
                         <ChevronDown size={15} className={`transition-transform lg:hidden ${reportsExpanded ? 'rotate-180' : ''}`} />
                       </button>
                       {reportsExpanded && (
-                        <ul className="mb-1 mt-1 space-y-1 pr-8">
+                        <ul className="mb-1 mt-1 space-y-1 pr-8 lg:absolute lg:left-full lg:top-0 lg:z-[1150] lg:mr-2 lg:mt-0 lg:w-44 lg:rounded-xl lg:border lg:border-border-base lg:bg-bg-elevated lg:p-2 lg:pr-2 lg:shadow-2xl">
                           {item.children.map((child) => (
                             <li key={child.path}>
                               <NavLink
@@ -124,7 +124,7 @@ export default function Sidebar({ isOpen, onClose }) {
               <div className="w-8 h-8 rounded-field bg-danger/20 flex items-center justify-center">
                 <Globe size={16} className="text-danger" />
               </div>
-              <div className="flex-1">
+              <div className="flex-1 lg:hidden">
                 <div className="text-[10px] text-danger/80 leading-tight">حالت</div>
                 <div className="text-sm text-danger font-medium leading-tight">ادمین کل سایت</div>
               </div>
@@ -146,7 +146,7 @@ export default function Sidebar({ isOpen, onClose }) {
                   {isBranchManager ? user.branch?.name : 'همه شعب'}
                 </div>
               </div>
-              {isMainUser && <ChevronDown size={16} className="text-text-muted" />}
+              {isMainUser && <ChevronDown size={16} className="text-text-muted lg:hidden" />}
             </div>
           </div>
         )}
