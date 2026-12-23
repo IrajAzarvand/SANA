@@ -164,6 +164,7 @@ ExecStart=/opt/sana/current/backend/.venv/bin/gunicorn sana_core.wsgi:applicatio
 # Remove systemd sandbox restrictions that block setuid sudo and host administration.
 NoNewPrivileges=false
 PrivateDevices=false
+PrivateTmp=false
 ProtectSystem=no
 ProtectHome=false
 RestrictSUIDSGID=false
@@ -188,6 +189,8 @@ EOF
         fail "Production Backend still has NoNewPrivileges enabled."
     [[ "$(sudo systemctl show "$SERVICE" --property=PrivateDevices --value)" == "no" ]] ||
         fail "Production Backend still has PrivateDevices enabled."
+    [[ "$(sudo systemctl show "$SERVICE" --property=PrivateTmp --value)" == "no" ]] ||
+        fail "Production Backend still has a private /tmp namespace."
     [[ "$(sudo systemctl show "$SERVICE" --property=ProtectSystem --value)" == "no" ]] ||
         fail "Production Backend filesystem is still protected from root-level administration."
     [[ "$(sudo systemctl show "$SERVICE" --property=ProtectHome --value)" == "no" ]] ||
