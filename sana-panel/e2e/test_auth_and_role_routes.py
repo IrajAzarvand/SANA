@@ -303,8 +303,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             ).wait_for(state="visible", timeout=10000)
             page.wait_for_function(
                 """() => {
-                    const button = Array.from(document.querySelectorAll("button"))
-                        .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                    const button = document.querySelector('[data-testid="profile-save-button"]');
                     return Boolean(button && !button.disabled && !button.hasAttribute("aria-busy"));
                 }""",
                 timeout=10000,
@@ -374,11 +373,10 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertFalse(save_button.is_disabled(), "Notification save must re-enable after failure")
 
             pending_state = page.evaluate("""() => {
-                const button = Array.from(document.querySelectorAll("button"))
-                    .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                const button = document.querySelector('[data-testid="notification-preferences-save-button"]');
                 if (!button) return null;
                 button.click();
-                const pending = document.querySelector('button[aria-busy="true"]');
+                const pending = document.querySelector('[data-testid="notification-preferences-save-button"]');
                 return pending ? {
                     disabled: pending.disabled,
                     text: pending.textContent.trim(),
@@ -396,8 +394,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             ).wait_for(state="visible", timeout=10000)
             page.wait_for_function(
                 """() => {
-                    const button = Array.from(document.querySelectorAll("button"))
-                        .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                    const button = document.querySelector('[data-testid="notification-preferences-save-button"]');
                     return Boolean(button && !button.disabled && !button.hasAttribute("aria-busy"));
                 }""",
                 timeout=10000,
