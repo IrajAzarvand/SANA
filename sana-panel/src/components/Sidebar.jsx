@@ -12,7 +12,8 @@ export default function Sidebar({ isOpen, onClose }) {
     || 'کاربر';
   const avatarInitial = (user?.first_name || user?.full_name || user?.username || 'ک').trim().charAt(0);
   const location = useLocation();
-  const [reportsExpanded, setReportsExpanded] = useState(() => window.location.pathname.startsWith('/panel/reports'));
+  const [activeMenuId, setActiveMenuId] = useState(null);
+  const [flyoutPosition, setFlyoutPosition] = useState({ top: 8, right: 72 });
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
@@ -24,7 +25,24 @@ export default function Sidebar({ isOpen, onClose }) {
     return () => window.removeEventListener('sana:notification-count-updated', syncUnreadCount);
   }, []);
 
+  useEffect(() => {
+    setActiveMenuId(null);
+  }, [location.pathname]);
+
   const menuItems = buildSidebarMenu(user?.role, unreadCount);
+  const activeMenu = menuItems.find((item) => (item.id || item.path) === activeMenuId && item.children?.length);
+
+  const openMenu = (item, element) => {
+    if (!item.children?.length) return;
+    const rect = element.getBoundingClientRect();
+    const sidebarRect = element.closest('aside')?.getBoundingClientRect();
+    const panelHeight = Math.min(240, window.innerHeight - 16);
+    setFlyoutPosition({
+      top: Math.max(8, Math.min(rect.top, window.innerHeight - panelHeight - 8)),
+      right: Math.max(8, window.innerWidth - (sidebarRect?.left ?? rect.left) + 6),
+    });
+    setActiveMenuId(item.id || item.path);
+  };
 
   return (
     <>
@@ -34,6 +52,7 @@ export default function Sidebar({ isOpen, onClose }) {
 
       <aside
         data-testid="panel-sidebar"
+        onMouseLeave={() => setActiveMenuId(null)}
         className={`
           fixed inset-y-0 right-0 z-50 h-dvh max-h-dvh w-[min(15rem,calc(100vw-3rem))] bg-bg-elevated border-l border-border-base
           flex flex-col lg:static lg:h-auto lg:max-h-none lg:w-16 lg:shrink-0
@@ -45,40 +64,57 @@ export default function Sidebar({ isOpen, onClose }) {
           <span className="text-2xl font-bold text-brand-500">سانا</span>
         </div>
 
-        <nav className="min-h-0 flex-1 overflow-y-auto py-3 px-2 lg:overflow-visible">
+        <nav
+          data-testid="sidebar-navigation"
+          aria-label="منوی اصلی"
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain py-3 px-2"
+        >
           <ul className="space-y-1">
             {menuItems.map((item) => {
               const Icon = item.icon;
+              const itemId = item.id || item.path;
+              const isExpanded = activeMenuId === itemId;
+              const isActive = item.path
+                ? location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)
+                : item.id === 'reports' && location.pathname.startsWith('/panel/reports');
+
               return (
-                <li key={item.id || item.path} className="relative group">
-                  {item.children ? (
+                <li key={itemId} className="relative">
+                  {item.children?.length ? (
                     <>
                       <button
                         type="button"
                         aria-label={item.label}
-                        aria-expanded={reportsExpanded}
-                        onClick={() => setReportsExpanded((expanded) => !expanded)}
+                        aria-expanded={isExpanded}
+                        aria-haspopup="true"
+                        onMouseEnter={(event) => openMenu(item, event.currentTarget)}
+                        onFocus={(event) => openMenu(item, event.currentTarget)}
+                        onClick={(event) => {
+                          if (isExpanded) setActiveMenuId(null);
+                          else openMenu(item, event.currentTarget);
+                        }}
                         title={item.label}
                         className={`group flex min-h-11 w-full items-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all text-right lg:px-0 lg:justify-center
-                          ${location.pathname.startsWith('/panel/reports')
+                          ${isActive
                             ? 'bg-bg-hover text-text-primary font-medium'
                             : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
                           }`}
                       >
-                        <Icon size={17} className={location.pathname.startsWith('/panel/reports') ? 'text-brand-500' : 'text-text-muted group-hover:text-text-secondary'} />
+                        <Icon size={17} className={isActive ? 'text-brand-500' : 'text-text-muted group-hover:text-text-secondary'} />
                         <span className="flex-1 lg:hidden">{item.label}</span>
-                        <ChevronDown size={15} className={`transition-transform lg:hidden ${reportsExpanded ? 'rotate-180' : ''}`} />
+                        <ChevronDown size={15} className={`transition-transform lg:hidden ${isExpanded ? 'rotate-180' : ''}`} />
                       </button>
-                      {reportsExpanded && (
-                        <ul className="mb-1 mt-1 space-y-1 pr-8 lg:absolute lg:right-full lg:top-0 lg:z-[1150] lg:ml-2 lg:mt-0 lg:w-44 lg:rounded-xl lg:border lg:border-border-base lg:bg-bg-elevated lg:p-2 lg:pr-2 lg:shadow-2xl">
+
+                      {isExpanded && (
+                        <ul className="mb-1 mt-1 space-y-1 pr-8 lg:hidden">
                           {item.children.map((child) => (
                             <li key={child.path}>
                               <NavLink
                                 to={child.path}
                                 onClick={onClose}
-                                className={({ isActive }) =>
+                                className={({ isActive: childActive }) =>
                                   `block rounded-field px-3 py-2 text-xs transition-colors
-                                   ${isActive
+                                   ${childActive
                                      ? 'bg-bg-hover text-brand-500 font-medium'
                                      : 'text-text-muted hover:bg-bg-hover hover:text-text-primary'
                                    }`
@@ -97,18 +133,18 @@ export default function Sidebar({ isOpen, onClose }) {
                       onClick={onClose}
                       aria-label={item.label}
                       title={item.label}
-                      className={({ isActive }) =>
+                      className={({ isActive: linkActive }) =>
                         `group flex min-h-11 items-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all relative lg:px-0 lg:justify-center
-                         ${isActive
+                         ${linkActive
                            ? 'bg-bg-hover text-text-primary font-medium'
                            : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
                          }`
                       }
                     >
-                      {({ isActive }) => (
+                      {({ isActive: linkActive }) => (
                         <>
-                          {isActive && <span className="absolute right-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-brand-500 rounded-l" />}
-                          <Icon size={17} className={isActive ? 'text-brand-500' : 'text-text-muted group-hover:text-text-secondary'} />
+                          {linkActive && <span className="absolute right-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-brand-500 rounded-l" />}
+                          <Icon size={17} className={linkActive ? 'text-brand-500' : 'text-text-muted group-hover:text-text-secondary'} />
                           <span className="flex-1 lg:hidden">{item.label}</span>
                           {item.badge > 0 && <span className="bg-danger text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center lg:absolute lg:right-1 lg:top-1 lg:min-w-0 lg:px-1">{item.badge > 99 ? '99+' : item.badge}</span>}
                         </>
@@ -121,8 +157,38 @@ export default function Sidebar({ isOpen, onClose }) {
           </ul>
         </nav>
 
+        {activeMenu && (
+          <div
+            data-testid="sidebar-flyout"
+            className="fixed z-[1200] hidden w-56 max-w-[calc(100vw-5rem)] overflow-y-auto rounded-xl border border-border-base bg-bg-elevated p-2 shadow-2xl lg:block"
+            style={{ top: flyoutPosition.top, right: flyoutPosition.right, maxHeight: 'calc(100dvh - 16px)' }}
+            onMouseEnter={() => setActiveMenuId(activeMenu.id || activeMenu.path)}
+          >
+            <div className="px-3 py-2 text-xs font-semibold text-text-muted">{activeMenu.label}</div>
+            {activeMenu.children.map((child) => (
+              <NavLink
+                key={child.path}
+                to={child.path}
+                onClick={() => {
+                  setActiveMenuId(null);
+                  onClose?.();
+                }}
+                className={({ isActive: childActive }) =>
+                  `block rounded-field px-3 py-2.5 text-sm transition-colors
+                   ${childActive
+                     ? 'bg-bg-hover text-brand-500 font-medium'
+                     : 'text-text-muted hover:bg-bg-hover hover:text-text-primary'
+                   }`
+                }
+              >
+                {child.label}
+              </NavLink>
+            ))}
+          </div>
+        )}
+
         {isSiteAdmin && (
-          <div className="border-t border-border-base p-3 lg:p-1">
+          <div className="shrink-0 border-t border-border-base p-3 lg:p-1">
             <div title="ادمین کل سایت" className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-danger/10 border border-danger/30 lg:px-0 lg:justify-center">
               <div className="w-8 h-8 rounded-field bg-danger/20 flex items-center justify-center">
                 <Globe size={16} className="text-danger" />
@@ -136,7 +202,7 @@ export default function Sidebar({ isOpen, onClose }) {
         )}
 
         {isOrganization && (
-          <div className="border-t border-border-base p-3 lg:p-1">
+          <div className="shrink-0 border-t border-border-base p-3 lg:p-1">
             <div title={isBranchManager ? user.branch?.name : "همه شعب"} className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base hover:border-border-strong transition-colors text-right lg:px-0 lg:justify-center">
               <div className="w-8 h-8 rounded-field bg-brand-900 flex items-center justify-center">
                 <Building2 size={16} className="text-brand-400" />
@@ -155,7 +221,7 @@ export default function Sidebar({ isOpen, onClose }) {
         )}
 
         {isPersonal && (
-          <div className="border-t border-border-base p-3 lg:p-1">
+          <div className="shrink-0 border-t border-border-base p-3 lg:p-1">
             <div title={fullName} className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base lg:px-0 lg:justify-center">
               <div className="w-8 h-8 rounded-full bg-brand-500 flex items-center justify-center text-bg-base font-bold text-sm">
                 {avatarInitial}
@@ -167,7 +233,6 @@ export default function Sidebar({ isOpen, onClose }) {
             </div>
           </div>
         )}
-
       </aside>
     </>
   );
