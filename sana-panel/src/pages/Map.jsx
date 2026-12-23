@@ -271,7 +271,7 @@ export default function Map() {
         </button>}
 
         {selectedDevice && !mobileListOpen && (
-          <div className="absolute bottom-[76px] left-3 z-[1000] w-[min(340px,calc(100%-24px))] sm:bottom-20">
+          <div className="absolute bottom-[76px] left-3 z-[1000] w-[min(340px,calc(100%-24px))] sm:bottom-20 lg:left-auto lg:right-3">
             <DeviceDetails position={selectedDevice} onClose={() => setFollowedDeviceId(null)} />
           </div>
         )}
