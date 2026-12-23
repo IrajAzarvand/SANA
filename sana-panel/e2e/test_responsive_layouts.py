@@ -298,6 +298,23 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             toggle.wait_for(state="visible", timeout=5000)
             toggle.click()
         self.assertIn("border-brand-400/50", last_device.get_attribute("class"))
+        if width < 640:
+            panel.get_by_role("button", name="بستن فهرست دستگاه‌ها").click()
+            details = page.get_by_test_id("live-device-details-panel")
+            details.wait_for(state="visible", timeout=5000)
+            details_box = details.bounding_box()
+            self.assertIsNotNone(details_box, f"{viewport_name}: selected device details must be rendered.")
+            self.assertAlmostEqual(
+                details_box["y"] + details_box["height"],
+                workspace_box["y"] + workspace_box["height"] - 12,
+                delta=2,
+                msg=f"{viewport_name}: device details must sit near the bottom edge of the map: {details_box}",
+            )
+            self.assertGreater(
+                details_box["y"],
+                workspace_box["y"] + workspace_box["height"] / 2,
+                f"{viewport_name}: device details must not float in the middle of the map: {details_box}",
+            )
         self.assertEqual(
             page.get_by_test_id("live-map-top-controls").count(),
             0,
