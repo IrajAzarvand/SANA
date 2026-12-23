@@ -455,7 +455,7 @@ function DevicesTab() {
     const payload = {
       branch_id: branchModalValue ? Number(branchModalValue) : null,
     };
-    if (branchEndDate) payload.end_date = branchEndDate;
+    if (isSiteAdmin && branchEndDate) payload.end_date = branchEndDate;
     setBranchSaving(true);
     setBranchError('');
     try {
@@ -921,7 +921,7 @@ function DevicesTab() {
                 {branchLoadError && <p className="text-[11px] text-danger">{branchLoadError}</p>}
                 {!branchLoading && !branchLoadError && !availableBranchOptions.length && <p className="text-[11px] text-warning">شعبه فعالی برای شرکت مشتری این دستگاه ثبت نشده است.</p>}
               </div>
-              {branchModalValue && (
+              {isSiteAdmin && branchModalValue && (
                 <JalaliDatePicker
                   label="تاریخ پایان تخصیص به شعبه (اختیاری)"
                   value={branchEndDate}
@@ -934,7 +934,9 @@ function DevicesTab() {
               <p className="text-[11px] leading-6 text-text-muted">
                 {branchModalDevice.branch
                   ? 'اگر تاریخ پایان را خالی بگذارید، پایان فعلی تخصیص حفظ می‌شود. با انتخاب «خروج از شعبه»، دسترسی شعبه فوراً پایان می‌یابد.'
-                  : 'تخصیص فقط برای قرارداد فعال انجام می‌شود. پس از پایان تاریخ انتخاب‌شده، دسترسی سازمانی دوباره برقرار خواهد شد.'}
+                  : isSiteAdmin
+                    ? 'تخصیص فقط برای قرارداد فعال انجام می‌شود. پس از پایان تاریخ انتخاب‌شده، دسترسی سازمانی دوباره برقرار خواهد شد.'
+                    : 'تخصیص دستگاه به شعبه فقط برای قرارداد فعال انجام می‌شود.'}
                 {branchModalDevice.vehicle_plate ? ' شعبه خودروی متصل نیز در همین عملیات و به‌صورت هم‌زمان تغییر می‌کند.' : ''}
               </p>
             </Form>
