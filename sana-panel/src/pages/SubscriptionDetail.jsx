@@ -761,7 +761,8 @@ export default function SubscriptionDetail() {
   if (!subscription) return null;
 
   const st = statusMap[subscription.status] || statusMap.expired;
-  const canAddDevices = ['active', 'pending'].includes(subscription.status);
+  const canAddDevices = ['active', 'pending'].includes(subscription.status)
+    && !(isOrg && subscription.organization_status === 'archived');
   const daysLeft = subscription.days_until_expiry;
   const isCancelled = subscription.status === 'cancelled';
   const isArchivedCompany = isOrg && subscription.organization_status === 'archived';
