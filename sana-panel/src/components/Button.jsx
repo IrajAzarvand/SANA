@@ -1,15 +1,29 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { createSubmissionGuard } from '../utils/submissionGuard.js';
 
 export default function Button({ children, pendingText, pending: externallyPending = false, variant = 'primary', size = 'md', icon: Icon, onClick, disabled = false, ...props }) {
   const [pending, setPending] = useState(false);
-  const isPending = pending || externallyPending;
+  const [formPending, setFormPending] = useState(false);
+  const buttonRef = useRef(null);
+  const isPending = pending || formPending || externallyPending;
   const guardRef = useRef(null);
   if (guardRef.current == null) guardRef.current = createSubmissionGuard();
   const variants = { primary: 'bg-brand-500 hover:bg-brand-400 active:bg-brand-600 text-bg-base font-medium', secondary: 'bg-bg-hover hover:bg-bg-overlay text-text-primary border border-border-base', ghost: 'text-text-secondary hover:bg-bg-hover hover:text-text-primary', danger: 'bg-danger/10 hover:bg-danger/20 text-danger border border-danger/30' };
   const sizes = { sm: 'px-3 py-1.5 text-xs', md: 'px-4 py-2 text-sm', lg: 'px-5 py-2.5 text-base' };
   const iconSize = size === 'sm' ? 14 : 16;
+
+  useEffect(() => {
+    const button = buttonRef.current;
+    const form = button?.form;
+    if (!form || button.type !== 'submit') return undefined;
+
+    const handleSubmissionState = (event) => {
+      setFormPending(Boolean(event.detail?.pending));
+    };
+    form.addEventListener('sana:submission-state', handleSubmissionState);
+    return () => form.removeEventListener('sana:submission-state', handleSubmissionState);
+  }, [props.form, props.type]);
 
   const handleClick = (event) => {
     if (!onClick) return;
@@ -29,6 +43,7 @@ export default function Button({ children, pendingText, pending: externallyPendi
 
   return (
     <button
+      ref={buttonRef}
       {...props}
       onClick={handleClick}
       disabled={disabled || isPending}
@@ -47,7 +62,7 @@ export default function Button({ children, pendingText, pending: externallyPendi
           />
         )}
       </span>
-      <span>{isPending && pendingText ? pendingText : children}</span>
+      <span>{isPending ? (pendingText || 'در حال انجام…') : children}</span>
     </button>
   );
 }
