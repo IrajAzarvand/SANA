@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { createSubmissionGuard } from '../utils/submissionGuard.js';
 
-export default function Button({ children, variant = 'primary', size = 'md', icon: Icon, onClick, disabled = false, ...props }) {
+export default function Button({ children, pendingText, variant = 'primary', size = 'md', icon: Icon, onClick, disabled = false, ...props }) {
   const [pending, setPending] = useState(false);
   const guardRef = useRef(null);
   if (guardRef.current == null) guardRef.current = createSubmissionGuard();
@@ -46,7 +46,7 @@ export default function Button({ children, variant = 'primary', size = 'md', ico
           />
         )}
       </span>
-      <span>{children}</span>
+      <span>{pending && pendingText ? pendingText : children}</span>
     </button>
   );
 }
