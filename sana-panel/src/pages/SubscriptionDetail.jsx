@@ -277,6 +277,10 @@ export default function SubscriptionDetail() {
   };
 
   const addEditDevice = () => {
+    if (!canAddDevices) {
+      setActionError('افزودن دستگاه فقط برای قرارداد فعال یا در انتظار شروع مجاز است.');
+      return false;
+    }
     const deviceDates = (
       editNewDevice.start_date === subscription.start_date
       && editNewDevice.end_date === subscription.end_date
@@ -513,6 +517,10 @@ export default function SubscriptionDetail() {
   // ═══ افزودن دستگاه ═══
   const handleAddDevice = async (e) => {
     e.preventDefault();
+    if (!canAddDevices) {
+      setActionError('افزودن دستگاه فقط برای قرارداد فعال یا در انتظار شروع مجاز است.');
+      return;
+    }
     const startDate = deviceForm.start_date || subscription.start_date;
     const endDate = deviceForm.end_date || subscription.end_date;
     if (!deviceForm.device_ids.length) {
@@ -753,6 +761,7 @@ export default function SubscriptionDetail() {
   if (!subscription) return null;
 
   const st = statusMap[subscription.status] || statusMap.expired;
+  const canAddDevices = ['active', 'pending'].includes(subscription.status);
   const daysLeft = subscription.days_until_expiry;
   const isCancelled = subscription.status === 'cancelled';
   const isArchivedCompany = isOrg && subscription.organization_status === 'archived';
@@ -996,19 +1005,21 @@ export default function SubscriptionDetail() {
             <h3 className="text-sm font-semibold text-text-primary">دستگاه‌های قرارداد</h3>
             <p className="text-[11px] text-text-muted mt-1">{subscription.devices?.length || 0} دستگاه تخصیص‌یافته به این قرارداد</p>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            icon={Plus}
-            onClick={() => {
-              setDeviceForm({ device_ids: [], start_date: subscription.start_date, end_date: subscription.end_date });
-              setActionError('');
-              setDeviceModalOpen(true);
-            }}
-          >
-            افزودن دستگاه
-          </Button>
+          {canAddDevices && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              icon={Plus}
+              onClick={() => {
+                setDeviceForm({ device_ids: [], start_date: subscription.start_date, end_date: subscription.end_date });
+                setActionError('');
+                setDeviceModalOpen(true);
+              }}
+            >
+              افزودن دستگاه
+            </Button>
+          )}
         </div>
         {(!subscription.devices || subscription.devices.length === 0) ? (
           <div className="py-10 text-center">
@@ -1561,9 +1572,11 @@ export default function SubscriptionDetail() {
           <div className="border border-border-base rounded-card p-4 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <h3 className="text-sm font-semibold text-text-primary">دستگاه‌های قرارداد</h3>
-              <Button type="button" size="sm" variant="secondary" icon={Plus} onClick={() => setEditDevicePickerModalOpen(true)}>
-                افزودن دستگاه جدید
-              </Button>
+              {canAddDevices && (
+                <Button type="button" size="sm" variant="secondary" icon={Plus} onClick={() => setEditDevicePickerModalOpen(true)}>
+                  افزودن دستگاه جدید
+                </Button>
+              )}
             </div>
             {(subscription.devices || []).map((d) => {
               const marked = editForm.remove_device_ids.includes(d.id);
