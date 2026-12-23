@@ -1414,7 +1414,7 @@ function TraccarPortManager() {
 
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" disabled={busy || captureRunning} onClick={() => runOperation('api-test')}>آزمون اتصال API ترکار</Button>
-          <Button variant={captureRunning ? 'danger' : 'primary'} disabled={busy} onClick={toggleCapture}>{captureRunning ? 'توقف رصد زنده پورت ۱۲۵۶' : 'دریافت دیتای تست پورت ۱۲۵۶ (ثابت)'}</Button>
+          <Button variant={captureRunning ? 'danger' : 'primary'} disabled={busy} onClick={() => { void toggleCapture(); }}>{captureRunning ? 'توقف رصد زنده پورت ۱۲۵۶' : 'دریافت دیتای تست پورت ۱۲۵۶ (ثابت)'}</Button>
           <Button disabled={busy || captureRunning || modelsLoading || !modelId} onClick={() => runOperation('apply')}>
             {busy ? 'در حال اجرا…' : 'پیکربندی فایروال و Traccar'}
           </Button>
