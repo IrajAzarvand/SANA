@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CarFront, ChevronDown, MapPin, RefreshCw, Search, X,
+  CarFront, ChevronDown, MapPin, Search, X,
 } from 'lucide-react';
 import apiClient from '../api/client';
 import { formatJalaliDateTime } from '../utils/dateUtils';
@@ -62,7 +62,6 @@ export default function Map() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [mobileListOpen, setMobileListOpen] = useState(false);
-  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -148,7 +147,7 @@ export default function Map() {
       if (timer) window.clearTimeout(timer);
       controller?.abort();
     };
-  }, [refreshIntervalSeconds, refreshKey]);
+  }, [refreshIntervalSeconds]);
 
   const counts = useMemo(() => positions.reduce((result, item) => {
     result.total += 1;
@@ -207,16 +206,6 @@ export default function Map() {
               <option value={MAP_PROVIDERS.NESHAN_LEAFLET}>نشان</option>
             </select>
           </label>
-          <button
-            type="button"
-            onClick={() => setRefreshKey((value) => value + 1)}
-            disabled={refreshing}
-            title="بروزرسانی موقعیت‌ها"
-            aria-label="بروزرسانی موقعیت‌ها"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-border-base bg-bg-elevated text-text-secondary transition hover:border-brand-400/40 hover:text-brand-400 disabled:opacity-50"
-          >
-            <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
-          </button>
         </div>
       </header>
 
