@@ -187,7 +187,7 @@ class LiveMapDeviceDetailsApiTests(TestCase):
                     )
 
     def test_live_position_fields_keep_their_source_and_missing_speed_stays_null(self):
-        received_at = timezone.now().replace(microsecond=0)
+        received_at = timezone.now().replace(microsecond=0) - timedelta(seconds=5)
         fix_at = received_at - timedelta(seconds=4)
         position = {
             'deviceId': 10101,
@@ -212,6 +212,8 @@ class LiveMapDeviceDetailsApiTests(TestCase):
         )
 
         self.assertEqual(row['sim_number'], self.organization_device.sim_number)
+        self.assertEqual(row['traccar_status'], 'online')
+        self.assertTrue(row['has_position'])
         self.assertIsNone(row['speed'])
         self.assertEqual(row['status'], 'moving')
         self.assertEqual(row['latitude'], 35.7001)
