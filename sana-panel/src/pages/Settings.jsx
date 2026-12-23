@@ -1066,6 +1066,7 @@ function SystemSection() {
             <Button
               data-testid="system-settings-save"
               onClick={saveSettings}
+              pending={saving}
               pendingText="در حال ذخیره…"
               disabled={loading || saving}
             >
