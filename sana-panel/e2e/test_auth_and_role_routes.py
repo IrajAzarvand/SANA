@@ -165,8 +165,13 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                         )
                         if role == "site_admin" and route_key == "devices":
                             self.exercise_device_archive_restore(page)
-                        if role == "site_admin" and route_key == "settings":
-                            self.exercise_system_settings(page)
+                        if route_key == "settings":
+                            self.exercise_profile_save(page)
+                            if role == "site_admin":
+                                self.exercise_system_settings(page)
+                                self.exercise_traccar_capture_toggle(page)
+                            if role in {"branch_manager", "personal_user"}:
+                                self.exercise_notification_preferences(page)
                         if role == "site_admin" and route_key == "users":
                             self.exercise_site_admin_branch_manager_edit(page, context)
                         if role == "site_admin" and route_key == "subscriptionNew":
@@ -218,6 +223,187 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.locator("tr").filter(has_text=imei).last.wait_for(
             state="visible", timeout=10000
         )
+
+    def exercise_profile_save(self, page):
+        """Verify profile-save locking and recovery for every account role."""
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        save_button = page.get_by_test_id("profile-save-button")
+        save_button.wait_for(state="visible", timeout=10000)
+        page.wait_for_function(
+            """() => {
+                const button = document.querySelector('[data-testid="profile-save-button"]');
+                return Boolean(button && !button.disabled);
+            }""",
+            timeout=10000,
+        )
+        patch_requests = []
+
+        def fail_first_profile_save(route):
+            if route.request.method != "PATCH":
+                route.continue_()
+                return
+            patch_requests.append(route.request.url)
+            if len(patch_requests) == 1:
+                route.abort("failed")
+            else:
+                route.continue_()
+
+        page.route("**/api/users/me/", fail_first_profile_save)
+        try:
+            pending_state = page.evaluate("""() => {
+                const button = document.querySelector('[data-testid="profile-save-button"]');
+                if (!button) return null;
+                button.click();
+                const pending = document.querySelector('[data-testid="profile-save-button"]');
+                const state = pending ? {
+                    disabled: pending.disabled,
+                    text: pending.textContent.trim(),
+                    busy: pending.getAttribute("aria-busy"),
+                } : null;
+                pending?.click();
+                return state;
+            }""")
+            self.assertIsNotNone(pending_state, "Profile save must expose its pending state synchronously")
+            self.assertTrue(pending_state["disabled"], "Profile save must disable immediately")
+            self.assertEqual(pending_state["busy"], "true")
+            self.assertTrue(pending_state["text"].startswith("در حال"))
+
+            page.get_by_text(
+                "ذخیره اطلاعات پروفایل انجام نشد. دوباره تلاش کنید.",
+                exact=True,
+            ).wait_for(state="visible", timeout=10000)
+            page.wait_for_function(
+                """() => {
+                    const button = document.querySelector('[data-testid="profile-save-button"]');
+                    return Boolean(button && !button.disabled && !button.hasAttribute("aria-busy"));
+                }""",
+                timeout=10000,
+            )
+            self.assertFalse(save_button.is_disabled(), "Profile save must re-enable after a failed request")
+
+            pending_state = page.evaluate("""() => {
+                const button = document.querySelector('[data-testid="profile-save-button"]');
+                if (!button) return null;
+                button.click();
+                const pending = document.querySelector('[data-testid="profile-save-button"]');
+                return pending ? {
+                    disabled: pending.disabled,
+                    text: pending.textContent.trim(),
+                    busy: pending.getAttribute("aria-busy"),
+                } : null;
+            }""")
+            self.assertIsNotNone(pending_state, "Profile retry must expose its pending state")
+            self.assertTrue(pending_state["disabled"])
+            self.assertEqual(pending_state["busy"], "true")
+            self.assertTrue(pending_state["text"].startswith("در حال"))
+
+            page.get_by_text(
+                "اطلاعات پروفایل با موفقیت ذخیره شد.",
+                exact=True,
+            ).wait_for(state="visible", timeout=10000)
+            page.wait_for_function(
+                """() => {
+                    const button = document.querySelector('[data-testid="profile-save-button"]');
+                    return Boolean(button && !button.disabled && !button.hasAttribute("aria-busy"));
+                }""",
+                timeout=10000,
+            )
+            self.assertFalse(save_button.is_disabled(), "Profile save must re-enable after success")
+            self.assertEqual(len(patch_requests), 2, "Expected one failed save and one successful retry")
+            self.assertEqual(page_errors, [], f"Unexpected browser runtime errors: {page_errors!r}")
+        finally:
+            page.unroute("**/api/users/me/", fail_first_profile_save)
+
+    def exercise_notification_preferences(self, page):
+        """Verify notification-preference save locking for personal-facing roles."""
+        settings_nav = page.locator("nav").filter(has_text="پروفایل من")
+        settings_nav.get_by_role("button", name="اعلان‌ها", exact=True).click()
+        save_button = page.get_by_test_id("notification-preferences-save-button")
+        save_button.wait_for(state="visible", timeout=10000)
+        page.wait_for_function(
+            """() => {
+                const button = document.querySelector('[data-testid="notification-preferences-save-button"]');
+                return Boolean(button && !button.disabled);
+            }""",
+            timeout=10000,
+        )
+        update_requests = []
+
+        def fail_first_preferences_update(route):
+            if route.request.method != "PUT":
+                route.continue_()
+                return
+            update_requests.append(route.request.url)
+            if len(update_requests) == 1:
+                route.abort("failed")
+            else:
+                route.continue_()
+
+        page.route("**/api/devices/alert-preferences/", fail_first_preferences_update)
+        try:
+            pending_state = page.evaluate("""() => {
+                const button = document.querySelector('[data-testid="notification-preferences-save-button"]');
+                if (!button) return null;
+                button.click();
+                const pending = document.querySelector('[data-testid="notification-preferences-save-button"]');
+                const state = pending ? {
+                    disabled: pending.disabled,
+                    text: pending.textContent.trim(),
+                    busy: pending.getAttribute("aria-busy"),
+                } : null;
+                pending?.click();
+                return state;
+            }""")
+            self.assertIsNotNone(pending_state, "Notification save must expose its pending state")
+            self.assertTrue(pending_state["disabled"])
+            self.assertEqual(pending_state["busy"], "true")
+            self.assertTrue(pending_state["text"].startswith("در حال"))
+
+            page.get_by_text(
+                "ذخیره تنظیمات اعلان‌ها انجام نشد. دوباره تلاش کنید.",
+                exact=True,
+            ).wait_for(state="visible", timeout=10000)
+            page.wait_for_function(
+                """() => {
+                    const button = document.querySelector('[data-testid="notification-preferences-save-button"]');
+                    return Boolean(button && !button.disabled && !button.hasAttribute("aria-busy"));
+                }""",
+                timeout=10000,
+            )
+            self.assertFalse(save_button.is_disabled(), "Notification save must re-enable after failure")
+
+            pending_state = page.evaluate("""() => {
+                const button = document.querySelector('[data-testid="notification-preferences-save-button"]');
+                if (!button) return null;
+                button.click();
+                const pending = document.querySelector('[data-testid="notification-preferences-save-button"]');
+                return pending ? {
+                    disabled: pending.disabled,
+                    text: pending.textContent.trim(),
+                    busy: pending.getAttribute("aria-busy"),
+                } : null;
+            }""")
+            self.assertIsNotNone(pending_state, "Notification retry must expose its pending state")
+            self.assertTrue(pending_state["disabled"])
+            self.assertEqual(pending_state["busy"], "true")
+            self.assertTrue(pending_state["text"].startswith("در حال"))
+
+            page.get_by_text(
+                "تنظیمات اعلان‌ها با موفقیت ذخیره شد.",
+                exact=True,
+            ).wait_for(state="visible", timeout=10000)
+            page.wait_for_function(
+                """() => {
+                    const button = document.querySelector('[data-testid="notification-preferences-save-button"]');
+                    return Boolean(button && !button.disabled && !button.hasAttribute("aria-busy"));
+                }""",
+                timeout=10000,
+            )
+            self.assertFalse(save_button.is_disabled(), "Notification save must re-enable after success")
+            self.assertEqual(len(update_requests), 2, "Expected one failed notification save and one retry")
+        finally:
+            page.unroute("**/api/devices/alert-preferences/", fail_first_preferences_update)
 
     def exercise_system_settings(self, page):
         page_errors = []
@@ -318,6 +504,86 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             timeout=10000,
         )
         self.assertEqual(interval.input_value(), "15")
+
+    def exercise_traccar_capture_toggle(self, page):
+        """A live capture stream must not leave its start/stop toggle disabled."""
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.evaluate(
+            """() => {
+                const originalFetch = window.fetch.bind(window);
+                window.__captureToggleCalls = 0;
+                window.fetch = (input, init = {}) => {
+                    const url = typeof input === "string" ? input : input.url;
+                    if (
+                        url.endsWith("/api/gps-monitor/ports/")
+                        && init.method === "POST"
+                    ) {
+                        const payload = JSON.parse(init.body || "{}");
+                        if (payload.action === "capture-toggle") {
+                            window.__captureToggleCalls += 1;
+                            const line = window.__captureToggleCalls === 1
+                                ? "شروع شد"
+                                : "متوقف شد";
+                            return Promise.resolve(new Response(
+                                "data: " + JSON.stringify({ line }) + "\\n\\n",
+                                { status: 200, headers: { "Content-Type": "text/event-stream" } },
+                            ));
+                        }
+                    }
+                    if (url.endsWith("/api/gps-monitor/ports/capture/1256/")) {
+                        return Promise.resolve(new Response(new ReadableStream({
+                            start(controller) {
+                                const abort = () => controller.error(
+                                    new DOMException("Aborted", "AbortError")
+                                );
+                                if (init.signal?.aborted) abort();
+                                else init.signal?.addEventListener("abort", abort, { once: true });
+                            },
+                        }), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+                    }
+                    return originalFetch(input, init);
+                };
+            }"""
+        )
+
+        start_button = page.get_by_role(
+            "button", name="دریافت دیتای تست پورت ۱۲۵۶ (ثابت)", exact=True
+        )
+        start_button.wait_for(state="visible", timeout=10000)
+        start_button.click()
+        page.wait_for_function(
+            """() => {
+                const button = Array.from(document.querySelectorAll("button")).find(
+                    (item) => item.textContent.includes("توقف رصد زنده پورت ۱۲۵۶")
+                );
+                return Boolean(button && !button.disabled);
+            }""",
+            timeout=10000,
+        )
+        stop_button = page.get_by_role(
+            "button", name="توقف رصد زنده پورت ۱۲۵۶", exact=True
+        )
+        self.assertTrue(
+            stop_button.is_enabled(),
+            "The live capture toggle must remain enabled while its stream is active",
+        )
+        stop_button.click()
+        page.wait_for_function(
+            """() => {
+                const button = Array.from(document.querySelectorAll("button")).find(
+                    (item) => item.textContent.includes("دریافت دیتای تست پورت ۱۲۵۶")
+                );
+                return Boolean(button && !button.disabled);
+            }""",
+            timeout=10000,
+        )
+        self.assertEqual(
+            page.evaluate("window.__captureToggleCalls"),
+            2,
+            "Expected one start request and one stop request",
+        )
+        self.assertEqual(page_errors, [], f"Unexpected browser runtime errors: {page_errors!r}")
 
     def exercise_subscription_wizard(self, page):
         # The wizard starts on customer-type step; organization selection is
@@ -566,8 +832,74 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             dialog = page.get_by_role("dialog")
             dialog.locator("input").nth(0).fill(branch_name)
             dialog.locator("input").nth(1).fill(branch_code)
-            dialog.get_by_role("button", name="ذخیره", exact=True).click()
+
+            branch_create_requests = []
+
+            def fail_first_branch_create(route):
+                if route.request.method != "POST":
+                    route.continue_()
+                    return
+                branch_create_requests.append(route.request.url)
+                if len(branch_create_requests) == 1:
+                    route.abort("failed")
+                else:
+                    route.continue_()
+
+            accept_browser_dialog = lambda browser_dialog: browser_dialog.accept()
+            page.on("dialog", accept_browser_dialog)
+            page.route("**/api/branches/", fail_first_branch_create)
+            save_button = dialog.locator('button[type="submit"]')
+            self.assertTrue(save_button.is_enabled(), "Branch submit must be enabled before the first attempt")
+            pending_state = page.evaluate("""() => {
+                const button = document.querySelector('[role="dialog"] button[type="submit"]');
+                if (!button) return null;
+                button.click();
+                const pending = document.querySelector('[role="dialog"] button[type="submit"]');
+                const state = pending ? {
+                    disabled: pending.disabled,
+                    text: pending.textContent.trim(),
+                    busy: pending.getAttribute("aria-busy"),
+                } : null;
+                pending?.click();
+                return state;
+            }""")
+            self.assertIsNotNone(pending_state, "Branch form submit must expose its pending state")
+            self.assertTrue(pending_state["disabled"])
+            self.assertEqual(pending_state["busy"], "true")
+            self.assertTrue(pending_state["text"].startswith("در حال"))
+            page.wait_for_function(
+                """() => {
+                    const button = document.querySelector('[role="dialog"] button[type="submit"]');
+                    return Boolean(button && !button.disabled && button.textContent.trim() === "ذخیره");
+                }""",
+                timeout=10000,
+            )
+            self.assertFalse(save_button.is_disabled(), "External form submit button must recover after failure")
+            self.assertEqual(save_button.inner_text(), "ذخیره")
+
+            pending_state = page.evaluate("""() => {
+                const button = document.querySelector('[role="dialog"] button[type="submit"]');
+                if (!button) return null;
+                button.click();
+                const pending = document.querySelector('[role="dialog"] button[type="submit"]');
+                return pending ? {
+                    disabled: pending.disabled,
+                    text: pending.textContent.trim(),
+                    busy: pending.getAttribute("aria-busy"),
+                } : null;
+            }""")
+            self.assertIsNotNone(pending_state, "Branch retry must expose its pending state")
+            self.assertTrue(pending_state["disabled"])
+            self.assertEqual(pending_state["busy"], "true")
+            self.assertTrue(pending_state["text"].startswith("در حال"))
             dialog.wait_for(state="hidden", timeout=10000)
+            page.unroute("**/api/branches/", fail_first_branch_create)
+            page.remove_listener("dialog", accept_browser_dialog)
+            self.assertEqual(
+                len(branch_create_requests),
+                2,
+                "A double click must not duplicate the failed branch request",
+            )
             branches_response = api.get("branches/?page_size=1000")
             self.assertEqual(branches_response.status, 200, branches_response.text())
             self.assertTrue(

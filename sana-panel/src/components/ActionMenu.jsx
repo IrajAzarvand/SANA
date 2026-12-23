@@ -170,6 +170,7 @@ export default function ActionMenu({ items }) {
                 tabIndex={-1}
                 disabled={Boolean(item.disabled) || isPending || pendingItem !== null}
                 aria-label={item.label}
+                aria-busy={isPending || undefined}
                 onClick={() => {
                   if (pendingItemRef.current !== null) return;
                   setOpen(false);

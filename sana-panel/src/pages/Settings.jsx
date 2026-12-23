@@ -213,7 +213,7 @@ function ProfileSection() {
           <Button variant="secondary" onClick={handleCancel} disabled={loading || saving || !profileLoaded}>
             انصراف
           </Button>
-          <Button onClick={handleSave} disabled={loading || saving || !profileLoaded}>
+          <Button data-testid="profile-save-button" onClick={handleSave} disabled={loading || saving || !profileLoaded}>
             {saving ? 'در حال ذخیره...' : 'ذخیره تغییرات'}
           </Button>
         </div>
@@ -928,7 +928,7 @@ function NotificationsSection() {
       {success && <p role="status" className="mt-4 text-sm text-success">{success}</p>}
       <div className="flex items-center justify-end gap-2 pt-4 mt-5 border-t border-border-base">
         <Button variant="secondary" onClick={handleCancel} disabled={loading || saving || !preferencesLoaded}>انصراف</Button>
-        <Button onClick={handleSave} disabled={loading || saving || !preferencesLoaded}>
+        <Button data-testid="notification-preferences-save-button" onClick={handleSave} disabled={loading || saving || !preferencesLoaded}>
           {saving ? 'در حال ذخیره...' : 'ذخیره تغییرات'}
         </Button>
       </div>
@@ -1414,7 +1414,7 @@ function TraccarPortManager() {
 
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" disabled={busy || captureRunning} onClick={() => runOperation('api-test')}>آزمون اتصال API ترکار</Button>
-          <Button variant={captureRunning ? 'danger' : 'primary'} disabled={busy} onClick={toggleCapture}>{captureRunning ? 'توقف رصد زنده پورت ۱۲۵۶' : 'دریافت دیتای تست پورت ۱۲۵۶ (ثابت)'}</Button>
+          <Button variant={captureRunning ? 'danger' : 'primary'} disabled={busy} onClick={() => { void toggleCapture(); }}>{captureRunning ? 'توقف رصد زنده پورت ۱۲۵۶' : 'دریافت دیتای تست پورت ۱۲۵۶ (ثابت)'}</Button>
           <Button disabled={busy || captureRunning || modelsLoading || !modelId} onClick={() => runOperation('apply')}>
             {busy ? 'در حال اجرا…' : 'پیکربندی فایروال و Traccar'}
           </Button>
@@ -1424,18 +1424,16 @@ function TraccarPortManager() {
             variant="secondary"
             disabled={busy || captureRunning}
             onClick={() => {
-              if (window.confirm('مالکیت و مجوز خواندن فایل تنظیمات فقط برای کاربر سرویس Traccar اصلاح و سرویس دوباره راه‌اندازی می‌شود. هیچ قانون فایروالی تغییر نمی‌کند. ادامه می‌دهید؟')) {
-                runOperation('repair-permissions');
-              }
+              if (!window.confirm('مالکیت و مجوز خواندن فایل تنظیمات فقط برای کاربر سرویس Traccar اصلاح و سرویس دوباره راه‌اندازی می‌شود. هیچ قانون فایروالی تغییر نمی‌کند. ادامه می‌دهید؟')) return;
+              return runOperation('repair-permissions');
             }}
           >ترمیم دسترسی فایل تنظیمات Traccar</Button>
           <Button
             variant="secondary"
             disabled={busy}
             onClick={() => {
-              if (window.confirm('آخرین نسخه پشتیبان traccar.xml بازیابی و مجوز دسترسی سرویس نیز اصلاح می‌شود؛ سپس Traccar راه‌اندازی مجدد می‌شود. هیچ قانون فایروالی تغییر نمی‌کند. ادامه می‌دهید؟')) {
-                runOperation('restore');
-              }
+              if (!window.confirm('آخرین نسخه پشتیبان traccar.xml بازیابی و مجوز دسترسی سرویس نیز اصلاح می‌شود؛ سپس Traccar راه‌اندازی مجدد می‌شود. هیچ قانون فایروالی تغییر نمی‌کند. ادامه می‌دهید؟')) return;
+              return runOperation('restore');
             }}
           >بازیابی آخرین نسخه پشتیبان</Button>
           <Button variant="secondary" disabled={busy || captureRunning} onClick={() => runOperation('test')}>آزمون ترافیک ورودی (۲۰ ثانیه)</Button>
