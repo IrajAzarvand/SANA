@@ -113,6 +113,8 @@ validate_systemd_release_start() {
         --check-config \
         --bind 127.0.0.1:$PRODUCTION_PORT \
         --workers 2 \
+        --worker-class gthread \
+        --threads 4 \
         --timeout 60 \
         --no-control-socket \
         sana_core.wsgi:application ||
