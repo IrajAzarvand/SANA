@@ -190,7 +190,6 @@ class LiveMapDeviceDetailsApiTests(TestCase):
         received_at = timezone.now().replace(microsecond=0)
         fix_at = received_at - timedelta(seconds=4)
         position = {
-            'id': 50101,
             'deviceId': 10101,
             'latitude': 35.7001,
             'longitude': 51.4001,
@@ -228,7 +227,6 @@ class LiveMapDeviceDetailsApiTests(TestCase):
     def test_speed_is_converted_from_traccar_knots_to_kilometres_per_hour(self):
         now = timezone.now().replace(microsecond=0)
         position = {
-            'id': 50102,
             'deviceId': 10101,
             'latitude': 35.7001,
             'longitude': 51.4001,
@@ -250,7 +248,6 @@ class LiveMapDeviceDetailsApiTests(TestCase):
     def test_missing_speed_and_motion_attribute_does_not_claim_stopped(self):
         now = timezone.now().replace(microsecond=0)
         position = {
-            'id': 50103,
             'deviceId': 10101,
             'latitude': 35.7001,
             'longitude': 51.4001,
