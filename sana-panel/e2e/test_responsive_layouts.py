@@ -298,7 +298,16 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             toggle.wait_for(state="visible", timeout=5000)
             toggle.click()
         self.assertIn("border-brand-400/50", last_device.get_attribute("class"))
-        self.assertTrue(page.get_by_label("انتخاب ارائه‌دهنده نقشه").is_visible())
+        self.assertEqual(
+            page.get_by_test_id("live-map-top-controls").count(),
+            0,
+            f"{viewport_name}: live map provider selector must be removed from the map page.",
+        )
+        self.assertEqual(
+            page.get_by_label("انتخاب ارائه‌دهنده نقشه").count(),
+            0,
+            f"{viewport_name}: map provider selection must remain in settings only.",
+        )
         self.assertEqual(
             page.get_by_test_id("live-map-controls").count(),
             0,
