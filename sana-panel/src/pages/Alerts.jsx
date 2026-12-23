@@ -334,7 +334,7 @@ export default function Alerts() {
         ? 'بخشی از اعلان‌ها موقتاً در دسترس نیست.'
         : '',
     );
-  }, [category, isPersonal, page]);
+  }, [category, isPersonal, page, setPage]);
 
   useEffect(() => {
     let active = true;
