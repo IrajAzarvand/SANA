@@ -297,7 +297,8 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
 
     def exercise_notification_preferences(self, page):
         """Verify notification-preference save locking for personal-facing roles."""
-        page.get_by_role("button", name="اعلان‌ها", exact=True).click()
+        settings_nav = page.locator("nav").filter(has_text="پروفایل من")
+        settings_nav.get_by_role("button", name="اعلان‌ها", exact=True).click()
         save_button = page.get_by_role("button", name="ذخیره تغییرات", exact=True)
         save_button.wait_for(state="visible", timeout=10000)
         update_requests = []
