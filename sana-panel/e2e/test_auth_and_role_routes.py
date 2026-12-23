@@ -236,7 +236,6 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 route.continue_()
                 return
             patch_requests.append(route.request.url)
-            time.sleep(0.6)
             if len(patch_requests) == 1:
                 route.abort("failed")
             else:
@@ -244,17 +243,25 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
 
         page.route("**/api/users/me/", fail_first_profile_save)
         try:
-            save_button.click()
-            page.wait_for_function(
-                """() => {
-                    const button = document.querySelector('button[aria-busy="true"]');
-                    return Boolean(button && button.disabled && button.textContent.trim() === "در حال انجام…");
-                }""",
-                timeout=5000,
-            )
-            page.evaluate("""() => {
-                document.querySelector('button[aria-busy="true"]')?.click();
+            pending_state = page.evaluate("""() => {
+                const button = Array.from(document.querySelectorAll("button"))
+                    .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                if (!button) return null;
+                button.click();
+                const pending = document.querySelector('button[aria-busy="true"]');
+                const state = pending ? {
+                    disabled: pending.disabled,
+                    text: pending.textContent.trim(),
+                    busy: pending.getAttribute("aria-busy"),
+                } : null;
+                pending?.click();
+                return state;
             }""")
+            self.assertIsNotNone(pending_state, "Profile save must expose its pending state synchronously")
+            self.assertTrue(pending_state["disabled"], "Profile save must disable immediately")
+            self.assertEqual(pending_state["busy"], "true")
+            self.assertTrue(pending_state["text"].startswith("در حال"))
+
             page.get_by_text(
                 "ذخیره اطلاعات پروفایل انجام نشد. دوباره تلاش کنید.",
                 exact=True,
@@ -269,14 +276,23 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             )
             self.assertFalse(save_button.is_disabled(), "Profile save must re-enable after a failed request")
 
-            save_button.click()
-            page.wait_for_function(
-                """() => {
-                    const button = document.querySelector('button[aria-busy="true"]');
-                    return Boolean(button && button.disabled && button.textContent.trim() === "در حال انجام…");
-                }""",
-                timeout=5000,
-            )
+            pending_state = page.evaluate("""() => {
+                const button = Array.from(document.querySelectorAll("button"))
+                    .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                if (!button) return null;
+                button.click();
+                const pending = document.querySelector('button[aria-busy="true"]');
+                return pending ? {
+                    disabled: pending.disabled,
+                    text: pending.textContent.trim(),
+                    busy: pending.getAttribute("aria-busy"),
+                } : null;
+            }""")
+            self.assertIsNotNone(pending_state, "Profile retry must expose its pending state")
+            self.assertTrue(pending_state["disabled"])
+            self.assertEqual(pending_state["busy"], "true")
+            self.assertTrue(pending_state["text"].startswith("در حال"))
+
             page.get_by_text(
                 "اطلاعات پروفایل با موفقیت ذخیره شد.",
                 exact=True,
@@ -308,7 +324,6 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 route.continue_()
                 return
             update_requests.append(route.request.url)
-            time.sleep(0.6)
             if len(update_requests) == 1:
                 route.abort("failed")
             else:
@@ -316,17 +331,25 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
 
         page.route("**/api/devices/alert-preferences/", fail_first_preferences_update)
         try:
-            save_button.click()
-            page.wait_for_function(
-                """() => {
-                    const button = document.querySelector('button[aria-busy="true"]');
-                    return Boolean(button && button.disabled && button.textContent.trim() === "در حال انجام…");
-                }""",
-                timeout=5000,
-            )
-            page.evaluate("""() => {
-                document.querySelector('button[aria-busy="true"]')?.click();
+            pending_state = page.evaluate("""() => {
+                const button = Array.from(document.querySelectorAll("button"))
+                    .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                if (!button) return null;
+                button.click();
+                const pending = document.querySelector('button[aria-busy="true"]');
+                const state = pending ? {
+                    disabled: pending.disabled,
+                    text: pending.textContent.trim(),
+                    busy: pending.getAttribute("aria-busy"),
+                } : null;
+                pending?.click();
+                return state;
             }""")
+            self.assertIsNotNone(pending_state, "Notification save must expose its pending state")
+            self.assertTrue(pending_state["disabled"])
+            self.assertEqual(pending_state["busy"], "true")
+            self.assertTrue(pending_state["text"].startswith("در حال"))
+
             page.get_by_text(
                 "ذخیره تنظیمات اعلان‌ها انجام نشد. دوباره تلاش کنید.",
                 exact=True,
@@ -341,14 +364,23 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             )
             self.assertFalse(save_button.is_disabled(), "Notification save must re-enable after failure")
 
-            save_button.click()
-            page.wait_for_function(
-                """() => {
-                    const button = document.querySelector('button[aria-busy="true"]');
-                    return Boolean(button && button.disabled && button.textContent.trim() === "در حال انجام…");
-                }""",
-                timeout=5000,
-            )
+            pending_state = page.evaluate("""() => {
+                const button = Array.from(document.querySelectorAll("button"))
+                    .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                if (!button) return null;
+                button.click();
+                const pending = document.querySelector('button[aria-busy="true"]');
+                return pending ? {
+                    disabled: pending.disabled,
+                    text: pending.textContent.trim(),
+                    busy: pending.getAttribute("aria-busy"),
+                } : null;
+            }""")
+            self.assertIsNotNone(pending_state, "Notification retry must expose its pending state")
+            self.assertTrue(pending_state["disabled"])
+            self.assertEqual(pending_state["busy"], "true")
+            self.assertTrue(pending_state["text"].startswith("در حال"))
+
             page.get_by_text(
                 "تنظیمات اعلان‌ها با موفقیت ذخیره شد.",
                 exact=True,
@@ -721,7 +753,6 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                     route.continue_()
                     return
                 branch_create_requests.append(route.request.url)
-                time.sleep(0.8)
                 if len(branch_create_requests) == 1:
                     route.abort("failed")
                 else:
@@ -731,17 +762,23 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page.on("dialog", accept_browser_dialog)
             page.route("**/api/branches/", fail_first_branch_create)
             save_button = dialog.locator('button[type="submit"]')
-            save_button.click()
-            page.wait_for_function(
-                """() => {
-                    const button = document.querySelector('[role="dialog"] button[type="submit"]');
-                    return Boolean(button && button.disabled && button.textContent.trim() === "در حال انجام…");
-                }""",
-                timeout=5000,
-            )
-            page.evaluate("""() => {
-                document.querySelector('[role="dialog"] button[type="submit"]')?.click();
+            pending_state = page.evaluate("""() => {
+                const button = document.querySelector('[role="dialog"] button[type="submit"]');
+                if (!button) return null;
+                button.click();
+                const pending = document.querySelector('[role="dialog"] button[type="submit"]');
+                const state = pending ? {
+                    disabled: pending.disabled,
+                    text: pending.textContent.trim(),
+                    busy: pending.getAttribute("aria-busy"),
+                } : null;
+                pending?.click();
+                return state;
             }""")
+            self.assertIsNotNone(pending_state, "Branch form submit must expose its pending state")
+            self.assertTrue(pending_state["disabled"])
+            self.assertEqual(pending_state["busy"], "true")
+            self.assertTrue(pending_state["text"].startswith("در حال"))
             page.wait_for_function(
                 """() => {
                     const button = document.querySelector('[role="dialog"] button[type="submit"]');
@@ -752,14 +789,21 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertFalse(save_button.is_disabled(), "External form submit button must recover after failure")
             self.assertEqual(save_button.inner_text(), "ذخیره")
 
-            save_button.click()
-            page.wait_for_function(
-                """() => {
-                    const button = document.querySelector('[role="dialog"] button[type="submit"]');
-                    return Boolean(button && button.disabled && button.textContent.trim() === "در حال انجام…");
-                }""",
-                timeout=5000,
-            )
+            pending_state = page.evaluate("""() => {
+                const button = document.querySelector('[role="dialog"] button[type="submit"]');
+                if (!button) return null;
+                button.click();
+                const pending = document.querySelector('[role="dialog"] button[type="submit"]');
+                return pending ? {
+                    disabled: pending.disabled,
+                    text: pending.textContent.trim(),
+                    busy: pending.getAttribute("aria-busy"),
+                } : null;
+            }""")
+            self.assertIsNotNone(pending_state, "Branch retry must expose its pending state")
+            self.assertTrue(pending_state["disabled"])
+            self.assertEqual(pending_state["busy"], "true")
+            self.assertTrue(pending_state["text"].startswith("در حال"))
             dialog.wait_for(state="hidden", timeout=10000)
             page.unroute("**/api/branches/", fail_first_branch_create)
             page.remove_listener("dialog", accept_browser_dialog)
