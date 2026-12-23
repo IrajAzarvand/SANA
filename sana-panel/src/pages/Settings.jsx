@@ -213,7 +213,7 @@ function ProfileSection() {
           <Button variant="secondary" onClick={handleCancel} disabled={loading || saving || !profileLoaded}>
             انصراف
           </Button>
-          <Button onClick={handleSave} disabled={loading || saving || !profileLoaded}>
+          <Button data-testid="profile-save-button" onClick={handleSave} disabled={loading || saving || !profileLoaded}>
             {saving ? 'در حال ذخیره...' : 'ذخیره تغییرات'}
           </Button>
         </div>
@@ -928,7 +928,7 @@ function NotificationsSection() {
       {success && <p role="status" className="mt-4 text-sm text-success">{success}</p>}
       <div className="flex items-center justify-end gap-2 pt-4 mt-5 border-t border-border-base">
         <Button variant="secondary" onClick={handleCancel} disabled={loading || saving || !preferencesLoaded}>انصراف</Button>
-        <Button onClick={handleSave} disabled={loading || saving || !preferencesLoaded}>
+        <Button data-testid="notification-preferences-save-button" onClick={handleSave} disabled={loading || saving || !preferencesLoaded}>
           {saving ? 'در حال ذخیره...' : 'ذخیره تغییرات'}
         </Button>
       </div>
