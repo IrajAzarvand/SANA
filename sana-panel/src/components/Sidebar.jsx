@@ -156,6 +156,7 @@ export default function Sidebar({ isOpen, onClose }) {
                         onClose?.();
                       }}
                       aria-label={item.label}
+                      title={item.label}
                       className={({ isActive: linkActive }) =>
                         `group flex min-h-11 items-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all relative lg:px-0 lg:justify-center
                          ${linkActive
