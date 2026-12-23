@@ -45,7 +45,7 @@ export default function Sidebar({ isOpen, onClose }) {
           <span className="text-2xl font-bold text-brand-500">سانا</span>
         </div>
 
-        <nav className="min-h-0 flex-1 overflow-y-auto py-3 px-2">
+        <nav className="min-h-0 flex-1 overflow-y-auto py-3 px-2 lg:overflow-visible">
           <ul className="space-y-1">
             {menuItems.map((item) => {
               const Icon = item.icon;
