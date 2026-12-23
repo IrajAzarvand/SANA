@@ -271,8 +271,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         ).wait_for(state="visible", timeout=10000)
         page.wait_for_function(
             """() => {
-                const button = Array.from(document.querySelectorAll("button"))
-                    .find((item) => item.textContent.includes("ذخیره تنظیمات"));
+                const button = document.querySelector('[data-testid="system-settings-save"]');
                 return Boolean(button && !button.disabled && button.textContent.trim() === "ذخیره تنظیمات");
             }""",
             timeout=10000,
