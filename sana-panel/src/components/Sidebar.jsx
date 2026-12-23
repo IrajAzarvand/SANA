@@ -194,7 +194,7 @@ export default function Sidebar({ isOpen, onClose }) {
         {activeMenu && (
           <div
             data-testid="sidebar-flyout"
-            className="absolute right-full mr-1 z-[1200] hidden w-56 max-w-[calc(100vw-5rem)] overflow-y-auto rounded-xl border border-border-base bg-bg-elevated p-2 shadow-2xl lg:block"
+            className="absolute right-full z-[1200] hidden w-56 max-w-[calc(100vw-5rem)] overflow-y-auto rounded-xl border border-border-base bg-bg-elevated p-2 shadow-2xl lg:block"
             style={{ top: flyoutPosition.top, maxHeight: flyoutPosition.maxHeight }}
             onMouseEnter={() => setActiveMenuId({ id: activeMenu.id || activeMenu.path, pathname: location.pathname })}
           >
