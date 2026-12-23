@@ -169,6 +169,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                             self.exercise_profile_save(page)
                             if role == "site_admin":
                                 self.exercise_system_settings(page)
+                                self.exercise_traccar_capture_toggle(page)
                             if role in {"branch_manager", "personal_user"}:
                                 self.exercise_notification_preferences(page)
                         if role == "site_admin" and route_key == "users":
@@ -503,6 +504,86 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             timeout=10000,
         )
         self.assertEqual(interval.input_value(), "15")
+
+    def exercise_traccar_capture_toggle(self, page):
+        """A live capture stream must not leave its start/stop toggle disabled."""
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.evaluate(
+            """() => {
+                const originalFetch = window.fetch.bind(window);
+                window.__captureToggleCalls = 0;
+                window.fetch = (input, init = {}) => {
+                    const url = typeof input === "string" ? input : input.url;
+                    if (
+                        url.endsWith("/api/gps-monitor/ports/")
+                        && init.method === "POST"
+                    ) {
+                        const payload = JSON.parse(init.body || "{}");
+                        if (payload.action === "capture-toggle") {
+                            window.__captureToggleCalls += 1;
+                            const line = window.__captureToggleCalls === 1
+                                ? "شروع شد"
+                                : "متوقف شد";
+                            return Promise.resolve(new Response(
+                                "data: " + JSON.stringify({ line }) + "\\n\\n",
+                                { status: 200, headers: { "Content-Type": "text/event-stream" } },
+                            ));
+                        }
+                    }
+                    if (url.endsWith("/api/gps-monitor/ports/capture/1256/")) {
+                        return Promise.resolve(new Response(new ReadableStream({
+                            start(controller) {
+                                const abort = () => controller.error(
+                                    new DOMException("Aborted", "AbortError")
+                                );
+                                if (init.signal?.aborted) abort();
+                                else init.signal?.addEventListener("abort", abort, { once: true });
+                            },
+                        }), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+                    }
+                    return originalFetch(input, init);
+                };
+            }"""
+        )
+
+        start_button = page.get_by_role(
+            "button", name="دریافت دیتای تست پورت ۱۲۵۶ (ثابت)", exact=True
+        )
+        start_button.wait_for(state="visible", timeout=10000)
+        start_button.click()
+        page.wait_for_function(
+            """() => {
+                const button = Array.from(document.querySelectorAll("button")).find(
+                    (item) => item.textContent.includes("توقف رصد زنده پورت ۱۲۵۶")
+                );
+                return Boolean(button && !button.disabled);
+            }""",
+            timeout=10000,
+        )
+        stop_button = page.get_by_role(
+            "button", name="توقف رصد زنده پورت ۱۲۵۶", exact=True
+        )
+        self.assertTrue(
+            stop_button.is_enabled(),
+            "The live capture toggle must remain enabled while its stream is active",
+        )
+        stop_button.click()
+        page.wait_for_function(
+            """() => {
+                const button = Array.from(document.querySelectorAll("button")).find(
+                    (item) => item.textContent.includes("دریافت دیتای تست پورت ۱۲۵۶")
+                );
+                return Boolean(button && !button.disabled);
+            }""",
+            timeout=10000,
+        )
+        self.assertEqual(
+            page.evaluate("window.__captureToggleCalls"),
+            2,
+            "Expected one start request and one stop request",
+        )
+        self.assertEqual(page_errors, [], f"Unexpected browser runtime errors: {page_errors!r}")
 
     def exercise_subscription_wizard(self, page):
         # The wizard starts on customer-type step; organization selection is
