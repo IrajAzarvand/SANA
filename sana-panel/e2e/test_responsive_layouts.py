@@ -461,6 +461,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         # Force a short desktop sidebar so the navigation must scroll
                         # independently from the fixed role/account footer.
                         sidebar.evaluate("(element) => { element.style.height = '360px'; }")
+                        sidebar_box = sidebar.bounding_box()
                         nav = sidebar.get_by_test_id("sidebar-navigation")
                         nav_metrics = nav.evaluate("element => ({clientHeight: element.clientHeight, scrollHeight: element.scrollHeight, overflowY: getComputedStyle(element).overflowY, overflowX: getComputedStyle(element).overflowX})")
                         self.assertEqual(nav_metrics["overflowY"], "auto", f"{viewport_name}: main navigation must retain vertical scrolling: {nav_metrics}")
