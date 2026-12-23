@@ -1974,8 +1974,14 @@ class DeviceViewSet(viewsets.ModelViewSet):
             device_time = None
 
             if position:
+                # The Traccar position ID is needed only for road matching.
+                # A missing ID must not discard otherwise valid coordinates.
                 try:
-                    position_id = int(position['id'])
+                    position_id = int(position.get('id'))
+                except (TypeError, ValueError, OverflowError):
+                    position_id = None
+
+                try:
                     raw_latitude = float(position.get('latitude'))
                     raw_longitude = float(position.get('longitude'))
                     if (
@@ -1984,7 +1990,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         and -180 <= raw_longitude <= 180
                     ):
                         latitude, longitude = raw_latitude, raw_longitude
-                except (KeyError, TypeError, ValueError, OverflowError):
+                except (TypeError, ValueError, OverflowError):
                     pass
 
                 attributes = position.get('attributes') if isinstance(position.get('attributes'), dict) else {}
