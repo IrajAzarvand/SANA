@@ -530,7 +530,7 @@ export default function SubscriptionDetail() {
       refetch();
     } catch (err) {
       console.error('Error adding devices:', err);
-      const msg = getApiErrorMessages(err).join('\\n');
+      const msg = getApiErrorMessages(err).join('\n');
       setActionError(msg);
     } finally {
       setSaving(false);
