@@ -161,7 +161,7 @@ export default function Sidebar({ isOpen, onClose }) {
           <div
             data-testid="sidebar-flyout"
             className="fixed z-[1200] hidden w-56 max-w-[calc(100vw-5rem)] overflow-y-auto rounded-xl border border-border-base bg-bg-elevated p-2 shadow-2xl lg:block"
-            style={{ top: flyoutPosition.top, right: flyoutPosition.right, maxHeight: 'calc(100dvh - 16px)' }}
+            style={{ top: flyoutPosition.top, maxHeight: 'calc(100dvh - 16px)' }}
             onMouseEnter={() => setActiveMenuId(activeMenu.id || activeMenu.path)}
           >
             <div className="px-3 py-2 text-xs font-semibold text-text-muted">{activeMenu.label}</div>
