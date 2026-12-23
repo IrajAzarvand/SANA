@@ -1,0 +1,85 @@
+name: SANA Release Package Checks
+
+on:
+  pull_request:
+    paths:
+      - "release/**"
+      - "sana-backend/**"
+      - "sana-gps/**"
+      - "sana-map/**"
+      - "sana-panel/**"
+      - ".github/workflows/sana-release.yml"
+      - ".github/workflows/sana-release-package-checks.yml"
+  push:
+    branches: [release/prepare-v0.0.1-manifest-assets]
+    paths:
+      - "release/**"
+      - "sana-backend/**"
+      - "sana-gps/**"
+      - "sana-map/**"
+      - "sana-panel/**"
+      - ".github/workflows/sana-release.yml"
+      - ".github/workflows/sana-release-package-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  release-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate release manifest against pinned project dependencies
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          m = json.loads(Path("release/manifest.json").read_text())
+          assert m["schema_version"] == 1
+          assert m["product"]["version"] == "0.0.1"
+          assert m["product"]["release_tag"] == "v0.0.1"
+          assert m["platform"]["os"]["minimum_version"] == "24.04"
+          assert m["runtime"]["python"]["version"] == "3.12.16"
+          assert m["runtime"]["python"]["source"]["sha256"] == "b5796915dc45ff745cfb4e990a7e7c93d6f546328a102ce31448d69ebc37575c"
+          assert m["runtime"]["node"]["series"] == "22"
+          assert m["runtime"]["java"]["major"] == 21
+          assert m["runtime"]["database"]["postgresql_major"] == 16
+          assert m["runtime"]["database"]["postgis_series"] == "3.4"
+          assert m["components"]["traccar"]["version"] == "6.16.0"
+          assert m["components"]["traccar"]["linux_x86_64"]["asset"] == "traccar-linux-64-6.16.0.zip"
+          assert m["components"]["traccar"]["linux_x86_64"]["sha256"] == "377802780847894bf40dce2eec3f02313844960028324994c17ba9420a19ec89"
+          assert m["components"]["backend"]["framework_version"] == "6.1.1"
+          requirements = Path("sana-backend/requirements-production.lock").read_text()
+          assert "Django==6.1.1" in requirements
+          gps_requirements = Path("sana-gps/requirements.txt").read_text()
+          assert "psycopg[binary]" in gps_requirements and "psycopg-pool" in gps_requirements
+          lock = json.loads(Path("sana-panel/package-lock.json").read_text())
+          assert lock["packages"]["node_modules/react"]["version"] == m["components"]["panel"]["framework_version"] == "19.3.0"
+          assert lock["packages"]["node_modules/vite"]["version"] == m["components"]["panel"]["build_tool_version"] == "8.3.8"
+          assert m["components"]["panel"]["node_series"] == "22"
+          assert m["release_artifact"]["sha256"] is None
+          assert m["release_artifact"]["includes"] == ["sana-backend", "sana-gps", "sana-map", "sana-panel"]
+          print("Release manifest matches pinned SANA dependencies.")
+          PY
+
+      - name: Build and inspect the same minimal source package
+        run: |
+          set -Eeuo pipefail
+          TAG="v0.0.1"
+          mkdir -p dist
+          tar --sort=name --owner=0 --group=0 --numeric-owner \
+            --mtime="UTC 2020-01-01" \
+            -czf "dist/sana-${TAG}.tar.gz" \
+            --transform="s,^,sana-${TAG}/," \
+            sana-backend sana-gps sana-map sana-panel
+          tar -tzf "dist/sana-${TAG}.tar.gz" > dist/archive-contents.txt
+          for required in sana-backend/manage.py sana-backend/requirements-production.lock sana-gps/app/main.py sana-gps/requirements.txt sana-gps/sql/0000_roles.sql sana-gps/sql/0001_traccar_authoritative_schema.sql sana-panel/package.json sana-panel/package-lock.json sana-map/src; do
+            grep -Fq "sana-${TAG}/$required" dist/archive-contents.txt
+          done
+          if grep -Eq '(^|/)(\.env|\.env\.production|venv|\.venv|node_modules|dist)/' dist/archive-contents.txt; then
+            echo "Unexpected secret or generated directory found in package." >&2
+            exit 1
+          fi
+          sha256sum "dist/sana-${TAG}.tar.gz"
