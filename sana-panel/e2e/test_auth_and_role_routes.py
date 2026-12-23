@@ -227,11 +227,13 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         """Verify profile-save locking and recovery for every account role."""
         page_errors = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
-        save_button = page.get_by_role("button", name="ذخیره تغییرات", exact=True)
+        save_button = page.get_by_test_id("profile-save-button")
         save_button.wait_for(state="visible", timeout=10000)
         page.wait_for_function(
-            """() => Array.from(document.querySelectorAll("button"))
-                .some((button) => button.textContent.trim() === "ذخیره تغییرات" && !button.disabled)""",
+            """() => {
+                const button = document.querySelector('[data-testid="profile-save-button"]');
+                return Boolean(button && !button.disabled);
+            }""",
             timeout=10000,
         )
         patch_requests = []
@@ -249,11 +251,10 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.route("**/api/users/me/", fail_first_profile_save)
         try:
             pending_state = page.evaluate("""() => {
-                const button = Array.from(document.querySelectorAll("button"))
-                    .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                const button = document.querySelector('[data-testid="profile-save-button"]');
                 if (!button) return null;
                 button.click();
-                const pending = document.querySelector('button[aria-busy="true"]');
+                const pending = document.querySelector('[data-testid="profile-save-button"]');
                 const state = pending ? {
                     disabled: pending.disabled,
                     text: pending.textContent.trim(),
@@ -273,8 +274,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             ).wait_for(state="visible", timeout=10000)
             page.wait_for_function(
                 """() => {
-                    const button = Array.from(document.querySelectorAll("button"))
-                        .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                    const button = document.querySelector('[data-testid="profile-save-button"]');
                     return Boolean(button && !button.disabled && !button.hasAttribute("aria-busy"));
                 }""",
                 timeout=10000,
@@ -282,11 +282,10 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertFalse(save_button.is_disabled(), "Profile save must re-enable after a failed request")
 
             pending_state = page.evaluate("""() => {
-                const button = Array.from(document.querySelectorAll("button"))
-                    .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                const button = document.querySelector('[data-testid="profile-save-button"]');
                 if (!button) return null;
                 button.click();
-                const pending = document.querySelector('button[aria-busy="true"]');
+                const pending = document.querySelector('[data-testid="profile-save-button"]');
                 return pending ? {
                     disabled: pending.disabled,
                     text: pending.textContent.trim(),
@@ -320,11 +319,13 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         """Verify notification-preference save locking for personal-facing roles."""
         settings_nav = page.locator("nav").filter(has_text="پروفایل من")
         settings_nav.get_by_role("button", name="اعلان‌ها", exact=True).click()
-        save_button = page.get_by_role("button", name="ذخیره تغییرات", exact=True)
+        save_button = page.get_by_test_id("notification-preferences-save-button")
         save_button.wait_for(state="visible", timeout=10000)
         page.wait_for_function(
-            """() => Array.from(document.querySelectorAll("button"))
-                .some((button) => button.textContent.trim() === "ذخیره تغییرات" && !button.disabled)""",
+            """() => {
+                const button = document.querySelector('[data-testid="notification-preferences-save-button"]');
+                return Boolean(button && !button.disabled);
+            }""",
             timeout=10000,
         )
         update_requests = []
@@ -342,11 +343,10 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.route("**/api/devices/alert-preferences/", fail_first_preferences_update)
         try:
             pending_state = page.evaluate("""() => {
-                const button = Array.from(document.querySelectorAll("button"))
-                    .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                const button = document.querySelector('[data-testid="notification-preferences-save-button"]');
                 if (!button) return null;
                 button.click();
-                const pending = document.querySelector('button[aria-busy="true"]');
+                const pending = document.querySelector('[data-testid="notification-preferences-save-button"]');
                 const state = pending ? {
                     disabled: pending.disabled,
                     text: pending.textContent.trim(),
@@ -366,8 +366,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             ).wait_for(state="visible", timeout=10000)
             page.wait_for_function(
                 """() => {
-                    const button = Array.from(document.querySelectorAll("button"))
-                        .find((item) => item.textContent.trim() === "ذخیره تغییرات");
+                    const button = document.querySelector('[data-testid="notification-preferences-save-button"]');
                     return Boolean(button && !button.disabled && !button.hasAttribute("aria-busy"));
                 }""",
                 timeout=10000,
