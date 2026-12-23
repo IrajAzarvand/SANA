@@ -176,6 +176,8 @@ export default function SubscriptionDetail() {
 
   // ═══ تمدید ═══
   const openEditModal = async (deviceIdToRemove = null) => {
+    // Button forwards its click event to onClick handlers; only accept a real device ID here.
+    const selectedDeviceIdToRemove = Number.isInteger(deviceIdToRemove) ? deviceIdToRemove : null;
     const customerDefaults = isOrg
       ? { name: '', code: '', registration_number: '', economy_code: '', phone: '', email: '', address: '', website: '' }
       : { first_name: '', last_name: '', mobile: '', national_id: '', address: '' };
@@ -185,7 +187,7 @@ export default function SubscriptionDetail() {
       end_date: subscription.end_date,
       notes: subscription.notes || '',
       // When launched from a device row, preselect that contract assignment for removal.
-      remove_device_ids: deviceIdToRemove == null ? [] : [deviceIdToRemove],
+      remove_device_ids: selectedDeviceIdToRemove == null ? [] : [selectedDeviceIdToRemove],
       add_devices: [],
       remove_added_device_indices: [],
     });
@@ -758,7 +760,7 @@ export default function SubscriptionDetail() {
 
         {canManageContract && (
           <div className="flex items-center gap-2 flex-wrap">
-            {canEditContract && <Button variant="secondary" icon={Pencil} onClick={openEditModal}>ویرایش قرارداد</Button>}
+            {canEditContract && <Button variant="secondary" icon={Pencil} onClick={() => openEditModal()}>ویرایش قرارداد</Button>}
             <Button variant="secondary" icon={RotateCw} onClick={openRenewModal}>تمدید</Button>
             {['active', 'pending'].includes(subscription.status) && (
               <Button variant="secondary" icon={Ban} onClick={() => handleStatusChange('suspend')}>تعلیق</Button>
