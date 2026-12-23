@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CarFront, ChevronDown, MapPin, RefreshCw, Search, X,
+  CarFront, ChevronDown, MapPin, Search, X,
 } from 'lucide-react';
 import apiClient from '../api/client';
 import { formatJalaliDateTime } from '../utils/dateUtils';
@@ -56,14 +56,12 @@ export default function Map() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
-  const [lastUpdated, setLastUpdated] = useState(null);
   const [mapProvider, setMapProvider] = useState(MAP_PROVIDER);
   const [refreshIntervalSeconds, setRefreshIntervalSeconds] = useState(10);
   const [followedDeviceId, setFollowedDeviceId] = useState(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [mobileListOpen, setMobileListOpen] = useState(false);
-  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -126,7 +124,6 @@ export default function Map() {
         const items = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
         if (active) {
           setPositions(items);
-          setLastUpdated(new Date());
           setError('');
         }
       } catch (requestError) {
@@ -150,7 +147,7 @@ export default function Map() {
       if (timer) window.clearTimeout(timer);
       controller?.abort();
     };
-  }, [refreshIntervalSeconds, refreshKey]);
+  }, [refreshIntervalSeconds]);
 
   const counts = useMemo(() => positions.reduce((result, item) => {
     result.total += 1;
@@ -209,24 +206,6 @@ export default function Map() {
               <option value={MAP_PROVIDERS.NESHAN_LEAFLET}>نشان</option>
             </select>
           </label>
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-base bg-bg-elevated px-3 py-2 text-[11px] text-text-secondary">
-            <span className={`h-2 w-2 rounded-full ${error ? 'bg-danger' : refreshing ? 'bg-warning animate-pulse' : 'bg-success'}`} />
-            <span>{error ? 'اختلال ارتباط' : refreshing ? 'در حال بروزرسانی' : 'اتصال برقرار'}</span>
-            <span className="border-r border-border-base pr-2 text-text-muted">
-              {lastUpdated ? formatTime(lastUpdated.toISOString()) : loading ? 'در انتظار اولین دریافت' : 'زمان دریافت نامشخص'}
-            </span>
-            <span className="border-r border-border-base pr-2 text-text-muted">هر {refreshIntervalSeconds.toLocaleString('fa-IR')} ثانیه</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setRefreshKey((value) => value + 1)}
-            disabled={refreshing}
-            title="بروزرسانی موقعیت‌ها"
-            aria-label="بروزرسانی موقعیت‌ها"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-border-base bg-bg-elevated text-text-secondary transition hover:border-brand-400/40 hover:text-brand-400 disabled:opacity-50"
-          >
-            <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
-          </button>
         </div>
       </header>
 
@@ -258,7 +237,16 @@ export default function Map() {
         >
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-base px-3 py-3 sm:px-4">
             <div className="min-w-0">
-              <div className="text-sm font-bold text-text-primary">دستگاه‌های ناوگان</div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-text-primary">دستگاه‌های ناوگان</span>
+                <span
+                  data-testid="live-map-connection-indicator"
+                  role="status"
+                  aria-label={error || loading || refreshing ? 'وضعیت اتصال: در حال اتصال' : 'وضعیت اتصال: متصل'}
+                  title={error || loading || refreshing ? 'در حال اتصال' : 'متصل'}
+                  className={`h-2.5 w-2.5 shrink-0 rounded-full animate-pulse ${error || loading || refreshing ? 'bg-warning' : 'bg-success'}`}
+                />
+              </div>
               <div className="mt-0.5 text-[10px] text-text-muted">انتخاب دستگاه برای مشاهده روی نقشه و دنبال‌کردن مسیر</div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -396,7 +384,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
           <div className="px-3 py-8 text-center text-xs text-text-muted">در حال دریافت فهرست دستگاه‌ها...</div>
         ) : error && total === 0 ? (
           <div role="alert" className="px-3 py-8 text-center text-xs leading-6 text-danger">
-            دریافت فهرست دستگاه‌ها ناموفق بود. از دکمهٔ به‌روزرسانی نقشه دوباره تلاش کنید.
+            دریافت فهرست دستگاه‌ها ناموفق بود. سامانه به‌صورت خودکار برای برقراری مجدد ارتباط تلاش می‌کند.
           </div>
         ) : devices.length === 0 ? (
           <div className="px-3 py-8 text-center text-xs leading-6 text-text-muted">
