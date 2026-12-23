@@ -120,7 +120,10 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         self.assertIsNotNone(panel_box, f"{viewport_name}: device list panel must be rendered.")
         self.assertGreater(panel_box["height"], 220, f"{viewport_name}: device list panel is too short: {panel_box}")
         self.assertAlmostEqual(panel_box["y"], workspace_box["y"] + 12, delta=3)
-        self.assertAlmostEqual(panel_box["x"] + panel_box["width"], workspace_box["x"] + workspace_box["width"] - 12, delta=3)
+        if width >= 1280:
+            self.assertAlmostEqual(panel_box["x"], workspace_box["x"] + 12, delta=3)
+        else:
+            self.assertAlmostEqual(panel_box["x"] + panel_box["width"], workspace_box["x"] + workspace_box["width"] - 12, delta=3)
         self.assertGreaterEqual(panel_box["x"], workspace_box["x"] - 1, f"{viewport_name}: device panel starts outside workspace: {panel_box}")
         self.assertLessEqual(panel_box["x"] + panel_box["width"], workspace_box["x"] + workspace_box["width"] + 1, f"{viewport_name}: device panel exceeds workspace: {panel_box}")
         self.assertGreaterEqual(panel_box["y"], workspace_box["y"] - 1, f"{viewport_name}: device panel starts above workspace: {panel_box}")
@@ -449,8 +452,14 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         page.get_by_role("button", name="باز کردن منو", exact=True).wait_for(
                             state="hidden", timeout=5000
                         )
-                        sidebar = page.locator("aside").first
+                        sidebar = page.get_by_test_id("panel-sidebar")
                         self.assertTrue(sidebar.is_visible())
+                        sidebar_box = sidebar.bounding_box()
+                        self.assertIsNotNone(sidebar_box)
+                        self.assertAlmostEqual(sidebar_box["width"], 64, delta=1)
+                        map_icon = sidebar.get_by_role("link", name="نقشه زنده", exact=True)
+                        self.assertTrue(map_icon.is_visible())
+                        self.assertEqual(map_icon.get_attribute("title"), "نقشه زنده")
 
                     for route, heading in ROUTES:
                         if route == "/panel/map":
