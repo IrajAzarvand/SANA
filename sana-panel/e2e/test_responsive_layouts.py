@@ -492,7 +492,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         self.assertTrue(reports_link.is_visible(), f"{viewport_name}: flyout must stay open while pointer enters it")
                         map_icon.hover()
                         self.assertTrue(flyout.is_hidden(), f"{viewport_name}: moving to another primary item must close the flyout")
-                        map_tooltip = map_icon.get_by_test_id("sidebar-item-tooltip")
+                        map_tooltip = sidebar.get_by_test_id("sidebar-item-tooltip")
                         self.assertTrue(map_tooltip.is_visible(), f"{viewport_name}: hovering any primary icon must show its title tooltip")
                         self.assertEqual(map_tooltip.inner_text(), "نقشه زنده")
                         reports_button.hover()
