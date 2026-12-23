@@ -182,8 +182,8 @@ export default function Map() {
   };
 
   return (
-    <div className="flex min-h-0 flex-col gap-3">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="hidden shrink-0 flex-wrap items-center justify-between gap-3 px-3 py-2 xl:hidden">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-brand-400/20 bg-brand-500/10 text-brand-400">
             <MapPin size={19} />
@@ -204,7 +204,7 @@ export default function Map() {
 
       <section
         data-testid="live-map-workspace"
-        className="relative isolate h-[calc(100dvh-13rem)] min-h-[420px] overflow-hidden rounded-2xl border border-border-base bg-bg-elevated shadow-xl"
+        className="relative isolate min-h-[420px] flex-1 overflow-hidden bg-bg-elevated xl:min-h-0"
       >
         <div className="absolute inset-0">
           <LiveDeviceMap
@@ -219,7 +219,7 @@ export default function Map() {
         <aside
           data-testid="live-device-panel"
           id="live-device-list"
-          className={`absolute right-3 top-3 z-[1001] flex h-[min(72%,560px)] min-h-[220px] w-[min(380px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-bg-elevated/95 shadow-2xl backdrop-blur-xl transition-transform duration-200 xl:bottom-3 xl:left-auto xl:right-3 xl:top-3 xl:h-auto xl:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none xl:translate-x-0 xl:opacity-100 xl:pointer-events-auto'} `}
+          className={`absolute right-3 top-3 z-[1001] flex h-[min(72%,560px)] min-h-[220px] w-[min(380px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-bg-elevated/95 shadow-2xl backdrop-blur-xl transition-transform duration-200 xl:bottom-3 xl:left-3 xl:right-auto xl:top-3 xl:h-auto xl:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none xl:translate-x-0 xl:opacity-100 xl:pointer-events-auto'} `}
         >
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-base px-3 py-3 sm:px-4">
             <div className="min-w-0">
