@@ -1,0 +1,2529 @@
+name: SANA Installer Checks
+
+on:
+  pull_request:
+    paths:
+      - "scripts/sana_installer.sh"
+      - "release/manifest.json"
+      - "docs/installer/INSTALLER_CONTRACT.md"
+      - "docs/installer/DOMAIN_TLS_DIAGNOSTICS.md"
+      - ".github/workflows/sana-installer-checks.yml"
+  push:
+    branches:
+      - main
+      - feat/sana-installer-bootstrap-mainline
+    paths:
+      - "scripts/sana_installer.sh"
+      - "release/manifest.json"
+      - "docs/installer/INSTALLER_CONTRACT.md"
+      - "docs/installer/DOMAIN_TLS_DIAGNOSTICS.md"
+      - ".github/workflows/sana-installer-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  installer-static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate Bash syntax
+        run: bash -n scripts/sana_installer.sh
+      - name: Validate ShellCheck
+        run: shellcheck --severity=warning scripts/sana_installer.sh
+      - name: Validate command-line smoke checks
+        # The metadata manager is embedded in the installer and must never source local files.
+        run: |
+          test "$(bash scripts/sana_installer.sh --version)" = "sana_installer.sh 0.20.37"
+          bash scripts/sana_installer.sh --help >/dev/null
+          grep -Fq -- '--progress-bar' scripts/sana_installer.sh
+          grep -Fq -- '--continue-at -' scripts/sana_installer.sh
+          grep -Fq -- '--retry 2' scripts/sana_installer.sh
+          grep -Fq -- '--speed-time 300' scripts/sana_installer.sh
+          grep -Fq 'download_traccar_archive()' scripts/sana_installer.sh
+          grep -Fq 'installer_has_controlling_terminal()' scripts/sana_installer.sh
+          ! grep -Fq -- '--stderr /dev/tty' scripts/sana_installer.sh
+          ! grep -Fq 'An interactive terminal will show a live curl progress bar' scripts/sana_installer.sh
+          grep -Fq 'Compiler commands are streamed as they run.' scripts/sana_installer.sh
+          ! grep -Fq "printf '[%s]" scripts/sana_installer.sh
+          ! grep -Fq '[sana_installer.sh]' scripts/sana_installer.sh
+          ! grep -Fq '[SANA]' scripts/sana_installer.sh
+          ! bash scripts/sana_installer.sh --help | grep -Fq '[sana_installer.sh]'
+          grep -Fq 'Please answer y or n.' scripts/sana_installer.sh
+          grep -Fq 'required address is 127.0.0.1:' scripts/sana_installer.sh
+      - name: Validate versioned metadata manager contract
+        run: |
+          grep -Fq 'readonly SCRIPT_VERSION="0.20.37"' scripts/sana_installer.sh
+          grep -Fq 'CONFIG_SCHEMA = 1' scripts/sana_installer.sh
+          grep -Fq 'SECRETS_SCHEMA = 1' scripts/sana_installer.sh
+          grep -Fq 'STATE_SCHEMA = 2' scripts/sana_installer.sh
+          grep -Fq 'def backup_files(paths):' scripts/sana_installer.sh
+          grep -Fq 'Refusing to recreate files automatically' scripts/sana_installer.sh
+          grep -Fq 'do not source this file as shell' scripts/sana_installer.sh
+          grep -Fq 'run_metadata_manager reconcile' scripts/sana_installer.sh
+          grep -Fq 'load_installer_configuration()' scripts/sana_installer.sh
+          grep -Fq 'run_metadata_manager load' scripts/sana_installer.sh
+          grep -Fq 'record_stage_state()' scripts/sana_installer.sh
+          grep -Fq 'begin_stage()' scripts/sana_installer.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("scripts/sana_installer.sh").read_text()
+          begin = source.split("begin_stage() {", 1)[1].split("\n}", 1)[0]
+          assert begin.index('JOURNAL_STAGE="$stage"') < begin.index('record_stage_state stage-start "$stage"')
+          assert 'if ! record_stage_state stage-start "$stage"; then' in begin
+          PY
+          grep -Fq "trap 'handle_unexpected_error" scripts/sana_installer.sh
+          grep -Fq "trap 'handle_interruption INT 130'" scripts/sana_installer.sh
+          grep -Fq "trap 'handle_interruption TERM 143'" scripts/sana_installer.sh
+          grep -Fq "official_stage_progress_label()" scripts/sana_installer.sh
+          grep -Fq "Stage 6/12 — Traccar" scripts/sana_installer.sh
+          grep -Fq "installer_progress_label()" scripts/sana_installer.sh
+          grep -Fq "installer_progress_loop()" scripts/sana_installer.sh
+          grep -Fq "start_installer_progress" scripts/sana_installer.sh
+          grep -Fq "finish_installer_progress" scripts/sana_installer.sh
+          grep -Fq "ACTIVE_PROGRESS_PID" scripts/sana_installer.sh
+          grep -Fq '2>&"$tty_fd"' scripts/sana_installer.sh
+          grep -Fq 'native_progress=true' scripts/sana_installer.sh
+          ! grep -Fq 'child_args[argument_index]="$tty_path"' scripts/sana_installer.sh
+          grep -Fq 'Started: $label' scripts/sana_installer.sh
+          grep -Fq 'Completed: $label' scripts/sana_installer.sh
+          grep -Fq 'FAILED (exit %s)' scripts/sana_installer.sh
+          grep -Fq "run_tracked_command()" scripts/sana_installer.sh
+          grep -Fq 'coproc SANA_CHILD {' scripts/sana_installer.sh
+          grep -Fq 'exec setsid -- "${child_args[@]}" </dev/null' scripts/sana_installer.sh
+          grep -Fq '${SANA_CHILD_PID:-}' scripts/sana_installer.sh
+          grep -Fq "terminate_tracked_child" scripts/sana_installer.sh
+          grep -Fq "cleanup_interrupted_workspace" scripts/sana_installer.sh
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          def function_body(name):
+              return source.split(f"{name}() {{", 1)[1].split("\n}", 1)[0]
+
+          refresh = function_body("run_package_index_refresh")
+          prepare = function_body("prepare_system")
+          assert "run_tracked_command apt-get -o DPkg::Lock::Timeout=600 update" in refresh
+          assert "run_tracked_command sudo apt-get -o DPkg::Lock::Timeout=600 update" in refresh
+          assert "run_tracked_command env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install" in prepare
+          assert "local wait_seconds=600" in source
+          assert "local poll_seconds=5" in source
+          assert 'fuser "$lock_file"' in source
+          assert "Package manager lock remained busy" in source
+          assert "Existing APT processes will not be interrupted" in source
+          assert 'sleep "$poll_seconds"' in source
+          assert refresh.count("check_apt_locks_free") == 2, "APT index refresh must wait for locks before planning and immediately before execution"
+          python_installer = function_body("install_python_runtime")
+          assert python_installer.count("check_apt_locks_free") == 2, "Python runtime must use the shared lock wait before index refresh and package installation"
+          assert 'fuser "$lock_file" >/dev/null 2>&1 && die' not in python_installer, "Python runtime must not fail immediately on a busy APT lock"
+          assert 'fuser "$lock_file" >/dev/null 2>&1 && die' not in refresh, "APT index refresh must not fail immediately on a busy APT lock"
+          import subprocess
+          import tempfile
+          helper = "check_apt_locks_free() {" + function_body("check_apt_locks_free") + "\n}"
+          harness = r'''
+          set -Eeuo pipefail
+          command_exists() { return 0; }
+          log() { :; }
+          die() { printf '%s\\n' "$*" >&2; exit 77; }
+          sleep() { SECONDS=$((SECONDS + $1)); }
+          CALLS=0
+          fuser() {
+              CALLS=$((CALLS + 1))
+              if [[ "$MODE" == release && "$CALLS" -eq 1 ]]; then return 0; fi
+              if [[ "$MODE" == timeout ]]; then return 0; fi
+              return 1
+          }
+          ''' + helper + r'''
+          run_check() { check_apt_locks_free; }
+          SECONDS=0
+          run_check
+          printf 'released calls=%s\\n' "$CALLS"
+          '''
+          syntax = subprocess.run(["bash", "-n", "-c", harness, "test"], text=True, capture_output=True)
+          if syntax.returncode:
+              raise SystemExit("Generated APT lock harness has invalid Bash syntax: " + repr(harness) + syntax.stderr)
+          released = subprocess.run(["bash", "-c", harness, "test"], env={**__import__("os").environ, "MODE":"release"}, text=True, capture_output=True)
+          if released.returncode or "released calls=5" not in released.stdout:
+              raise SystemExit("APT lock release/retry behavior failed: " + released.stdout + released.stderr)
+          timed_out = subprocess.run(["bash", "-c", harness, "test"], env={**__import__("os").environ, "MODE":"timeout"}, text=True, capture_output=True)
+          if timed_out.returncode != 77 or "Package manager lock remained busy for 600s" not in timed_out.stderr:
+              raise SystemExit("APT lock bounded-timeout behavior failed: " + timed_out.stdout + timed_out.stderr)
+          print("PASS APT lock wait helper behavior: release-after-contention and bounded timeout.")
+          mutating_apt = [line for line in source.splitlines() if "run_tracked_command" in line and "apt-get" in line]
+          if not mutating_apt or any("DPkg::Lock::Timeout=600" not in line for line in mutating_apt):
+              raise SystemExit("Every supervised mutating APT command must configure a bounded dpkg lock timeout.")
+          assert not any(line.strip() == "apt-get update" for line in refresh.splitlines())
+          assert not any(line.strip() == "sudo apt-get update" for line in refresh.splitlines())
+          assert not any(line.strip().startswith("DEBIAN_FRONTEND=noninteractive apt-get install") for line in prepare.splitlines())
+          print("All mutating APT operations use the supervised child-process runner.")
+          PY
+          grep -Fq 'Stage status        ' scripts/sana_installer.sh
+          grep -Fq 'Completed stages    ' scripts/sana_installer.sh
+          grep -Fq 'complete_stage "system-prerequisites"' scripts/sana_installer.sh
+          grep -Fq 'complete_stage "service-filesystem"' scripts/sana_installer.sh
+          grep -Fq 'complete_stage "python-runtime"' scripts/sana_installer.sh
+          grep -Fq 'begin_stage "database-engine"' scripts/sana_installer.sh
+          grep -Fq 'complete_stage "database-engine"' scripts/sana_installer.sh
+          grep -Fq 'database-provision": 5' scripts/sana_installer.sh
+          grep -Fq -- '--plan-database' scripts/sana_installer.sh
+          grep -Fq -- '--prepare-database' scripts/sana_installer.sh
+          grep -Fq -- '--plan-database-provision' scripts/sana_installer.sh
+          grep -Fq -- '--prepare-database-provision' scripts/sana_installer.sh
+          grep -Fq 'WITH LOGIN SUPERUSER PASSWORD' scripts/sana_installer.sh
+          grep -Fq 'read -r -s -p "New PostgreSQL password' scripts/sana_installer.sh
+          grep -Fq 'preserve-existing' scripts/sana_installer.sh
+          grep -Fq -- '--no-upgrade --no-remove' scripts/sana_installer.sh
+          grep -Fq 'Automatic bootstrap through official Stage 6 completed successfully.' scripts/sana_installer.sh
+          grep -Fq 'Node.js is a frontend build-time dependency and is not installed on this target server' scripts/sana_installer.sh
+          grep -Fq 'partial contribution' scripts/sana_installer.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("scripts/sana_installer.sh").read_text()
+          automatic = source.split("run_automatic_installer() {", 1)[1].split("\n}", 1)[0]
+          assert "initialize_installation adopt true" in automatic
+          assert "initialize_installation install true" in automatic
+          assert "ensure_package_index_fresh" not in automatic
+          preparation = source.split("prepare_system() {", 1)[1].split("\n}", 1)[0]
+          assert "ensure_package_index_fresh" in preparation
+          assert '"service-filesystem": 3' in source
+          positions = [automatic.index(token) for token in (
+              "prepare_system", "prepare_service_filesystem", "install_python_runtime",
+              "prepare_database", 'installer_stage_completed "database-provision"',
+              "prepare_traccar"
+          )]
+          assert positions == sorted(positions), "Automatic installation must preserve Stage 2 → 3 → 4 → 5 → 6 order"
+          assert "prepare_database_provision" in automatic
+          assert "verify_database_provisioning_state" in automatic
+          assert "installer_stage_completed()" in source
+          assert "verify_database_provisioning_state()" in source
+          assert "database_provisioning_state_matches()" in source
+          assert "elif database_provisioning_state_matches" in automatic
+          assert 'SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE:-' in source
+          assert 'installer_stage_completed "database-provision"' in automatic
+          assert '"python-runtime": 4' in source, "Python runtime must be attributed to official Stage 4"
+          assert '"application-runtime": 4' in source, "Only the full application-runtime phase may complete official Stage 4"
+          assert 'if completed_name in state.get("completed_stages", [])' in source
+          assert "partial contribution" in source
+          print("Automatic acceptance, phase order, and partial-versus-complete official stage accounting verified.")
+          PY
+          grep -Fq 'initialize_installation adopt true' scripts/sana_installer.sh
+          grep -Fq 'initialize_installation install true' scripts/sana_installer.sh
+          grep -Fq 'current_stage_number' scripts/sana_installer.sh
+          grep -Fq 'completed_stage_numbers' scripts/sana_installer.sh
+          grep -Fq 'mode 0700' scripts/sana_installer.sh
+          grep -Fq 'STAGE 4 — ISOLATED PYTHON RUNTIME' scripts/sana_installer.sh
+          grep -Fq 'initialize_installation()' scripts/sana_installer.sh
+          grep -Fq 'prompt_adoption_settings()' scripts/sana_installer.sh
+          grep -Fq 'require_yes_confirmation "Do you want to initialize SANA?"' scripts/sana_installer.sh
+           grep -Fq 'prompt_installation_settings()' scripts/sana_installer.sh
+           grep -Fq 'leave empty to use the server IP address' scripts/sana_installer.sh
+           grep -Fq 'initialize_installation_metadata install "$SANA_INIT_CONFIG_JSON"' scripts/sana_installer.sh
+          grep -Fq 'require_yes_confirmation "Do you want to adopt the existing SANA installation?"' scripts/sana_installer.sh
+          grep -Fq 'exec {tty_fd}<>/dev/tty' scripts/sana_installer.sh
+          grep -Fq 'read -r -u "$tty_fd" response' scripts/sana_installer.sh
+          ! grep -Fq 'read -r response < /dev/tty' scripts/sana_installer.sh
+          grep -Fq 'required_adoption_keys' scripts/sana_installer.sh
+          grep -Fq -- '--initialize-installation' scripts/sana_installer.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          required = (
+              "exec {tty_fd}<>/dev/tty",
+              'read -r -u "$tty_fd" response',
+              "required_adoption_keys",
+              "--initialize-installation",
+              "--adopt-installation",
+              'require_yes_confirmation "Do you want to adopt the existing SANA installation?"',
+          )
+          missing = [item for item in required if item not in source]
+          assert not missing, f"Missing terminal/adoption contract tokens: {missing}"
+          print("Interactive terminal and explicit adoption contracts verified.")
+          PY
+      - name: Test private operational logs, safe retention, and legacy preservation
+        run: |
+          sudo python3 - <<'PY'
+          import re
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+
+          def extract(name):
+              match = re.search(r"(?ms)^" + re.escape(name) + r"\(\) \{\n.*?^\}", source)
+              if not match:
+                  raise SystemExit(f"Missing function: {name}")
+              return match.group(0)
+
+          functions = "\n\n".join(extract(name) for name in (
+              "append_run_stage", "run_stage_is_tracked", "join_run_stages", "emit_run_summary_line", "finalize_run_summary", "log", "warn", "die", "handle_unexpected_error", "handle_interruption", "maintain_installer_log_retention", "initialize_run_context"
+          ))
+          harness = r"""
+          set -Eeuo pipefail
+          LOG_ROOT="$1"
+          STATE_ROOT="/var/lib/sana-installer"
+          LOG_RUN_ROOT="$LOG_ROOT/runs"
+          LOG_RETENTION_COUNT=30
+          LOCK_FILE="$LOG_ROOT/test.lock"
+          INSTALLER_LOG_FD=""
+          INSTALLER_RUN_ID=""
+          RUN_PLANNED_STAGES=()
+          RUN_STAGES_STARTED=()
+          RUN_STAGES_COMPLETED=()
+          RUN_STAGES_VERIFIED=()
+          RUN_STAGES_FAILED=()
+          RUN_STAGES_SKIPPED=()
+          RUN_WARNING_COUNT=0
+          RUN_ERROR_COUNT=0
+          RUN_SUMMARY_WRITTEN=false
+          ACTIVE_WORK_DIR=""
+          JOURNAL_STAGE=""
+          TRACCAR_API_BIND_CHANGE_PENDING=false
+          command_exists() { command -v "$1" >/dev/null 2>&1; }
+          rollback_traccar_installation() { :; }
+          cleanup_interrupted_workspace() { :; }
+          record_stage_failure() { :; }
+          terminate_tracked_child() { :; }
+          __FUNCTIONS__
+          trap 'finalize_run_summary "$?"' EXIT
+          initialize_run_context
+          active_report="$(readlink -f "$LOG_ROOT/latest.log")"
+          [[ -f "$active_report" && ! -L "$active_report" ]]
+          run_id="$(basename "$active_report" | sed -E 's/^installer-[0-9]{8}T[0-9]{6}Z-([a-f0-9]{32})-[A-Za-z0-9]{8}\.log$/\1/')"
+          [[ "$run_id" =~ ^[a-f0-9]{32}$ ]]
+          [[ "$(basename "$active_report")" == *"$run_id"* ]]
+          [[ "$(stat -c '%a:%u:%h' "$active_report")" == "600:0:1" ]]
+          [[ "$(stat -c '%a' "$LOG_ROOT")" == 700 ]]
+          [[ "$(stat -c '%a' "$LOG_RUN_ROOT")" == 700 ]]
+          [[ "$(readlink "$LOG_ROOT/latest.log")" == "runs/$(basename "$active_report")" ]]
+          printf 'SECRET_SENTINEL_PASSWORD\n'
+          printf 'SECRET_SENTINEL_TOKEN\n' >&2
+          log "Operational event: stage started"
+          warn "Operational warning: safe retry"
+          grep -Fq 'Operational event: stage started' "$active_report"
+          grep -Fq 'WARNING: Operational warning: safe retry' "$active_report"
+          grep -Fq "[$run_id] INFO Operational event: stage started" "$active_report"
+          grep -Fq "[$run_id] WARNING: Operational warning: safe retry" "$active_report"
+          (die "Safe test failure code") 2> "$LOG_ROOT/die.stderr" || true
+          grep -Fq "[$run_id] ERROR: Safe test failure code" "$active_report"
+          grep -Fq "[$run_id] ERROR: Safe test failure code" "$LOG_ROOT/die.stderr"
+          if handle_unexpected_error 123 42; then
+              echo "Unexpected error handler lost its original exit status" >&2
+              exit 42
+          else
+              [[ "$?" -eq 42 ]]
+          fi
+          grep -Fq "[$run_id] WARNING: Unexpected command failure (line 123, exit 42); no installation stage was active." "$active_report"
+          (handle_interruption SIGTERM 143) || [[ "$?" -eq 143 ]]
+          grep -Fq "[$run_id] WARNING: Installer received SIGTERM while no installation stage was active; interruption was recorded." "$active_report"
+          exec {INSTALLER_LOG_FD}>&-
+          if grep -E 'SECRET_SENTINEL' "$active_report"; then
+              echo "Non-log output was persisted in the report" >&2
+              exit 41
+          fi
+          printf 'legacy report\n' > "$LOG_ROOT/installer-20200101T000000Z-1.log"
+          for n in $(seq -w 1 34); do
+              name="installer-20200101T0000${n}Z-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ABCDEFGH.log"
+              printf 'old report\n' > "$LOG_RUN_ROOT/$name"
+              chmod 600 "$LOG_RUN_ROOT/$name"
+          done
+          initialize_run_context
+          count="$(find "$LOG_RUN_ROOT" -maxdepth 1 -type f -name 'installer-*.log' | wc -l)"
+          [[ "$count" -eq 30 ]]
+          [[ -f "$LOG_ROOT/installer-20200101T000000Z-1.log" ]]
+          latest="$(readlink -f "$LOG_ROOT/latest.log")"
+          [[ -f "$latest" && ! -L "$latest" ]]
+          [[ "$(stat -c '%a:%u:%h' "$latest")" == "600:0:1" ]]
+          exec {INSTALLER_LOG_FD}>&-
+          rm -f "$LOG_ROOT/latest.log"
+          printf 'keep legacy pointer file\n' > "$LOG_ROOT/latest.log"
+          initialize_run_context
+          [[ ! -L "$LOG_ROOT/latest.log" ]]
+          grep -Fq 'keep legacy pointer file' "$LOG_ROOT/latest.log"
+          active_report="$(find "$LOG_RUN_ROOT" -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+          run_id="$(basename "$active_report" | sed -E 's/^installer-[0-9]{8}T[0-9]{6}Z-([a-f0-9]{32})-[A-Za-z0-9]{8}\.log$/\1/')"
+          append_run_stage planned stage-zero
+          append_run_stage verified stage-zero
+          append_run_stage planned stage-one
+          append_run_stage planned stage-two
+          append_run_stage planned stage-three
+          append_run_stage started stage-one
+          append_run_stage completed stage-one
+          append_run_stage started stage-two
+          append_run_stage failed stage-two
+          RUN_WARNING_COUNT=2
+          RUN_ERROR_COUNT=1
+          printf 'SUMMARY_REPORT=%s\n' "$active_report"
+          exit 23
+          """
+          harness = harness.replace("__FUNCTIONS__", functions)
+          with tempfile.TemporaryDirectory(prefix="sana-log-retention-") as directory:
+              result = subprocess.run(
+                  ["bash", "-c", harness, "test", str(Path(directory) / "logs")],
+                  text=True, capture_output=True,
+              )
+              if result.returncode != 23:
+                  raise SystemExit("Run summary changed the installer exit status or the harness failed:\n" + result.stdout + result.stderr)
+              report_path = next(line.split("=", 1)[1] for line in result.stdout.splitlines() if line.startswith("SUMMARY_REPORT="))
+              report = Path(report_path).read_text(encoding="utf-8")
+              if "SUMMARY: === RUN SUMMARY ===" not in report:
+                  raise SystemExit(f"Summary missing from {report_path}; stdout={result.stdout!r}; stderr={result.stderr!r}; report={report!r}; reports={[str(p) for p in Path(report_path).parent.parent.rglob('*.log')]}")
+              assert report.count("SUMMARY: === RUN SUMMARY ===") == 1
+              assert "SUMMARY: Result: failed" in report
+              assert "SUMMARY: Exit code: 23" in report
+              assert "SUMMARY: Warnings: 2" in report
+              assert "SUMMARY: Errors: 1" in report
+              assert "SUMMARY: Stages planned: stage-zero, stage-one, stage-two, stage-three" in report
+              assert "SUMMARY: Stages started: stage-one, stage-two" in report
+              assert "SUMMARY: Stages verified: stage-zero" in report
+              assert "SUMMARY: Stages completed: stage-one" in report
+              assert "SUMMARY: Stages failed: stage-two" in report
+              assert "SUMMARY: Stages skipped: stage-three" in report
+              run_id = Path(report_path).name.split("-")[2]
+              assert all(f"[{run_id}] SUMMARY:" in line for line in report.splitlines() if "SUMMARY:" in line)
+          print("PASS private logs, 30-report retention, run IDs, warning/error history, and per-run summaries.")
+          PY
+      - name: Exercise child supervisor launch-time signal handling
+        run: |
+          set -Eeuo pipefail
+          supervisor_functions="$(sed -n '/^log() {/,/^}/p; /^warn() {/,/^}/p; /^installer_progress_label() {/,/^}/p; /^installer_progress_loop() {/,/^}/p; /^stop_installer_progress() {/,/^}/p; /^start_installer_progress() {/,/^}/p; /^finish_installer_progress() {/,/^}/p; /^terminate_tracked_child() {/,/^}/p; /^run_tracked_command() {/,/^}/p' scripts/sana_installer.sh)"
+          test -n "$supervisor_functions"
+          pid_file="/tmp/sana-supervisor-launch-race.$BASHPID"
+          rm -f "$pid_file"
+          set +e
+          bash -c '
+            set -Eeuo pipefail
+            SCRIPT_NAME="sana_installer.sh"
+            ACTIVE_CHILD_PID=""
+            ACTIVE_PROGRESS_PID=""
+            ACTIVE_PROGRESS_TTY_PATH=""
+            CURRENT_STAGE_PROGRESS_LABEL=""
+            command_exists() { command -v "$1" >/dev/null 2>&1; }
+          die() { printf '%s\n' "$*" >&2; exit 42; }
+            eval "$1"
+            trap '\''terminate_tracked_child; exit 143'\'' TERM
+            run_tracked_command bash -c '\''printf "%s %s\\n" "$BASHPID" "$(ps -o pgid= -p "$BASHPID" | tr -d " ")" > "$1"; kill -TERM "$PPID"; exec sleep 30'\'' _ "$2"
+          ' _ "$supervisor_functions" "$pid_file"
+          supervisor_status=$?
+          set -e
+          test "$supervisor_status" -eq 143
+          test -s "$pid_file"
+          read -r child_pid child_pgid < "$pid_file"
+          for attempt in $(seq 1 50); do
+            kill -0 -- "-$child_pgid" 2>/dev/null || break
+            sleep 0.1
+          done
+          if kill -0 -- "-$child_pgid" 2>/dev/null; then
+            echo "A child process group survived a signal delivered during coprocess startup" >&2
+            exit 1
+          fi
+          rm -f "$pid_file"
+      - name: Exercise supervised native progress with and without a PTY
+        run: |
+          python3 - <<'PY'
+          import os
+          import pty
+          import re
+          import select
+          import subprocess
+          import tempfile
+          import time
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+
+          def extract_function(name):
+              match = re.search(r"(?ms)^" + re.escape(name) + r"\(\) \{\n.*?^\}", source)
+              if not match:
+                  raise SystemExit(f"Could not extract supervisor function {name}.")
+              return match.group(0)
+
+          names = (
+              "log", "warn", "installer_progress_label", "installer_progress_loop",
+              "stop_installer_progress", "start_installer_progress",
+              "finish_installer_progress", "terminate_tracked_child", "run_tracked_command",
+          )
+          functions = "\n\n".join(extract_function(name) for name in names)
+
+          harness = r'''
+          set -Eeuo pipefail
+          SCRIPT_NAME="sana_installer.sh"
+          ACTIVE_CHILD_PID=""
+          ACTIVE_PROGRESS_PID=""
+          ACTIVE_PROGRESS_TTY_PATH=""
+          CURRENT_STAGE_PROGRESS_LABEL="PTY integration"
+          command_exists() { command -v "$1" >/dev/null 2>&1; }
+          die() { printf 'HARNESS_ERROR: %s\n' "$*" >&2; exit 42; }
+          __SUPERVISOR_FUNCTIONS__
+          count_tty_fds() {
+              local fd target count=0
+              for fd in /proc/$BASHPID/fd/*; do
+                  target="$(readlink "$fd" 2>/dev/null || true)"
+                  [[ "$target" == /dev/pts/* ]] && count=$((count + 1))
+              done
+              printf '%s\n' "$count"
+          }
+          before="$(count_tty_fds)"
+          run_tracked_command curl --progress-bar --output "$TEST_OUTPUT" "$TEST_URL"
+          after="$(count_tty_fds)"
+          [[ "$before" == "$after" ]] || die "PTY descriptor leak: before=$before after=$after"
+          [[ -z "$ACTIVE_CHILD_PID" && -z "$ACTIVE_PROGRESS_PID" ]] || die "Supervisor state was not cleaned up."
+          [[ -f "$TEST_OUTPUT" ]] || die "Fake curl did not create its output."
+          printf 'PTY_SUPERVISOR_CLEANUP_OK\n'
+          '''
+          harness = harness.replace("__SUPERVISOR_FUNCTIONS__", functions)
+
+          fake_curl = r'''#!/usr/bin/env bash
+          set -Eeuo pipefail
+          if [[ "${EXPECT_TTY:-0}" == 1 ]]; then
+              [[ -t 2 ]] || { echo "FAKE_CURL_EXPECTED_TTY_BUT_GOT_PIPE" >&2; exit 91; }
+              printf 'PTY_NATIVE_PROGRESS_OK\n' >&2
+          else
+              [[ ! -t 2 ]] || { echo "FAKE_CURL_EXPECTED_NON_TTY_BUT_GOT_TTY" >&2; exit 92; }
+              printf 'NON_TTY_STDERR_OK\n' >&2
+          fi
+          output=""
+          while (($#)); do
+              case "$1" in
+                  --output) output="$2"; shift 2 ;;
+                  *) shift ;;
+              esac
+          done
+          [[ -n "$output" ]]
+          printf 'verified-test-payload' > "$output"
+          '''
+
+          with tempfile.TemporaryDirectory() as temp:
+              root = Path(temp)
+              bin_dir = root / "bin"
+              bin_dir.mkdir()
+              curl = bin_dir / "curl"
+              curl.write_text(fake_curl, encoding="utf-8")
+              curl.chmod(0o755)
+              harness_path = root / "supervisor.sh"
+              harness_path.write_text(harness, encoding="utf-8")
+              base_env = os.environ.copy()
+              base_env.update({"PATH": str(bin_dir) + os.pathsep + base_env["PATH"],
+                               "TEST_URL": "https://fixture.invalid/archive"})
+
+              output_path = root / "pty-output.zip"
+              env = base_env | {"EXPECT_TTY": "1", "TEST_OUTPUT": str(output_path)}
+              pid, master_fd = pty.fork()
+              if pid == 0:
+                  os.execvpe("bash", ["bash", str(harness_path)], env)
+              captured = bytearray()
+              deadline = time.monotonic() + 15
+              status = None
+              while time.monotonic() < deadline:
+                  ready, _, _ = select.select([master_fd], [], [], 0.1)
+                  if ready:
+                      try:
+                          chunk = os.read(master_fd, 65536)
+                      except OSError:
+                          chunk = b""
+                      if chunk:
+                          captured.extend(chunk)
+                  waited, child_status = os.waitpid(pid, os.WNOHANG)
+                  if waited:
+                      status = child_status
+                      break
+              if status is None:
+                  os.kill(pid, 9)
+                  os.waitpid(pid, 0)
+                  raise SystemExit("PTY supervisor test timed out.")
+              while True:
+                  try:
+                      ready, _, _ = select.select([master_fd], [], [], 0)
+                      if not ready:
+                          break
+                      chunk = os.read(master_fd, 65536)
+                      if not chunk:
+                          break
+                      captured.extend(chunk)
+                  except OSError:
+                      break
+              os.close(master_fd)
+              transcript = captured.decode(errors="replace")
+              if os.waitstatus_to_exitcode(status) != 0:
+                  raise SystemExit(f"PTY supervisor failed ({status}):\n{transcript}")
+              if "PTY_NATIVE_PROGRESS_OK" not in transcript:
+                  raise SystemExit(f"Native curl progress did not reach the PTY:\n{transcript}")
+              if "PTY_SUPERVISOR_CLEANUP_OK" not in transcript:
+                  raise SystemExit(f"PTY descriptor/progress cleanup failed:\n{transcript}")
+              if "/proc/" in transcript and "Failed to open" in transcript:
+                  raise SystemExit(f"Obsolete procfs terminal-open failure detected:\n{transcript}")
+              if output_path.read_text(encoding="utf-8") != "verified-test-payload":
+                  raise SystemExit("PTY fake curl output was not preserved.")
+              print("PASS PTY native progress reaches the terminal; descriptors and supervisor state are cleaned up.")
+
+              output_path = root / "pipe-output.zip"
+              pipe_env = base_env | {"EXPECT_TTY": "0", "TEST_OUTPUT": str(output_path)}
+              result = subprocess.run(["bash", str(harness_path)], env=pipe_env,
+                                      text=True, capture_output=True, timeout=10)
+              if result.returncode:
+                  raise SystemExit(f"Noninteractive supervisor failed: stdout={result.stdout!r} stderr={result.stderr!r}")
+              if "NON_TTY_STDERR_OK" not in result.stderr:
+                  raise SystemExit(f"Noninteractive stderr contract failed: {result.stderr!r}")
+              if output_path.read_text(encoding="utf-8") != "verified-test-payload":
+                  raise SystemExit("Noninteractive fake curl output was not preserved.")
+              print("PASS noninteractive supervisor keeps stderr non-TTY and completes cleanly.")
+          PY
+
+      - name: Validate APT upgrade-detection patterns
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          expected = r"grep -Eq '^Inst [^ ]+ \['"
+          invalid = r"grep -Eq '^Inst [^ ]+ \\['"
+          if source.count(expected) != 9:
+              raise SystemExit("Expected nine valid APT upgrade-detection patterns")
+          if invalid in source:
+              raise SystemExit("Invalid over-escaped APT upgrade-detection pattern remains")
+          print("All APT upgrade-detection patterns are valid.")
+          PY
+      - name: Test database package-index and PostGIS version guards
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import tempfile
+          import time
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+
+          def extract_function(name):
+              pattern = r"(?ms)^" + re.escape(name) + r"\(\) \{\n.*?^\}"
+              match = re.search(pattern, source)
+              if not match:
+                  raise SystemExit(f"Could not extract {name} from installer")
+              return match.group(0)
+
+          prefix = r'''
+          die() { printf '%s\n' "$*" >&2; exit 42; }
+          command_exists() { command -v "$1" >/dev/null 2>&1; }
+          log() { :; }
+          '''
+
+          freshness = extract_function("require_package_index_fresh_readonly")
+
+          def check_freshness(label, directory, expected):
+              result = subprocess.run(
+                  ["bash", "-c", prefix + "\n" + freshness + "\nrequire_package_index_fresh_readonly \"$1\"", "test", str(directory)],
+                  text=True,
+                  capture_output=True,
+              )
+              if (result.returncode == 0) != expected:
+                  raise SystemExit(
+                      f"{label}: expected {'success' if expected else 'failure'}, "
+                      f"got {result.returncode}: {result.stderr}"
+                  )
+              print(f"PASS {label}")
+
+          with tempfile.TemporaryDirectory() as temp:
+              root = Path(temp)
+              fresh_dir = root / "fresh"
+              fresh_dir.mkdir()
+              fresh_index = fresh_dir / "Packages"
+              fresh_index.write_text("fresh")
+              os.utime(fresh_index, (time.time(), time.time()))
+              check_freshness("fresh APT indexes accepted without refresh", fresh_dir, True)
+
+              stale_dir = root / "stale"
+              stale_dir.mkdir()
+              stale_index = stale_dir / "Packages"
+              stale_index.write_text("stale")
+              old = time.time() - 86401
+              os.utime(stale_index, (old, old))
+              check_freshness("stale APT indexes rejected", stale_dir, False)
+
+              missing_dir = root / "missing"
+              missing_dir.mkdir()
+              check_freshness("missing APT indexes rejected", missing_dir, False)
+
+          version_guard = extract_function("validate_postgis_package_version")
+
+          def check_version(label, version, expected):
+              script = prefix + "\nDATABASE_POSTGIS_SERIES=3.4\n" + version_guard + "\nvalidate_postgis_package_version postgresql-16-postgis-3 \"" + version + "\" \"CI fixture\""
+              result = subprocess.run(["bash", "-c", script], text=True, capture_output=True)
+              if (result.returncode == 0) != expected:
+                  raise SystemExit(
+                      f"{label}: expected {'success' if expected else 'failure'}, "
+                      f"got {result.returncode}: {result.stderr}"
+                  )
+              print(f"PASS {label}")
+
+          check_version("PostGIS 3.4 package version accepted", "3.4.2+dfsg-1ubuntu3.1", True)
+          check_version("PostGIS 3.5 package version rejected", "3.5.0+dfsg-1", False)
+          check_version("malformed PostGIS package version rejected", "not-a-version", False)
+
+          database_plan = source.split("plan_database() {", 1)[1].split("\nprepare_database() {", 1)[0]
+          assert "require_package_index_fresh_readonly" in database_plan
+          assert "ensure_package_index_fresh" not in database_plan
+          assert "run_package_index_refresh" not in database_plan
+          assert 'validate_postgis_package_version "$package" "$candidate" "APT candidate"' in database_plan
+          assert 'validate_postgis_package_version "$package" "$installed_version" "installed"' in database_plan
+          assert r"preserve-existing.\\n'" not in database_plan
+          assert r"preserve-existing.\n'" in database_plan
+          # Run the complete plan_database handler with isolated command stubs.
+          # The incompatible candidate must stop the plan before even simulated APT;
+          # the compatible candidate may reach simulation, but never a real install.
+          import shlex
+
+          plan_function = extract_function("plan_database")
+          version_function = extract_function("validate_postgis_package_version")
+
+          def run_database_plan(label, candidate, expect_success):
+              with tempfile.TemporaryDirectory() as temp:
+                  root = Path(temp)
+                  manifest = root / "manifest.json"
+                  manifest.write_text(Path("release/manifest.json").read_text(encoding="utf-8"))
+                  apt_log = root / "apt.log"
+                  shell = r'''
+          set -Eeuo pipefail
+          section() { :; }
+          log() { :; }
+          die() { printf '%s\n' "$*" >&2; exit 42; }
+          load_installer_configuration() {
+              POSTGRES_PORT=5432
+              SANA_DB_NAME=sana_db
+              SANA_DB_USER=sana_user
+          }
+          require_package_index_fresh_readonly() { :; }
+          check_apt_locks_free() { :; }
+          fetch_release_manifest() { cp "$TEST_MANIFEST" "$1"; }
+          validate_release_manifest() { return 0; }
+          command_exists() { [[ "$1" == pg_lsclusters ]]; }
+          pg_lsclusters() { return 0; }
+          dpkg-query() {
+              # No PostgreSQL/PostGIS packages are installed in this fixture.
+              return 1
+          }
+          apt_candidate() {
+              if [[ "$1" == *-postgis-3* ]]; then
+                  printf '%s\n' "$TEST_POSTGIS_CANDIDATE"
+              else
+                  printf '%s\n' '16.16-0ubuntu0.24.04.1'
+              fi
+          }
+          apt-get() {
+              printf '%s\n' "$*" >> "$TEST_APT_LOG"
+              [[ "$1" == -s ]] || {
+                  printf 'Unexpected non-simulated APT invocation\n' >&2
+                  return 90
+              }
+              return 0
+          }
+          '''
+                  script = (
+                      shell
+                      + "\n"
+                      + "DATABASE_POSTGIS_SERIES=3.4\n"
+                      + version_function
+                      + "\n"
+                      + plan_function
+                      + "\nplan_database\n"
+                  )
+                  env = os.environ.copy()
+                  env["TEST_MANIFEST"] = str(manifest)
+                  env["TEST_POSTGIS_CANDIDATE"] = candidate
+                  env["TEST_APT_LOG"] = str(apt_log)
+                  result = subprocess.run(
+                      [
+                          "sudo", "env",
+                          f"TEST_MANIFEST={manifest}",
+                          f"TEST_POSTGIS_CANDIDATE={candidate}",
+                          f"TEST_APT_LOG={apt_log}",
+                          "bash", "-c", script,
+                      ],
+                      text=True,
+                      capture_output=True,
+                  )
+                  if expect_success:
+                      if result.returncode != 0:
+                          raise SystemExit(
+                              f"{label}: expected success, got {result.returncode}: "
+                              f"{result.stderr}\n{result.stdout}"
+                          )
+                      calls = apt_log.read_text().splitlines() if apt_log.exists() else []
+                      if len(calls) != 1 or not calls[0].startswith("-s "):
+                          raise SystemExit(
+                              f"{label}: expected exactly one simulated APT call, got {calls}"
+                          )
+                  else:
+                      if result.returncode != 42 or "belongs to series 3.5" not in result.stderr:
+                          raise SystemExit(
+                              f"{label}: expected manifest-series rejection, got "
+                              f"{result.returncode}: {result.stderr}\n{result.stdout}"
+                          )
+                      if apt_log.exists():
+                          raise SystemExit(
+                              f"{label}: APT was invoked before rejecting incompatible candidate"
+                          )
+                  print(f"PASS {label}")
+
+          run_database_plan(
+              "full database plan rejects incompatible PostGIS 3.5 candidate before APT",
+              "3.5.0+dfsg-1",
+              False,
+          )
+          run_database_plan(
+              "full database plan accepts compatible PostGIS 3.4 candidate and only simulates APT",
+              "3.4.2+dfsg-1ubuntu3.1",
+              True,
+          )
+          provision_plan = extract_function("plan_database_provision")
+
+          def run_provision_plan(label, existence, expect_success, cluster_status="online"):
+              with tempfile.TemporaryDirectory() as temp:
+                  root = Path(temp)
+                  manifest = root / "manifest.json"
+                  manifest.write_text(Path("release/manifest.json").read_text(encoding="utf-8"))
+                  for name in ("installer.conf", "secrets.env.cred", "state.json"):
+                      (root / name).write_text("fixture")
+                  shell = r'''
+          set -Eeuo pipefail
+          section() { :; }
+          die() { printf '%s\n' "$*" >&2; exit 42; }
+          CONFIG_FILE="$TEST_ROOT/installer.conf"
+          SECRETS_FILE="$TEST_ROOT/secrets.env.cred"
+          STATE_FILE="$TEST_ROOT/state.json"
+          load_installer_configuration() {
+              SANA_DB_NAME=sana_db
+              SANA_DB_USER=sana_user
+              POSTGRES_PORT=5432
+          }
+          command_exists() { return 0; }
+          fetch_release_manifest() { cp "$TEST_MANIFEST" "$1"; }
+          validate_release_manifest() { return 0; }
+          pg_lsclusters() { printf '16 main 5432 %s postgres /var/lib/postgresql/16/main\n' "$TEST_CLUSTER_STATUS"; }
+          pg_isready() { return 0; }
+          runuser() { printf '%s\n' "$TEST_EXISTENCE"; }
+          '''
+                  script = shell + "\n" + provision_plan + "\nplan_database_provision\n"
+                  result = subprocess.run(
+                      ["sudo", "env", f"TEST_ROOT={root}", f"TEST_MANIFEST={manifest}",
+                       f"TEST_EXISTENCE={existence}", f"TEST_CLUSTER_STATUS={cluster_status}",
+                       "bash", "-c", script],
+                      text=True, capture_output=True,
+                  )
+                  if (result.returncode == 0) != expect_success:
+                      raise SystemExit(
+                          f"{label}: expected {'success' if expect_success else 'failure'}, "
+                          f"got {result.returncode}: {result.stderr}\n{result.stdout}"
+                      )
+                  if expect_success and "both absent" not in result.stdout:
+                      raise SystemExit(f"{label}: missing successful read-only plan output")
+                  print(f"PASS {label}")
+
+          run_provision_plan("database provisioning plan accepts absent role and database", "false|false", True)
+          run_provision_plan("database provisioning blocks existing role", "true|false", False)
+          run_provision_plan("database provisioning blocks existing database", "false|true", False)
+          run_provision_plan("database provisioning blocks both existing targets", "true|true", False)
+          run_provision_plan("database provisioning blocks an offline cluster", "false|false", False, "down")
+          print("PASS database provisioning preflight fails closed for all pre-existing targets and offline clusters")
+          print("PASS database plan is read-only for APT freshness and validates manifest-pinned PostGIS series")
+          PY
+      - name: Validate release manifest schema v2
+        run: |
+          python3 -m json.tool release/manifest.json >/dev/null
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          manifest = json.loads(Path("release/manifest.json").read_text(encoding="utf-8"))
+          assert manifest["schema_version"] == 2
+          assert manifest["metadata_revision"] == 2
+          minimum_os = tuple(map(int, manifest["platform"]["os"]["minimum_version"].split(".")))
+          assert minimum_os >= (24, 4), "Manifest must require Ubuntu 24.04 or newer"
+          installer = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          assert 'minimum_os_version.split("."))) >= (24, 4)' in installer
+          assert 'minimum Ubuntu version must be 24.04 or newer' in installer
+          assert manifest["runtime"]["python"]["version"] == "3.12.16"
+          assert manifest["components"]["traccar"]["version"] == "6.16.0"
+          assert manifest["components"]["postgresql"]["major"] == 16
+          assert manifest["components"]["postgis"]["version_series"] == "3.4"
+          assert manifest["services"]["ssh"]["never_assume_default_port"] is True
+          assert manifest["services"]["postgresql"]["public_exposure"] is False
+          assert manifest["services"]["sana_backend"]["public_exposure"] is False
+          assert manifest["services"]["traccar"]["public_exposure"] is False
+          assert manifest["firewall"]["preserve_existing_rules"] is True
+          assert manifest["installation"]["recovery"]["prefer_resume_or_repair_over_reinstall"] is True
+          print("Release manifest schema v2 and safety policies are valid.")
+          PY
+      - name: Exercise strict Manifest validator against hostile inputs
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          match = re.search(
+              r'python3 - "\$manifest_file" <<\x27PY\x27\n(.*?)\nPY\n}',
+              source,
+              re.S,
+          )
+          if not match:
+              raise SystemExit("Could not extract the embedded Release Manifest validator")
+          validator = match.group(1)
+          base = json.loads(Path("release/manifest.json").read_text(encoding="utf-8"))
+          test_url = (
+              "https://raw.githubusercontent.com/IrajAzarvand/SANA/"
+              "0123456789abcdef0123456789abcdef01234567/release/manifest.json"
+          )
+
+          def run_case(label, mutate=None, *, env_url=test_url, raw=None, expect=True):
+              data = json.loads(json.dumps(base))
+              if mutate:
+                  mutate(data)
+              with tempfile.NamedTemporaryFile("w", encoding="utf-8") as stream:
+                  if raw is not None:
+                      stream.write(raw)
+                  else:
+                      json.dump(data, stream)
+                  stream.flush()
+                  env = os.environ.copy()
+                  if env_url is None:
+                      env.pop("SANA_INSTALLER_MANIFEST_URL", None)
+                  else:
+                      env["SANA_INSTALLER_MANIFEST_URL"] = env_url
+                  result = subprocess.run(
+                      ["python3", "-c", validator, stream.name],
+                      text=True,
+                      capture_output=True,
+                      env=env,
+                  )
+              passed = result.returncode == 0
+              if passed != expect:
+                  raise SystemExit(
+                      f"{label}: expected {'accept' if expect else 'reject'}, "
+                      f"got return={result.returncode}; stderr={result.stderr}"
+                  )
+              print(f"PASS {label}")
+
+          run_case("valid commit-pinned test manifest")
+          run_case(
+              "reject URL with nonstandard port",
+              lambda d: d["components"]["traccar"]["linux_x86_64"].update(
+                  url="https://github.com:444/traccar/traccar/releases/download/v6.16.0/"
+                      "traccar-linux-64-6.16.0.zip"
+              ),
+              expect=False,
+          )
+          run_case(
+              "reject URL userinfo authority confusion",
+              lambda d: d["runtime"]["python"]["source"].update(
+                  url="https://www.python.org@evil.example/ftp/python/3.12.16/Python-3.12.16.tar.xz"
+              ),
+              expect=False,
+          )
+          run_case(
+              "reject boolean used as TCP port",
+              lambda d: d["services"]["sana_backend"].update(default_port=True),
+              expect=False,
+          )
+          run_case(
+              "reject noncanonical Traccar asset filename",
+              lambda d: d["components"]["traccar"]["linux_x86_64"].update(
+                  asset="../traccar-linux-64-6.16.0.zip"
+              ),
+              expect=False,
+          )
+          run_case(
+              "reject missing archive checksum without test override",
+              lambda d: d["release_artifact"].update(sha256=None),
+              env_url=None,
+              expect=False,
+          )
+          run_case(
+              "reject unpinned test override URL for test-only manifest",
+              lambda d: (
+                  d["release_artifact"].update(sha256=None),
+                  d["product"].update(source_commit="resolved-from-release-tag"),
+              ),
+              env_url="https://raw.githubusercontent.com/IrajAzarvand/SANA/main/release/manifest.json",
+              expect=False,
+          )
+          run_case(
+              "reject duplicate JSON keys",
+              raw='{"schema_version":2,"schema_version":2}',
+              expect=False,
+          )
+          print("All strict Manifest validation cases passed.")
+          PY
+      - name: Run read-only dependency audit
+        env:
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
+        run: |
+          audit_output="$(bash scripts/sana_installer.sh --check-dependencies 2>&1)"
+          printf '%s\n' "$audit_output"
+          expected_sha="$(python3 -c 'import json; print(json.load(open("release/manifest.json", encoding="utf-8"))["release_artifact"]["sha256"])')"
+          test -n "$expected_sha"
+          grep -Fq "Package SHA-256     $expected_sha" <<< "$audit_output"
+          grep -Fq 'SANA archive checksum is declared and format-validated' <<< "$audit_output"
+          ! grep -Fq 'Package SHA-256     NOT PROVIDED' <<< "$audit_output"
+      - name: Capture system Python before automatic installation
+        id: system-python
+        run: echo "version=$(python3 --version)" >> "$GITHUB_OUTPUT"
+      - name: Exercise automatic bootstrap through the partial official Stage 4 contribution with persistent state
+        env:
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
+        run: |
+          sudo install -d -o root -g root -m 0700 /etc/sana /var/lib/sana-installer
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = {
+              "SANA_DOMAIN": "",
+              "SANA_INSTALL_ROOT": "/opt/sana",
+              "SANA_DB_NAME": "sana_db",
+              "SANA_DB_USER": "sana_user",
+              "CONFIG_SCHEMA_VERSION": "1",
+              "MANIFEST_SCHEMA_VERSION": "2",
+              "MANIFEST_METADATA_REVISION": "2",
+          }
+          Path("/etc/sana/installer.conf").write_text(
+              "# SANA installer configuration; do not source this file as shell.\n" +
+              "".join(f"{key}={json.dumps(value)}\n" for key, value in config.items())
+          )
+          Path("/etc/sana/secrets.env").write_text("# SANA_SECRETS_SCHEMA_VERSION=1\n")
+          state = {
+              "schema_version": 2,
+              "manifest_schema_version": 2,
+              "manifest_metadata_revision": 2,
+              "installer_version": "0.20.11",
+              "installation_status": "in_progress",
+              "operation": "install",
+              "sana_version": None,
+              "components": {},
+              "completed_stages": [],
+              "current_stage": "accepted",
+              "last_successful_operation": None,
+          }
+          Path("/var/lib/sana-installer/state.json").write_text(json.dumps(state) + "\n")
+          for path in (
+              Path("/etc/sana/installer.conf"),
+              Path("/etc/sana/secrets.env"),
+              Path("/var/lib/sana-installer/state.json"),
+          ):
+              path.chmod(0o600)
+          PY
+          # Interrupt the real Python build while make is running.
+          # The installer must stop its child process group, clean only this
+          # incomplete workspace, and persist a retryable failed stage.
+          sudo bash -c 'echo "${BASHPID}" > /tmp/sana-installer-interrupt.pid; exec env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$1" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash "$2"' _ "$SANA_INSTALLER_MANIFEST_URL" "$GITHUB_WORKSPACE/scripts/sana_installer.sh" >/tmp/sana-installer-interrupt.log 2>&1 &
+          launcher_pid=$!
+          make_pid=""
+          for attempt in $(seq 1 240); do
+            make_pid="$(sudo pgrep -f '^make -j[0-9]+' | head -n 1 || true)"
+            [[ -n "$make_pid" ]] && break
+            if ! kill -0 "$launcher_pid" 2>/dev/null; then
+              cat /tmp/sana-installer-interrupt.log
+              echo "Installer exited before the Python compilation interruption point" >&2
+              exit 1
+            fi
+            sleep 1
+          done
+          test -n "$make_pid"
+          make_pgid="$(ps -o pgid= -p "$make_pid" | tr -d ' ')"
+          test -n "$make_pgid"
+          installer_pid="$(sudo cat /tmp/sana-installer-interrupt.pid)"
+          sudo kill -TERM "$installer_pid"
+          if wait "$launcher_pid"; then
+            echo "SIGTERM unexpectedly produced a successful installer exit" >&2
+            exit 1
+          else
+            interrupt_status=$?
+            test "$interrupt_status" -ne 0
+          fi
+          if sudo kill -0 -- "-$make_pgid" 2>/dev/null; then
+            echo "Python build process group survived installer SIGTERM" >&2
+            exit 1
+          fi
+          if sudo find /opt/sana/.staging -mindepth 1 -maxdepth 1 -type d -name 'python-3.12.16.*' -print -quit | grep -q .; then
+            echo "Interrupted Python workspace was not cleaned" >&2
+            exit 1
+          fi
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert state["current_stage"] == "python-runtime"
+          assert state["stage_status"] == "failed"
+          assert state["installation_status"] == "failed"
+          assert state["last_error_code"] == "stage_failed"
+          PY
+          grep -Fq 'child processes were stopped' /tmp/sana-installer-interrupt.log
+
+          # A valid retry must rebuild from a clean workspace and finish.
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+
+          assert state["stage_status"] == "completed"
+          assert state["installation_status"] == "in_progress"
+          assert state["current_stage"] == "python-runtime"
+          assert state["last_successful_operation"] == "python-runtime"
+          assert {"system-prerequisites", "service-filesystem", "python-runtime"}.issubset(set(state["completed_stages"]))
+          assert state["stage_started_at"] and state["stage_finished_at"]
+          assert {1, 2, 3}.issubset(set(state["completed_stage_numbers"]))
+          assert 4 not in set(state["completed_stage_numbers"]), "Partial B4 must not mark official Stage 4 complete"
+          assert state["current_stage_number"] == 4
+          assert {"host-diagnostics", "system-prerequisites", "service-filesystem", "python-runtime"}.issubset(set(state["completed_stages"]))
+          assert state["current_stage"] == "python-runtime"
+          PY
+
+          # Force a deterministic Stage 1 failure after journaling starts. The
+          # failed stage must be recorded, and a valid rerun must reconcile and
+          # complete the same stages without damaging the already-built runtime.
+          if sudo env SANA_INSTALLER_MANIFEST_URL=http://127.0.0.1:1/manifest.json bash scripts/sana_installer.sh; then
+            echo "Automatic installer unexpectedly accepted an unreachable Manifest URL" >&2
+            exit 1
+          fi
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert state["current_stage"] == "host-diagnostics"
+          assert state["stage_status"] == "failed"
+          assert state["installation_status"] == "failed"
+          assert state["last_error_code"] == "stage_failed"
+          PY
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert state["stage_status"] == "completed"
+          assert state["installation_status"] == "in_progress"
+          assert state["current_stage"] == "python-runtime"
+          assert state["last_successful_operation"] == "python-runtime"
+          assert {"host-diagnostics", "system-prerequisites", "service-filesystem", "python-runtime"}.issubset(set(state["completed_stages"]))
+          assert state["last_error_code"] is None
+          PY
+          test -e /run/lock/sana-installer.lock
+          test -d /var/log/sana-installer
+          test -x /opt/sana/runtimes/python-3.12/bin/python3.12
+          test "$(python3 --version)" = "${{ steps.system-python.outputs.version }}"
+          latest_log="$(sudo find /var/log/sana-installer/runs -maxdepth 1 -type f -name 'installer-*.log' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+          test -n "$latest_log"
+          test "$(sudo stat -c '%a' "$latest_log")" = "600"
+          sudo rm -rf /etc/sana /var/lib/sana-installer
+      - name: Verify Stage 3 planning, idempotence, and fail-closed behavior
+        run: |
+          set -Eeuo pipefail
+          sudo bash scripts/sana_installer.sh --plan-service-filesystem
+          test "$(id -u sana)" -lt 1000
+          test "$(id -g sana)" = "$(getent group sana | cut -d: -f3)"
+          test "$(getent passwd sana | cut -d: -f6-7)" = "/nonexistent:/usr/sbin/nologin"
+          test "$(sudo passwd -S sana | awk '{print $2}')" = "L"
+          for entry in "/opt/sana:0:0:755" "/opt/sana/releases:0:$(id -g sana):750" "/opt/sana/runtimes:0:$(id -g sana):750" "/opt/sana/.staging:0:$(id -g sana):750" "/var/lib/sana:$(id -u sana):$(id -g sana):750" "/var/log/sana:$(id -u sana):$(id -g sana):750"; do
+            IFS=: read -r path owner group mode <<< "$entry"
+            actual="$(sudo stat -c '%u:%g:%a' "$path")"
+            test "$actual" = "$owner:$group:$mode"
+          done
+          before="$(sudo stat -c '%u:%g:%a:%i:%Y' /var/lib/sana)"
+          sudo bash scripts/sana_installer.sh --prepare-service-filesystem
+          after="$(sudo stat -c '%u:%g:%a:%i:%Y' /var/lib/sana)"
+          test "$before" = "$after"
+
+          # A permission conflict must be reported, not silently repaired.
+          sudo chmod 0755 /var/lib/sana
+          if sudo bash scripts/sana_installer.sh --plan-service-filesystem; then
+            echo "Stage 3 unexpectedly accepted an unsafe existing directory mode" >&2
+            exit 1
+          fi
+          test "$(sudo stat -c '%a' /var/lib/sana)" = "755"
+          sudo chmod 0750 /var/lib/sana
+          echo "Stage 3 account, layout, idempotence, and fail-closed checks passed."
+      - name: Plan Stage 2 system prerequisites
+        run: |
+          sudo bash scripts/sana_installer.sh --plan-system-prerequisites
+          test ! -e /etc/sana/installer.conf
+          test ! -e /etc/sana/secrets.env
+          test ! -e /var/lib/sana-installer/state.json
+      - name: Install Stage 2 prerequisites and verify idempotence
+        run: |
+          sudo bash scripts/sana_installer.sh --prepare-system
+          sudo bash scripts/sana_installer.sh --prepare-system
+          for package in curl git wget ca-certificates gnupg unzip xz-utils build-essential pkg-config libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev libffi-dev liblzma-dev libncurses-dev; do
+            dpkg-query -W -f='${db:Status-Status}' "$package" | grep -qx installed
+          done
+          test ! -e /etc/sana/installer.conf
+          test ! -e /etc/sana/secrets.env
+          test ! -e /var/lib/sana-installer/state.json
+      - name: Run Release-aware target dependency simulation
+        env:
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/${{ github.sha }}/release/manifest.json
+        run: |
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --plan-dependencies
+          test ! -e /etc/sana/installer.conf
+          test ! -e /etc/sana/secrets.env
+          test ! -e /var/lib/sana-installer/state.json
+      - name: Plan isolated Python runtime
+        env:
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/${{ github.sha }}/release/manifest.json
+        run: |
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --plan-python-runtime
+          test ! -e /etc/sana/installer.conf
+          test ! -e /etc/sana/secrets.env
+          test ! -e /var/lib/sana-installer/state.json
+      - name: Install isolated Python runtime in disposable CI runner
+        env:
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/${{ github.sha }}/release/manifest.json
+        run: sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --install-python-runtime
+      - name: Verify isolated runtime and unchanged system Python
+        env:
+          SYSTEM_PYTHON_VERSION: ${{ steps.system-python.outputs.version }}
+        run: |
+          test "$(python3 --version)" = "$SYSTEM_PYTHON_VERSION"
+          test -x /opt/sana/runtimes/python-3.12/bin/python3.12
+          /opt/sana/runtimes/python-3.12/bin/python3.12 -c 'import bz2, ctypes, lzma, readline, sqlite3, ssl, sys, venv; assert sys.version_info[:3] == (3, 12, 16)'
+          test ! -e /opt/sana/venvs/production
+          test -z "$(find /opt/sana/.staging -mindepth 1 -maxdepth 1 -print -quit)"
+      - name: Create and verify isolated per-release Python venvs
+        env:
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/IrajAzarvand/SANA/${{ github.sha }}/release/manifest.json
+        run: |
+          for release in ci-venv-0.0.1 ci-venv-0.0.2; do
+            sudo mkdir -p "/opt/sana/releases/$release/backend"
+            sudo chown -R "$(id -u):$(id -g)" "/opt/sana/releases/$release"
+            printf 'packaging==26.3\n' > "/opt/sana/releases/$release/backend/requirements-production.lock"
+            sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_RELEASE_DIR="/opt/sana/releases/$release" bash scripts/sana_installer.sh --prepare-release-venv
+            test "$(stat -c '%U' "/opt/sana/releases/$release/backend/.venv")" = "$(id -un)"
+            test "$(stat -c '%a' "/opt/sana/releases/$release/backend/.venv")" = "750"
+            "/opt/sana/releases/$release/backend/.venv/bin/python" -c 'import packaging, sys; assert sys.version_info[:3] == (3, 12, 16); print(packaging.__version__)'
+            sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_RELEASE_DIR="/opt/sana/releases/$release" bash scripts/sana_installer.sh --prepare-release-venv
+          done
+          test -x /opt/sana/releases/ci-venv-0.0.1/backend/.venv/bin/python
+          test -x /opt/sana/releases/ci-venv-0.0.2/backend/.venv/bin/python
+          test -z "$(find /opt/sana/releases -type d -name '.venv.staging.*' -print -quit)"
+          grep -Fq 'mktemp -d "$backend_dir/.venv.staging.XXXXXX"' scripts/sana_installer.sh
+          test "$(readlink -f /opt/sana/releases/ci-venv-0.0.1/backend/.venv)" != "$(readlink -f /opt/sana/releases/ci-venv-0.0.2/backend/.venv)"
+      - name: Verify systemd encrypted-credential capability
+        run: |
+          sudo bash scripts/sana_installer.sh --check-encryption
+          test ! -e /etc/sana/installer.conf
+          test ! -e /etc/sana/secrets.env
+          test ! -e /etc/sana/secrets.env.cred
+          test ! -e /var/lib/sana-installer/state.json
+          test -f /var/lib/systemd/credential.secret
+      - name: Exercise explicit metadata initialization and adoption
+        env:
+          SANA_INSTALLER_MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/release/manifest.json
+        run: |
+          # A non-interactive request must fail closed and leave metadata absent.
+          if sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation </dev/null; then
+            echo "Non-interactive initialization unexpectedly succeeded" >&2
+            exit 1
+          fi
+          test ! -e /etc/sana/installer.conf
+          test ! -e /etc/sana/secrets.env
+          test ! -e /var/lib/sana-installer/state.json
+
+          # Run the PTY harness as root so its child inherits a controlling terminal without nested sudo.
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" python3 - <<'PY'
+          import os
+          import pty
+          import select
+          import signal
+          import time
+
+          manifest = os.environ["SANA_INSTALLER_MANIFEST_URL"]
+
+          def run_interactive(mode, responses, expected_exit=0):
+              pid, master = pty.fork()
+              if pid == 0:
+                  os.execvp("env", ["env", f"SANA_INSTALLER_MANIFEST_URL={manifest}", "bash", "scripts/sana_installer.sh", mode])
+              pending = list(responses)
+              transcript = ""
+              deadline = time.monotonic() + 240
+              eof = False
+              try:
+                  while True:
+                      if time.monotonic() > deadline:
+                          raise TimeoutError(f"{mode} timed out; transcript tail: {transcript[-3000:]}")
+                      if not eof:
+                          ready, _, _ = select.select([master], [], [], 1)
+                          if ready:
+                              try:
+                                  chunk = os.read(master, 4096).decode(errors="replace")
+                              except OSError:
+                                  eof = True
+                                  chunk = ""
+                              if not chunk:
+                                  eof = True
+                              else:
+                                  transcript += chunk
+                          while pending and pending[0][0] in transcript:
+                              marker, answer = pending.pop(0)
+                              os.write(master, (answer + "\n").encode())
+                      waited, status = os.waitpid(pid, os.WNOHANG)
+                      if waited:
+                          exit_code = os.waitstatus_to_exitcode(status)
+                          if exit_code != expected_exit:
+                              raise RuntimeError(f"{mode} exited with status {exit_code}, expected {expected_exit}; transcript tail: {transcript[-3000:]}")
+                          break
+                  if pending:
+                      raise AssertionError(f"{mode} did not reach expected prompts: {[x[0] for x in pending]}; transcript tail: {transcript[-3000:]}")
+              finally:
+                  try:
+                      os.close(master)
+                  except OSError:
+                      pass
+                  try:
+                      os.kill(pid, signal.SIGTERM)
+                  except ProcessLookupError:
+                      pass
+              print(f"{mode}: all interactive prompts answered.")
+              return transcript
+
+          cancelled = run_interactive("--initialize-installation", [
+              ("SANA public domain (leave empty to use the server IP address):", ""),
+              ('Do you want to initialize SANA? [y/n]:', "n"),
+          ], expected_exit=1)
+          assert "Operation cancelled by the administrator" in cancelled
+          for path in ("/etc/sana/installer.conf", "/etc/sana/secrets.env.cred", "/var/lib/sana-installer/state.json"):
+              assert not os.path.exists(path), f"Declining initialization created metadata: {path}"
+
+          run_interactive("--initialize-installation", [
+              ("SANA public domain (leave empty to use the server IP address):", ""),
+              ('Do you want to initialize SANA? [y/n]:', "y"),
+          ])
+          PY
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = Path("/etc/sana/installer.conf").read_text()
+          import subprocess
+          from pathlib import Path
+          secret_temp = Path("/run/sana-ci-secrets-check")
+          subprocess.run(["systemd-creds", "--name=sana-secrets", "decrypt", "/etc/sana/secrets.env.cred", str(secret_temp)], check=True)
+          secrets = secret_temp.read_text()
+          secret_temp.unlink()
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert 'CONFIG_SCHEMA_VERSION="1"' in config
+          assert 'SANA_DOMAIN=""' in config
+          assert 'SANA_DB_NAME="sana_db"' in config
+          assert "SANA_SECRETS_SCHEMA_VERSION=1" in secrets
+          assert state["operation"] == "install"
+          assert state["installation_status"] == "in_progress"
+          PY
+          test "$(sudo stat -c '%a' /etc/sana/installer.conf)" = "600"
+          test "$(sudo stat -c '%a' /etc/sana/secrets.env.cred)" = "600"
+          test "$(sudo stat -c '%a' /var/lib/sana-installer/state.json)" = "600"
+
+          # Re-running acceptance validates existing metadata and does not prompt or overwrite it.
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
+          sudo grep -Fq 'SANA_DB_NAME="sana_db"' /etc/sana/installer.conf
+
+          # A valid reconciliation snapshots administrator-edited settings.
+          printf 'POSTGRES_PORT="5433"\n' | sudo tee -a /etc/sana/installer.conf >/dev/null
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
+          sudo sed -i 's/^POSTGRES_PORT="5433"$/POSTGRES_PORT="5434"/' /etc/sana/installer.conf
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
+          printf 'CORRUPTED CONFIG AFTER CUSTOMIZATION\n' | sudo tee /etc/sana/installer.conf >/dev/null
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
+          sudo grep -Fq 'POSTGRES_PORT="5434"' /etc/sana/installer.conf
+
+          # Without any installer-created backup, corruption must fail closed
+          # and must not silently recreate or replace the damaged file.
+          sudo find /etc/sana /var/lib/sana-installer -maxdepth 1 -type f -name '*.pre-schema-migration-*' -delete
+          sudo cp -a /etc/sana/installer.conf /tmp/installer.conf.no-backup-valid
+          printf 'CORRUPTED WITHOUT BACKUP\n' | sudo tee /etc/sana/installer.conf >/dev/null
+          if sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation; then
+            echo "Corrupt metadata without a backup was unexpectedly accepted" >&2
+            exit 1
+          fi
+          sudo grep -Fq 'CORRUPTED WITHOUT BACKUP' /etc/sana/installer.conf
+          sudo cp -a /tmp/installer.conf.no-backup-valid /etc/sana/installer.conf
+          sudo rm -f /tmp/installer.conf.no-backup-valid
+
+          # Repeated metadata reconciliations must keep exactly the newest three
+          # complete, validated snapshots and remove safe incomplete remnants.
+          for port in 5510 5511 5512 5513 5514 5515; do
+            sudo sed -i -E 's/^POSTGRES_PORT=.*/POSTGRES_PORT="'"$port"'"/' /etc/sana/installer.conf
+            sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
+          done
+          sudo python3 - <<'PY'
+          from pathlib import Path
+          config_root = Path("/etc/sana")
+          state_root = Path("/var/lib/sana-installer")
+          suffix_sets = [
+              {p.name.split(".pre-schema-migration-", 1)[1] for p in config_root.glob("installer.conf.pre-schema-migration-*")},
+              {p.name.split(".pre-schema-migration-", 1)[1] for p in config_root.glob("secrets.env.cred.pre-schema-migration-*")},
+              {p.name.split(".pre-schema-migration-", 1)[1] for p in state_root.glob("state.json.pre-schema-migration-*")},
+          ]
+          assert suffix_sets[0] == suffix_sets[1] == suffix_sets[2], "metadata snapshots must remain complete sets"
+          assert len(suffix_sets[0]) == 3, f"expected exactly three retained snapshots, found {len(suffix_sets[0])}"
+          for suffix in suffix_sets[0]:
+              for path in (
+                  config_root / f"installer.conf.pre-schema-migration-{suffix}",
+                  config_root / f"secrets.env.cred.pre-schema-migration-{suffix}",
+                  state_root / f"state.json.pre-schema-migration-{suffix}",
+              ):
+                  info = path.lstat()
+                  assert path.is_file() and not path.is_symlink()
+                  assert info.st_uid == 0 and info.st_nlink == 1 and (info.st_mode & 0o777) == 0o600
+          PY
+          orphan_suffix="20200101T000000000000Z"
+          sudo install -o root -g root -m 0600 /dev/null "/etc/sana/installer.conf.pre-schema-migration-$orphan_suffix"
+          sudo sed -i 's/^POSTGRES_PORT=.*/POSTGRES_PORT="5520"/' /etc/sana/installer.conf
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
+          test ! -e "/etc/sana/installer.conf.pre-schema-migration-$orphan_suffix"
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --status
+
+          # Simulate an existing manual installation, then verify explicit adoption preserves host choices.
+          sudo rm -rf /etc/sana /var/lib/sana-installer
+          if [[ -d /opt/traccar ]]; then
+            traccar_dir_preexisting=1
+          else
+            traccar_dir_preexisting=0
+          fi
+          test ! -e /opt/traccar/tracker-server.jar
+          sudo mkdir -p /opt/traccar
+          sudo touch /opt/traccar/tracker-server.jar
+          sudo env SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" python3 - <<'PY'
+          import os
+          import pty
+          import select
+          import signal
+          import time
+
+          manifest = os.environ["SANA_INSTALLER_MANIFEST_URL"]
+          responses = [
+              ("SANA domain (leave empty if not configured):", "example.test"),
+              ("PostgreSQL database name:", "sana_prod"),
+              ("PostgreSQL role/user:", "sana_role"),
+              ("PostgreSQL port:", "5433"),
+              ("SANA backend port:", "8011"),
+              ("Traccar API/web port:", "8083"),
+              ("Active SSH port:", "2222"),
+              ("Nginx HTTP port:", "8080"),
+              ("Nginx HTTPS port:", "8443"),
+              ('Do you want to adopt the existing SANA installation? [y/n]:', "y"),
+          ]
+          pid, master = pty.fork()
+          if pid == 0:
+              os.execvp("env", ["env", f"SANA_INSTALLER_MANIFEST_URL={manifest}", "bash", "scripts/sana_installer.sh", "--adopt-installation"])
+          pending = list(responses)
+          transcript = ""
+          deadline = time.monotonic() + 240
+          eof = False
+          try:
+              while True:
+                  if time.monotonic() > deadline:
+                      raise TimeoutError("adoption timed out; transcript tail: " + transcript[-3000:])
+                  if not eof:
+                      ready, _, _ = select.select([master], [], [], 1)
+                      if ready:
+                          try:
+                              chunk = os.read(master, 4096).decode(errors="replace")
+                          except OSError:
+                              eof = True
+                              chunk = ""
+                          if not chunk:
+                              eof = True
+                          else:
+                              transcript += chunk
+                      while pending and pending[0][0] in transcript:
+                          marker, answer = pending.pop(0)
+                          os.write(master, (answer + "\n").encode())
+                  waited, status = os.waitpid(pid, os.WNOHANG)
+                  if waited:
+                      if status != 0:
+                          raise RuntimeError(f"adoption exited with status {status}; transcript tail: {transcript[-3000:]}")
+                      break
+              if pending:
+                  raise AssertionError(f"adoption did not reach prompts: {[x[0] for x in pending]}; transcript tail: {transcript[-3000:]}")
+          finally:
+              try:
+                  os.close(master)
+              except OSError:
+                  pass
+              try:
+                  os.kill(pid, signal.SIGTERM)
+              except ProcessLookupError:
+                  pass
+          print("adoption: all interactive prompts answered.")
+          PY
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = dict(line.split("=", 1) for line in Path("/etc/sana/installer.conf").read_text().splitlines() if "=" in line and not line.startswith("#"))
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert config["SANA_DOMAIN"] == '"example.test"'
+          assert config["SANA_DB_NAME"] == '"sana_prod"'
+          assert config["SANA_DB_USER"] == '"sana_role"'
+          assert config["POSTGRES_PORT"] == '"5433"'
+          assert config["BACKEND_PORT"] == '"8011"'
+          assert config["TRACCAR_PORT"] == '"8083"'
+          assert config["SSH_PORT"] == '"2222"'
+          assert config["NGINX_HTTP_PORT"] == '"8080"'
+          assert config["NGINX_HTTPS_PORT"] == '"8443"'
+          assert state["operation"] == "adopt"
+          PY
+          test "$(sudo stat -c '%a' /etc/sana/installer.conf)" = "600"
+          test "$(sudo stat -c '%a' /etc/sana/secrets.env.cred)" = "600"
+          test "$(sudo stat -c '%a' /var/lib/sana-installer/state.json)" = "600"
+
+          # Exercise a real legacy migration: remove the encrypted current value,
+          # then create a legacy metadata set with no config schema, no secrets header,
+          # and state schema 1. Custom values and secret material must survive.
+          sudo rm -f /etc/sana/secrets.env.cred
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config_values = {
+              "SANA_DOMAIN": "legacy.example.test",
+              "SANA_INSTALL_ROOT": "/opt/sana",
+              "SANA_DB_NAME": "legacy_sana",
+              "SANA_DB_USER": "legacy_role",
+              "POSTGRES_PORT": "5433",
+              "BACKEND_PORT": "8011",
+              "TRACCAR_PORT": "8083",
+              "SSH_PORT": "2222",
+              "NGINX_HTTP_PORT": "8080",
+              "NGINX_HTTPS_PORT": "8443",
+          }
+          config = "# Legacy SANA installer configuration\n" + "".join(
+              f"{key}={json.dumps(value)}\n" for key, value in config_values.items()
+          )
+          Path("/etc/sana/installer.conf").write_text(config)
+          Path("/etc/sana/secrets.env").write_text('DJANGO_SECRET_KEY="legacy-secret-value"\n')
+          state = {
+              "schema_version": 1,
+              "installer_version": "0.19.9",
+              "installation_status": "in_progress",
+              "operation": "adopt",
+              "sana_version": None,
+              "components": {},
+              "completed_stages": [],
+              "current_stage": "accepted",
+              "last_successful_operation": None,
+          }
+          Path("/var/lib/sana-installer/state.json").write_text(json.dumps(state) + "\n")
+          for path in (
+              Path("/etc/sana/installer.conf"),
+              Path("/etc/sana/secrets.env"),
+              Path("/var/lib/sana-installer/state.json"),
+          ):
+              path.chmod(0o600)
+          PY
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = dict(line.split("=", 1) for line in Path("/etc/sana/installer.conf").read_text().splitlines() if "=" in line and not line.startswith("#"))
+          import subprocess
+          from pathlib import Path
+          secret_temp = Path("/run/sana-ci-secrets-check")
+          subprocess.run(["systemd-creds", "--name=sana-secrets", "decrypt", "/etc/sana/secrets.env.cred", str(secret_temp)], check=True)
+          secrets = secret_temp.read_text()
+          secret_temp.unlink()
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert json.loads(config["POSTGRES_PORT"]) == "5433"
+          assert json.loads(config["BACKEND_PORT"]) == "8011"
+          assert json.loads(config["SANA_DB_NAME"]) == "legacy_sana"
+          assert "SANA_SECRETS_SCHEMA_VERSION=1" in secrets
+          assert 'DJANGO_SECRET_KEY="legacy-secret-value"' in secrets
+          assert state["schema_version"] == 2
+          assert state["manifest_schema_version"] == 2
+          assert state["manifest_metadata_revision"] == 2
+          PY
+          sudo python3 - <<'PY'
+          from pathlib import Path
+          config_backups = list(Path("/etc/sana").glob("installer.conf.pre-schema-migration-*"))
+          secret_backups = list(Path("/etc/sana").glob("secrets.env.cred.pre-schema-migration-*"))
+          state_backups = list(Path("/var/lib/sana-installer").glob("state.json.pre-schema-migration-*"))
+          assert config_backups and secret_backups and state_backups
+          config_suffixes = {p.name.split(".pre-schema-migration-", 1)[1] for p in config_backups}
+          secret_suffixes = {p.name.split(".pre-schema-migration-", 1)[1] for p in secret_backups}
+          state_suffixes = {p.name.split(".pre-schema-migration-", 1)[1] for p in state_backups}
+          assert config_suffixes & secret_suffixes & state_suffixes
+          PY
+
+          # A restore killed after the first atomic replacement must be safely retryable.
+          printf 'CORRUPTED CONFIG\n' | sudo tee /etc/sana/installer.conf >/dev/null
+          printf 'CORRUPTED SECRETS\n' | sudo tee /etc/sana/secrets.env.cred >/dev/null
+          printf 'CORRUPTED STATE\n' | sudo tee /var/lib/sana-installer/state.json >/dev/null
+          if sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_INTERRUPT_METADATA_RESTORE_AFTER=1 bash scripts/sana_installer.sh --initialize-installation; then
+            echo "Metadata restore interruption hook did not interrupt the restore" >&2
+            exit 1
+          fi
+          # FILES order is config, secrets, state: the first member was restored,
+          # while the other two remain corrupt until the retry.
+          sudo grep -Fq 'CONFIG_SCHEMA_VERSION="1"' /etc/sana/installer.conf
+          sudo grep -Fq 'POSTGRES_PORT="5433"' /etc/sana/installer.conf
+          sudo grep -Fq 'CORRUPTED SECRETS' /etc/sana/secrets.env.cred
+          sudo grep -Fq 'CORRUPTED STATE' /var/lib/sana-installer/state.json
+
+          # Simulate root-only temporary files left by a SIGKILL during atomic writes.
+          sudo install -o root -g root -m 0600 /dev/null /etc/sana/.installer.conf.tmp.interrupted
+          sudo install -o root -g root -m 0600 /dev/null /etc/sana/.secrets.env.cred.tmp.interrupted
+          sudo install -o root -g root -m 0600 /dev/null /var/lib/sana-installer/.state.json.tmp.interrupted
+
+          # The next reconcile must restore and validate the complete set, then
+          # remove only trusted stale atomic-write temporaries.
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo grep -Fq 'CONFIG_SCHEMA_VERSION="1"' /etc/sana/installer.conf
+          sudo grep -Fq 'POSTGRES_PORT="5433"' /etc/sana/installer.conf
+          sudo systemd-creds --name=sana-secrets decrypt /etc/sana/secrets.env.cred /run/sana-ci-secrets-check
+          sudo grep -Fq 'SANA_SECRETS_SCHEMA_VERSION=1' /run/sana-ci-secrets-check
+          sudo grep -Fq 'DJANGO_SECRET_KEY="legacy-secret-value"' /run/sana-ci-secrets-check
+          sudo rm -f /run/sana-ci-secrets-check
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert state["schema_version"] == 2
+          assert state["manifest_schema_version"] == 2
+          assert state["manifest_metadata_revision"] == 2
+          PY
+          test ! -e /etc/sana/.installer.conf.tmp.interrupted
+          test ! -e /etc/sana/.secrets.env.cred.tmp.interrupted
+          test ! -e /var/lib/sana-installer/.state.json.tmp.interrupted
+
+          # A missing member of the metadata set is recovered from the same
+          # validated snapshot, then revalidated/migrated before use.
+          sudo rm /etc/sana/secrets.env.cred
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" bash scripts/sana_installer.sh --initialize-installation
+          sudo systemd-creds --name=sana-secrets decrypt /etc/sana/secrets.env.cred /run/sana-ci-secrets-check
+          sudo grep -Fq 'SANA_SECRETS_SCHEMA_VERSION=1' /run/sana-ci-secrets-check
+          sudo grep -Fq 'DJANGO_SECRET_KEY="legacy-secret-value"' /run/sana-ci-secrets-check
+          sudo rm -f /run/sana-ci-secrets-check
+
+          # Reconcile older Manifest metadata to the currently selected Release.
+          sudo sed -i \
+            -e 's/^MANIFEST_SCHEMA_VERSION="2"$/MANIFEST_SCHEMA_VERSION="1"/' \
+            -e 's/^MANIFEST_METADATA_REVISION="2"$/MANIFEST_METADATA_REVISION="1"/' \
+            /etc/sana/installer.conf
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("/var/lib/sana-installer/state.json")
+          state = json.loads(path.read_text())
+          state["manifest_schema_version"] = 1
+          state["manifest_metadata_revision"] = 1
+          path.write_text(json.dumps(state) + "\n")
+          path.chmod(0o600)
+          PY
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
+          sudo grep -Fq 'MANIFEST_SCHEMA_VERSION="2"' /etc/sana/installer.conf
+          sudo grep -Fq 'MANIFEST_METADATA_REVISION="2"' /etc/sana/installer.conf
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = Path("/etc/sana/installer.conf").read_text()
+          import subprocess
+          from pathlib import Path
+          secret_temp = Path("/run/sana-ci-secrets-check")
+          subprocess.run(["systemd-creds", "--name=sana-secrets", "decrypt", "/etc/sana/secrets.env.cred", str(secret_temp)], check=True)
+          secrets = secret_temp.read_text()
+          secret_temp.unlink()
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert 'POSTGRES_PORT="5433"' in config
+          assert 'DJANGO_SECRET_KEY="legacy-secret-value"' in secrets
+          assert state["manifest_schema_version"] == 2
+          assert state["manifest_metadata_revision"] == 2
+          PY
+
+          # A corrupt state file is recovered from the complete validated snapshot.
+          printf 'CORRUPTED STATE JSON\n' | sudo tee /var/lib/sana-installer/state.json >/dev/null
+          sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          state = json.loads(Path("/var/lib/sana-installer/state.json").read_text())
+          assert state["schema_version"] == 2
+          assert state["manifest_schema_version"] == 2
+          assert state["manifest_metadata_revision"] == 2
+          PY
+
+          # Secret sentinels must never be written to installer logs.
+          if sudo grep -R -Fq 'legacy-secret-value' /var/log/sana-installer; then
+            echo "Secret material was found in installer logs" >&2
+            exit 1
+          fi
+
+          # Future Manifest schemas and revisions fail closed without rewriting values.
+          sudo sed -i 's/^MANIFEST_SCHEMA_VERSION="2"$/MANIFEST_SCHEMA_VERSION="999"/' /etc/sana/installer.conf
+          if sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation; then
+            echo "Future Manifest schema was unexpectedly accepted" >&2
+            exit 1
+          fi
+          sudo grep -Fq 'MANIFEST_SCHEMA_VERSION="999"' /etc/sana/installer.conf
+          sudo sed -i 's/^MANIFEST_SCHEMA_VERSION="999"$/MANIFEST_SCHEMA_VERSION="2"/' /etc/sana/installer.conf
+
+          sudo sed -i 's/^MANIFEST_METADATA_REVISION="2"$/MANIFEST_METADATA_REVISION="999"/' /etc/sana/installer.conf
+          if sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation; then
+            echo "Future Manifest metadata revision was unexpectedly accepted" >&2
+            exit 1
+          fi
+          sudo grep -Fq 'MANIFEST_METADATA_REVISION="999"' /etc/sana/installer.conf
+          sudo sed -i 's/^MANIFEST_METADATA_REVISION="999"$/MANIFEST_METADATA_REVISION="2"/' /etc/sana/installer.conf
+
+          # Never roll back a future schema automatically.
+          sudo sed -i 's/^CONFIG_SCHEMA_VERSION="1"$/CONFIG_SCHEMA_VERSION="999"/' /etc/sana/installer.conf
+          if sudo env GITHUB_ACTIONS=true SANA_INSTALLER_MANIFEST_URL="$SANA_INSTALLER_MANIFEST_URL" SANA_INSTALLER_CI_TEST_STOP_AFTER_STAGE=python-runtime bash scripts/sana_installer.sh --initialize-installation; then
+            echo "Future metadata schema was unexpectedly rolled back" >&2
+            exit 1
+          fi
+          sudo grep -Fq 'CONFIG_SCHEMA_VERSION="999"' /etc/sana/installer.conf
+
+          sudo rm -rf /etc/sana /var/lib/sana-installer
+          sudo rm -f /opt/traccar/tracker-server.jar
+          if [[ "$traccar_dir_preexisting" == "0" ]]; then
+            sudo rmdir /opt/traccar
+          fi
+      - name: Verify root-only SQL files are streamed to PostgreSQL over stdin
+        run: |
+          sudo python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          match = re.search(
+              r"(?ms)^run_postgres_sql_file\(\) \{\n.*?^\}",
+              source,
+          )
+          if not match:
+              raise SystemExit("Could not extract run_postgres_sql_file")
+          helper = match.group(0)
+          if 'cat -- "$1" | runuser -u postgres -- psql' not in helper:
+              raise SystemExit("SQL must be opened by root and streamed to psql on stdin")
+          if '--file=' in helper or '--command=' in helper:
+              raise SystemExit("SQL content must not be passed through psql argv")
+
+          with tempfile.TemporaryDirectory(prefix="sana-sql-stream-ci-", dir="/run") as temp:
+              root = Path(temp)
+              root.chmod(0o755)
+              private = root / "private"
+              private.mkdir(mode=0o700)
+              sql_file = private / "role.sql"
+              sql = "CREATE ROLE sana_user WITH LOGIN SUPERUSER PASSWORD $sana_ci$CI_SECRET_SENTINEL$sana_ci$;\n"
+              sql_file.write_text(sql, encoding="utf-8")
+              sql_file.chmod(0o600)
+              os.chown(private, 0, 0)
+              os.chown(sql_file, 0, 0)
+
+              bin_dir = root / "bin"
+              bin_dir.mkdir(mode=0o755)
+              bin_dir.chmod(0o755)
+              runuser_marker = root / "runuser-called"
+              psql = bin_dir / "psql"
+              psql.write_text(
+                  "#!/usr/bin/env bash\n"
+                  "set -euo pipefail\n"
+                  '[[ ! -r "$SANA_SQL_FILE" ]] || { echo "postgres identity unexpectedly read the private SQL file" >&2; exit 81; }\n'
+                  '[[ " $* " == *" --no-password "* && " $* " == *" --no-psqlrc "* ]]\n'
+                  '[[ " $* " == *" --port=5432 "* && " $* " == *" --dbname=postgres "* ]]\n'
+                  '[[ " $* " != *" --file="* && " $* " != *" --command="* ]]\n'
+                  'received="$(cat)"\n'
+                  '[[ "$received" == "$SANA_EXPECTED_SQL" ]] || { echo "stdin SQL did not match root-only file" >&2; exit 82; }\n'
+                  '[[ "$*" != *"CI_SECRET_SENTINEL"* ]] || { echo "SQL leaked into psql arguments" >&2; exit 83; }\n',
+                  encoding="utf-8",
+              )
+              psql.chmod(0o755)
+
+              script = (
+                  helper
+                  + '\nrun_tracked_command() { "$@"; }\n'
+                  + 'runuser() {\n'
+                  + '  [[ "$1" == "-u" && "$2" == "postgres" && "$3" == "--" ]] || return 84\n'
+                  + '  shift 3\n'
+                  + '  [[ "$1" == "psql" ]] || return 85\n'
+                  + '  shift\n'
+                  + '  : > "$SANA_RUNUSER_MARKER"\n'
+                  + '  exec setpriv --reuid=65534 --regid=65534 --clear-groups /usr/bin/bash "$SANA_FAKE_PSQL" "$@"\n'
+                  + '}\n'
+                  + 'export -f runuser\n'
+                  + 'run_postgres_sql_file 5432 "$SANA_SQL_FILE"\n'
+              )
+              env = os.environ.copy()
+              env.update({
+                  "PATH": str(bin_dir) + os.pathsep + env["PATH"],
+                  "SANA_SQL_FILE": str(sql_file),
+                  "SANA_FAKE_PSQL": str(psql),
+                  "SANA_EXPECTED_SQL": sql.rstrip("\n"),
+                  "SANA_RUNUSER_MARKER": str(runuser_marker),
+              })
+              result = subprocess.run(
+                  ["bash", "-c", script],
+                  env=env,
+                  text=True,
+                  capture_output=True,
+              )
+              if result.returncode:
+                  raise SystemExit(
+                      "Root-only SQL streaming test failed: "
+                      + result.stderr
+                      + result.stdout
+                  )
+              if not runuser_marker.is_file():
+                  raise SystemExit("The exported runuser test double was not invoked.")
+          print("PASS root opens mode-0600 SQL and streams it to postgres over stdin.")
+          PY
+
+      - name: Exercise encrypted PostgreSQL password storage
+        run: |
+          sudo python3 - <<'PY'
+          import json
+          import os
+          import shutil
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          manager_start = source.index("run_metadata_manager() {")
+          heredoc_start = source.index("<<'PY'\n", manager_start) + len("<<'PY'\n")
+          heredoc_end = source.index("\nPY", heredoc_start)
+          manager_code = source[heredoc_start:heredoc_end]
+
+          metadata_root = Path(tempfile.mkdtemp(prefix="sana-meta-ci-", dir="/run"))
+          config_root = metadata_root / "etc-sana"
+          config_file = config_root / "installer.conf"
+          secrets_file = config_root / "secrets.env.cred"
+          state_root = metadata_root / "var-lib-sana-installer"
+          state_file = state_root / "state.json"
+          workspace = Path(tempfile.mkdtemp(prefix="sana-db-provision-", dir="/run"))
+          password_file = workspace / "password"
+          token_file = workspace / "provision-token"
+          provisioning_token = "a" * 64
+          password = "CI-only$SANA'quote\\\\backslash;token"
+
+          def invoke(action, extra_arg=""):
+              argv = [
+                  sys.executable, "-", action, str(config_root), str(config_file),
+                  str(secrets_file), str(state_root), str(state_file),
+                  "0.20.28", "install", "{}", extra_arg,
+              ]
+              result = subprocess.run(argv, input=manager_code, text=True, capture_output=True, check=True)
+              if password in result.stdout or password in result.stderr:
+                  raise SystemExit("A database password appeared in metadata-manager output.")
+              return result
+
+          try:
+              invoke("initialize")
+              password_file.write_text(password, encoding="utf-8")
+              token_file.write_text(provisioning_token, encoding="ascii")
+              os.chown(password_file, 0, 0)
+              os.chown(token_file, 0, 0)
+              os.chmod(password_file, 0o600)
+              os.chmod(token_file, 0o600)
+              stored = invoke("store-db-password", str(password_file))
+              encrypted = secrets_file.read_bytes()
+              if password.encode() in encrypted:
+                  raise SystemExit("Database password was found in the encrypted credential file.")
+              decrypted = metadata_root / "decrypted-secrets"
+              subprocess.run(
+                  ["systemd-creds", "--name=sana-secrets", "decrypt", str(secrets_file), str(decrypted)],
+                  check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+              )
+              os.chmod(decrypted, 0o600)
+              values = {}
+              for line in decrypted.read_text(encoding="utf-8").splitlines():
+                  if line and not line.startswith("#") and "=" in line:
+                      key, raw = line.split("=", 1)
+                      values[key] = json.loads(raw) if raw.startswith('"') else raw
+              if values.get("SANA_DB_PASSWORD") != password:
+                  raise SystemExit("Encrypted credential round-trip did not preserve the database password.")
+              if values.get("SANA_DB_PROVISION_TOKEN") != provisioning_token:
+                  raise SystemExit("Encrypted credential round-trip did not preserve the database provisioning marker.")
+              if '"get-db-provisioning-token"' not in manager_code:
+                  raise SystemExit("The metadata manager does not explicitly allow the database provisioning-token read action.")
+              recovered_token = invoke("get-db-provisioning-token")
+              if recovered_token.stdout.strip() != provisioning_token:
+                  raise SystemExit("Database provisioning marker could not be recovered from encrypted metadata.")
+              if (secrets_file.stat().st_mode & 0o777) != 0o600:
+                  raise SystemExit("Encrypted credential permissions are not 0600.")
+              if not list(config_root.glob("installer.conf.pre-schema-migration-*")):
+                  raise SystemExit("No protected metadata backup was created before storing the password.")
+              if password in stored.stdout or password in stored.stderr:
+                  raise SystemExit("Password appeared in the storage action output.")
+
+              traccar_workspace = Path(tempfile.mkdtemp(prefix="sana-traccar-credentials-", dir="/run"))
+              traccar_file = traccar_workspace / "credentials.json"
+              traccar_password = "Traccar-ci$secret'quoted\\\\" 
+              traccar_email = "traccar-ci@example.test"
+              traccar_file.write_text(json.dumps({"email": traccar_email, "password": traccar_password}), encoding="utf-8")
+              os.chown(traccar_file, 0, 0)
+              os.chmod(traccar_file, 0o600)
+              stored_traccar = invoke("store-traccar-credentials", str(traccar_file))
+              encrypted = secrets_file.read_bytes()
+              if traccar_password.encode() in encrypted:
+                  raise SystemExit("Traccar password was found in the encrypted credential file.")
+              subprocess.run(
+                  ["systemd-creds", "--name=sana-secrets", "decrypt", str(secrets_file), str(decrypted)],
+                  check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+              )
+              os.chmod(decrypted, 0o600)
+              values = {}
+              for line in decrypted.read_text(encoding="utf-8").splitlines():
+                  if line and not line.startswith("#") and "=" in line:
+                      key, raw = line.split("=", 1)
+                      values[key] = json.loads(raw) if raw.startswith('"') else raw
+              expected_traccar = {
+                  "TRACCAR_API_USERNAME": traccar_email,
+                  "TRACCAR_API_PASSWORD": traccar_password,
+                  "SANA_GPS_TRACCAR_API_USERNAME": traccar_email,
+                  "SANA_GPS_TRACCAR_API_PASSWORD": traccar_password,
+              }
+              if any(values.get(key) != value for key, value in expected_traccar.items()):
+                  raise SystemExit("Traccar credentials did not round-trip under all backend/GPS secret keys.")
+              if traccar_password in stored_traccar.stdout or traccar_password in stored_traccar.stderr:
+                  raise SystemExit("Traccar password appeared in the storage action output.")
+              exported_traccar_file = traccar_workspace / "exported-credentials.json"
+              exported = invoke("get-traccar-credentials", str(exported_traccar_file))
+              if exported.stdout.strip() != "stored":
+                  raise SystemExit("Encrypted Traccar credentials could not be exported for resume.")
+              exported_values = json.loads(exported_traccar_file.read_text(encoding="utf-8"))
+              if exported_values != {"email": traccar_email, "password": traccar_password}:
+                  raise SystemExit("Traccar credential resume export did not preserve the saved credentials.")
+              if (exported_traccar_file.stat().st_mode & 0o777) != 0o600:
+                  raise SystemExit("Exported Traccar credential file permissions are not 0600.")
+              if "get-traccar-credentials" not in manager_code:
+                  raise SystemExit("The metadata manager does not explicitly allow encrypted Traccar credential retrieval.")
+              print("PASS PostgreSQL and Traccar credentials are encrypted, round-trip correctly, and remain absent from output.")
+          finally:
+              shutil.rmtree(workspace, ignore_errors=True)
+              if "traccar_workspace" in locals():
+                  shutil.rmtree(traccar_workspace, ignore_errors=True)
+              shutil.rmtree(metadata_root, ignore_errors=True)
+          PY
+
+
+      - name: Test Traccar archive download retry and resume fallback
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          match = re.search(r"(?ms)^download_traccar_archive\(\) \{.*?^\}", source)
+          if not match:
+              raise SystemExit("Traccar download helper was not found.")
+          helper = match.group(0).replace("--proto '=https'", "--proto '=http'").replace("        --tlsv1.2\n", "")
+
+          fake_curl = r"""#!/usr/bin/env bash
+          set -Eeuo pipefail
+          output=""
+          resume=false
+          while (($#)); do
+              case "$1" in
+                  --output) output="$2"; shift 2 ;;
+                  --continue-at) [[ "$2" == "-" ]]; resume=true; shift 2 ;;
+                  *) shift ;;
+              esac
+          done
+          [[ -n "$output" ]]
+          count_file="$TEST_CURL_COUNT"
+          count=0
+          [[ ! -f "$count_file" ]] || count="$(cat "$count_file")"
+          count=$((count + 1))
+          printf '%s' "$count" > "$count_file"
+          case "$TEST_CURL_MODE:$resume:$count" in
+              resume:true:1)
+                  printf 'partial-' > "$output"
+                  exit 18
+                  ;;
+              resume:true:2)
+                  printf 'payload' >> "$output"
+                  exit 0
+                  ;;
+              unsupported:true:1)
+                  printf 'discard-me' > "$output"
+                  exit 33
+                  ;;
+              unsupported:false:2)
+                  printf 'complete-payload' > "$output"
+                  exit 0
+                  ;;
+              interrupted:true:1)
+                  printf 'partial-' > "$output"
+                  exit 28
+                  ;;
+              interrupted:true:2)
+                  printf 'payload' >> "$output"
+                  exit 0
+                  ;;
+              *)
+                  echo "Unexpected fake curl invocation: mode=$TEST_CURL_MODE resume=$resume count=$count" >&2
+                  exit 90
+                  ;;
+          esac
+          """
+
+          with tempfile.TemporaryDirectory() as temp:
+              root = Path(temp)
+              bin_dir = root / "bin"
+              bin_dir.mkdir()
+              curl = bin_dir / "curl"
+              curl.write_text(fake_curl, encoding="utf-8")
+              curl.chmod(0o755)
+
+              def run_case(mode, expected, expected_calls):
+                  destination = root / f"{mode}.zip"
+                  count_file = root / f"{mode}.count"
+                  env = os.environ.copy()
+                  env.update({
+                      "PATH": str(bin_dir) + os.pathsep + env["PATH"],
+                      "TEST_CURL_MODE": mode,
+                      "TEST_CURL_COUNT": str(count_file),
+                      "TRACCAR_DOWNLOAD_MAX_ATTEMPTS": "3",
+                      "TRACCAR_DOWNLOAD_RETRY_DELAY": "0",
+                      "TRACCAR_DOWNLOAD_MAX_TIME": "5",
+                  "TRACCAR_DOWNLOAD_ROOT": str(root),
+                  })
+                  prefix = r'''
+          set -Eeuo pipefail
+          run_tracked_command() { "$@"; }
+          installer_has_controlling_terminal() { return 1; }
+          log() { :; }
+          warn() { :; }
+          die() { echo "$*" >&2; exit 42; }
+          '''
+                  script = prefix + "\n" + helper + "\ndownload_traccar_archive http://127.0.0.1/archive \"$1\" || exit $?\n"
+                  result = subprocess.run(
+                      ["bash", "-c", script, "test", str(destination)],
+                      env=env, text=True, capture_output=True,
+                  )
+                  if result.returncode:
+                      raise SystemExit(f"{mode}: download helper failed: {result.stderr} {result.stdout}")
+                  actual = destination.read_text(encoding="utf-8")
+                  calls = int(count_file.read_text(encoding="utf-8"))
+                  if actual != expected or calls != expected_calls:
+                      raise SystemExit(
+                          f"{mode}: expected content={expected!r}, calls={expected_calls}; "
+                          f"got content={actual!r}, calls={calls}"
+                      )
+                  print(f"PASS Traccar download {mode} behavior")
+
+              run_case("resume", "partial-payload", 2)
+              run_case("unsupported", "complete-payload", 2)
+
+              # Simulate one installer process exiting after a transient network
+              # failure, then a later invocation resuming the same persistent file.
+              destination = root / "interrupted.zip"
+              count_file = root / "interrupted.count"
+              env = os.environ.copy()
+              env.update({
+                  "PATH": str(bin_dir) + os.pathsep + env["PATH"],
+                  "TEST_CURL_MODE": "interrupted",
+                  "TEST_CURL_COUNT": str(count_file),
+                  "TRACCAR_DOWNLOAD_MAX_ATTEMPTS": "1",
+                  "TRACCAR_DOWNLOAD_RETRY_DELAY": "0",
+                  "TRACCAR_DOWNLOAD_MAX_TIME": "5",
+                  "TRACCAR_DOWNLOAD_ROOT": str(root),
+              })
+              prefix = r'''
+              set -Eeuo pipefail
+              run_tracked_command() { "$@"; }
+              installer_has_controlling_terminal() { return 1; }
+              log() { :; }
+              warn() { :; }
+              die() { echo "$*" >&2; exit 42; }
+              '''
+              script = prefix + "\n" + helper + "\ndownload_traccar_archive http://127.0.0.1/archive \"$1\" || exit $?\n"
+              first = subprocess.run(
+                  ["bash", "-c", script, "test", str(destination)],
+                  env=env, text=True, capture_output=True,
+              )
+              if first.returncode != 28 or destination.read_text(encoding="utf-8") != "partial-":
+                  raise SystemExit("Interrupted download did not preserve its partial archive.")
+              second = subprocess.run(
+                  ["bash", "-c", script, "test", str(destination)],
+                  env=env, text=True, capture_output=True,
+              )
+              if second.returncode or destination.read_text(encoding="utf-8") != "partial-payload":
+                  raise SystemExit(f"Second invocation did not resume the preserved partial archive: {second.stderr}")
+              if int(count_file.read_text(encoding="utf-8")) != 2:
+                  raise SystemExit("Expected exactly two curl invocations across separate installer runs.")
+              print("PASS Traccar partial archive survives process exit and resumes in a later invocation")
+          PY
+
+      - name: Test Traccar first-user registration and authenticated data API
+        run: |
+          python3 - <<'PY'
+          import base64
+          import json
+          import re
+          import subprocess
+          import tempfile
+          import threading
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          start = source.index("configure_traccar_admin() {")
+          end = source.index("\nprepare_traccar() {", start)
+          function = source[start:end]
+          prompt = function[function.index("    prompt_credentials() {"):function.index("\n    if [[ \"$credential_state\" != \"stored\" ]]")]
+          if "while :" not in prompt or "Traccar administrator email is invalid. Please enter a valid email address." not in prompt:
+              raise SystemExit("Invalid Traccar email must be rejected and re-prompted without aborting installation.")
+          if "Traccar passwords do not match. Please enter them again." not in prompt:
+              raise SystemExit("Mismatched Traccar passwords must be re-prompted without aborting installation.")
+          if "Traccar password is empty, too long, or contains an unsupported character." not in prompt:
+              raise SystemExit("Invalid Traccar passwords must be rejected and re-prompted.")
+          if "Traccar rejected these administrator credentials. Please enter the correct email and password." not in function:
+              raise SystemExit("Rejected Traccar administrator credentials must be re-prompted.")
+          first_prompt = function.index('if [[ "$credential_state" != "stored" ]]')
+          first_store = function.index("run_metadata_manager store-traccar-credentials", first_prompt)
+          api_helper = function.index("verify_credentials() {", first_prompt)
+          if first_store > api_helper:
+              raise SystemExit("Fresh Traccar credentials must be encrypted before first-user registration so an interrupted retry can reuse them.")
+          if "Reusing the previously saved encrypted Traccar administrator credentials; no prompt is needed." not in function:
+              raise SystemExit("Traccar resume must reuse saved credentials without prompting.")
+          match = re.search(
+              r'verify_credentials\(\) \{\s*python3 - "\$TRACCAR_PORT" "\$credential_file" <<\x27PY\x27\n(.*?)\nPY\n\s*\}',
+              function,
+              re.S,
+          )
+          if not match:
+              raise SystemExit("Could not extract the Traccar API registration helper.")
+          helper = match.group(1)
+          if 'if status in (400,409,422):' not in helper or 'raise SystemExit(21)' not in helper:
+              raise SystemExit("Rejected first-user registration input must trigger a credential retry.")
+          if "verify_status == 20 || verify_status == 21" not in function:
+              raise SystemExit("Authentication and registration-input rejection must both trigger credential retry.")
+
+          class Server(ThreadingHTTPServer):
+              daemon_threads = True
+
+          class Handler(BaseHTTPRequestHandler):
+              def log_message(self, *_):
+                  pass
+
+              def respond(self, code, value):
+                  body = json.dumps(value).encode()
+                  self.send_response(code)
+                  self.send_header("Content-Type", "application/json")
+                  self.send_header("Content-Length", str(len(body)))
+                  self.end_headers()
+                  self.wfile.write(body)
+
+              def do_GET(self):
+                  if self.path == "/api/server":
+                      return self.respond(200, {"newServer": self.server.new_server})
+                  if self.path in ("/api/users", "/api/devices", "/api/positions"):
+                      if self.headers.get("Authorization") != self.server.expected_auth:
+                          return self.respond(401, {})
+                      if self.path == "/api/users":
+                          return self.respond(200, [self.server.user] if self.server.user else [])
+                      return self.respond(200, [])
+                  return self.respond(404, {})
+
+              def do_POST(self):
+                  if self.path != "/api/users" or not self.server.new_server:
+                      return self.respond(403, {})
+                  length = int(self.headers.get("Content-Length", "0"))
+                  payload = json.loads(self.rfile.read(length))
+                  if payload.get("email") != self.server.email or payload.get("password") != self.server.password:
+                      return self.respond(400, {})
+                  self.server.posts += 1
+                  self.server.user = {
+                      "id": 1,
+                      "name": payload["name"],
+                      "email": payload["email"],
+                      "administrator": True,
+                  }
+                  self.server.new_server = False
+                  return self.respond(200, self.server.user)
+
+          def run_case(label, *, new_server, supplied_email, supplied_password, expected_email, expected_password, expected_code, expected_output, expected_posts):
+              expected_auth = "Basic " + base64.b64encode(
+                  f"{expected_email}:{expected_password}".encode()
+              ).decode()
+              server = Server(("127.0.0.1", 0), Handler)
+              server.new_server = new_server
+              server.email = expected_email
+              server.password = expected_password
+              server.expected_auth = expected_auth
+              server.posts = 0
+              server.user = None if new_server else {
+                  "id": 1, "name": expected_email, "email": expected_email, "administrator": True
+              }
+              thread = threading.Thread(target=server.serve_forever, daemon=True)
+              thread.start()
+              try:
+                  with tempfile.TemporaryDirectory() as temp:
+                      credential = Path(temp) / "credentials.json"
+                      credential.write_text(json.dumps({"email": supplied_email, "password": supplied_password}))
+                      credential.chmod(0o600)
+                      result = subprocess.run(
+                          ["python3", "-", str(server.server_port), str(credential)],
+                          input=helper, text=True, capture_output=True,
+                      )
+                  if (result.returncode == 0) != (expected_code == 0):
+                      raise SystemExit(f"{label}: unexpected exit {result.returncode}: {result.stderr}")
+                  if expected_output and expected_output not in result.stdout:
+                      raise SystemExit(f"{label}: expected output marker {expected_output!r}")
+                  if server.posts != expected_posts:
+                      raise SystemExit(f"{label}: expected {expected_posts} registration POSTs, got {server.posts}")
+                  print(f"PASS {label}")
+              finally:
+                  server.shutdown()
+                  server.server_close()
+                  thread.join(timeout=2)
+
+          run_case(
+              "new Traccar server registers the first user as administrator and authenticates /devices",
+              new_server=True,
+              supplied_email="admin@example.test",
+              supplied_password="test-secret",
+              expected_email="admin@example.test",
+              expected_password="test-secret",
+              expected_code=0,
+              expected_output="registered",
+              expected_posts=1,
+          )
+          run_case(
+              "existing Traccar server authenticates the supplied administrator without creating a user",
+              new_server=False,
+              supplied_email="admin@example.test",
+              supplied_password="test-secret",
+              expected_email="admin@example.test",
+              expected_password="test-secret",
+              expected_code=0,
+              expected_output="existing",
+              expected_posts=0,
+          )
+          run_case(
+              "wrong credentials on an initialized Traccar server never trigger public registration",
+              new_server=False,
+              supplied_email="wrong@example.test",
+              supplied_password="wrong-secret",
+              expected_email="admin@example.test",
+              expected_password="test-secret",
+              expected_code=1,
+              expected_output=None,
+              expected_posts=0,
+          )
+          PY
+
+      - name: Verify Traccar port, rollback, and listener safety contracts
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+
+          def body(name, next_name=None):
+              start = source.index(name + "() {")
+              end = source.index("\n" + next_name + "() {", start) if next_name else source.index("\n}", start)
+              return source[start:end]
+
+          assert 'readonly SCRIPT_VERSION="0.20.37"' in source
+          assert "rollback_traccar_installation() {" in source
+          for handler in ("die", "handle_unexpected_error", "handle_interruption"):
+              section = body(handler, {"die":"handle_unexpected_error","handle_unexpected_error":"terminate_tracked_child","handle_interruption":None}[handler])
+              assert "rollback_traccar_installation" in section, f"{handler} must trigger Traccar rollback"
+          assert "TRACCAR_ROLLBACK_UNIT_BACKUP" in source
+          assert "TRACCAR_ROLLBACK_UNIT_TARGET" in source
+          assert "TRACCAR_ROLLBACK_UNIT_LINK" in source
+          assert 'tar -C /opt -xzf "$TRACCAR_ROLLBACK_ARCHIVE"' in source
+          assert 'tar -tzf "$backup_archive" > "$backup_listing"' in source
+          assert "cmp -s -- \"$TRACCAR_ROLLBACK_UNIT_TARGET\" \"$TRACCAR_ROLLBACK_UNIT_BACKUP\"" in source
+          assert "TRACCAR_ROLLBACK_ACTIVE=false" in source
+          assert "TRACCAR_EXISTING_INSTALL_ACTIVE=true" in source
+          plan = body("plan_traccar", "configure_traccar_admin")
+          assert '[[ "$TRACCAR_INSTALLED_VERSION" == "$TRACCAR_VERSION" ]] || die' in plan
+          downloader = body("download_traccar_archive", "prepare_traccar")
+          assert "--continue-at -" in downloader
+          assert "TRACCAR_DOWNLOAD_ROOT" in downloader
+          assert 'TRACCAR_DOWNLOAD_MAX_TIME:-7200' in downloader
+          preparation = body("prepare_traccar", "run_postgres_sql_file")
+          assert 'install -d -o root -g root -m 0700 "$STATE_ROOT/workspaces"' in preparation
+          assert 'workspace="$(mktemp -d "$STATE_ROOT/workspaces/traccar-XXXXXXXX")"' in preparation
+          assert 'workspace="$(mktemp -d /run/sana-traccar-credentials-XXXXXXXX)"' not in preparation
+          assert '"$STATE_ROOT"/workspaces/traccar-????????' in body("cleanup_interrupted_workspace")
+          assert '$(dirname -- "$path")" == "$STATE_ROOT/workspaces"' in body("cleanup_interrupted_workspace")
+          assert "--speed-time 300" in downloader
+          assert "partial data is preserved" in downloader
+          assert "status == 33" in downloader
+          assert "5|6|7|18|28|52|55|56|92" in downloader
+          download_at = preparation.index('download_traccar_archive "$TRACCAR_ASSET_URL" "$archive"')
+          reuse_at = preparation.index("Found a complete Traccar archive matching the manifest SHA256")
+          checksum_at = preparation.index('if ! echo "$TRACCAR_SHA256  $archive" | sha256sum --check --status; then')
+          assert reuse_at < download_at, "A complete checksum-matching partial archive must be reused without a second download"
+          archive_test_at = preparation.index('run_tracked_command unzip -tq "$archive"')
+          extraction_at = preparation.index('run_tracked_command unzip -q "$archive"')
+          assert download_at < checksum_at < archive_test_at < extraction_at, "Archive must pass SHA256 verification before extraction"
+          assert "Version upgrades and downgrades are blocked" in plan
+          assert 'TRACCAR_ROLLBACK_WAS_ENABLED="$(systemctl is-enabled traccar.service' in source
+          assert 'TRACCAR_ROLLBACK_WAS_ACTIVE="$(systemctl is-active traccar.service' in source
+          assert 'if [[ "$install_needed" == true ]]; then' in preparation
+          assert 'Existing same-version Traccar service is not active; it was left unchanged.' in preparation
+          assert 'Reusing the already-active Traccar service without changing its enabled/disabled state.' in preparation
+          assert 'systemctl enable --now traccar.service' in preparation
+          assert 'sana-installer-provision:' in source
+          assert 'SANA_DB_PROVISION_TOKEN' in source
+          assert 'get-db-provisioning-token' in source
+          assert 'retained so the next run can safely resume' in source
+          rollback = body("rollback_traccar_installation")
+          assert 'case "$was_enabled" in' in rollback and 'case "$was_active" in' in rollback
+          assert 'systemctl enable traccar.service' in rollback and 'systemctl disable traccar.service' in rollback
+          assert 'systemctl start traccar.service' in rollback and 'systemctl stop traccar.service' in rollback
+          assert 'backup_archive="$(mktemp' in source
+          assert 'TRACCAR_ROLLBACK_UNIT_BACKUP="$backup_archive.unit"' in source
+          assert 'config_backup="$workspace/traccar.xml"' in source
+          assert "TRACCAR_FRESH_INSTALL_ACTIVE=true" in source
+          assert source.count('main "$@"') == 1, "Installer entry point must not be duplicated"
+          assert "Failed fresh Traccar installation was removed" in source
+          assert "detected_traccar_port" in source
+          assert 'Configured TRACCAR_PORT (' in source
+          assert "web.port" in source
+          assert "email=\"$(printf '%s' \"$email\" | tr '[:upper:]' '[:lower:]')\"" in source
+          assert "Traccar API listener on port" in source
+          assert "ensure_traccar_api_loopback fresh" in source
+          assert "ensure_traccar_api_loopback existing" in source
+          assert "CONFIRMED: Traccar web interface and API listen only on 127.0.0.1" in source
+          assert "TRACCAR_API_BIND_CHANGE_PENDING" in source
+          assert "systemctl stop traccar.service" in source
+          assert "update_traccar_web_address" in source
+          print("PASS Traccar upgrade blocking, rollback service-state restoration, configured-port preservation, email normalization, and fail-closed loopback binding contracts.")
+          PY
+
+
+      - name: Test Traccar web.address patching and strict loopback listener verification
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+
+          def function(name):
+              match = re.search(r"(?ms)^" + re.escape(name) + r"\(\) \{.*?^\}", source)
+              if not match:
+                  raise SystemExit(f"Missing function: {name}")
+              return match.group(0)
+
+          patcher = function("update_traccar_web_address")
+          listener = function("traccar_listener_report_is_loopback")
+
+          def run_patch(path, expected):
+              script = "set -e\n" + patcher + '\nupdate_traccar_web_address "$1" 127.0.0.1\n'
+              result = subprocess.run(["bash", "-c", script, "test", str(path)], text=True, capture_output=True)
+              if result.returncode or result.stdout.strip() != expected:
+                  raise SystemExit(f"web.address patch failed: {result.stdout}\n{result.stderr}")
+
+          with tempfile.TemporaryDirectory() as directory:
+              path = Path(directory) / "traccar.xml"
+              original = """<?xml version='1.0' encoding='UTF-8'?>
+          <!DOCTYPE properties SYSTEM "http://java.sun.com/dtd/properties.dtd">
+          <properties>
+              <!-- <entry key='web.address'>0.0.0.0</entry> -->
+              <entry key='web.port'>8082</entry>
+          </properties>
+          """
+              path.write_text(original, encoding="utf-8")
+              path.chmod(0o640)
+              run_patch(path, "changed")
+              updated = path.read_text(encoding="utf-8")
+              if "<!DOCTYPE properties" not in updated or "<!-- <entry key='web.address'>0.0.0.0</entry> -->" not in updated:
+                  raise SystemExit("The XML DOCTYPE or commented example was not preserved.")
+              if updated.count("<entry key='web.address'>127.0.0.1</entry>") != 1:
+                  raise SystemExit("A missing web.address entry was not added exactly once.")
+              if path.stat().st_mode & 0o777 != 0o640:
+                  raise SystemExit("The Traccar configuration file mode was not preserved.")
+              run_patch(path, "unchanged")
+
+              path.write_text("""<?xml version='1.0'?>
+          <!DOCTYPE properties SYSTEM "http://java.sun.com/dtd/properties.dtd">
+          <properties><entry key='web.address'>0.0.0.0</entry><entry key='web.port'>8082</entry></properties>
+          """, encoding="utf-8")
+              run_patch(path, "changed")
+              if "<entry key='web.address'>127.0.0.1</entry>" not in path.read_text(encoding="utf-8"):
+                  raise SystemExit("An existing wildcard web.address value was not replaced.")
+
+              path.write_text("<properties><entry key='web.address'/></properties>", encoding="utf-8")
+              run_patch(path, "changed")
+              if "<entry key='web.address'>127.0.0.1</entry>" not in path.read_text(encoding="utf-8"):
+                  raise SystemExit("A self-closing web.address entry was not repaired.")
+
+              path.write_text("<properties><entry key='web.port'>8082</entry></properties>", encoding="utf-8")
+              run_patch(path, "changed")
+              import xml.etree.ElementTree as ET
+              compact_root = ET.parse(path).getroot()
+              compact_address = [node.text for node in compact_root.findall("entry") if node.attrib.get("key") == "web.address"]
+              if compact_address != ["127.0.0.1"]:
+                  raise SystemExit("A compact single-line Traccar XML file was not updated safely.")
+
+              path.write_text("<properties><entry key='web.address'>0.0.0.0</entry><entry key='web.address'>127.0.0.1</entry></properties>", encoding="utf-8")
+              script = "set -e\n" + patcher + '\nupdate_traccar_web_address "$1" 127.0.0.1\n'
+              duplicate = subprocess.run(["bash", "-c", script, "test", str(path)], text=True, capture_output=True)
+              if duplicate.returncode == 0:
+                  raise SystemExit("Duplicate web.address entries were not rejected.")
+
+              path.write_text("<properties><entry key='web.address'>", encoding="utf-8")
+              malformed = subprocess.run(["bash", "-c", script, "test", str(path)], text=True, capture_output=True)
+              if malformed.returncode == 0:
+                  raise SystemExit("Malformed Traccar XML was not rejected.")
+
+          listener_script = "set -e\n" + listener + '\ntraccar_listener_report_is_loopback "$1" "$2" "$3"\n'
+          valid = 'LISTEN 0 50 127.0.0.1:8082 0.0.0.0:* users:(("java",pid=4321,fd=654))'
+          subprocess.run(["bash", "-c", listener_script, "test", "8082", "4321", valid], check=True)
+          mapped_loopback = 'LISTEN 0 50 [::ffff:127.0.0.1]:8082 [::ffff:127.0.0.1]:* users:(("java",pid=4321,fd=654))'
+          subprocess.run(["bash", "-c", listener_script, "test", "8082", "4321", mapped_loopback], check=True)
+          invalid_reports = (
+              'LISTEN 0 50 0.0.0.0:8082 0.0.0.0:* users:(("java",pid=4321,fd=654))',
+              'LISTEN 0 50 [::]:8082 [::]:* users:(("java",pid=4321,fd=654))',
+              'LISTEN 0 50 [::1]:8082 [::1]:* users:(("java",pid=4321,fd=654))',
+              'LISTEN 0 50 [::ffff:10.0.2.15]:8082 [::ffff:10.0.2.15]:* users:(("java",pid=4321,fd=654))',
+              'LISTEN 0 50 127.0.0.1:8082 0.0.0.0:* users:(("java",pid=9999,fd=654))',
+              valid + '\n' + 'LISTEN 0 50 10.0.2.15:8082 0.0.0.0:* users:(("java",pid=4321,fd=655))',
+          )
+          for report in invalid_reports:
+              result = subprocess.run(["bash", "-c", listener_script, "test", "8082", "4321", report], text=True, capture_output=True)
+              if result.returncode == 0:
+                  raise SystemExit(f"Unsafe Traccar listener report was accepted: {report}")
+          print("PASS Traccar web.address insertion/update/idempotency, XML preservation, malformed/duplicate rejection, and strict process-owned loopback socket verification.")
+          PY
+
+      - name: Test Traccar Java major detection
+        run: |
+          python3 - <<'PY'
+          import re
+          import subprocess
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          match = re.search(r"(?ms)^java_major_from_version_output\(\) \{.*?^\}", source)
+          if not match:
+              raise SystemExit("Java major parser was not found.")
+          helper = match.group(0)
+          cases = (
+              ('openjdk version "21.0.13.1"\nOpenJDK Runtime Environment', "21"),
+              ('java version "21"\nJava(TM) SE Runtime Environment', "21"),
+              ('openjdk version "17.0.12"\nOpenJDK Runtime Environment', "17"),
+              ('java version "1.8.0_402"\nJava(TM) SE Runtime Environment', "1"),
+          )
+          for output, expected in cases:
+              result = subprocess.run(
+                  ["bash", "-c", helper + '\njava_major_from_version_output "$1"', "test", output],
+                  text=True, capture_output=True, check=True,
+              )
+              if result.stdout.strip() != expected:
+                  raise SystemExit(f"Java major mismatch: expected {expected}, got {result.stdout!r}")
+          invalid = subprocess.run(
+              ["bash", "-c", helper + '\njava_major_from_version_output "$1"', "test", "not a Java version"],
+              text=True, capture_output=True,
+          )
+          if invalid.returncode == 0:
+              raise SystemExit("Malformed Java version output was accepted.")
+          print("PASS Traccar Java major detection for modern, legacy, and malformed version output.")
+          PY
+
+      - name: Verify Python build restores working directory before workspace cleanup
+        run: |
+          python3 - <<'PY'
+          import re
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          match = re.search(r"(?ms)^install_python_runtime\(\) \{.*?^\}", source)
+          if not match:
+              raise SystemExit("Python runtime installer function was not found.")
+          function = match.group(0)
+          capture = function.find('original_directory="$(pwd -P)"')
+          enter_workspace = function.find('cd "$source_dir"')
+          restore_directory = function.find('cd -- "$original_directory"')
+          cleanup_workspace = function.find('rm -rf -- "$work_dir"')
+          if not (0 <= capture < enter_workspace < restore_directory < cleanup_workspace):
+              raise SystemExit("Python build must capture its original directory and leave the source workspace before deleting it.")
+
+          helper_match = re.search(r"(?ms)^ensure_valid_working_directory\(\) \{.*?^\}", source)
+          if not helper_match:
+              raise SystemExit("Working-directory recovery helper was not found.")
+          helper = helper_match.group(0)
+          test_script = (
+              "warn() { :; }\n"
+              "die() { printf '%s\n' \"$*\" >&2; exit 1; }\n"
+              + helper
+              + '\ncd -- "$1" || exit 2\nrmdir -- "$1" || exit 3\n'
+                'ensure_valid_working_directory\n'
+                '[[ "$(pwd -P)" == "/" ]] || exit 4\n'
+          )
+          with tempfile.TemporaryDirectory(prefix="sana-deleted-cwd-test-") as parent:
+              stale = Path(parent) / "removed-working-directory"
+              stale.mkdir()
+              result = subprocess.run(
+                  ["bash", "-c", test_script, "test", str(stale)],
+                  text=True, capture_output=True,
+              )
+          if result.returncode:
+              raise SystemExit("Deleted-working-directory recovery failed: " + result.stderr)
+          prepare = re.search(r"(?ms)^prepare_traccar\(\) \{.*?^\}", source)
+          if not prepare or "ensure_valid_working_directory" not in prepare.group(0):
+              raise SystemExit("Traccar preparation must validate/recover its working directory before Java detection.")
+          print("PASS Python workspace cleanup preserves a valid cwd; Traccar recovers safely from a deleted cwd.")
+          PY
+
+      - name: Verify installer command handlers
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          source = Path("scripts/sana_installer.sh").read_text(encoding="utf-8")
+          definitions = set(re.findall(r"(?m)^([a-zA-Z_][a-zA-Z0-9_]*)\(\) \{", source))
+          required = {
+              "run_read_only_check",
+              "run_system_update_plan",
+              "run_package_index_refresh",
+              "ensure_package_index_fresh",
+              "check_dependencies",
+              "plan_dependencies",
+              "plan_python_runtime",
+              "install_python_runtime",
+              "prepare_release_python_environment",
+              "prepare_system",
+              "plan_service_filesystem",
+              "prepare_service_filesystem",
+              "plan_database",
+              "prepare_database",
+              "plan_database_provision",
+              "prepare_database_provision",
+              "plan_traccar",
+              "configure_traccar_admin",
+              "prepare_traccar",
+              "ensure_service_account",
+              "ensure_service_directory",
+              "inspect_service_directory",
+              "plan_system_prerequisites",
+              "system_prerequisite_packages",
+              "check_apt_locks_free",
+          }
+          missing = sorted(required - definitions)
+          if missing:
+              raise SystemExit("Missing installer handlers: " + ", ".join(missing))
+          for helper in ("apt_candidate", "add_package_if_missing"):
+              if helper not in definitions:
+                  raise SystemExit("Missing installer helper: " + helper)
+          print("Installer handlers and helpers are present.")
+          PY
