@@ -204,7 +204,7 @@ export default function Map() {
 
       <section
         data-testid="live-map-workspace"
-        className="relative isolate min-h-[420px] flex-1 overflow-hidden bg-bg-elevated xl:min-h-0"
+        className="relative isolate min-h-[420px] flex-1 overflow-hidden bg-bg-elevated lg:min-h-0"
       >
         <div className="absolute inset-0">
           <LiveDeviceMap
@@ -262,7 +262,7 @@ export default function Map() {
           onClick={() => setMobileListOpen((value) => !value)}
           aria-expanded={mobileListOpen}
           aria-controls="live-device-list"
-          className="absolute right-3 top-3 z-[1002] flex items-center gap-2 rounded-xl border border-white/15 bg-bg-elevated/95 px-3 py-2.5 text-xs font-semibold text-text-primary shadow-xl backdrop-blur-md xl:hidden"
+          className="absolute right-3 top-3 z-[1002] flex items-center gap-2 rounded-xl border border-white/15 bg-bg-elevated/95 px-3 py-2.5 text-xs font-semibold text-text-primary shadow-xl backdrop-blur-md lg:hidden"
         >
           <CarFront size={16} />
           فهرست دستگاه‌ها
