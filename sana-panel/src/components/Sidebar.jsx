@@ -70,7 +70,7 @@ export default function Sidebar({ isOpen, onClose }) {
                         <ChevronDown size={15} className={`transition-transform lg:hidden ${reportsExpanded ? 'rotate-180' : ''}`} />
                       </button>
                       {reportsExpanded && (
-                        <ul className="mb-1 mt-1 space-y-1 pr-8 lg:absolute lg:left-full lg:top-0 lg:z-[1150] lg:mr-2 lg:mt-0 lg:w-44 lg:rounded-xl lg:border lg:border-border-base lg:bg-bg-elevated lg:p-2 lg:pr-2 lg:shadow-2xl">
+                        <ul className="mb-1 mt-1 space-y-1 pr-8 lg:absolute lg:right-full lg:top-0 lg:z-[1150] lg:ml-2 lg:mt-0 lg:w-44 lg:rounded-xl lg:border lg:border-border-base lg:bg-bg-elevated lg:p-2 lg:pr-2 lg:shadow-2xl">
                           {item.children.map((child) => (
                             <li key={child.path}>
                               <NavLink
