@@ -115,7 +115,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 const form = document.querySelector("form");
                 const submit = () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
                 submit();
-                const disabledImmediately = form.querySelector('button[type="submit"]').disabled;
+                const disabledImmediately = form.querySelector('button[type="submit"]').matches(":disabled");
                 submit();
                 return disabledImmediately;
             }""")
@@ -220,14 +220,54 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         )
 
     def exercise_system_settings(self, page):
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.get_by_role("button", name="تنظیمات سامانه", exact=True).click()
         interval = page.get_by_label("فاصله زمانی (ثانیه)")
         interval.wait_for(state="visible", timeout=10000)
         interval.fill("15")
-        page.get_by_role("button", name="ذخیره تنظیمات", exact=True).click()
+
+        save_button = page.get_by_role("button", name="ذخیره تنظیمات", exact=True)
+        patch_requests = []
+
+        def fail_first_save_then_continue(route):
+            if route.request.method != "PATCH":
+                route.continue_()
+                return
+            patch_requests.append(route.request)
+            time.sleep(0.5)
+            if len(patch_requests) == 1:
+                route.fulfill(
+                    status=503,
+                    content_type="application/json",
+                    body='{"detail":"E2E temporary save failure"}',
+                )
+            else:
+                route.continue_()
+
+        page.route("**/site-settings/", fail_first_save_then_continue)
+
+        save_button.click()
+        self.assertTrue(save_button.is_disabled(), "Save button must disable while the request is pending")
+        self.assertEqual(save_button.inner_text(), "در حال ذخیره…")
+        page.get_by_role("alert").get_by_text(
+            "E2E temporary save failure", exact=True
+        ).wait_for(state="visible", timeout=10000)
+        save_button.wait_for(state="visible", timeout=5000)
+        self.assertFalse(save_button.is_disabled(), "Save button must re-enable after a failed request")
+        self.assertEqual(save_button.inner_text(), "ذخیره تنظیمات")
+
+        save_button.click()
+        self.assertTrue(save_button.is_disabled(), "Retry must also disable the save button")
+        self.assertEqual(save_button.inner_text(), "در حال ذخیره…")
         page.get_by_role("status").get_by_text(
             "تنظیمات با موفقیت ذخیره شد.", exact=False
         ).wait_for(state="visible", timeout=10000)
+        self.assertFalse(save_button.is_disabled(), "Save button must re-enable after success")
+        self.assertEqual(save_button.inner_text(), "ذخیره تنظیمات")
+        self.assertEqual(len(patch_requests), 2, "Expected one failed save and exactly one successful retry")
+        page.unroute("**/site-settings/", fail_first_save_then_continue)
+        self.assertEqual(page_errors, [], f"Unexpected browser runtime errors: {page_errors!r}")
 
         page.reload(wait_until="domcontentloaded")
         page.get_by_role("button", name="تنظیمات سامانه", exact=True).click()
