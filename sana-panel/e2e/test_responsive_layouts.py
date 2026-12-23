@@ -120,10 +120,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         self.assertIsNotNone(panel_box, f"{viewport_name}: device list panel must be rendered.")
         self.assertGreater(panel_box["height"], 220, f"{viewport_name}: device list panel is too short: {panel_box}")
         self.assertAlmostEqual(panel_box["y"], workspace_box["y"] + 12, delta=3)
-        if width >= 1024:
-            self.assertAlmostEqual(panel_box["x"], workspace_box["x"] + 12, delta=3)
-        else:
-            self.assertAlmostEqual(panel_box["x"] + panel_box["width"], workspace_box["x"] + workspace_box["width"] - 12, delta=3)
+        self.assertAlmostEqual(panel_box["x"] + panel_box["width"], workspace_box["x"] + workspace_box["width"] - 12, delta=3)
         self.assertGreaterEqual(panel_box["x"], workspace_box["x"] - 1, f"{viewport_name}: device panel starts outside workspace: {panel_box}")
         self.assertLessEqual(panel_box["x"] + panel_box["width"], workspace_box["x"] + workspace_box["width"] + 1, f"{viewport_name}: device panel exceeds workspace: {panel_box}")
         self.assertGreaterEqual(panel_box["y"], workspace_box["y"] - 1, f"{viewport_name}: device panel starts above workspace: {panel_box}")
