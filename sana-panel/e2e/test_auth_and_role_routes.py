@@ -253,9 +253,10 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         )
         page.route("**/api/site-settings/**", fail_first_save_then_continue)
 
-        with page.expect_request_failed(
-            lambda request: request.method == "PATCH"
-            and "/api/site-settings/" in request.url
+        with page.expect_event(
+            "requestfailed",
+            predicate=lambda request: request.method == "PATCH"
+            and "/api/site-settings/" in request.url,
         ) as failed_save_request:
             save_button.click()
         self.assertIn(
