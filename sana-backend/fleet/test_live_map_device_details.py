@@ -232,7 +232,7 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             'longitude': 51.4001,
             'valid': True,
             'speed': 10,
-            'serverTime': now.isoformat(),
+            'serverTime': (now - timedelta(seconds=5)).isoformat(),
             'fixTime': now.isoformat(),
             'attributes': {'motion': True},
         }
@@ -243,6 +243,8 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             if item['device_id'] == self.organization_device.pk
         )
         self.assertEqual(row['speed'], 18.5)
+        self.assertEqual(row['traccar_status'], 'online')
+        self.assertTrue(row['has_position'])
         self.assertEqual(row['status'], 'moving')
 
     def test_missing_speed_and_motion_attribute_does_not_claim_stopped(self):
