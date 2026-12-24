@@ -1,5 +1,5 @@
 import Form from '../components/Form.jsx';
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { formatJalaliDate, formatJalaliDateTime, todayGregorian } from '../utils/dateUtils';
 import {
   Search, Plus, Cpu, Pencil, Archive, RotateCcw, Hash, Phone, History, Activity, Package, Truck, Wifi, WifiOff, MapPin, CarFront, Clock3, RefreshCw, GitBranch,
@@ -152,6 +152,7 @@ function DevicesTab() {
   const [contractBranchesError, setContractBranchesError] = useState('');
   const [contractAssignmentSaving, setContractAssignmentSaving] = useState(false);
   const [contractAssignmentError, setContractAssignmentError] = useState('');
+  const contractBranchRequestRef = useRef(0);
 
   const { isSiteAdmin, isMainUser, isPersonal } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -543,6 +544,7 @@ function DevicesTab() {
   };
 
   const handleAssignmentContractChange = async (subscriptionId) => {
+    const requestId = ++contractBranchRequestRef.current;
     const selected = contractOptions.find((item) => String(item.id) === String(subscriptionId));
     setContractAssignmentForm({
       subscription: subscriptionId,
@@ -564,17 +566,24 @@ function DevicesTab() {
         organization: selected.organization,
         page_size: 200,
       });
-      setContractBranches(rows.filter((item) => item.status === 'active'));
+      if (requestId === contractBranchRequestRef.current) {
+        setContractBranches(rows.filter((item) => item.status === 'active'));
+      }
     } catch (err) {
-      console.error('Unable to load branches for contract assignment:', err);
-      setContractBranchesError('دریافت فهرست شعب سازمان ناموفق بود.');
+      if (requestId === contractBranchRequestRef.current) {
+        console.error('Unable to load branches for contract assignment:', err);
+        setContractBranchesError('دریافت فهرست شعب سازمان ناموفق بود.');
+      }
     } finally {
-      setContractBranchesLoading(false);
+      if (requestId === contractBranchRequestRef.current) {
+        setContractBranchesLoading(false);
+      }
     }
   };
 
   const closeContractAssignmentModal = () => {
     if (contractAssignmentSaving) return;
+    contractBranchRequestRef.current += 1;
     setContractAssignmentDevice(null);
     setContractAssignmentError('');
   };
@@ -603,6 +612,7 @@ function DevicesTab() {
             : null,
         }],
       });
+      contractBranchRequestRef.current += 1;
       setContractAssignmentDevice(null);
       try {
         await refetch();
