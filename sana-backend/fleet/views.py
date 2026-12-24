@@ -105,6 +105,33 @@ def traccar_position_fix_timestamp(position):
     return parse_datetime(str(position.get('fixTime') or ''))
 
 
+LIVE_MAP_FIX_FRESHNESS_SECONDS = 300
+LIVE_MAP_FUTURE_FIX_TOLERANCE_SECONDS = 60
+
+
+def traccar_position_fix_age_seconds(position, now):
+    """Return GPS-fix age in seconds; never substitute server receipt time."""
+    fix_time = traccar_position_fix_timestamp(position)
+    if fix_time is None:
+        return None
+    if timezone.is_naive(fix_time):
+        fix_time = timezone.make_aware(fix_time)
+    return (now - fix_time).total_seconds()
+
+
+def traccar_position_is_current(position, now):
+    """A valid coordinate is current only when its GPS fix timestamp is fresh."""
+    if not position or position.get('valid', True) is not True:
+        return False
+    age_seconds = traccar_position_fix_age_seconds(position, now)
+    return (
+        age_seconds is not None
+        and -LIVE_MAP_FUTURE_FIX_TOLERANCE_SECONDS
+        <= age_seconds
+        <= LIVE_MAP_FIX_FRESHNESS_SECONDS
+    )
+
+
 def traccar_position_protocol(position):
     """Return the decoder protocol reported by Traccar for a position."""
     return str(position.get('protocol') or '').strip().lower()
@@ -135,7 +162,8 @@ def traccar_connection_status(traccar_device, position, now, has_position):
     if age_seconds < 0:
         return 'unknown'
     if age_seconds > 300:
-        return 'offline'
+        # A stale last position does not prove that the device connection is down.
+        return 'unknown'
     if traccar_status != 'online':
         return 'unknown'
 
@@ -1902,8 +1930,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
             if unique_id in sana_by_imei
         }
 
-        # Traccar normally returns one latest position per device. Keep the
-        # newest server-received point if an API/proxy ever returns duplicates.
+        # Traccar normally returns one latest position per device. If an
+        # API/proxy returns duplicates, choose the newest GPS fix, not the
+        # newest server receipt: delayed historical uploads must not win.
         # Ignore every Traccar device outside this user's authorized SANA set.
         position_by_traccar_id = {}
         for position in traccar_positions:
@@ -1913,16 +1942,31 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 continue
             if traccar_id not in eligible_traccar_ids:
                 continue
+            fix_at = traccar_position_fix_timestamp(position)
             received_at = traccar_position_timestamp(position)
+            if fix_at is not None and timezone.is_naive(fix_at):
+                fix_at = timezone.make_aware(fix_at)
             if received_at is not None and timezone.is_naive(received_at):
                 received_at = timezone.make_aware(received_at)
+
             previous = position_by_traccar_id.get(traccar_id)
-            previous_at = traccar_position_timestamp(previous) if previous else None
-            if previous_at is not None and timezone.is_naive(previous_at):
-                previous_at = timezone.make_aware(previous_at)
-            if previous is None or (
-                received_at is not None and (previous_at is None or received_at > previous_at)
-            ):
+            previous_fix_at = traccar_position_fix_timestamp(previous) if previous else None
+            previous_received_at = traccar_position_timestamp(previous) if previous else None
+            if previous_fix_at is not None and timezone.is_naive(previous_fix_at):
+                previous_fix_at = timezone.make_aware(previous_fix_at)
+            if previous_received_at is not None and timezone.is_naive(previous_received_at):
+                previous_received_at = timezone.make_aware(previous_received_at)
+
+            is_newer_fix = (
+                fix_at is not None
+                and (previous_fix_at is None or fix_at > previous_fix_at)
+            )
+            same_fix_newer_receipt = (
+                fix_at == previous_fix_at
+                and received_at is not None
+                and (previous_received_at is None or received_at > previous_received_at)
+            )
+            if previous is None or is_newer_fix or same_fix_newer_receipt:
                 position_by_traccar_id[traccar_id] = position
 
         matched_position_ids = []
@@ -2008,6 +2052,24 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     latitude, longitude = match['latitude'], match['longitude']
 
             has_position = bool(valid) and latitude is not None and longitude is not None
+            fix_age_seconds = (
+                traccar_position_fix_age_seconds(position, now)
+                if position else None
+            )
+            position_is_current = (
+                has_position and traccar_position_is_current(position, now)
+            )
+            if not position:
+                gps_fix_status = 'missing'
+            elif not valid:
+                gps_fix_status = 'invalid'
+            elif fix_age_seconds is None:
+                gps_fix_status = 'unknown'
+            elif not position_is_current:
+                gps_fix_status = 'stale'
+            else:
+                gps_fix_status = 'current'
+
             branch_id = None
             branch_name = None
             request_user = getattr(request, 'user', None)
@@ -2025,8 +2087,15 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 else:
                     branch_name = 'بدون شعبه'
             traccar_status = str((traccar_device or {}).get('status') or '').strip().lower()
+            connection_status = (
+                traccar_status
+                if traccar_status in {'online', 'offline'}
+                else 'unknown'
+            )
+            # Motion is inferred only from a fresh GPS fix. An online device
+            # can legitimately have stale GPS coordinates while uploading backlog.
             status = traccar_connection_status(
-                traccar_device, position, now, has_position
+                traccar_device, position, now, has_position and position_is_current
             )
 
             output.append({
@@ -2051,7 +2120,12 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 'latitude': latitude,
                 'longitude': longitude,
                 'has_position': has_position,
-                'position_is_current': valid if position else False,
+                'position_is_current': position_is_current,
+                'gps_fix_status': gps_fix_status,
+                'fix_age_seconds': (
+                    round(fix_age_seconds) if fix_age_seconds is not None else None
+                ),
+                'connection_status': connection_status,
                 'position_is_matched': match is not None,
                 'match_provider': match['provider'] if match else None,
                 'matched_at': match['matched_at'] if match else None,
