@@ -153,12 +153,18 @@ function attributeRows(attributes = {}) {
 function popupHtml(position) {
   const title = position.vehicle_plate || position.imei || `دستگاه ${position.device_id}`;
   const status = position.status === 'moving' ? 'در حرکت' : position.status === 'offline' ? 'آفلاین' : position.status === 'stopped' ? 'متوقف' : 'نامشخص';
-  const positionNote = position.position_is_current ? '' : '<div style="color:#F59E0B;margin-top:6px">آخرین مختصات معتبر (GPS فعلی فاقد Fix است)</div>';
+  const connection = position.connection_status === 'online' ? 'متصل' : position.connection_status === 'offline' ? 'قطع' : 'نامشخص';
+  const positionNote = position.gps_fix_status === 'stale'
+    ? '<div style="color:#F59E0B;margin-top:6px">زمان ثبت GPS قدیمی است؛ این مختصات موقعیت زنده تازه نیست.</div>'
+    : position.gps_fix_status === 'invalid'
+      ? '<div style="color:#F59E0B;margin-top:6px">Fix فعلی نامعتبر است؛ آخرین مختصات معتبر نمایش داده می‌شود.</div>'
+      : '';
   const matchingNote = position.position_is_matched ? '<div style="color:#0F766E;margin-top:6px">موقعیت منطبق‌شده با مسیر جاده</div>' : '';
   return `<div dir="rtl" style="font-family:Tahoma,sans-serif;min-width:190px;color:#111">
     <div data-latin-digits="true" style="font-weight:700;margin-bottom:8px">${escapeHtml(title)}</div>
     <div data-latin-digits="true">شناسه دستگاه: ${escapeHtml(position.imei)}</div>
-    <div>وضعیت: ${status}</div>
+    <div>اتصال: ${connection}</div>
+    <div>وضعیت حرکت: ${status}</div>
     <div>سرعت: ${escapeHtml(formatSpeed(position.speed))} km/h</div>
     <div>زمان پیام دستگاه: ${escapeHtml(formatLastSeen(position.device_time))}</div>
     <div>زمان دریافت Traccar: ${escapeHtml(formatLastSeen(position.last_seen))}</div>
