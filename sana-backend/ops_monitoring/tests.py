@@ -58,7 +58,7 @@ class GPSMonitoringPermissionsTests(TestCase):
 
         class FakeProcess:
             def __init__(self):
-                self.stdout = io.StringIO("synthetic source log line\\n")
+                self.stdout = io.StringIO("synthetic source log line\n")
             def wait(self, timeout=None):
                 return 0
             def poll(self):
@@ -193,7 +193,7 @@ class GPSMonitoringPermissionsTests(TestCase):
 
         class FakeProcess:
             def __init__(self, return_code):
-                self.stdout = io.StringIO("synthetic source log line\\n")
+                self.stdout = io.StringIO("synthetic source log line\n")
                 self.return_code = return_code
             def wait(self, timeout=None):
                 return self.return_code
@@ -738,7 +738,7 @@ class TraccarRawCapturePermissionsTests(GPSMonitoringPermissionsTests):
             output = stream_response_text(response)
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(": keep-alive\\n\\n", output)
+        self.assertIn(": keep-alive\n\n", output)
 
     def test_capture_log_stream_rejects_non_dedicated_port(self):
         self.client.force_authenticate(user=self.site_admin)
