@@ -104,7 +104,7 @@ def _redact_capture_log_line(line: str) -> str:
 def _capture_event(line: str) -> str:
     return "data: " + json.dumps(
         {"line": _redact_capture_log_line(line)}, ensure_ascii=False
-    ) + "\\n\\n"
+    ) + "\n\n"
 
 def _is_sensitive_stream_key(key) -> bool:
     normalized = re.sub(r"[^a-z0-9]", "", str(key).lower())
