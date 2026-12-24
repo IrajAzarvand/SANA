@@ -135,9 +135,11 @@ install_production_backend_unit() {
     echo "Installing SANA administrative access and Traccar helpers..."
     [[ -f "$RELEASE_DIR/scripts/install_sana_traccar_port_manager.sh" ]] ||
         fail "SANA administrative access installer is missing from the prepared release."
+    [[ ! -e /var/lib/sana-installer/admin-access-transaction ]] ||
+        fail "An unfinished SANA administrative-access transaction must be resolved before deployment."
+    ADMIN_ACCESS_TOUCHED=1
     sudo bash "$RELEASE_DIR/scripts/install_sana_traccar_port_manager.sh" ||
         fail "Could not install SANA administrative sudo access and Traccar helpers."
-    ADMIN_ACCESS_TOUCHED=1
 
     echo "Installing the Production Gunicorn gthread systemd drop-in..."
 
@@ -281,11 +283,15 @@ rollback() {
     local rc=$?
     if [[ "$rc" -ne 0 ]]; then
         if [[ "$ADMIN_ACCESS_TOUCHED" -eq 1 ]]; then
-            echo "Restoring the previous SANA administrative access and Traccar helper state..."
-            if sudo bash "$REPO_ROOT/scripts/install_sana_traccar_port_manager.sh" rollback; then
-                ADMIN_ACCESS_TOUCHED=0
+            if sudo test -f /var/lib/sana-installer/admin-access-transaction/state; then
+                echo "Restoring the previous SANA administrative access and Traccar helper state..."
+                if sudo bash "$REPO_ROOT/scripts/install_sana_traccar_port_manager.sh" rollback; then
+                    ADMIN_ACCESS_TOUCHED=0
+                else
+                    echo "WARNING: SANA administrative access rollback failed; its transaction snapshot has been retained." >&2
+                fi
             else
-                echo "WARNING: SANA administrative access rollback failed; its transaction snapshot has been retained." >&2
+                ADMIN_ACCESS_TOUCHED=0
             fi
         fi
 
