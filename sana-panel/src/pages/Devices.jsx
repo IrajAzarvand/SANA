@@ -141,6 +141,8 @@ function DevicesTab() {
   const [contractOptions, setContractOptions] = useState([]);
   const [contractOptionsLoading, setContractOptionsLoading] = useState(false);
   const [contractOptionsError, setContractOptionsError] = useState('');
+  const [contractAssignmentDetails, setContractAssignmentDetails] = useState(null);
+  const [contractDetailsLoading, setContractDetailsLoading] = useState(false);
   const [contractAssignmentForm, setContractAssignmentForm] = useState({
     subscription: '',
     branch_id: '',
@@ -534,6 +536,11 @@ function DevicesTab() {
     setContractOptions([]);
     setContractOptionsLoading(true);
     setContractOptionsError('');
+    setContractAssignmentDetails(null);
+    setContractDetailsLoading(false);
+    setContractBranches([]);
+    setContractBranchesLoading(false);
+    setContractBranchesError('');
     setContractAssignmentForm({
       subscription: '',
       branch_id: '',
@@ -552,18 +559,39 @@ function DevicesTab() {
       start_date: selected?.start_date || '',
       end_date: selected?.end_date || '',
     });
+    setContractAssignmentDetails(null);
+    setContractDetailsLoading(false);
     setContractBranches([]);
+    setContractBranchesLoading(false);
     setContractBranchesError('');
     setContractAssignmentError('');
-    if (!selected || selected.customer_type !== 'organization' || !selected.organization) {
-      setContractBranchesLoading(false);
-      return;
-    }
+    if (!selected) return;
 
-    setContractBranchesLoading(true);
+    setContractDetailsLoading(true);
     try {
+      // The paginated contract list intentionally omits organization IDs and
+      // organization status. Fetch the full record before loading its branches.
+      const contract = await subscriptionsAPI.get(selected.id);
+      if (requestId !== contractBranchRequestRef.current) return;
+      if (!['active', 'pending'].includes(contract.status)) {
+        setContractAssignmentError('این قرارداد دیگر فعال یا در انتظار شروع نیست.');
+        return;
+      }
+      if (contract.customer_type === 'organization' && contract.organization_status === 'archived') {
+        setContractAssignmentError('سازمان این قرارداد بایگانی شده و امکان تخصیص دستگاه ندارد.');
+        return;
+      }
+      setContractAssignmentDetails(contract);
+
+      if (contract.customer_type !== 'organization') return;
+      if (!contract.organization) {
+        setContractAssignmentError('سازمان قرارداد مشخص نیست؛ امکان دریافت فهرست شعب وجود ندارد.');
+        return;
+      }
+
+      setContractBranchesLoading(true);
       const rows = await fetchAllPages(branchesAPI.list, {
-        organization: selected.organization,
+        organization: contract.organization,
         page_size: 200,
       });
       if (requestId === contractBranchRequestRef.current) {
@@ -571,17 +599,21 @@ function DevicesTab() {
       }
     } catch (err) {
       if (requestId === contractBranchRequestRef.current) {
-        console.error('Unable to load branches for contract assignment:', err);
-        setContractBranchesError('دریافت فهرست شعب سازمان ناموفق بود.');
+        console.error('Unable to load contract details or branches for device assignment:', err);
+        setContractAssignmentDetails(null);
+        setContractAssignmentError(
+          getApiErrorMessages(err).join('\\n') || 'دریافت اطلاعات قرارداد یا شعب سازمان ناموفق بود.',
+        );
       }
     } finally {
       if (requestId === contractBranchRequestRef.current) {
+        setContractDetailsLoading(false);
         setContractBranchesLoading(false);
       }
     }
   };
 
-  const closeContractAssignmentModal = () => {
+    const closeContractAssignmentModal = () => {
     if (contractAssignmentSaving) return;
     contractBranchRequestRef.current += 1;
     setContractAssignmentDevice(null);
@@ -590,7 +622,7 @@ function DevicesTab() {
 
   const handleContractAssignmentSubmit = async (event) => {
     event.preventDefault();
-    if (!contractAssignmentDevice || !selectedAssignmentContract) return;
+    if (!contractAssignmentDevice || !contractAssignmentDetails) return;
     const { start_date: startDate, end_date: endDate } = contractAssignmentForm;
     if (!startDate || !endDate || startDate > endDate) {
       setContractAssignmentError('بازه تاریخ اختصاص دستگاه نامعتبر است.');
@@ -599,7 +631,7 @@ function DevicesTab() {
     setContractAssignmentSaving(true);
     setContractAssignmentError('');
     try {
-      await subscriptionsAPI.modify(selectedAssignmentContract.id, {
+      await subscriptionsAPI.modify(contractAssignmentDetails.id, {
         contract_changes: {},
         customer_changes: {},
         remove_device_ids: [],
@@ -607,7 +639,7 @@ function DevicesTab() {
           device_id: contractAssignmentDevice.id,
           start_date: startDate,
           end_date: endDate,
-          branch_id: selectedAssignmentContract.customer_type === 'organization'
+          branch_id: contractAssignmentDetails.customer_type === 'organization'
             ? (contractAssignmentForm.branch_id ? Number(contractAssignmentForm.branch_id) : null)
             : null,
         }],
@@ -1054,7 +1086,7 @@ function DevicesTab() {
               <Button
                 type="submit"
                 form="device-contract-assignment-form"
-                disabled={contractAssignmentSaving || contractOptionsLoading || !selectedAssignmentContract}
+                disabled={contractAssignmentSaving || contractOptionsLoading || contractDetailsLoading || contractBranchesLoading || !contractAssignmentDetails}
               >
                 {contractAssignmentSaving ? 'در حال ذخیره...' : 'ثبت تخصیص'}
               </Button>
@@ -1071,6 +1103,9 @@ function DevicesTab() {
                 <div className="rounded-field border border-danger/30 bg-danger/10 p-3 text-xs text-danger whitespace-pre-line">
                   {contractAssignmentError}
                 </div>
+              )}
+              {contractDetailsLoading && (
+                <p className="text-xs text-text-muted">در حال دریافت اطلاعات قرارداد...</p>
               )}
               {contractOptionsError && (
                 <div className="rounded-field border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
@@ -1093,7 +1128,7 @@ function DevicesTab() {
               {!contractOptionsLoading && !contractOptionsError && contractOptions.length === 0 && (
                 <p className="text-xs text-warning">قرارداد فعال یا در انتظار شروعی برای تخصیص دستگاه وجود ندارد.</p>
               )}
-              {selectedAssignmentContract?.customer_type === 'organization' && (
+              {contractAssignmentDetails?.customer_type === 'organization' && (
                 <div className="space-y-1.5">
                   <Select
                     label="شعبه (اختیاری)"
@@ -1118,13 +1153,13 @@ function DevicesTab() {
                   )}
                 </div>
               )}
-              {selectedAssignmentContract && (
+              {contractAssignmentDetails && (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <JalaliDatePicker
                     label="تاریخ شروع تخصیص"
                     value={contractAssignmentForm.start_date}
-                    minDate={selectedAssignmentContract.start_date}
-                    maxDate={selectedAssignmentContract.end_date}
+                    minDate={contractAssignmentDetails.start_date}
+                    maxDate={contractAssignmentDetails.end_date}
                     onChange={(value) => setContractAssignmentForm((current) => ({
                       ...current,
                       start_date: value,
@@ -1135,7 +1170,7 @@ function DevicesTab() {
                   <JalaliDatePicker
                     label="تاریخ پایان تخصیص"
                     value={contractAssignmentForm.end_date}
-                    minDate={contractAssignmentForm.start_date || selectedAssignmentContract.start_date}
+                    minDate={contractAssignmentForm.start_date || contractAssignmentDetails.start_date}
                     maxDate={selectedAssignmentContract.end_date}
                     onChange={(value) => setContractAssignmentForm((current) => ({
                       ...current,
