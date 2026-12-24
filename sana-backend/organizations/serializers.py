@@ -8,7 +8,7 @@ from django.db.models import Q, Sum
 from fleet.lifecycle import record_device_lifecycle_event
 from fleet.device_operations import _open_customer_access, _open_ownership, _validate_device_customer_assignment
 from fleet.customer_access import active_customer_access_periods, authorized_devices_for_user
-from fleet.models import DeviceCustomerAccessPeriod
+from fleet.models import DeviceCustomerAccessPeriod, DeviceOperation
 from accounts.models import User
 from accounts.user_assignment import validate_user_assignment
 from .models import (
@@ -645,6 +645,20 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
                 reason='contract_assignment',
             )
             request = self.context.get('request')
+            if branch is not None:
+                branch_operation = DeviceOperation.objects.create(
+                    operation_type='assign_branch',
+                    device=device,
+                    subscription=subscription,
+                    target_branch=branch,
+                    reason='other',
+                    description=f'اختصاص دستگاه به شعبه «{branch.name}» هم‌زمان با اتصال به قرارداد «{subscription.contract_number}».',
+                    old_status=device.management_status,
+                    performed_by=request.user if request else None,
+                )
+                branch_operation.new_status = device.management_status
+                branch_operation.save(update_fields=['new_status'])
+
             record_device_lifecycle_event(
                 device=device,
                 event_type='assigned_to_contract',
