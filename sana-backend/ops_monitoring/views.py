@@ -565,6 +565,7 @@ class TraccarCaptureLogView(APIView):
             output_queue = queue.Queue()
             stream_finished = object()
             reader_errors = []
+            capture_finished = False
             try:
                 process = subprocess.Popen(
                     [sudo, "-n", self.helper, "capture-tail", str(port)],
@@ -598,9 +599,39 @@ class TraccarCaptureLogView(APIView):
                     try:
                         line = output_queue.get(timeout=CAPTURE_STREAM_KEEPALIVE_SECONDS)
                     except queue.Empty:
-                        # Keep idle SSE connections alive while waiting for the
-                        # next packet; the browser ignores SSE comment frames.
-                        yield ": keep-alive\n\n"
+                        if not capture_finished:
+                            try:
+                                capture_status = subprocess.run(
+                                    [sudo, "-n", self.helper, "capture-status", str(port)],
+                                    stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT,
+                                    text=True,
+                                    check=False,
+                                    timeout=5,
+                                )
+                                status_output = capture_status.stdout or ""
+                                inactive_markers = (
+                                    f"شنود آزمایشی پورت {port} فعال نیست",
+                                    "فایل وضعیت قدیمی است",
+                                )
+                                if capture_status.returncode != 0 and any(
+                                    marker in status_output for marker in inactive_markers
+                                ):
+                                    # The capture worker removes its PID file on
+                                    # manual stop and six-hour expiry. Stop tail -F
+                                    # so this SSE response can finish as well.
+                                    capture_finished = True
+                                    _stop_process_group(process, timeout=3)
+                                    continue
+                            except (OSError, subprocess.SubprocessError):
+                                logger.debug(
+                                    "Could not check raw GPS capture status for port %s",
+                                    port,
+                                    exc_info=True,
+                                )
+                            # Keep idle SSE connections alive while waiting for the
+                            # next packet; the browser ignores SSE comment frames.
+                            yield ": keep-alive\n\n"
                         continue
                     if line is stream_finished:
                         if reader_errors:
