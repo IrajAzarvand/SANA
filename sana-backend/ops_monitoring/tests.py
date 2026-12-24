@@ -740,6 +740,54 @@ class TraccarRawCapturePermissionsTests(GPSMonitoringPermissionsTests):
         self.assertEqual(response.status_code, 200)
         self.assertIn(": keep-alive\n\n", output)
 
+    def test_capture_log_stream_closes_when_capture_has_stopped(self):
+        class DelayedEmptyStdout:
+            def __iter__(self):
+                time.sleep(0.03)
+                return iter(())
+
+            def close(self):
+                pass
+
+        class FakeProcess:
+            def __init__(self):
+                self.stdout = DelayedEmptyStdout()
+                self.terminated = False
+
+            def poll(self):
+                return None
+
+            def wait(self, timeout=None):
+                return 0
+
+            def terminate(self):
+                self.terminated = True
+
+            def kill(self):
+                self.terminated = True
+
+        process = FakeProcess()
+        inactive_status = subprocess.CompletedProcess(
+            args=["capture-status"],
+            returncode=1,
+            stdout="شنود آزمایشی پورت 1256 فعال نیست.\n",
+        )
+        self.client.force_authenticate(user=self.site_admin)
+        with patch("ops_monitoring.views.shutil.which", return_value="/usr/bin/sudo"), patch(
+            "ops_monitoring.views.subprocess.Popen", return_value=process
+        ), patch(
+            "ops_monitoring.views.subprocess.run", return_value=inactive_status
+        ), patch("ops_monitoring.views.CAPTURE_STREAM_KEEPALIVE_SECONDS", 0.005):
+            response = self.client.get(
+                "/api/gps-monitor/ports/capture/1256/",
+                HTTP_ACCEPT="text/event-stream",
+            )
+            output = stream_response_text(response)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(process.terminated)
+        self.assertNotIn(": keep-alive\n\n", output)
+
     def test_capture_log_stream_rejects_non_dedicated_port(self):
         self.client.force_authenticate(user=self.site_admin)
         response = self.client.get(
