@@ -952,10 +952,9 @@ function DevicesTab() {
                   <th className="text-right py-3 px-4 text-[11px] font-semibold text-text-muted whitespace-nowrap">IMEI</th>
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">برند / مدل دستگاه</th>
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">SIM</th>
-                  {!isPersonal && <>
-                    <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">شرکت</th>
+                  {!isPersonal && (
                     <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">شعبه</th>
-                  </>}
+                  )}
                   {isSiteAdmin && (
                     <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">مشتری</th>
                   )}
@@ -990,10 +989,9 @@ function DevicesTab() {
                           {d.sim_number || '—'}
                         </div>
                       </td>
-                      {!isPersonal && <>
-                        <td className="py-3 px-4 text-xs text-text-secondary">{d.organization_name || '—'}</td>
+                      {!isPersonal && (
                         <td className="py-3 px-4 text-xs text-text-secondary">{d.branch_name || 'بدون شعبه'}</td>
-                      </>}
+                      )}
                       {isSiteAdmin && (
                         <td className="py-3 px-4 text-text-secondary text-xs">
                           {d.customer_name || (
