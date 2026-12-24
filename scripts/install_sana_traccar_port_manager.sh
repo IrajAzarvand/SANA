@@ -27,7 +27,6 @@ restore_path() {
             echo "Required administrative-access backup is missing: $backup" >&2
             return 1
         }
-        install -d -o root -g root -m 0755 "$(dirname "$path")"
         rm -rf -- "$path"
         cp -a -- "$backup" "$path"
     else
@@ -41,13 +40,14 @@ rollback_transaction() {
         return 1
     }
 
-    local target_existed live_capture_existed sudoers_existed legacy_existed backup_dir_existed old_groups
+    local target_existed live_capture_existed sudoers_existed legacy_existed backup_dir_existed state_root_existed old_groups
     {
         read -r target_existed
         read -r live_capture_existed
         read -r sudoers_existed
         read -r legacy_existed
         read -r backup_dir_existed
+        read -r state_root_existed
         read -r old_groups
     } < "$TRANSACTION/state"
 
@@ -69,6 +69,9 @@ rollback_transaction() {
 
     visudo -c
     rm -rf -- "$TRANSACTION"
+    if [[ "$state_root_existed" == "0" ]]; then
+        rmdir "$STATE_ROOT" 2>/dev/null || true
+    fi
     echo "Previous SANA administrative access and helper state restored."
 }
 
@@ -82,7 +85,11 @@ case "$action" in
             echo "No administrative-access transaction is available to commit." >&2
             exit 1
         }
+        state_root_existed="$(sed -n '6p' "$TRANSACTION/state")"
         rm -rf -- "$TRANSACTION"
+        if [[ "$state_root_existed" == "0" ]]; then
+            rmdir "$STATE_ROOT" 2>/dev/null || true
+        fi
         echo "SANA administrative-access transaction committed."
         exit 0
         ;;
@@ -110,6 +117,8 @@ getent group sudo >/dev/null || {
     exit 1
 }
 
+state_root_existed=0
+[[ -d "$STATE_ROOT" ]] && state_root_existed=1
 mkdir -p "$STATE_ROOT"
 [[ "$(stat -c '%U' "$STATE_ROOT")" == "root" ]] || {
     echo "SANA installer state directory must be owned by root: $STATE_ROOT" >&2
@@ -135,6 +144,9 @@ on_install_exit() {
             rollback_transaction || echo "WARNING: Automatic rollback failed; transaction snapshot retained at $TRANSACTION." >&2
         else
             rm -rf -- "$TRANSACTION"
+            if [[ "${state_root_existed:-1}" == "0" ]]; then
+                rmdir "$STATE_ROOT" 2>/dev/null || true
+            fi
         fi
     fi
     exit "$rc"
@@ -157,7 +169,7 @@ old_groups="$(id -nG sana | tr ' ' '\n' | grep -vx "$(id -gn sana)" | paste -sd,
 [[ "$live_capture_existed" == "0" ]] || cp -a -- "$LIVE_CAPTURE_TARGET" "$TRANSACTION/live-capture"
 [[ "$sudoers_existed" == "0" ]] || cp -a -- "$SUDOERS" "$TRANSACTION/sudoers"
 [[ "$legacy_existed" == "0" ]] || cp -a -- "$LEGACY_SUDOERS" "$TRANSACTION/legacy-sudoers"
-printf '%s\n' "$target_existed" "$live_capture_existed" "$sudoers_existed" "$legacy_existed" "$backup_dir_existed" "$old_groups" > "$TRANSACTION/state"
+printf '%s\n' "$target_existed" "$live_capture_existed" "$sudoers_existed" "$legacy_existed" "$backup_dir_existed" "$state_root_existed" "$old_groups" > "$TRANSACTION/state"
 chmod 0600 "$TRANSACTION/state"
 
 # If any installation step fails, restore the pre-install snapshot immediately.
