@@ -6,6 +6,7 @@ import apiClient from '../api/client';
 import { formatJalaliDateTime } from '../utils/dateUtils';
 import { TRACCAR_ATTRIBUTE_LABELS as ATTRIBUTE_LABELS } from '../utils/traccarAttributes';
 import LiveDeviceMap from '../../../sana-map/src/LiveDeviceMap';
+import { mergeLiveMapPositions } from '../utils/liveMapPositions';
 import { MAP_PROVIDER, MAP_PROVIDERS } from '../../../sana-map/src/config';
 
 const STATUS_META = {
@@ -123,7 +124,7 @@ export default function Map() {
         const data = response.data;
         const items = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
         if (active) {
-          setPositions(items);
+          setPositions((previous) => mergeLiveMapPositions(previous, items));
           setError('');
         }
       } catch (requestError) {
@@ -154,13 +155,14 @@ export default function Map() {
     if (Object.prototype.hasOwnProperty.call(result, item.status)) result[item.status] += 1;
     else result.unknown += 1;
     if (hasCoordinates(item)) result.withPosition += 1;
+    if (item.connection_status === 'online') result.online += 1;
     return result;
-  }, { total: 0, moving: 0, stopped: 0, offline: 0, unknown: 0, withPosition: 0 }), [positions]);
+  }, { total: 0, online: 0, moving: 0, stopped: 0, offline: 0, unknown: 0, withPosition: 0 }), [positions]);
 
   const filteredDevices = useMemo(() => {
     const query = search.trim().toLowerCase();
     return positions.filter((item) => {
-      if (statusFilter === 'online' && !['moving', 'stopped'].includes(item.status)) return false;
+      if (statusFilter === 'online' && item.connection_status !== 'online') return false;
       if (statusFilter !== 'all' && statusFilter !== 'online' && item.status !== statusFilter) return false;
       if (!query) return true;
       return [item.vehicle_plate, item.imei, item.sim_number]
@@ -347,7 +349,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
         <div data-testid="live-map-status-filters" className="mt-2 flex flex-nowrap gap-1 overflow-x-auto overscroll-x-contain pb-1">
           {STATUS_FILTERS.map((item) => {
             const count = item.value === 'all' ? counts.total
-              : item.value === 'online' ? counts.moving + counts.stopped
+              : item.value === 'online' ? counts.online
                 : counts[item.value];
             return (
               <button
@@ -434,7 +436,9 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                   <span className="min-w-0 flex-1">
                     <span data-latin-digits="true" className="block truncate text-xs font-semibold text-text-primary">{device.vehicle_plate || device.imei || `دستگاه ${device.device_id}`}</span>
                     <span data-latin-digits="true" className="mt-1 block truncate text-[10px] text-text-muted" dir="ltr">{device.imei || 'IMEI ثبت نشده'}</span>
-                    <span className={`mt-1 block text-[10px] ${meta.tone}`}>{meta.label} · {device.speed == null ? 'سرعت نامشخص' : `${Number(device.speed).toLocaleString('fa-IR')} km/h`}</span>
+                    <span className={`mt-1 block text-[10px] ${meta.tone}`}>{device.connection_status === 'online' ? 'متصل' : device.connection_status === 'offline' ? 'قطع' : 'اتصال نامشخص'} · {meta.label}</span>
+                    {device.gps_fix_status === 'stale' && <span className="mt-0.5 block text-[10px] text-warning">GPS قدیمی</span>}
+                    {device.speed != null && <span className="mt-0.5 block text-[10px] text-text-muted">{Number(device.speed).toLocaleString('fa-IR')} km/h</span>}
                     <span className="mt-0.5 block truncate text-[9px] text-text-muted">آخرین دریافت: {formatTime(device.last_seen)}</span>
                   </span>
                 </button>
@@ -470,12 +474,16 @@ function DeviceDetails({ position, onClose }) {
         <Info label="IMEI" value={position.imei || 'نامشخص'} latinDigits />
         <Info label="سرعت" value={position.speed == null ? '—' : `${Number(position.speed).toLocaleString('fa-IR')} km/h`} />
         <Info label="شماره سیم‌کارت" value={position.sim_number || 'ثبت نشده'} latinDigits />
+        <Info label="اتصال" value={position.connection_status === 'online' ? 'متصل' : position.connection_status === 'offline' ? 'قطع' : 'نامشخص'} />
         <Info label="آخرین دریافت" value={formatTime(position.last_seen)} />
-        <Info label="موقعیت" value={hasCoordinates(position) ? (position.position_is_current ? 'Fix معتبر' : 'آخرین مختصات معتبر') : 'مختصات موجود نیست'} />
+        <Info label="موقعیت" value={hasCoordinates(position) ? (position.gps_fix_status === 'stale' ? 'GPS قدیمی' : position.gps_fix_status === 'invalid' ? 'Fix نامعتبر' : position.position_is_current ? 'Fix تازه' : 'آخرین مختصات') : 'مختصات موجود نیست'} />
         <Info label="تطبیق جاده‌ای" value={position.position_is_matched ? 'انجام شده' : 'انجام نشده'} />
       </div>
-      {!position.position_is_current && hasCoordinates(position) && (
-        <div className="px-3 pb-2 text-[10px] text-warning">GPS فعلی فاقد Fix معتبر است؛ آخرین مختصات معتبر نمایش داده می‌شود.</div>
+      {position.gps_fix_status === 'stale' && hasCoordinates(position) && (
+        <div className="px-3 pb-2 text-[10px] text-warning">زمان ثبت آخرین Fix قدیمی است؛ مختصات به‌عنوان موقعیت زنده تازه در نظر گرفته نمی‌شود.</div>
+      )}
+      {position.gps_fix_status === 'invalid' && hasCoordinates(position) && (
+        <div className="px-3 pb-2 text-[10px] text-warning">Fix فعلی نامعتبر است؛ آخرین مختصات معتبر نمایش داده می‌شود.</div>
       )}
       <details className="border-t border-white/10">
         <summary className="cursor-pointer px-3 py-2 text-[10px] font-semibold text-text-secondary">اطلاعات فنی و Attributeهای Traccar</summary>
