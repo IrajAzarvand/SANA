@@ -4,6 +4,9 @@ function parseFixTimestamp(value) {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
+const LIVE_FIX_FRESHNESS_SECONDS = 300;
+const LIVE_FIX_FUTURE_TOLERANCE_SECONDS = 60;
+
 const POSITION_FIELDS = [
   'latitude',
   'longitude',
@@ -53,19 +56,28 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
       && (incomingFixTime === null || incomingFixTime < previousFixTime)
     ) {
       const retained = retainPositionFields(incoming, previous);
-      const incomingAge = Number(incoming.fix_age_seconds);
-      const previousAge = Number.isFinite(incomingAge) && incomingFixTime !== null
+      const rawIncomingAge = incoming.fix_age_seconds;
+      const incomingAge = rawIncomingAge == null || rawIncomingAge === ''
+        ? null
+        : Number(rawIncomingAge);
+      const previousAge = incomingAge !== null
+        && Number.isFinite(incomingAge)
+        && incomingFixTime !== null
         ? incomingAge + ((incomingFixTime - previousFixTime) / 1000)
         : null;
       const previousIsCurrent = (
         previousAge !== null
-        && previousAge >= -60
-        && previousAge <= 300
+        && previousAge >= -LIVE_FIX_FUTURE_TOLERANCE_SECONDS
+        && previousAge <= LIVE_FIX_FRESHNESS_SECONDS
       );
       retained.position_is_current = previousIsCurrent;
       retained.gps_fix_status = previousIsCurrent ? 'current' : 'stale';
       retained.fix_age_seconds = previousAge === null ? null : Math.round(previousAge);
-      retained.status = previousIsCurrent ? previous.status : 'unknown';
+      retained.status = incoming.connection_status === 'offline'
+        ? 'offline'
+        : previousIsCurrent && incoming.connection_status === 'online'
+          ? previous.status
+          : 'unknown';
       return retained;
     }
 
@@ -76,6 +88,7 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
       retained.position_is_current = false;
       retained.gps_fix_status = incoming.gps_fix_status || 'invalid';
       retained.fix_age_seconds = incoming.fix_age_seconds ?? null;
+      retained.status = incoming.connection_status === 'offline' ? 'offline' : 'unknown';
       return retained;
     }
 
