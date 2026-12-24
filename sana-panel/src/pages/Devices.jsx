@@ -219,7 +219,10 @@ function DevicesTab() {
         if (cancelled) return;
         setContractOptions(rows.filter((item) => (
           ['active', 'pending'].includes(item.status)
-          && item.organization_status !== 'archived'
+          && (
+            item.customer_type !== 'organization'
+            || item.organization_status === 'active'
+          )
         )));
       })
       .catch((err) => {
