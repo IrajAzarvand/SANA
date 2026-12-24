@@ -100,3 +100,36 @@ test('an older response marks the retained fix stale once its age crosses the fr
   assert.equal(merged.gps_fix_status, 'stale');
   assert.equal(merged.status, 'unknown');
 });
+
+test('a delayed response cannot make a newer invalid fix current again', () => {
+  const invalid = {
+    ...freshPosition,
+    latitude: null,
+    longitude: null,
+    has_position: false,
+    position_is_current: false,
+    gps_fix_status: 'invalid',
+    device_time: '2026-12-24T10:01:00Z',
+    fix_age_seconds: 60,
+    status: 'unknown',
+  };
+  const older = {
+    ...freshPosition,
+    latitude: 36.05,
+    longitude: 49.15,
+    device_time: '2026-12-24T10:00:30Z',
+    fix_age_seconds: 90,
+    status: 'moving',
+  };
+
+  const [afterInvalid] = mergeLiveMapPositions([freshPosition], [invalid]);
+  const [merged] = mergeLiveMapPositions([afterInvalid], [older]);
+
+  assert.equal(merged.latitude, freshPosition.latitude);
+  assert.equal(merged.longitude, freshPosition.longitude);
+  assert.equal(merged.device_time, invalid.device_time);
+  assert.equal(merged.position_is_current, false);
+  assert.equal(merged.gps_fix_status, 'invalid');
+  assert.equal(merged.status, 'unknown');
+  assert.equal(merged.speed, freshPosition.speed);
+});
