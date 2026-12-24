@@ -732,7 +732,7 @@ class TraccarRawCapturePermissionsTests(GPSMonitoringPermissionsTests):
         active_status = subprocess.CompletedProcess(
             args=["capture-status"],
             returncode=0,
-            stdout="شنود آزمایشی پورت 1256 فعال است (PID=123).\\\\n",
+            stdout="شنود آزمایشی پورت 1256 فعال است (PID=123).\n",
         )
         with patch("ops_monitoring.views.shutil.which", return_value="/usr/bin/sudo"), patch(
             "ops_monitoring.views.subprocess.Popen", return_value=FakeProcess()
