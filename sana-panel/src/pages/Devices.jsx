@@ -614,7 +614,7 @@ function DevicesTab() {
     }
   };
 
-    const closeContractAssignmentModal = () => {
+  const closeContractAssignmentModal = () => {
     if (contractAssignmentSaving) return;
     contractBranchRequestRef.current += 1;
     setContractAssignmentDevice(null);
