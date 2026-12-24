@@ -24,6 +24,7 @@ BACKEND_UNIT_DROPIN="$BACKEND_UNIT_DIR/zz-sana-gthread.conf"
 BACKEND_UNIT_BACKUP=""
 BACKEND_UNIT_EXISTED=0
 BACKEND_UNIT_TOUCHED=0
+ADMIN_ACCESS_TOUCHED=0
 
 fail() {
     echo
@@ -131,6 +132,15 @@ validate_systemd_release_start() {
 }
 
 install_production_backend_unit() {
+    echo "Installing SANA administrative access and Traccar helpers..."
+    [[ -f "$RELEASE_DIR/scripts/install_sana_traccar_port_manager.sh" ]] ||
+        fail "SANA administrative access installer is missing from the prepared release."
+    [[ ! -e /var/lib/sana-installer/admin-access-transaction ]] ||
+        fail "An unfinished SANA administrative-access transaction must be resolved before deployment."
+    ADMIN_ACCESS_TOUCHED=1
+    sudo bash "$RELEASE_DIR/scripts/install_sana_traccar_port_manager.sh" ||
+        fail "Could not install SANA administrative sudo access and Traccar helpers."
+
     echo "Installing the Production Gunicorn gthread systemd drop-in..."
 
     sudo install -d -o root -g root -m 0755 "$BACKEND_UNIT_DIR"
@@ -152,6 +162,15 @@ install_production_backend_unit() {
 [Service]
 ExecStart=
 ExecStart=/opt/sana/current/backend/.venv/bin/gunicorn sana_core.wsgi:application --bind 127.0.0.1:8001 --workers 2 --worker-class gthread --threads 4 --timeout 60 --access-logfile - --error-logfile - --no-control-socket
+# The SANA service account intentionally has unrestricted passwordless sudo.
+# Remove systemd sandbox restrictions that block setuid sudo and host administration.
+NoNewPrivileges=false
+PrivateDevices=false
+PrivateTmp=false
+ProtectSystem=no
+ProtectHome=false
+RestrictSUIDSGID=false
+RestrictAddressFamilies=
 EOF
     then
         sudo rm -f "$temp_dropin"
@@ -168,7 +187,38 @@ EOF
     [[ "$effective_exec" == *"--worker-class gthread"* && "$effective_exec" == *"--threads 4"* ]] ||
         fail "Systemd did not load the expected Production Gunicorn gthread command."
 
-    echo "Production Gunicorn is configured for 2 gthread workers with 4 threads each."
+    [[ "$(sudo systemctl show "$SERVICE" --property=NoNewPrivileges --value)" == "no" ]] ||
+        fail "Production Backend still has NoNewPrivileges enabled."
+    [[ "$(sudo systemctl show "$SERVICE" --property=PrivateDevices --value)" == "no" ]] ||
+        fail "Production Backend still has PrivateDevices enabled."
+    [[ "$(sudo systemctl show "$SERVICE" --property=PrivateTmp --value)" == "no" ]] ||
+        fail "Production Backend still has a private /tmp namespace."
+    [[ "$(sudo systemctl show "$SERVICE" --property=ProtectSystem --value)" == "no" ]] ||
+        fail "Production Backend filesystem is still protected from root-level administration."
+    [[ "$(sudo systemctl show "$SERVICE" --property=ProtectHome --value)" == "no" ]] ||
+        fail "Production Backend home paths are still protected."
+    [[ "$(sudo systemctl show "$SERVICE" --property=RestrictSUIDSGID --value)" == "no" ]] ||
+        fail "Production Backend still restricts setuid/setgid execution."
+
+    echo "Verifying passwordless root execution inside the Production systemd sandbox..."
+    local sudo_test_output
+    sudo_test_output="$(sudo systemd-run \
+        --quiet --wait --pipe --collect \
+        --uid=sana \
+        --gid=sana \
+        --property=NoNewPrivileges=false \
+        --property=PrivateDevices=false \
+        --property=PrivateTmp=false \
+        --property=ProtectSystem=no \
+        --property=ProtectHome=false \
+        --property=RestrictSUIDSGID=false \
+        --property=RestrictAddressFamilies= \
+        /usr/bin/sudo -n /usr/bin/id -u)" ||
+        fail "SANA could not execute sudo from a systemd context with the Production Backend privileges."
+    [[ "$sudo_test_output" == "0" ]] ||
+        fail "SANA systemd-context sudo test returned an unexpected effective UID: $sudo_test_output"
+
+    echo "Production Gunicorn is configured for gthread and unrestricted system administration."
 }
 
 validate_systemd_gps_start() {
@@ -232,6 +282,19 @@ ensure_production_security_env() {
 rollback() {
     local rc=$?
     if [[ "$rc" -ne 0 ]]; then
+        if [[ "$ADMIN_ACCESS_TOUCHED" -eq 1 ]]; then
+            if sudo test -f /var/lib/sana-installer/admin-access-transaction/state; then
+                echo "Restoring the previous SANA administrative access and Traccar helper state..."
+                if sudo bash "$REPO_ROOT/scripts/install_sana_traccar_port_manager.sh" rollback; then
+                    ADMIN_ACCESS_TOUCHED=0
+                else
+                    echo "WARNING: SANA administrative access rollback failed; its transaction snapshot has been retained." >&2
+                fi
+            else
+                ADMIN_ACCESS_TOUCHED=0
+            fi
+        fi
+
         if [[ "$BACKEND_UNIT_TOUCHED" -eq 1 ]]; then
             echo "Restoring the previous Production Gunicorn systemd configuration..."
             if [[ "$BACKEND_UNIT_EXISTED" -eq 1 && -n "$BACKEND_UNIT_BACKUP" && -f "$BACKEND_UNIT_BACKUP" ]]; then
@@ -496,6 +559,9 @@ if [[ -n "$BACKEND_UNIT_BACKUP" ]]; then
     sudo rm -f "$BACKEND_UNIT_BACKUP"
     BACKEND_UNIT_BACKUP=""
 fi
+sudo bash "$RELEASE_DIR/scripts/install_sana_traccar_port_manager.sh" commit ||
+    fail "Could not commit the SANA administrative-access transaction after successful deployment."
+ADMIN_ACCESS_TOUCHED=0
 BACKEND_UNIT_TOUCHED=0
 BACKEND_UNIT_EXISTED=0
 GPS_ENV_TOUCHED=0
