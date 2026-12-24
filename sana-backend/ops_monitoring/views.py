@@ -93,6 +93,19 @@ def _redact_log_line(line: str) -> str:
     return IPV4_RE.sub("[IP-REDACTED]", value)
 
 
+def _redact_capture_log_line(line: str) -> str:
+    """Preserve raw packet diagnostics while continuing to mask credentials."""
+    value = str(line).rstrip("\r\n")
+    value = URL_CREDENTIAL_RE.sub(r"\1[REDACTED]@", value)
+    value = AUTH_HEADER_RE.sub(lambda match: f"{match.group(1)}: [REDACTED]", value)
+    return SECRET_ASSIGNMENT_RE.sub(r"\1\2\3[REDACTED]", value)
+
+
+def _capture_event(line: str) -> str:
+    return "data: " + json.dumps(
+        {"line": _redact_capture_log_line(line)}, ensure_ascii=False
+    ) + "\\n\\n"
+
 def _is_sensitive_stream_key(key) -> bool:
     normalized = re.sub(r"[^a-z0-9]", "", str(key).lower())
     # Cover common prefixed/suffixed variants such as x-api-key,
@@ -637,7 +650,7 @@ class TraccarCaptureLogView(APIView):
                         if reader_errors:
                             raise reader_errors[0]
                         break
-                    yield _event(line)
+                    yield _capture_event(line)
 
                 process.wait()
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
