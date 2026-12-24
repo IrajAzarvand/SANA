@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 # Legacy raw-capture helper still used by the separate port-diagnostics workflow.
 CAPTURE_TEST_PORT = 1256
+CAPTURE_STREAM_KEEPALIVE_SECONDS = 15
 
 # Each fixed source has its own reader process. The browser receives all sources
 # through one multiplexed SSE connection and filters them locally.
@@ -560,6 +561,11 @@ class TraccarCaptureLogView(APIView):
 
         def generate():
             process = None
+            reader_thread = None
+            output_queue = queue.Queue()
+            stream_finished = object()
+            reader_errors = []
+            capture_finished = False
             try:
                 process = subprocess.Popen(
                     [sudo, "-n", self.helper, "capture-tail", str(port)],
@@ -567,15 +573,82 @@ class TraccarCaptureLogView(APIView):
                     text=True, bufsize=1, close_fds=True, start_new_session=True,
                 )
                 assert process.stdout is not None
-                for line in process.stdout:
+
+                def read_output():
+                    try:
+                        for line in process.stdout:
+                            output_queue.put(line)
+                    except (OSError, ValueError) as exc:
+                        reader_errors.append(exc)
+                        logger.debug(
+                            "Raw GPS capture log reader stopped for port %s: %s",
+                            port,
+                            type(exc).__name__,
+                        )
+                    finally:
+                        output_queue.put(stream_finished)
+
+                reader_thread = threading.Thread(
+                    target=read_output,
+                    name=f"sana-raw-capture-log-{port}",
+                    daemon=True,
+                )
+                reader_thread.start()
+
+                while True:
+                    try:
+                        line = output_queue.get(timeout=CAPTURE_STREAM_KEEPALIVE_SECONDS)
+                    except queue.Empty:
+                        if not capture_finished:
+                            try:
+                                capture_status = subprocess.run(
+                                    [sudo, "-n", self.helper, "capture-status", str(port)],
+                                    stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT,
+                                    text=True,
+                                    check=False,
+                                    timeout=5,
+                                )
+                                status_output = capture_status.stdout or ""
+                                inactive_markers = (
+                                    f"شنود آزمایشی پورت {port} فعال نیست",
+                                    "فایل وضعیت قدیمی است",
+                                )
+                                if capture_status.returncode != 0 and any(
+                                    marker in status_output for marker in inactive_markers
+                                ):
+                                    # The capture worker removes its PID file on
+                                    # manual stop and six-hour expiry. Stop tail -F
+                                    # so this SSE response can finish as well.
+                                    capture_finished = True
+                                    _stop_process_group(process, timeout=3)
+                                    continue
+                            except (OSError, subprocess.SubprocessError):
+                                logger.debug(
+                                    "Could not check raw GPS capture status for port %s",
+                                    port,
+                                    exc_info=True,
+                                )
+                            # Keep idle SSE connections alive while waiting for the
+                            # next packet; the browser ignores SSE comment frames.
+                            yield ": keep-alive\n\n"
+                        continue
+                    if line is stream_finished:
+                        if reader_errors:
+                            raise reader_errors[0]
+                        break
                     yield _event(line)
-            except (OSError, ValueError) as exc:
+
+                process.wait()
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 logger.warning("Could not stream raw GPS capture for port %s: %s", port, exc)
                 yield _event("خواندن لاگ زنده ممکن نشد؛ نصب helper و مجوز sudo را بررسی کنید.")
             finally:
                 if process is not None:
                     _stop_process_group(process, timeout=3)
                     _close_process_stdout(process)
+                if reader_thread is not None:
+                    reader_thread.join(timeout=0.25)
         response = StreamingHttpResponse(generate(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache, no-transform"
         response["X-Accel-Buffering"] = "no"

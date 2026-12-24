@@ -1,4 +1,6 @@
 import io
+import subprocess
+import time
 from unittest.mock import MagicMock, patch
 from django.contrib.auth import get_user_model
 
@@ -700,6 +702,99 @@ class TraccarRawCapturePermissionsTests(GPSMonitoringPermissionsTests):
         self.assertEqual(response.status_code, 200)
         self.assertIn("RAW transport=UDP", output)
         self.assertIn("capture-tail", popen.call_args.args[0])
+
+    def test_capture_log_stream_sends_keepalive_while_waiting_for_packets(self):
+        class DelayedEmptyStdout:
+            def __iter__(self):
+                time.sleep(0.03)
+                return iter(())
+
+            def close(self):
+                pass
+
+        class FakeProcess:
+            def __init__(self):
+                self.stdout = DelayedEmptyStdout()
+
+            def poll(self):
+                return 0
+
+            def wait(self, timeout=None):
+                return 0
+
+            def terminate(self):
+                pass
+
+            def kill(self):
+                pass
+
+        self.client.force_authenticate(user=self.site_admin)
+        active_status = subprocess.CompletedProcess(
+            args=["capture-status"],
+            returncode=0,
+            stdout="شنود آزمایشی پورت 1256 فعال است (PID=123).\n",
+        )
+        with patch("ops_monitoring.views.shutil.which", return_value="/usr/bin/sudo"), patch(
+            "ops_monitoring.views.subprocess.Popen", return_value=FakeProcess()
+        ), patch(
+            "ops_monitoring.views.subprocess.run", return_value=active_status
+        ), patch("ops_monitoring.views.CAPTURE_STREAM_KEEPALIVE_SECONDS", 0.005):
+            response = self.client.get(
+                "/api/gps-monitor/ports/capture/1256/",
+                HTTP_ACCEPT="text/event-stream",
+            )
+            output = stream_response_text(response)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(": keep-alive\n\n", output)
+
+    def test_capture_log_stream_closes_when_capture_has_stopped(self):
+        class DelayedEmptyStdout:
+            def __iter__(self):
+                time.sleep(0.03)
+                return iter(())
+
+            def close(self):
+                pass
+
+        class FakeProcess:
+            def __init__(self):
+                self.stdout = DelayedEmptyStdout()
+                self.terminated = False
+
+            def poll(self):
+                return None
+
+            def wait(self, timeout=None):
+                return 0
+
+            def terminate(self):
+                self.terminated = True
+
+            def kill(self):
+                self.terminated = True
+
+        process = FakeProcess()
+        inactive_status = subprocess.CompletedProcess(
+            args=["capture-status"],
+            returncode=1,
+            stdout="شنود آزمایشی پورت 1256 فعال نیست.\n",
+        )
+        self.client.force_authenticate(user=self.site_admin)
+        with patch("ops_monitoring.views.shutil.which", return_value="/usr/bin/sudo"), patch(
+            "ops_monitoring.views.subprocess.Popen", return_value=process
+        ), patch(
+            "ops_monitoring.views.subprocess.run", return_value=inactive_status
+        ), patch("ops_monitoring.views.CAPTURE_STREAM_KEEPALIVE_SECONDS", 0.005):
+            response = self.client.get(
+                "/api/gps-monitor/ports/capture/1256/",
+                HTTP_ACCEPT="text/event-stream",
+            )
+            output = stream_response_text(response)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(process.terminated)
+        self.assertNotIn(": keep-alive\n\n", output)
 
     def test_capture_log_stream_rejects_non_dedicated_port(self):
         self.client.force_authenticate(user=self.site_admin)
