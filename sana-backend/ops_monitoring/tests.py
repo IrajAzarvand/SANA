@@ -683,7 +683,7 @@ class TraccarRawCapturePermissionsTests(GPSMonitoringPermissionsTests):
         class FakeProcess:
             stdout = io.StringIO(
                 "RAW transport=TCP remote=198.51.100.27:24692 "
-                "length=4 hex=01020304 password=must-not-leak\\n"
+                "length=4 hex=01020304 password=must-not-leak\n"
             )
             def poll(self):
                 return 0
