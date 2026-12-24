@@ -77,3 +77,26 @@ test('a newer valid GPS fix advances the marker', () => {
   assert.equal(merged.longitude, newer.longitude);
   assert.equal(merged.device_time, newer.device_time);
 });
+
+test('an older response marks the retained fix stale once its age crosses the freshness window', () => {
+  const previous = {
+    ...freshPosition,
+    device_time: '2026-12-24T09:55:00Z',
+    fix_age_seconds: 0,
+  };
+  const older = {
+    ...freshPosition,
+    device_time: '2026-12-24T09:50:00Z',
+    fix_age_seconds: 601,
+    gps_fix_status: 'stale',
+    position_is_current: false,
+    status: 'unknown',
+  };
+
+  const [merged] = mergeLiveMapPositions([previous], [older]);
+
+  assert.equal(merged.latitude, previous.latitude);
+  assert.equal(merged.position_is_current, false);
+  assert.equal(merged.gps_fix_status, 'stale');
+  assert.equal(merged.status, 'unknown');
+});
