@@ -165,7 +165,7 @@ function popupHtml(position) {
     <div data-latin-digits="true">شناسه دستگاه: ${escapeHtml(position.imei)}</div>
     <div>اتصال: ${connection}</div>
     <div>وضعیت حرکت: ${status}</div>
-    <div>سرعت: ${escapeHtml(formatSpeed(position.speed))} km/h</div>
+    <div>${position.position_is_current ? 'سرعت' : 'آخرین سرعت ثبت‌شده'}: ${escapeHtml(formatSpeed(position.speed))} km/h</div>
     <div>زمان پیام دستگاه: ${escapeHtml(formatLastSeen(position.device_time))}</div>
     <div>زمان دریافت Traccar: ${escapeHtml(formatLastSeen(position.last_seen))}</div>
     <div style="font-weight:700;margin-top:8px">Attributeهای Traccar</div>
