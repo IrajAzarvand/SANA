@@ -119,6 +119,22 @@ fi
 
 # Snapshot every system state changed by this installer before the first mutation.
 mkdir -m 0700 "$TRANSACTION"
+sudoers_tmp=""
+on_install_exit() {
+    local rc=$?
+    trap - EXIT
+    rm -f -- "${sudoers_tmp:-}"
+    if [[ "$rc" -ne 0 ]]; then
+        if [[ -f "$TRANSACTION/state" ]]; then
+            rollback_transaction || echo "WARNING: Automatic rollback failed; transaction snapshot retained at $TRANSACTION." >&2
+        else
+            rm -rf -- "$TRANSACTION"
+        fi
+    fi
+    exit "$rc"
+}
+trap on_install_exit EXIT
+
 target_existed=0
 live_capture_existed=0
 sudoers_existed=0
@@ -139,16 +155,6 @@ printf '%s\n' "$target_existed" "$live_capture_existed" "$sudoers_existed" "$leg
 chmod 0600 "$TRANSACTION/state"
 
 # If any installation step fails, restore the pre-install snapshot immediately.
-on_install_exit() {
-    local rc=$?
-    if [[ "$rc" -ne 0 && -d "$TRANSACTION" ]]; then
-        trap - EXIT
-        rollback_transaction || echo "WARNING: Automatic rollback failed; transaction snapshot retained at $TRANSACTION." >&2
-    fi
-    return "$rc"
-}
-trap on_install_exit EXIT
-
 # Explicit product/security decision: SANA receives unrestricted passwordless sudo.
 usermod -aG sudo sana
 install -o root -g root -m 0750 "$SOURCE" "$TARGET"
@@ -156,7 +162,6 @@ install -o root -g root -m 0750 "$LIVE_CAPTURE_SOURCE" "$LIVE_CAPTURE_TARGET"
 install -d -o root -g root -m 0750 "$BACKUP_DIR"
 
 sudoers_tmp="$(mktemp /etc/sudoers.d/sana-full-admin.XXXXXX)"
-trap 'rm -f "$sudoers_tmp"; on_install_exit' EXIT
 printf '%s\n' 'sana ALL=(ALL:ALL) NOPASSWD: ALL' > "$sudoers_tmp"
 chown root:root "$sudoers_tmp"
 chmod 0440 "$sudoers_tmp"
