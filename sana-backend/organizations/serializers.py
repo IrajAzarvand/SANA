@@ -8,7 +8,7 @@ from django.db.models import Q, Sum
 from fleet.lifecycle import record_device_lifecycle_event
 from fleet.device_operations import _open_customer_access, _open_ownership, _validate_device_customer_assignment
 from fleet.customer_access import active_customer_access_periods, authorized_devices_for_user
-from fleet.models import DeviceCustomerAccessPeriod
+from fleet.models import DeviceCustomerAccessPeriod, DeviceOperation
 from accounts.models import User
 from accounts.user_assignment import validate_user_assignment
 from .models import (
@@ -342,6 +342,13 @@ class SubscriptionDeviceReplacementRelationSchemaSerializer(serializers.Serializ
 
 
 class SubscriptionDeviceSerializer(serializers.ModelSerializer):
+    branch_id = serializers.PrimaryKeyRelatedField(
+        source='branch',
+        queryset=Branch.objects.filter(status='active'),
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
     device_imei = serializers.SerializerMethodField()
     device_model = serializers.SerializerMethodField()
     device_model_manufacturer = serializers.SerializerMethodField()
@@ -359,6 +366,7 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
         fields = [
             'id',
             'subscription',
+            'branch_id',
             'device', 'device_imei', 'device_model', 'device_model_manufacturer', 'device_sim',
             'vehicle_plate',
             'management_status', 'management_status_display', 'replacement_relation',
@@ -535,6 +543,27 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
                 })
         if device and subscription:
             _validate_device_customer_assignment(device, subscription)
+
+        branch = data.get('branch')
+        if branch is not None:
+            if (
+                subscription.customer_type != 'organization'
+                or subscription.organization_id is None
+                or branch.organization_id != subscription.organization_id
+                or branch.status != 'active'
+            ):
+                raise serializers.ValidationError({
+                    'branch_id': 'شعبه باید فعال و متعلق به سازمان قرارداد انتخاب‌شده باشد.'
+                })
+            if device and device.vehicle_id:
+                vehicle = device.vehicle
+                if (
+                    vehicle.organization_id != subscription.organization_id
+                    or vehicle.owner_user_id is not None
+                ):
+                    raise serializers.ValidationError({
+                        'branch_id': 'خودروی متصل به دستگاه باید متعلق به سازمان قرارداد باشد.'
+                    })
         # چک ترتیب تاریخ‌ها
         if data.get('start_date') and data.get('end_date'):
             if data['start_date'] > data['end_date']:
@@ -560,7 +589,19 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
 
         device = validated_data['device']
         subscription = validated_data['subscription']
+        branch_was_supplied = 'branch' in validated_data
+        branch = validated_data.pop('branch', None)
+        old_management_status = device.management_status
         _validate_device_customer_assignment(device, subscription)
+
+        if branch is not None and (
+            subscription.customer_type != 'organization'
+            or branch.organization_id != subscription.organization_id
+            or branch.status != 'active'
+        ):
+            raise serializers.ValidationError({
+                'branch_id': 'شعبه باید فعال و متعلق به سازمان قرارداد انتخاب‌شده باشد.'
+            })
 
         with transaction.atomic():
             try:
@@ -570,9 +611,13 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
             device = instance.device
             subscription = instance.subscription
 
-            # A new contract assignment starts without a branch. Branch access
-            # is granted later through the organization branch-assignment API.
-            device.branch = None
+            # Contract and optional branch assignment are created together so
+            # future-dated device links do not depend on the live branch API.
+            device.branch = branch
+            if device.vehicle_id and (branch is not None or branch_was_supplied):
+                vehicle = device.vehicle
+                vehicle.branch = branch
+                vehicle.save(update_fields=['branch', 'updated_at'])
 
             # Contract assignment changes the current holder, never legal ownership.
             if subscription.organization:
@@ -596,12 +641,26 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
             _open_customer_access(
                 device,
                 subscription=subscription,
-                branch=None,
+                branch=branch,
                 organization=subscription.organization,
                 user=subscription.user,
                 reason='contract_assignment',
             )
             request = self.context.get('request')
+            if branch is not None:
+                branch_operation = DeviceOperation.objects.create(
+                    operation_type='assign_branch',
+                    device=device,
+                    subscription=subscription,
+                    target_branch=branch,
+                    reason='other',
+                    description=f'اختصاص دستگاه به شعبه «{branch.name}» هم‌زمان با اتصال به قرارداد «{subscription.contract_number}».',
+                    old_status=old_management_status,
+                    performed_by=request.user if request else None,
+                )
+                branch_operation.new_status = device.management_status
+                branch_operation.save(update_fields=['new_status'])
+
             record_device_lifecycle_event(
                 device=device,
                 event_type='assigned_to_contract',

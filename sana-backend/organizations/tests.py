@@ -17,7 +17,93 @@ from django.utils import timezone
 from datetime import timedelta
 from django.db import transaction
 from django.db.models import Sum
-from .serializers import SubscriptionWizardSerializer, SubscriptionPaymentSerializer
+from .serializers import SubscriptionWizardSerializer, SubscriptionPaymentSerializer, SubscriptionDeviceSerializer
+
+
+class SubscriptionDeviceBranchAssignmentTests(TestCase):
+    def setUp(self):
+        today = timezone.localdate()
+        self.organization = Organization.objects.create(
+            name='Branch Assignment Contract Customer',
+            code='BRANCH-ASSIGNMENT-CUSTOMER',
+        )
+        self.branch = Branch.objects.create(
+            organization=self.organization,
+            name='Branch Assignment Target',
+            code='BRANCH-ASSIGNMENT-TARGET',
+            status='active',
+        )
+        self.subscription = Subscription.objects.create(
+            contract_number='BRANCH-ASSIGNMENT-CONTRACT',
+            customer_type='organization',
+            organization=self.organization,
+            start_date=today,
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        self.device = Device.objects.create(
+            imei='860000000009991',
+            management_status='warehouse',
+        )
+
+    def test_contract_device_creation_can_assign_an_organization_branch_atomically(self):
+        serializer = SubscriptionDeviceSerializer(data={
+            'subscription': self.subscription.pk,
+            'device': self.device.pk,
+            'start_date': self.subscription.start_date.isoformat(),
+            'end_date': self.subscription.end_date.isoformat(),
+            'branch_id': self.branch.pk,
+        })
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        link = serializer.save()
+
+        self.device.refresh_from_db()
+        self.assertEqual(link.subscription_id, self.subscription.pk)
+        self.assertEqual(self.device.branch_id, self.branch.pk)
+        self.assertEqual(self.device.current_holder_organization_id, self.organization.pk)
+        access_period = DeviceCustomerAccessPeriod.objects.filter(
+            device=self.device,
+            subscription=self.subscription,
+            ended_at__isnull=True,
+        ).latest('pk')
+        self.assertEqual(access_period.branch_id, self.branch.pk)
+        self.assertTrue(DeviceOperation.objects.filter(
+            device=self.device,
+            subscription=self.subscription,
+            operation_type='assign_branch',
+            target_branch=self.branch,
+        ).exists())
+
+    def test_personal_contract_cannot_receive_an_organization_branch(self):
+        personal_user = User.objects.create_user(
+            username='branch-assignment-personal',
+            password='test-password',
+            account_type='personal',
+            role='personal_user',
+        )
+        personal_contract = Subscription.objects.create(
+            contract_number='BRANCH-ASSIGNMENT-PERSONAL',
+            customer_type='personal',
+            user=personal_user,
+            start_date=self.subscription.start_date,
+            end_date=self.subscription.end_date,
+            status='active',
+        )
+        device = Device.objects.create(
+            imei='860000000009992',
+            management_status='warehouse',
+        )
+        serializer = SubscriptionDeviceSerializer(data={
+            'subscription': personal_contract.pk,
+            'device': device.pk,
+            'start_date': personal_contract.start_date.isoformat(),
+            'end_date': personal_contract.end_date.isoformat(),
+            'branch_id': self.branch.pk,
+        })
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('branch_id', serializer.errors)
 
 
 class SubscriptionWizardExistingUserTests(TestCase):

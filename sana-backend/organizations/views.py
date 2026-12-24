@@ -1175,13 +1175,17 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
                 device_id = item.get('device_id')
                 if not device_id:
                     raise serializers.ValidationError({'add_devices': 'device_id الزامی است'})
+                device_payload = {
+                    'subscription': subscription.id,
+                    'device': device_id,
+                    'start_date': item.get('start_date', new_start),
+                    'end_date': item.get('end_date', new_end),
+                }
+                if 'branch_id' in item:
+                    device_payload['branch_id'] = item.get('branch_id')
                 device_serializer = SubscriptionDeviceSerializer(
-                    data={
-                        'subscription': subscription.id,
-                        'device': device_id,
-                        'start_date': item.get('start_date', new_start),
-                        'end_date': item.get('end_date', new_end),
-                    }
+                    data=device_payload,
+                    context={'request': request},
                 )
                 device_serializer.is_valid(raise_exception=True)
                 link = device_serializer.save()
