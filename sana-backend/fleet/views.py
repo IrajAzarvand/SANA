@@ -138,10 +138,10 @@ def traccar_position_protocol(position):
 
 
 def traccar_connection_status(traccar_device, position, now, has_position):
-    """Classify Traccar connectivity separately from GPS-fix availability.
+    """Classify motion only when Traccar is online and the supplied GPS fix is usable.
 
-    An explicit Traccar offline state is authoritative even when no fix exists.
-    An online device without a valid position remains unknown until it sends one.
+    Connection state is exposed separately. A stale server receipt or GPS fix
+    must not be interpreted as proof that the device is moving or disconnected.
     """
     if not traccar_device:
         return 'unknown'
