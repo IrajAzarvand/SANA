@@ -590,6 +590,7 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
         device = validated_data['device']
         subscription = validated_data['subscription']
         branch = validated_data.pop('branch', None)
+        old_management_status = device.management_status
         _validate_device_customer_assignment(device, subscription)
 
         if branch is not None and (
@@ -653,7 +654,7 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
                     target_branch=branch,
                     reason='other',
                     description=f'اختصاص دستگاه به شعبه «{branch.name}» هم‌زمان با اتصال به قرارداد «{subscription.contract_number}».',
-                    old_status=device.management_status,
+                    old_status=old_management_status,
                     performed_by=request.user if request else None,
                 )
                 branch_operation.new_status = device.management_status
