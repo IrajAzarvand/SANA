@@ -1366,7 +1366,10 @@ function TraccarPortManager() {
               body: JSON.stringify({ action: 'capture-status', port: CAPTURE_TEST_PORT }),
             });
             const statusText = await statusResponse.text();
-            if (!statusText.includes('شنود آزمایشی پورت 1256 فعال است')) {
+            if (statusResponse.ok && (
+              statusText.includes('شنود آزمایشی پورت 1256 فعال نیست')
+              || statusText.includes('فایل وضعیت قدیمی است')
+            )) {
               setCaptureRunning(false);
               setCaptureRemainingSeconds(0);
             }
