@@ -564,6 +564,7 @@ class TraccarCaptureLogView(APIView):
             reader_thread = None
             output_queue = queue.Queue()
             stream_finished = object()
+            reader_errors = []
             try:
                 process = subprocess.Popen(
                     [sudo, "-n", self.helper, "capture-tail", str(port)],
@@ -577,6 +578,7 @@ class TraccarCaptureLogView(APIView):
                         for line in process.stdout:
                             output_queue.put(line)
                     except (OSError, ValueError) as exc:
+                        reader_errors.append(exc)
                         logger.debug(
                             "Raw GPS capture log reader stopped for port %s: %s",
                             port,
@@ -601,6 +603,8 @@ class TraccarCaptureLogView(APIView):
                         yield ": keep-alive\n\n"
                         continue
                     if line is stream_finished:
+                        if reader_errors:
+                            raise reader_errors[0]
                         break
                     yield _event(line)
 
