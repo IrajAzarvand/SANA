@@ -598,7 +598,7 @@ class TraccarCaptureLogView(APIView):
                     except queue.Empty:
                         # Keep idle SSE connections alive while waiting for the
                         # next packet; the browser ignores SSE comment frames.
-                        yield ": keep-alive\\n\\n"
+                        yield ": keep-alive\n\n"
                         continue
                     if line is stream_finished:
                         break
