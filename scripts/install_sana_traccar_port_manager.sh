@@ -110,7 +110,11 @@ getent group sudo >/dev/null || {
     exit 1
 }
 
-install -d -o root -g root -m 0700 "$STATE_ROOT"
+mkdir -p "$STATE_ROOT"
+[[ "$(stat -c '%U' "$STATE_ROOT")" == "root" ]] || {
+    echo "SANA installer state directory must be owned by root: $STATE_ROOT" >&2
+    exit 1
+}
 if [[ -e "$TRANSACTION" ]]; then
     echo "An unfinished SANA administrative-access transaction already exists: $TRANSACTION" >&2
     echo "Resolve it with this installer’s rollback or commit action before retrying." >&2
@@ -123,7 +127,9 @@ sudoers_tmp=""
 on_install_exit() {
     local rc=$?
     trap - EXIT
-    rm -f -- "${sudoers_tmp:-}"
+    if [[ -n "${sudoers_tmp:-}" ]]; then
+        rm -f -- "$sudoers_tmp"
+    fi
     if [[ "$rc" -ne 0 ]]; then
         if [[ -f "$TRANSACTION/state" ]]; then
             rollback_transaction || echo "WARNING: Automatic rollback failed; transaction snapshot retained at $TRANSACTION." >&2
