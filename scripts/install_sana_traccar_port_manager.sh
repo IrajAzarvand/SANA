@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+umask 077
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SOURCE="$REPO_ROOT/scripts/sana-traccar-port-manager"
@@ -40,6 +41,11 @@ rollback_transaction() {
         return 1
     }
 
+    [[ "$(wc -l < "$TRANSACTION/state")" -eq 7 ]] || {
+        echo "Administrative-access transaction state is incomplete; no rollback was attempted." >&2
+        return 1
+    }
+
     local target_existed live_capture_existed sudoers_existed legacy_existed backup_dir_existed state_root_existed old_groups
     {
         read -r target_existed
@@ -50,6 +56,12 @@ rollback_transaction() {
         read -r state_root_existed
         read -r old_groups
     } < "$TRANSACTION/state"
+    for flag in "$target_existed" "$live_capture_existed" "$sudoers_existed" "$legacy_existed" "$backup_dir_existed" "$state_root_existed"; do
+        [[ "$flag" == "0" || "$flag" == "1" ]] || {
+            echo "Administrative-access transaction contains an invalid state flag." >&2
+            return 1
+        }
+    done
 
     echo "Rolling back SANA administrative access and Traccar helper installation..."
     if [[ -n "$old_groups" ]]; then
@@ -119,6 +131,10 @@ getent group sudo >/dev/null || {
 
 state_root_existed=0
 [[ -d "$STATE_ROOT" ]] && state_root_existed=1
+[[ ! -L "$STATE_ROOT" ]] || {
+    echo "SANA installer state directory must not be a symbolic link: $STATE_ROOT" >&2
+    exit 1
+}
 mkdir -p "$STATE_ROOT"
 [[ "$(stat -c '%U' "$STATE_ROOT")" == "root" ]] || {
     echo "SANA installer state directory must be owned by root: $STATE_ROOT" >&2
@@ -169,8 +185,10 @@ old_groups="$(id -nG sana | tr ' ' '\n' | grep -vx "$(id -gn sana)" | paste -sd,
 [[ "$live_capture_existed" == "0" ]] || cp -a -- "$LIVE_CAPTURE_TARGET" "$TRANSACTION/live-capture"
 [[ "$sudoers_existed" == "0" ]] || cp -a -- "$SUDOERS" "$TRANSACTION/sudoers"
 [[ "$legacy_existed" == "0" ]] || cp -a -- "$LEGACY_SUDOERS" "$TRANSACTION/legacy-sudoers"
-printf '%s\n' "$target_existed" "$live_capture_existed" "$sudoers_existed" "$legacy_existed" "$backup_dir_existed" "$state_root_existed" "$old_groups" > "$TRANSACTION/state"
-chmod 0600 "$TRANSACTION/state"
+state_tmp="$TRANSACTION/state.tmp"
+printf '%s\n' "$target_existed" "$live_capture_existed" "$sudoers_existed" "$legacy_existed" "$backup_dir_existed" "$state_root_existed" "$old_groups" > "$state_tmp"
+chmod 0600 "$state_tmp"
+mv -f "$state_tmp" "$TRANSACTION/state"
 
 # If any installation step fails, restore the pre-install snapshot immediately.
 # Explicit product/security decision: SANA receives unrestricted passwordless sudo.
