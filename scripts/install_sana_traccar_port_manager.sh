@@ -30,7 +30,7 @@ restore_path() {
         rm -rf -- "$path"
         cp -a -- "$backup" "$path"
     else
-        rm -f -- "$path"
+        rm -rf -- "$path"
     fi
 }
 
