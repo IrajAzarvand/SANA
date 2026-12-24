@@ -1,0 +1,106 @@
+function parseFixTimestamp(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
+const LIVE_FIX_FRESHNESS_SECONDS = 300;
+const LIVE_FIX_FUTURE_TOLERANCE_SECONDS = 60;
+
+const POSITION_FIELDS = [
+  'latitude',
+  'longitude',
+  'has_position',
+  'position_is_current',
+  'position_is_matched',
+  'match_provider',
+  'matched_at',
+  'speed',
+  'heading',
+  'device_time',
+  'attributes',
+  'gps_fix_status',
+  'fix_age_seconds',
+  'status',
+];
+
+function retainPositionFields(incoming, previous) {
+  const retained = { ...incoming };
+  POSITION_FIELDS.forEach((field) => {
+    if (Object.prototype.hasOwnProperty.call(previous, field)) {
+      retained[field] = previous[field];
+    }
+  });
+  return retained;
+}
+
+/**
+ * Merge live-map refreshes without allowing an older GPS fix to move a marker
+ * backwards. Connection metadata still comes from the newest API response.
+ */
+export function mergeLiveMapPositions(previousPositions, incomingPositions) {
+  const previousByDevice = new Map(
+    (Array.isArray(previousPositions) ? previousPositions : [])
+      .map((item) => [String(item.device_id), item]),
+  );
+
+  return (Array.isArray(incomingPositions) ? incomingPositions : []).map((incoming) => {
+    const previous = previousByDevice.get(String(incoming.device_id));
+    if (!previous) return incoming;
+
+    const previousFixTime = parseFixTimestamp(previous.device_time);
+    const incomingFixTime = parseFixTimestamp(incoming.device_time);
+
+    if (
+      previousFixTime !== null
+      && (incomingFixTime === null || incomingFixTime < previousFixTime)
+    ) {
+      const retained = retainPositionFields(incoming, previous);
+      const rawIncomingAge = incoming.fix_age_seconds;
+      const incomingAge = rawIncomingAge == null || rawIncomingAge === ''
+        ? null
+        : Number(rawIncomingAge);
+      const previousAge = incomingAge !== null
+        && Number.isFinite(incomingAge)
+        && incomingFixTime !== null
+        ? incomingAge + ((incomingFixTime - previousFixTime) / 1000)
+        : null;
+      // A newer invalid fix may coexist with an older, still-usable marker
+      // coordinate. An out-of-order response must never turn that invalid
+      // latest fix back into a fresh GPS fix.
+      const previousFixWasInvalid = previous.gps_fix_status === 'invalid';
+      const previousIsCurrent = (
+        !previousFixWasInvalid
+        && previousAge !== null
+        && previousAge >= -LIVE_FIX_FUTURE_TOLERANCE_SECONDS
+        && previousAge <= LIVE_FIX_FRESHNESS_SECONDS
+      );
+      retained.position_is_current = previousIsCurrent;
+      retained.gps_fix_status = previousFixWasInvalid
+        ? 'invalid'
+        : previousAge === null
+          ? 'unknown'
+          : previousIsCurrent ? 'current' : 'stale';
+      retained.fix_age_seconds = previousAge === null ? null : Math.round(previousAge);
+      retained.status = incoming.connection_status === 'offline'
+        ? 'offline'
+        : previousIsCurrent && incoming.connection_status === 'online'
+          ? previous.status
+          : 'unknown';
+      return retained;
+    }
+
+    // An invalid newer fix must not erase the last usable marker coordinate.
+    if (incoming.has_position !== true && previous.has_position === true) {
+      const retained = retainPositionFields(incoming, previous);
+      retained.device_time = incoming.device_time || previous.device_time;
+      retained.position_is_current = false;
+      retained.gps_fix_status = incoming.gps_fix_status || 'invalid';
+      retained.fix_age_seconds = incoming.fix_age_seconds ?? null;
+      retained.status = incoming.connection_status === 'offline' ? 'offline' : 'unknown';
+      return retained;
+    }
+
+    return incoming;
+  });
+}
