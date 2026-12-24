@@ -390,7 +390,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             lambda route: route.fulfill(
                 status=200,
                 headers={"content-type": "text/event-stream; charset=utf-8"},
-                body='data: {"kind":"status","source":"network","status":"live","message":"capture ready"}\\n\\n',
+                body='data: {"kind":"status","source":"network","status":"live","message":"capture ready"}\n\n',
             ),
         )
         try:
