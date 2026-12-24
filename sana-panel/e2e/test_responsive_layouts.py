@@ -574,6 +574,13 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                                         if i < 16
                                         else ("unknown", "moving")[(i - 16) % 2]
                                     ),
+                                    "connection_status": (
+                                        "online"
+                                        if i < 8 or (i >= 16 and (i - 16) % 2 == 1)
+                                        else "offline"
+                                        if i < 16
+                                        else "unknown"
+                                    ),
                                     "branch_id": 101 if i < 8 else 202 if i < 16 else 303,
                                     "branch_name": "شعبه مرکزی" if i < 8 else "شعبه شمال" if i < 16 else "شعبه جنوب",
                                     "vehicle_plate": f"TEST-{i + 1:03d}",
