@@ -18,6 +18,7 @@ const POSITION_FIELDS = [
   'attributes',
   'gps_fix_status',
   'fix_age_seconds',
+  'status',
 ];
 
 function retainPositionFields(incoming, previous) {
@@ -51,7 +52,21 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
       previousFixTime !== null
       && (incomingFixTime === null || incomingFixTime < previousFixTime)
     ) {
-      return retainPositionFields(incoming, previous);
+      const retained = retainPositionFields(incoming, previous);
+      const incomingAge = Number(incoming.fix_age_seconds);
+      const previousAge = Number.isFinite(incomingAge) && incomingFixTime !== null
+        ? incomingAge + ((incomingFixTime - previousFixTime) / 1000)
+        : null;
+      const previousIsCurrent = (
+        previousAge !== null
+        && previousAge >= -60
+        && previousAge <= 300
+      );
+      retained.position_is_current = previousIsCurrent;
+      retained.gps_fix_status = previousIsCurrent ? 'current' : 'stale';
+      retained.fix_age_seconds = previousAge === null ? null : Math.round(previousAge);
+      retained.status = previousIsCurrent ? previous.status : 'unknown';
+      return retained;
     }
 
     // An invalid newer fix must not erase the last usable marker coordinate.
