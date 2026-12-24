@@ -56,11 +56,11 @@ class TraccarConnectionStatusTests(SimpleTestCase):
             "moving",
         )
 
-    def test_stale_position_is_offline(self):
+    def test_stale_position_does_not_override_online_connection_state(self):
         position = {**self.position, "serverTime": "2026-12-03T11:50:00Z"}
         self.assertEqual(
             traccar_connection_status(self.device, position, self.now, True),
-            "offline",
+            "unknown",
         )
 
     def test_traccar_offline_without_position_is_offline(self):
@@ -2350,7 +2350,7 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
             "lastUpdate": "2020-01-01T00:00:00Z",
         }],
     )
-    def test_map_exposes_latest_server_received_time_not_device_time(
+    def test_map_selects_newest_gps_fix_not_newest_server_receipt(
         self, _traccar_devices, positions_mock, _now
     ):
         device = SimpleNamespace(
@@ -2365,7 +2365,8 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
             {
                 "deviceId": 27,
                 "serverTime": "2026-12-03T11:58:00Z",
-                "deviceTime": "2020-01-01T00:00:00Z",
+                "deviceTime": "2026-12-03T11:59:00Z",
+                "fixTime": "2026-12-03T11:59:00Z",
                 "latitude": 35.7,
                 "longitude": 51.4,
                 "valid": True,
@@ -2374,7 +2375,8 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
             {
                 "deviceId": 27,
                 "serverTime": "2026-12-03T11:59:00Z",
-                "deviceTime": "2020-01-01T00:01:00Z",
+                "deviceTime": "2026-12-03T11:58:00Z",
+                "fixTime": "2026-12-03T11:58:00Z",
                 "latitude": 35.8,
                 "longitude": 51.5,
                 "valid": True,
@@ -2385,10 +2387,54 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
         response = view.map_positions(SimpleNamespace())
 
         self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["latitude"], 35.7)
+        self.assertEqual(response.data[0]["device_time"], "2026-12-03T11:59:00Z")
         self.assertEqual(
             parse_datetime(response.data[0]["last_seen"]),
-            parse_datetime("2026-12-03T11:59:00Z"),
+            parse_datetime("2026-12-03T11:58:00Z"),
         )
+
+    def test_stale_fix_keeps_last_known_coordinates_but_reports_online_connection(self):
+        now = parse_datetime("2026-12-24T12:00:00Z")
+        device = SimpleNamespace(
+            pk=1, imei="352016703005868", vehicle_id=None, vehicle=None
+        )
+        queryset = MagicMock()
+        queryset.filter.return_value.select_related.return_value = [device]
+        view = DeviceViewSet()
+        view.get_queryset = MagicMock(return_value=queryset)
+        view.filter_queryset = MagicMock(return_value=queryset)
+
+        position = {
+            "deviceId": 27,
+            "serverTime": "2026-12-24T11:59:00Z",
+            "deviceTime": "2026-12-12T10:00:00Z",
+            "fixTime": "2026-12-12T10:00:00Z",
+            "latitude": 35.7,
+            "longitude": 51.4,
+            "valid": True,
+            "speed": 42,
+            "attributes": {"motion": True},
+        }
+        with (
+            patch("fleet.views.traccar_live_snapshot", return_value=(
+                [{"id": 27, "uniqueId": "352016703005868", "status": "online"}],
+                [position],
+            )),
+            patch("fleet.views.timezone.now", return_value=now),
+        ):
+            response = view.map_positions(SimpleNamespace(
+                user=SimpleNamespace(is_site_admin=True)
+            ))
+
+        item = response.data[0]
+        self.assertEqual((item["latitude"], item["longitude"]), (35.7, 51.4))
+        self.assertTrue(item["has_position"])
+        self.assertFalse(item["position_is_current"])
+        self.assertEqual(item["gps_fix_status"], "stale")
+        self.assertEqual(item["connection_status"], "online")
+        self.assertEqual(item["status"], "unknown")
+        self.assertEqual(item["speed"], 77.8)
 
     @patch(
         "fleet.views.timezone.now",
