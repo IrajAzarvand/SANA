@@ -234,7 +234,7 @@ function LiveTerminal() {
   const currentSource = LOG_SOURCES[selectedSource];
 
   return (
-    <section className="w-full min-w-0 space-y-3">
+    <section data-latin-digits="true" className="w-full min-w-0 space-y-3">
       <div className="rounded-2xl border border-border-base bg-bg-elevated p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">

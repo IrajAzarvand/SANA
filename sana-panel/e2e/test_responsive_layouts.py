@@ -380,6 +380,41 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                     f"{label}: row action button is clipped on {scroll_position}: {bounds}",
                 )
 
+    def test_live_logs_capture_start_stop_preserves_react_dom(self):
+        context = self.browser.new_context(viewport={"width": 1280, "height": 900})
+        page = context.new_page()
+        browser_errors = []
+        page.on("pageerror", lambda error: browser_errors.append(str(error)))
+        page.route(
+            "**/gps-monitor/logs/**",
+            lambda route: route.fulfill(
+                status=200,
+                headers={"content-type": "text/event-stream; charset=utf-8"},
+                body='data: {"kind":"status","source":"network","status":"live","message":"capture ready"}\n\n',
+            ),
+        )
+        try:
+            self.login(page)
+            page.goto(f"{BASE_URL}/panel/reports/live-logs", wait_until="domcontentloaded")
+            workspace = page.locator("main section[data-latin-digits='true']")
+            workspace.wait_for(state="visible", timeout=10000)
+
+            page.get_by_role("button", name="ترافیک پورت Traccar").click()
+            page.get_by_label("شماره پورت").fill("5027")
+            page.get_by_role("button", name="شروع پایش").click()
+            page.get_by_role("button", name="توقف پایش").wait_for(state="visible", timeout=5000)
+            page.wait_for_timeout(100)
+            page.get_by_role("button", name="توقف پایش").click()
+            page.get_by_role("button", name="شروع پایش").wait_for(state="visible", timeout=5000)
+
+            self.assertEqual(
+                browser_errors,
+                [],
+                f"Live Logs capture start/stop must not cause React DOM errors: {browser_errors}",
+            )
+        finally:
+            context.close()
+
     def test_panel_routes_and_navigation_at_mobile_tablet_and_desktop_widths(self):
         for viewport_name, width, height in VIEWPORTS:
             with self.subTest(viewport=viewport_name):
