@@ -65,13 +65,22 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
         && incomingFixTime !== null
         ? incomingAge + ((incomingFixTime - previousFixTime) / 1000)
         : null;
+      // A newer invalid fix may coexist with an older, still-usable marker
+      // coordinate. An out-of-order response must never turn that invalid
+      // latest fix back into a fresh GPS fix.
+      const previousFixWasInvalid = previous.gps_fix_status === 'invalid';
       const previousIsCurrent = (
-        previousAge !== null
+        !previousFixWasInvalid
+        && previousAge !== null
         && previousAge >= -LIVE_FIX_FUTURE_TOLERANCE_SECONDS
         && previousAge <= LIVE_FIX_FRESHNESS_SECONDS
       );
       retained.position_is_current = previousIsCurrent;
-      retained.gps_fix_status = previousIsCurrent ? 'current' : 'stale';
+      retained.gps_fix_status = previousFixWasInvalid
+        ? 'invalid'
+        : previousAge === null
+          ? 'unknown'
+          : previousIsCurrent ? 'current' : 'stale';
       retained.fix_age_seconds = previousAge === null ? null : Math.round(previousAge);
       retained.status = incoming.connection_status === 'offline'
         ? 'offline'
