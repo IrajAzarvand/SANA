@@ -1,4 +1,5 @@
 import io
+import subprocess
 import time
 from unittest.mock import MagicMock, patch
 from django.contrib.auth import get_user_model
@@ -728,8 +729,15 @@ class TraccarRawCapturePermissionsTests(GPSMonitoringPermissionsTests):
                 pass
 
         self.client.force_authenticate(user=self.site_admin)
+        active_status = subprocess.CompletedProcess(
+            args=["capture-status"],
+            returncode=0,
+            stdout="شنود آزمایشی پورت 1256 فعال است (PID=123).\\\\n",
+        )
         with patch("ops_monitoring.views.shutil.which", return_value="/usr/bin/sudo"), patch(
             "ops_monitoring.views.subprocess.Popen", return_value=FakeProcess()
+        ), patch(
+            "ops_monitoring.views.subprocess.run", return_value=active_status
         ), patch("ops_monitoring.views.CAPTURE_STREAM_KEEPALIVE_SECONDS", 0.005):
             response = self.client.get(
                 "/api/gps-monitor/ports/capture/1256/",
