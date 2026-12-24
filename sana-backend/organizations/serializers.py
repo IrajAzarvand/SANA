@@ -589,6 +589,7 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
 
         device = validated_data['device']
         subscription = validated_data['subscription']
+        branch_was_supplied = 'branch' in validated_data
         branch = validated_data.pop('branch', None)
         old_management_status = device.management_status
         _validate_device_customer_assignment(device, subscription)
@@ -613,7 +614,7 @@ class SubscriptionDeviceSerializer(serializers.ModelSerializer):
             # Contract and optional branch assignment are created together so
             # future-dated device links do not depend on the live branch API.
             device.branch = branch
-            if device.vehicle_id:
+            if device.vehicle_id and (branch is not None or branch_was_supplied):
                 vehicle = device.vehicle
                 vehicle.branch = branch
                 vehicle.save(update_fields=['branch', 'updated_at'])
