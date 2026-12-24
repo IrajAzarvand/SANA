@@ -27,6 +27,7 @@ test('delayed historical fixes never move an existing live marker backwards', ()
     connection_status: 'online',
     status: 'unknown',
     gps_fix_status: 'stale',
+    fix_age_seconds: 12 * 24 * 60 * 60,
   };
 
   const [merged] = mergeLiveMapPositions([freshPosition], [delayed]);
