@@ -1354,7 +1354,27 @@ function TraccarPortManager() {
         }
       } catch (streamError) {
         if (streamError.name !== 'AbortError') setLogs((previous) => [...previous, 'خطای دریافت لاگ: ' + streamError.message]);
-      } finally { setCaptureStreaming(false); captureAbortRef.current = null; }
+      } finally {
+        setCaptureStreaming(false);
+        captureAbortRef.current = null;
+        if (!controller.signal.aborted) {
+          try {
+            const statusToken = getAuthToken();
+            const statusResponse = await fetch(apiClient.defaults.baseURL + '/gps-monitor/ports/', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', ...(statusToken ? { Authorization: 'Bearer ' + statusToken } : {}) },
+              body: JSON.stringify({ action: 'capture-status', port: CAPTURE_TEST_PORT }),
+            });
+            const statusText = await statusResponse.text();
+            if (!statusText.includes('شنود آزمایشی پورت 1256 فعال است')) {
+              setCaptureRunning(false);
+              setCaptureRemainingSeconds(0);
+            }
+          } catch {
+            // Keep the last known capture state if the status check is unavailable.
+          }
+        }
+      }
     } else if (stopped) {
       captureAbortRef.current?.abort();
       captureAbortRef.current = null;
