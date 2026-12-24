@@ -59,6 +59,7 @@ test('a newer invalid fix preserves the last usable coordinate and marks GPS inv
   assert.equal(merged.has_position, true);
   assert.equal(merged.position_is_current, false);
   assert.equal(merged.gps_fix_status, 'invalid');
+  assert.equal(merged.status, 'unknown');
   assert.equal(merged.device_time, invalid.device_time);
 });
 
