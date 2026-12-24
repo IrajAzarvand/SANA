@@ -282,7 +282,7 @@ rollback() {
     if [[ "$rc" -ne 0 ]]; then
         if [[ "$ADMIN_ACCESS_TOUCHED" -eq 1 ]]; then
             echo "Restoring the previous SANA administrative access and Traccar helper state..."
-            if sudo bash "$RELEASE_DIR/scripts/install_sana_traccar_port_manager.sh" rollback; then
+            if sudo bash "$REPO_ROOT/scripts/install_sana_traccar_port_manager.sh" rollback; then
                 ADMIN_ACCESS_TOUCHED=0
             else
                 echo "WARNING: SANA administrative access rollback failed; its transaction snapshot has been retained." >&2
