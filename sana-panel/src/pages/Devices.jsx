@@ -212,8 +212,6 @@ function DevicesTab() {
   useEffect(() => {
     if (!contractAssignmentDevice) return undefined;
     let cancelled = false;
-    setContractOptionsLoading(true);
-    setContractOptionsError('');
     fetchAllPages(subscriptionsAPI.list, { page_size: 200 })
       .then((rows) => {
         if (cancelled) return;
@@ -242,41 +240,7 @@ function DevicesTab() {
     [contractOptions, contractAssignmentForm.subscription],
   );
 
-  useEffect(() => {
-    if (!contractAssignmentDevice || !selectedAssignmentContract) {
-      setContractBranches([]);
-      setContractBranchesError('');
-      return undefined;
-    }
-    if (selectedAssignmentContract.customer_type !== 'organization' || !selectedAssignmentContract.organization) {
-      setContractBranches([]);
-      setContractBranchesError('');
-      setContractAssignmentForm((current) => ({ ...current, branch_id: '' }));
-      return undefined;
-    }
 
-    let cancelled = false;
-    setContractBranchesLoading(true);
-    setContractBranchesError('');
-    setContractAssignmentForm((current) => ({ ...current, branch_id: '' }));
-    fetchAllPages(branchesAPI.list, {
-      organization: selectedAssignmentContract.organization,
-      page_size: 200,
-    })
-      .then((rows) => {
-        if (!cancelled) setContractBranches(rows.filter((item) => item.status === 'active'));
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          console.error('Unable to load branches for contract assignment:', err);
-          setContractBranchesError('دریافت فهرست شعب سازمان ناموفق بود.');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setContractBranchesLoading(false);
-      });
-    return () => { cancelled = true; };
-  }, [contractAssignmentDevice, selectedAssignmentContract]);
 
   useEffect(() => {
     if (!isMainUser && !isSiteAdmin) return undefined;
@@ -567,6 +531,7 @@ function DevicesTab() {
   const openContractAssignmentModal = (device) => {
     setContractAssignmentDevice(device);
     setContractOptions([]);
+    setContractOptionsLoading(true);
     setContractOptionsError('');
     setContractAssignmentForm({
       subscription: '',
@@ -575,6 +540,37 @@ function DevicesTab() {
       end_date: '',
     });
     setContractAssignmentError('');
+  };
+
+  const handleAssignmentContractChange = async (subscriptionId) => {
+    const selected = contractOptions.find((item) => String(item.id) === String(subscriptionId));
+    setContractAssignmentForm({
+      subscription: subscriptionId,
+      branch_id: '',
+      start_date: selected?.start_date || '',
+      end_date: selected?.end_date || '',
+    });
+    setContractBranches([]);
+    setContractBranchesError('');
+    setContractAssignmentError('');
+    if (!selected || selected.customer_type !== 'organization' || !selected.organization) {
+      setContractBranchesLoading(false);
+      return;
+    }
+
+    setContractBranchesLoading(true);
+    try {
+      const rows = await fetchAllPages(branchesAPI.list, {
+        organization: selected.organization,
+        page_size: 200,
+      });
+      setContractBranches(rows.filter((item) => item.status === 'active'));
+    } catch (err) {
+      console.error('Unable to load branches for contract assignment:', err);
+      setContractBranchesError('دریافت فهرست شعب سازمان ناموفق بود.');
+    } finally {
+      setContractBranchesLoading(false);
+    }
   };
 
   const closeContractAssignmentModal = () => {
@@ -1074,16 +1070,7 @@ function DevicesTab() {
               <Select
                 label="قرارداد"
                 value={contractAssignmentForm.subscription}
-                onChange={(event) => {
-                  const selected = contractOptions.find((item) => String(item.id) === event.target.value);
-                  setContractAssignmentForm({
-                    subscription: event.target.value,
-                    branch_id: '',
-                    start_date: selected?.start_date || '',
-                    end_date: selected?.end_date || '',
-                  });
-                  setContractAssignmentError('');
-                }}
+                onChange={(event) => handleAssignmentContractChange(event.target.value)}
                 disabled={contractAssignmentSaving || contractOptionsLoading}
                 options={[
                   { value: '', label: contractOptionsLoading ? 'در حال دریافت قراردادها...' : 'انتخاب قرارداد' },
