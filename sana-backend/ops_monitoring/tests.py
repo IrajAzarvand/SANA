@@ -677,11 +677,14 @@ class TraccarRawCapturePermissionsTests(GPSMonitoringPermissionsTests):
         )
         self.assertEqual(response.status_code, 403)
 
-    def test_capture_log_streams_from_the_fixed_helper(self):
+    def test_capture_log_stream_preserves_packet_details_but_redacts_credentials(self):
         self.client.force_authenticate(user=self.site_admin)
 
         class FakeProcess:
-            stdout = io.StringIO("RAW transport=UDP hex=010203\n")
+            stdout = io.StringIO(
+                "RAW transport=TCP remote=198.51.100.27:24692 "
+                "length=4 hex=01020304 password=must-not-leak\n"
+            )
             def poll(self):
                 return 0
             def terminate(self):
@@ -700,7 +703,11 @@ class TraccarRawCapturePermissionsTests(GPSMonitoringPermissionsTests):
             )
             output = stream_response_text(response)
         self.assertEqual(response.status_code, 200)
-        self.assertIn("RAW transport=UDP", output)
+        self.assertIn("RAW transport=TCP", output)
+        self.assertIn("remote=198.51.100.27:24692", output)
+        self.assertIn("hex=01020304", output)
+        self.assertNotIn("must-not-leak", output)
+        self.assertIn("password=[REDACTED]", output)
         self.assertIn("capture-tail", popen.call_args.args[0])
 
     def test_capture_log_stream_sends_keepalive_while_waiting_for_packets(self):

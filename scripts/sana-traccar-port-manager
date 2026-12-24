@@ -569,9 +569,9 @@ def capture_worker(port):
         if log_path.exists() and log_path.stat().st_size >= MAX_CAPTURE_BYTES:
             log("LIMIT reached: سقف 4 MiB ثبت شد؛ شنود برای جلوگیری از رشد نامحدود متوقف می‌شود.")
             return False
-        sample = data[:2048]
-        suffix = " [TRUNCATED]" if len(data) > len(sample) else ""
-        log(f"RAW transport={transport} remote={remote} length={len(data)} hex={sample.hex()}{suffix}")
+        # Keep each received TCP chunk / UDP datagram complete for protocol
+        # diagnostics. The capture file still has a bounded 4 MiB limit.
+        log(f"RAW transport={transport} remote={remote} length={len(data)} hex={data.hex()}")
         return True
 
     try:
