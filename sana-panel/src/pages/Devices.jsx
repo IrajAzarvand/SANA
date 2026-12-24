@@ -220,10 +220,6 @@ function DevicesTab() {
         if (cancelled) return;
         setContractOptions(rows.filter((item) => (
           ['active', 'pending'].includes(item.status)
-          && (
-            item.customer_type !== 'organization'
-            || item.organization_status === 'active'
-          )
         )));
       })
       .catch((err) => {
@@ -237,12 +233,6 @@ function DevicesTab() {
       });
     return () => { cancelled = true; };
   }, [contractAssignmentDevice]);
-
-  const selectedAssignmentContract = useMemo(
-    () => contractOptions.find((item) => String(item.id) === String(contractAssignmentForm.subscription)) || null,
-    [contractOptions, contractAssignmentForm.subscription],
-  );
-
 
 
   useEffect(() => {
