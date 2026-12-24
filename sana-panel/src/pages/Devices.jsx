@@ -557,11 +557,12 @@ function DevicesTab() {
     setContractAssignmentError('');
     if (!selected) return;
 
+    let contract;
     setContractDetailsLoading(true);
     try {
       // The paginated contract list intentionally omits organization IDs and
       // organization status. Fetch the full record before loading its branches.
-      const contract = await subscriptionsAPI.get(selected.id);
+      contract = await subscriptionsAPI.get(selected.id);
       if (requestId !== contractBranchRequestRef.current) return;
       if (!['active', 'pending'].includes(contract.status)) {
         setContractAssignmentError('این قرارداد دیگر فعال یا در انتظار شروع نیست.');
@@ -572,14 +573,28 @@ function DevicesTab() {
         return;
       }
       setContractAssignmentDetails(contract);
-
-      if (contract.customer_type !== 'organization') return;
-      if (!contract.organization) {
-        setContractAssignmentError('سازمان قرارداد مشخص نیست؛ امکان دریافت فهرست شعب وجود ندارد.');
-        return;
+    } catch (err) {
+      if (requestId === contractBranchRequestRef.current) {
+        console.error('Unable to load contract details for device assignment:', err);
+        setContractAssignmentError(
+          getApiErrorMessages(err).join('\\n') || 'دریافت اطلاعات قرارداد ناموفق بود.',
+        );
       }
+      return;
+    } finally {
+      if (requestId === contractBranchRequestRef.current) {
+        setContractDetailsLoading(false);
+      }
+    }
 
-      setContractBranchesLoading(true);
+    if (requestId !== contractBranchRequestRef.current || contract.customer_type !== 'organization') return;
+    if (!contract.organization) {
+      setContractAssignmentError('سازمان قرارداد مشخص نیست؛ امکان دریافت فهرست شعب وجود ندارد.');
+      return;
+    }
+
+    setContractBranchesLoading(true);
+    try {
       const rows = await fetchAllPages(branchesAPI.list, {
         organization: contract.organization,
         page_size: 200,
@@ -589,15 +604,11 @@ function DevicesTab() {
       }
     } catch (err) {
       if (requestId === contractBranchRequestRef.current) {
-        console.error('Unable to load contract details or branches for device assignment:', err);
-        setContractAssignmentDetails(null);
-        setContractAssignmentError(
-          getApiErrorMessages(err).join('\\n') || 'دریافت اطلاعات قرارداد یا شعب سازمان ناموفق بود.',
-        );
+        console.error('Unable to load branches for contract assignment:', err);
+        setContractBranchesError('دریافت فهرست شعب سازمان ناموفق بود؛ می‌توانید دستگاه را بدون شعبه به سازمان اختصاص دهید.');
       }
     } finally {
       if (requestId === contractBranchRequestRef.current) {
-        setContractDetailsLoading(false);
         setContractBranchesLoading(false);
       }
     }
