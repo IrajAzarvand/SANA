@@ -438,7 +438,9 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                     <span data-latin-digits="true" className="mt-1 block truncate text-[10px] text-text-muted" dir="ltr">{device.imei || 'IMEI ثبت نشده'}</span>
                     <span className={`mt-1 block text-[10px] ${meta.tone}`}>{device.connection_status === 'online' ? 'متصل' : device.connection_status === 'offline' ? 'قطع' : 'اتصال نامشخص'} · {meta.label}</span>
                     {device.gps_fix_status === 'stale' && <span className="mt-0.5 block text-[10px] text-warning">GPS قدیمی</span>}
-                    {device.speed != null && <span className="mt-0.5 block text-[10px] text-text-muted">{Number(device.speed).toLocaleString('fa-IR')} km/h</span>}
+                    {device.position_is_current && device.speed != null
+                      ? <span className="mt-0.5 block text-[10px] text-text-muted">{Number(device.speed).toLocaleString('fa-IR')} km/h</span>
+                      : <span className="mt-0.5 block text-[10px] text-text-muted">سرعت فعلی نامشخص</span>}
                     <span className="mt-0.5 block truncate text-[9px] text-text-muted">آخرین دریافت: {formatTime(device.last_seen)}</span>
                   </span>
                 </button>
@@ -472,7 +474,7 @@ function DeviceDetails({ position, onClose }) {
       </div>
       <div className="grid grid-cols-2 gap-x-4 gap-y-2 px-3 py-2 text-[10px]">
         <Info label="IMEI" value={position.imei || 'نامشخص'} latinDigits />
-        <Info label="سرعت" value={position.speed == null ? '—' : `${Number(position.speed).toLocaleString('fa-IR')} km/h`} />
+        <Info label={position.position_is_current ? "سرعت" : "آخرین سرعت ثبت‌شده"} value={position.speed == null ? '—' : `${Number(position.speed).toLocaleString('fa-IR')} km/h`} />
         <Info label="شماره سیم‌کارت" value={position.sim_number || 'ثبت نشده'} latinDigits />
         <Info label="اتصال" value={position.connection_status === 'online' ? 'متصل' : position.connection_status === 'offline' ? 'قطع' : 'نامشخص'} />
         <Info label="آخرین دریافت" value={formatTime(position.last_seen)} />
