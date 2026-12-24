@@ -1161,7 +1161,7 @@ function DevicesTab() {
                     label="تاریخ پایان تخصیص"
                     value={contractAssignmentForm.end_date}
                     minDate={contractAssignmentForm.start_date || contractAssignmentDetails.start_date}
-                    maxDate={selectedAssignmentContract.end_date}
+                    maxDate={contractAssignmentDetails.end_date}
                     onChange={(value) => setContractAssignmentForm((current) => ({
                       ...current,
                       end_date: value,
