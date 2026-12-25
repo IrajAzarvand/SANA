@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { ChevronDown, Building2, Globe } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -14,6 +14,30 @@ export default function Sidebar({ isOpen, onClose }) {
   const location = useLocation();
   const [activeMenuId, setActiveMenuId] = useState(null);
   const [isDesktopExpanded, setIsDesktopExpanded] = useState(false);
+  const collapseTimeoutRef = useRef(null);
+
+  const cancelDesktopCollapse = () => {
+    if (collapseTimeoutRef.current !== null) {
+      window.clearTimeout(collapseTimeoutRef.current);
+      collapseTimeoutRef.current = null;
+    }
+  };
+
+  const handleSidebarMouseEnter = () => {
+    cancelDesktopCollapse();
+    setIsDesktopExpanded(true);
+  };
+
+  const handleSidebarMouseLeave = () => {
+    cancelDesktopCollapse();
+    // The flyout is visually outside the sidebar. A short grace period lets
+    // the pointer enter it even when the browser reports a null relatedTarget.
+    collapseTimeoutRef.current = window.setTimeout(() => {
+      setIsDesktopExpanded(false);
+      setActiveMenuId(null);
+      collapseTimeoutRef.current = null;
+    }, 180);
+  };
   const [flyoutPosition, setFlyoutPosition] = useState({ top: 8, maxHeight: 720 });
   const [unreadCount, setUnreadCount] = useState(0);
 
@@ -54,14 +78,8 @@ export default function Sidebar({ isOpen, onClose }) {
 
       <aside
         data-testid="panel-sidebar"
-        onMouseEnter={() => setIsDesktopExpanded(true)}
-        onMouseLeave={(event) => {
-          // The desktop flyout is positioned outside the sidebar's visual box,
-          // but remains its DOM child. Do not collapse while the pointer enters it.
-          if (event.currentTarget.contains(event.relatedTarget)) return;
-          setIsDesktopExpanded(false);
-          setActiveMenuId(null);
-        }}
+        onMouseEnter={handleSidebarMouseEnter}
+        onMouseLeave={handleSidebarMouseLeave}
         onFocusCapture={() => setIsDesktopExpanded(true)}
         className={`
           fixed inset-y-0 right-0 z-50 h-dvh max-h-dvh w-[min(15rem,calc(100vw-3rem))] bg-bg-elevated border-l border-border-base
@@ -177,7 +195,10 @@ export default function Sidebar({ isOpen, onClose }) {
             data-testid="sidebar-flyout"
             className="absolute right-full z-[1200] hidden w-56 max-w-[calc(100vw-5rem)] overflow-y-auto rounded-xl border border-border-base bg-bg-elevated p-2 shadow-2xl lg:block"
             style={{ top: flyoutPosition.top, maxHeight: flyoutPosition.maxHeight }}
-            onMouseEnter={() => setActiveMenuId({ id: activeMenu.id || activeMenu.path, pathname: location.pathname })}
+            onMouseEnter={() => {
+              cancelDesktopCollapse();
+              setActiveMenuId({ id: activeMenu.id || activeMenu.path, pathname: location.pathname });
+            }}
           >
             <div className="px-3 py-2 text-xs font-semibold text-text-muted">{activeMenu.label}</div>
             {activeMenu.children.map((child) => (
