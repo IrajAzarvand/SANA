@@ -2250,6 +2250,50 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
             [(10, "شعبه خودی"), (None, None), (None, "بدون شعبه")],
         )
 
+    def test_map_exposes_branch_metadata_to_site_admin_and_own_branch_manager(self):
+        branch = SimpleNamespace(organization_id=42, name="شعبه خودی")
+        device = SimpleNamespace(
+            pk=1,
+            imei="352016703005861",
+            vehicle_id=None,
+            vehicle=None,
+            branch_id=10,
+            branch=branch,
+        )
+        queryset = MagicMock()
+        queryset.filter.return_value.select_related.return_value = [device]
+        view = DeviceViewSet()
+        view.get_queryset = MagicMock(return_value=queryset)
+        view.filter_queryset = MagicMock(return_value=queryset)
+
+        users = (
+            SimpleNamespace(
+                is_site_admin=True,
+                is_main_user=False,
+                is_branch_manager=False,
+                organization_id=None,
+                branch_id=None,
+                branch=None,
+            ),
+            SimpleNamespace(
+                is_site_admin=False,
+                is_main_user=False,
+                is_branch_manager=True,
+                organization_id=None,
+                branch_id=10,
+                branch=branch,
+            ),
+        )
+        for user in users:
+            with self.subTest(role="site_admin" if user.is_site_admin else "branch_manager"):
+                with (
+                    patch("fleet.views.traccar_devices", return_value=[]),
+                    patch("fleet.views.traccar_current_positions", return_value=[]),
+                ):
+                    response = view.map_positions(SimpleNamespace(user=user))
+                self.assertEqual(response.data[0]["branch_id"], 10)
+                self.assertEqual(response.data[0]["branch_name"], "شعبه خودی")
+
     def test_map_does_not_expose_branch_metadata_to_other_roles(self):
         device = SimpleNamespace(
             pk=1,
