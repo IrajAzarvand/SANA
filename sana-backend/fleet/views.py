@@ -1901,7 +1901,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
         # Archived devices are excluded from live operations for every role.
         # They remain available in archive views and historical reports.
         queryset = queryset.filter(is_archived=False)
-        devices = list(queryset.select_related('vehicle', 'branch'))
+        devices = list(queryset.select_related('vehicle', 'branch', 'organization', 'owner_user'))
         if not devices:
             return Response([])
 
@@ -2124,6 +2124,32 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     branch_name = device_branch.name
                 elif not device_branch_id:
                     branch_name = 'بدون شعبه'
+
+            # Ownership metadata is intentionally available only to site admins.
+            # Customer-facing roles keep their existing tenant-scoped payload.
+            ownership_metadata = {}
+            if getattr(request_user, 'is_site_admin', False):
+                organization = getattr(device, 'organization', None)
+                owner_user = getattr(device, 'owner_user', None)
+                if getattr(device, 'organization_id', None):
+                    customer_type = 'organization'
+                elif getattr(device, 'owner_user_id', None):
+                    customer_type = 'personal'
+                else:
+                    customer_type = 'unassigned'
+                ownership_metadata = {
+                    'customer_type': customer_type,
+                    'organization_id': getattr(device, 'organization_id', None),
+                    'organization_name': getattr(organization, 'name', None),
+                    'owner_user_id': getattr(device, 'owner_user_id', None),
+                    'owner_name': (
+                        getattr(owner_user, 'full_name', '')
+                        or getattr(owner_user, 'username', '')
+                        or None
+                    ),
+                    'owner_username': getattr(owner_user, 'username', None),
+                }
+
             traccar_status = str((traccar_device or {}).get('status') or '').strip().lower()
             connection_status = (
                 traccar_status
@@ -2159,10 +2185,11 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     device.vehicle.plate if vehicle_visible else None
                 ),
                 'driver_name': str(active_driver) if active_driver else None,
-                # Branch labels are exposed only to the owning company's main
-                # user. Other roles retain their existing live-map payload.
+                # Branch labels are exposed only to roles authorized for the
+                # device's tenant; ownership grouping fields are site-admin only.
                 'branch_id': branch_id,
                 'branch_name': branch_name,
+                **ownership_metadata,
                 'latitude': latitude,
                 'longitude': longitude,
                 'has_position': has_position,

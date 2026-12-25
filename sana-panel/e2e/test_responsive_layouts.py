@@ -682,5 +682,110 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                     context.close()
 
 
+    def test_site_admin_live_map_groups_devices_by_company_and_personal_customer(self):
+        context = self.browser.new_context(viewport={"width": 1280, "height": 900})
+        page = context.new_page()
+        browser_errors = []
+        page.on("pageerror", lambda error: browser_errors.append(str(error)))
+        positions = [
+            {
+                "device_id": 1, "imei": "352016703005861",
+                "customer_type": "organization", "organization_id": 10,
+                "organization_name": "شرکت آلفا", "branch_id": 101,
+                "branch_name": "شعبه مرکزی", "connection_status": "online",
+                "status": "moving", "has_position": False,
+            },
+            {
+                "device_id": 2, "imei": "352016703005862",
+                "customer_type": "organization", "organization_id": 10,
+                "organization_name": "شرکت آلفا", "branch_id": None,
+                "branch_name": "بدون شعبه", "connection_status": "offline",
+                "status": "offline", "has_position": False,
+            },
+            {
+                "device_id": 3, "imei": "352016703005863",
+                "customer_type": "organization", "organization_id": 20,
+                "organization_name": "شرکت بتا", "branch_id": 202,
+                "branch_name": "شعبه مرکزی", "connection_status": "online",
+                "status": "stopped", "has_position": False,
+            },
+            {
+                "device_id": 4, "imei": "352016703005864",
+                "customer_type": "personal", "owner_user_id": 70,
+                "owner_name": "مشتری اول", "owner_username": "personal-one",
+                "connection_status": "online", "status": "moving",
+                "has_position": False,
+            },
+            {
+                "device_id": 5, "imei": "352016703005865",
+                "customer_type": "personal", "owner_user_id": 70,
+                "owner_name": "مشتری اول", "owner_username": "personal-one",
+                "connection_status": "offline", "status": "offline",
+                "has_position": False,
+            },
+            {
+                "device_id": 6, "imei": "352016703005866",
+                "customer_type": "personal", "owner_user_id": 71,
+                "owner_name": "مشتری دوم", "owner_username": "personal-two",
+                "connection_status": "unknown", "status": "unknown",
+                "has_position": False,
+            },
+            {
+                "device_id": 7, "imei": "352016703005867",
+                "customer_type": "unassigned",
+                "connection_status": "unknown", "status": "unknown",
+                "has_position": False,
+            },
+        ]
+        page.route(
+            "**/devices/map-positions/",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps(positions, ensure_ascii=False),
+            ),
+        )
+        try:
+            self.login(page)
+            page.goto(f"{BASE_URL}/panel/map", wait_until="domcontentloaded")
+            panel = page.get_by_test_id("live-device-panel")
+            panel.wait_for(state="visible", timeout=10000)
+            groups = panel.get_by_test_id("live-map-customer-group")
+            page.wait_for_function(
+                "() => document.querySelectorAll('[data-testid=\"live-map-customer-group\"]').length === 5",
+                timeout=10000,
+            )
+            self.assertEqual(groups.count(), 5)
+            self.assertEqual(
+                panel.locator('[data-customer-type="organization"]').count(), 2
+            )
+            self.assertEqual(
+                panel.locator('[data-customer-type="personal"]').count(), 2
+            )
+            self.assertEqual(
+                panel.locator('[data-customer-type="unassigned"]').count(), 1
+            )
+            company_branches = panel.get_by_test_id("live-map-company-branch")
+            self.assertEqual(company_branches.count(), 3)
+            alpha = panel.locator('[data-customer-type="organization"][data-customer-id="10"]')
+            beta = panel.locator('[data-customer-type="organization"][data-customer-id="20"]')
+            self.assertIn("شرکت آلفا", alpha.inner_text())
+            self.assertIn("شرکت بتا", beta.inner_text())
+            self.assertIn("شعبه مرکزی", alpha.inner_text())
+            self.assertIn("شعبه مرکزی", beta.inner_text())
+            personal_one = panel.locator('[data-customer-type="personal"][data-customer-id="70"]')
+            self.assertEqual(personal_one.get_by_test_id("live-map-device-row").count(), 2)
+            self.assertIn("personal-one", personal_one.inner_text())
+            self.assertEqual(panel.get_by_test_id("live-map-device-row").count(), 7)
+
+            alpha_toggle = alpha.get_by_test_id("live-map-customer-toggle")
+            alpha_toggle.click()
+            self.assertEqual(alpha_toggle.get_attribute("aria-expanded"), "false")
+            self.assertFalse(alpha.get_by_test_id("live-map-company-branch").first.is_visible())
+            self.assertTrue(beta.get_by_test_id("live-map-company-branch").first.is_visible())
+            self.assertEqual(browser_errors, [])
+        finally:
+            context.close()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

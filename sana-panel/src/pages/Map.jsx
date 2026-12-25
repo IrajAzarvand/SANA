@@ -296,10 +296,78 @@ export default function Map() {
 }
 
 function groupDevicesByBranch(devices) {
-  // Branch metadata is supplied only to company accounts. Keep other roles'
-  // existing flat device list unchanged.
+  // Site admins receive explicit ownership metadata. Build a two-level
+  // organization -> branch hierarchy and keep each personal customer isolated.
+  if (devices.some((device) => Object.prototype.hasOwnProperty.call(device, 'customer_type'))) {
+    const organizations = new globalThis.Map();
+    const personalCustomers = new globalThis.Map();
+    const unassigned = [];
+
+    devices.forEach((device) => {
+      if (device.customer_type === 'organization') {
+        const organizationKey = device.organization_id == null
+          ? 'organization-unknown' : String(device.organization_id);
+        if (!organizations.has(organizationKey)) {
+          organizations.set(organizationKey, {
+            kind: 'organization',
+            id: organizationKey,
+            name: device.organization_name || 'شرکت نامشخص',
+            branches: new globalThis.Map(),
+            count: 0,
+          });
+        }
+        const organization = organizations.get(organizationKey);
+        const branchKey = device.branch_id == null ? 'unassigned' : String(device.branch_id);
+        if (!organization.branches.has(branchKey)) {
+          organization.branches.set(branchKey, {
+            id: branchKey,
+            name: device.branch_id == null
+              ? 'بدون شعبه' : (device.branch_name || 'شعبه نامشخص'),
+            devices: [],
+          });
+        }
+        organization.branches.get(branchKey).devices.push(device);
+        organization.count += 1;
+      } else if (device.customer_type === 'personal') {
+        const customerKey = device.owner_user_id == null
+          ? `personal-unknown-${device.device_id}` : String(device.owner_user_id);
+        if (!personalCustomers.has(customerKey)) {
+          personalCustomers.set(customerKey, {
+            kind: 'personal',
+            id: customerKey,
+            name: device.owner_name || 'مشتری شخصی نامشخص',
+            username: device.owner_username || '',
+            devices: [],
+          });
+        }
+        personalCustomers.get(customerKey).devices.push(device);
+      } else {
+        unassigned.push(device);
+      }
+    });
+
+    return [
+      ...[...organizations.values()]
+        .map((organization) => ({
+          ...organization,
+          branches: [...organization.branches.values()]
+            .sort((a, b) => a.name.localeCompare(b.name, 'fa')),
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'fa')),
+      ...[...personalCustomers.values()]
+        .sort((a, b) => a.name.localeCompare(b.name, 'fa')),
+      ...(unassigned.length ? [{
+        kind: 'unassigned',
+        id: 'unassigned',
+        name: 'دستگاه‌های بدون مشتری',
+        devices: unassigned,
+      }] : []),
+    ];
+  }
+
+  // Company-facing accounts retain the existing branch-only grouping.
   if (!devices.some((device) => device.branch_name)) {
-    return [{ branchId: null, branchName: null, devices }];
+    return [{ kind: 'branch', branchId: null, branchName: null, devices }];
   }
 
   const groups = new globalThis.Map();
@@ -308,6 +376,7 @@ function groupDevicesByBranch(devices) {
     const key = branchId ?? 'unassigned';
     if (!groups.has(key)) {
       groups.set(key, {
+        kind: 'branch',
         branchId,
         branchName: device.branch_name || 'بدون شعبه',
         devices: [],
@@ -321,14 +390,6 @@ function groupDevicesByBranch(devices) {
 function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setStatusFilter, onSelect, total, loading, error, counts }) {
   const [collapsedBranches, setCollapsedBranches] = useState(() => new Set());
   const branchGroups = groupDevicesByBranch(devices);
-  const toggleBranch = (branchKey) => {
-    setCollapsedBranches((current) => {
-      const next = new Set(current);
-      if (next.has(branchKey)) next.delete(branchKey);
-      else next.add(branchKey);
-      return next;
-    });
-  };
   return (
     <>
       <div className="shrink-0 border-b border-border-base p-3">
@@ -387,25 +448,156 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
               </button>
             )}
           </div>
-        ) : branchGroups.map((group) => (
-          <section
-            key={group.branchId ?? 'unassigned'}
-            data-testid="live-map-branch-group"
-            data-branch-id={group.branchId ?? 'unassigned'}
-            className="mb-2 last:mb-0"
-          >
-            {group.branchName && (() => {
-              const branchKey = group.branchId == null ? 'unassigned' : String(group.branchId);
-              const collapsed = collapsedBranches.has(branchKey);
-              const deviceListId = `live-map-branch-devices-${branchKey}`;
-              return (
+        ) : branchGroups.map((group) => {
+          const renderDeviceRows = (groupDevices) => groupDevices.map((device) => {
+            const connectionMeta = device.connection_status === 'online'
+              ? { label: 'متصل', tone: 'text-success', dot: 'bg-success' }
+              : device.connection_status === 'offline'
+                ? { label: 'قطع', tone: 'text-text-muted', dot: 'bg-text-muted' }
+                : { label: 'نامشخص', tone: 'text-text-secondary', dot: 'bg-text-secondary' };
+            const active = String(selectedId) === String(device.device_id);
+            return (
+              <button
+                type="button"
+                key={device.device_id}
+                data-testid="live-map-device-row"
+                onClick={() => onSelect(device.device_id)}
+                className={`mb-1.5 flex w-full items-start gap-2 rounded-lg border px-2.5 py-2.5 text-right transition ${active ? 'border-brand-400/50 bg-brand-500/10' : 'border-transparent bg-bg-base/70 hover:border-border-base'}`}
+              >
+                <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${connectionMeta.dot}`} />
+                <span className="min-w-0 flex-1">
+                  <span data-latin-digits="true" className="block truncate text-xs font-semibold text-text-primary">{device.imei || `دستگاه ${device.device_id}`}</span>
+                  <span className={`mt-1 block text-[10px] font-medium ${connectionMeta.tone}`}>{connectionMeta.label}</span>
+                  <span data-testid="live-map-device-metadata" className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-border-base/70 pt-2 text-[10px]">
+                    <DeviceListInfo
+                      label="شعبه"
+                      value={device.branch_id ? (device.branch_name || 'نامشخص') : 'بدون شعبه'}
+                    />
+                    <DeviceListInfo label="نام راننده" value={device.driver_name || 'تخصیص ندارد'} />
+                    <DeviceListInfo label="پلاک خودرو" value={device.vehicle_plate || 'ثبت نشده'} />
+                  </span>
+                </span>
+              </button>
+            );
+          });
+
+          const toggleGroup = (key) => setCollapsedBranches((current) => {
+            const next = new Set(current);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+          });
+
+          if (group.kind === 'organization') {
+            const organizationKey = `organization:${group.id}`;
+            const collapsed = collapsedBranches.has(organizationKey);
+            return (
+              <section
+                key={organizationKey}
+                data-testid="live-map-customer-group"
+                data-customer-type="organization"
+                data-customer-id={group.id}
+                className="mb-3 last:mb-0"
+              >
+                <button
+                  type="button"
+                  data-testid="live-map-customer-toggle"
+                  aria-expanded={!collapsed}
+                  onClick={() => toggleGroup(organizationKey)}
+                  className="sticky top-0 z-[2] mb-1 flex w-full items-center justify-between gap-2 rounded-lg border border-brand-400/25 bg-brand-500/10 px-3 py-2.5 text-right shadow-sm backdrop-blur transition hover:border-brand-400/50"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <ChevronDown size={15} className={`shrink-0 text-brand-400 transition-transform ${collapsed ? '-rotate-90' : ''}`} />
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-bold text-text-primary">{group.name}</span>
+                      <span className="mt-0.5 block text-[9px] text-text-muted">شرکت</span>
+                    </span>
+                  </span>
+                  <span className="shrink-0 rounded-md bg-bg-elevated px-2 py-1 text-[10px] font-bold tabular-nums text-brand-400">{group.count.toLocaleString('fa-IR')} دستگاه</span>
+                </button>
+                {!collapsed && group.branches.map((branch) => {
+                  const branchKey = `${organizationKey}:branch:${branch.id}`;
+                  const branchCollapsed = collapsedBranches.has(branchKey);
+                  const branchDomId = `live-map-devices-${branchKey.replaceAll(':', '-')}`;
+                  return (
+                    <div key={branchKey} data-testid="live-map-company-branch" data-branch-id={branch.id} className="mr-2 border-r border-border-base/80 pr-2">
+                      <button
+                        type="button"
+                        data-testid="live-map-branch-toggle"
+                        data-branch-id={branch.id}
+                        aria-expanded={!branchCollapsed}
+                        aria-controls={branchDomId}
+                        onClick={() => toggleGroup(branchKey)}
+                        className="mb-1 flex w-full items-center justify-between gap-2 rounded-md border border-border-base/70 bg-bg-elevated/90 px-2.5 py-2 text-right transition hover:border-brand-400/40 hover:bg-bg-hover"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <ChevronDown size={13} className={`shrink-0 text-text-muted transition-transform ${branchCollapsed ? '-rotate-90' : ''}`} />
+                          <span className="truncate text-[11px] font-semibold text-text-primary">{branch.name}</span>
+                        </span>
+                        <span className="rounded-md bg-bg-base px-1.5 py-0.5 text-[10px] tabular-nums text-text-muted">{branch.devices.length.toLocaleString('fa-IR')}</span>
+                      </button>
+                      <div id={branchDomId} hidden={branchCollapsed}>
+                        {renderDeviceRows(branch.devices)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+            );
+          }
+
+          if (group.kind === 'personal' || group.kind === 'unassigned') {
+            const groupKey = `${group.kind}:${group.id}`;
+            const collapsed = collapsedBranches.has(groupKey);
+            return (
+              <section
+                key={groupKey}
+                data-testid="live-map-customer-group"
+                data-customer-type={group.kind}
+                data-customer-id={group.id}
+                className="mb-3 last:mb-0"
+              >
+                <button
+                  type="button"
+                  data-testid="live-map-customer-toggle"
+                  aria-expanded={!collapsed}
+                  onClick={() => toggleGroup(groupKey)}
+                  className="sticky top-0 z-[1] mb-1 flex w-full items-center justify-between gap-2 rounded-lg border border-border-base bg-bg-elevated/95 px-3 py-2.5 text-right backdrop-blur transition hover:border-brand-400/40 hover:bg-bg-hover"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <ChevronDown size={14} className={`shrink-0 text-text-muted transition-transform ${collapsed ? '-rotate-90' : ''}`} />
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-bold text-text-primary">{group.name}</span>
+                      <span className="mt-0.5 block text-[9px] text-text-muted">{group.kind === 'personal' ? (group.username ? `مشتری شخصی · ${group.username}` : 'مشتری شخصی') : 'مالکیت ثبت‌نشده'}</span>
+                    </span>
+                  </span>
+                  <span className="shrink-0 rounded-md bg-bg-base px-2 py-1 text-[10px] font-bold tabular-nums text-text-muted">{group.devices.length.toLocaleString('fa-IR')} دستگاه</span>
+                </button>
+                <div hidden={collapsed} className="mr-2 border-r border-border-base/80 pr-2">
+                  {renderDeviceRows(group.devices)}
+                </div>
+              </section>
+            );
+          }
+
+          const branchKey = group.branchId == null ? 'unassigned' : String(group.branchId);
+          const collapsed = collapsedBranches.has(branchKey);
+          const deviceListId = `live-map-branch-devices-${branchKey}`;
+          return (
+            <section
+              key={group.branchId ?? 'unassigned'}
+              data-testid="live-map-branch-group"
+              data-branch-id={group.branchId ?? 'unassigned'}
+              className="mb-2 last:mb-0"
+            >
+              {group.branchName && (
                 <button
                   type="button"
                   data-testid="live-map-branch-toggle"
                   data-branch-id={branchKey}
                   aria-expanded={!collapsed}
                   aria-controls={deviceListId}
-                  onClick={() => toggleBranch(branchKey)}
+                  onClick={() => toggleGroup(branchKey)}
                   className="sticky top-0 z-[1] mb-1 flex w-full items-center justify-between gap-2 rounded-md border border-border-base/70 bg-bg-elevated/95 px-2.5 py-2 text-right backdrop-blur transition hover:border-brand-400/40 hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
                 >
                   <span className="flex min-w-0 items-center gap-2">
@@ -414,47 +606,13 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                   </span>
                   <span className="shrink-0 rounded-md bg-bg-base px-1.5 py-0.5 text-[10px] tabular-nums text-text-muted">{group.devices.length.toLocaleString('fa-IR')}</span>
                 </button>
-              );
-            })()}
-            <div
-              id={group.branchName ? `live-map-branch-devices-${group.branchId == null ? 'unassigned' : String(group.branchId)}` : undefined}
-              data-testid="live-map-branch-device-list"
-              hidden={group.branchName ? collapsedBranches.has(group.branchId == null ? 'unassigned' : String(group.branchId)) : false}
-            >
-            {group.devices.map((device) => {
-              const connectionMeta = device.connection_status === 'online'
-                ? { label: 'متصل', tone: 'text-success', dot: 'bg-success' }
-                : device.connection_status === 'offline'
-                  ? { label: 'قطع', tone: 'text-text-muted', dot: 'bg-text-muted' }
-                  : { label: 'نامشخص', tone: 'text-text-secondary', dot: 'bg-text-secondary' };
-              const active = String(selectedId) === String(device.device_id);
-              return (
-                <button
-                  type="button"
-                  key={device.device_id}
-                  data-testid="live-map-device-row"
-                  onClick={() => onSelect(device.device_id)}
-                  className={`mb-1.5 flex w-full items-start gap-2 rounded-lg border px-2.5 py-2.5 text-right transition ${active ? 'border-brand-400/50 bg-brand-500/10' : 'border-transparent bg-bg-base/70 hover:border-border-base'}`}
-                >
-                  <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${connectionMeta.dot}`} />
-                  <span className="min-w-0 flex-1">
-                    <span data-latin-digits="true" className="block truncate text-xs font-semibold text-text-primary">{device.imei || `دستگاه ${device.device_id}`}</span>
-                    <span className={`mt-1 block text-[10px] font-medium ${connectionMeta.tone}`}>{connectionMeta.label}</span>
-                    <span data-testid="live-map-device-metadata" className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-border-base/70 pt-2 text-[10px]">
-                      <DeviceListInfo
-                        label="شعبه"
-                        value={device.branch_id ? (device.branch_name || 'نامشخص') : 'بدون شعبه'}
-                      />
-                      <DeviceListInfo label="نام راننده" value={device.driver_name || 'تخصیص ندارد'} />
-                      <DeviceListInfo label="پلاک خودرو" value={device.vehicle_plate || 'ثبت نشده'} />
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-            </div>
-          </section>
-        ))}
+              )}
+              <div id={group.branchName ? deviceListId : undefined} data-testid="live-map-branch-device-list" hidden={group.branchName ? collapsed : false}>
+                {renderDeviceRows(group.devices)}
+              </div>
+            </section>
+          );
+        })}
       </div>
     </>
   );
