@@ -1905,6 +1905,46 @@ class DeviceViewSet(viewsets.ModelViewSet):
         if not devices:
             return Response([])
 
+        contract_grouping_by_device = {}
+        if getattr(getattr(request, 'user', None), 'is_site_admin', False):
+            today = timezone.localdate()
+            now = timezone.now()
+            links = SubscriptionDevice.objects.filter(
+                device_id__in=[device.pk for device in devices],
+                assigned_at__lte=now,
+            ).select_related('subscription__organization', 'subscription__user').order_by(
+                'device_id', '-assigned_at', '-id'
+            )
+            links_by_device = {}
+            for link in links:
+                links_by_device.setdefault(link.device_id, []).append(link)
+
+            for device_id, device_links in links_by_device.items():
+                current_link = next((
+                    link for link in device_links
+                    if link.unassigned_at is None
+                    and link.start_date <= today <= link.end_date
+                    and link.subscription.computed_status == 'active'
+                ), None)
+                selected_link = current_link or device_links[0]
+                subscription = selected_link.subscription
+                organization = subscription.organization
+                owner_user = subscription.user
+                customer_type = subscription.customer_type
+                contract_grouping_by_device[device_id] = {
+                    'customer_type': customer_type,
+                    'contract_status': subscription.computed_status,
+                    'organization_id': organization.pk if organization else None,
+                    'organization_name': organization.name if organization else None,
+                    'owner_user_id': owner_user.pk if owner_user else None,
+                    'owner_name': (
+                        getattr(owner_user, 'full_name', '')
+                        or getattr(owner_user, 'username', '')
+                        or None
+                    ),
+                    'owner_username': getattr(owner_user, 'username', None),
+                }
+
         # Resolve active drivers in one bounded query, and only for vehicles
         # whose details are visible to the requesting user.
         visible_vehicle_ids = {
@@ -2125,30 +2165,17 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 elif not device_branch_id:
                     branch_name = 'بدون شعبه'
 
-            # Ownership metadata is intentionally available only to site admins.
-            # Customer-facing roles keep their existing tenant-scoped payload.
-            ownership_metadata = {}
-            if getattr(request_user, 'is_site_admin', False):
-                organization = getattr(device, 'organization', None)
-                owner_user = getattr(device, 'owner_user', None)
-                if getattr(device, 'organization_id', None):
-                    customer_type = 'organization'
-                elif getattr(device, 'owner_user_id', None):
-                    customer_type = 'personal'
-                else:
-                    customer_type = 'unassigned'
-                ownership_metadata = {
-                    'customer_type': customer_type,
-                    'organization_id': getattr(device, 'organization_id', None),
-                    'organization_name': getattr(organization, 'name', None),
-                    'owner_user_id': getattr(device, 'owner_user_id', None),
-                    'owner_name': (
-                        getattr(owner_user, 'full_name', '')
-                        or getattr(owner_user, 'username', '')
-                        or None
-                    ),
-                    'owner_username': getattr(owner_user, 'username', None),
-                }
+            # Site-admin grouping follows the device's contract history, not
+            # optional ownership fields on the device itself.
+            ownership_metadata = contract_grouping_by_device.get(device.pk, {
+                'customer_type': 'no_contract',
+                'contract_status': None,
+                'organization_id': None,
+                'organization_name': None,
+                'owner_user_id': None,
+                'owner_name': None,
+                'owner_username': None,
+            }) if getattr(request_user, 'is_site_admin', False) else {}
 
             traccar_status = str((traccar_device or {}).get('status') or '').strip().lower()
             connection_status = (

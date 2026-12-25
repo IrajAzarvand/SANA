@@ -296,53 +296,61 @@ export default function Map() {
 }
 
 function groupDevicesByBranch(devices) {
-  // Site admins receive explicit ownership metadata. Build a two-level
-  // organization -> branch hierarchy and keep each personal customer isolated.
+  // Site-admin groups are derived from the selected contract for each device.
   if (devices.some((device) => Object.prototype.hasOwnProperty.call(device, 'customer_type'))) {
     const organizations = new globalThis.Map();
     const personalCustomers = new globalThis.Map();
-    const unassigned = [];
+    const noContract = [];
+    const statusLabels = {
+      active: 'قرارداد جاری',
+      expired: 'قراردادهای منقضی',
+      suspended: 'قراردادهای تعلیق‌شده',
+      cancelled: 'قراردادهای لغوشده',
+      pending: 'قراردادهای در انتظار شروع',
+    };
 
     devices.forEach((device) => {
       if (device.customer_type === 'organization') {
-        const organizationKey = device.organization_id == null
-          ? 'organization-unknown' : String(device.organization_id);
-        if (!organizations.has(organizationKey)) {
-          organizations.set(organizationKey, {
-            kind: 'organization',
-            id: organizationKey,
+        const customerKey = String(device.organization_id ?? 'unknown');
+        const status = device.contract_status || 'unknown';
+        const key = `${customerKey}:${status}`;
+        if (!organizations.has(key)) {
+          organizations.set(key, {
+            kind: 'organization', id: customerKey,
+            groupKey: key,
             name: device.organization_name || 'شرکت نامشخص',
-            branches: new globalThis.Map(),
-            count: 0,
+            statusLabel: statusLabels[status] || 'وضعیت قرارداد نامشخص',
+            branches: new globalThis.Map(), count: 0,
           });
         }
-        const organization = organizations.get(organizationKey);
+        const organization = organizations.get(key);
         const branchKey = device.branch_id == null ? 'unassigned' : String(device.branch_id);
         if (!organization.branches.has(branchKey)) {
           organization.branches.set(branchKey, {
             id: branchKey,
-            name: device.branch_id == null
-              ? 'بدون شعبه' : (device.branch_name || 'شعبه نامشخص'),
+            name: device.branch_id == null ? 'بدون شعبه' : (device.branch_name || 'شعبه نامشخص'),
             devices: [],
           });
         }
         organization.branches.get(branchKey).devices.push(device);
         organization.count += 1;
       } else if (device.customer_type === 'personal') {
-        const customerKey = device.owner_user_id == null
-          ? `personal-unknown-${device.device_id}` : String(device.owner_user_id);
-        if (!personalCustomers.has(customerKey)) {
-          personalCustomers.set(customerKey, {
-            kind: 'personal',
-            id: customerKey,
+        const customerKey = String(device.owner_user_id ?? `unknown-${device.device_id}`);
+        const status = device.contract_status || 'unknown';
+        const key = `${customerKey}:${status}`;
+        if (!personalCustomers.has(key)) {
+          personalCustomers.set(key, {
+            kind: 'personal', id: customerKey,
+            groupKey: key,
             name: device.owner_name || 'مشتری شخصی نامشخص',
             username: device.owner_username || '',
+            statusLabel: statusLabels[status] || 'وضعیت قرارداد نامشخص',
             devices: [],
           });
         }
-        personalCustomers.get(customerKey).devices.push(device);
+        personalCustomers.get(key).devices.push(device);
       } else {
-        unassigned.push(device);
+        noContract.push(device);
       }
     });
 
@@ -350,17 +358,15 @@ function groupDevicesByBranch(devices) {
       ...[...organizations.values()]
         .map((organization) => ({
           ...organization,
-          branches: [...organization.branches.values()]
-            .sort((a, b) => a.name.localeCompare(b.name, 'fa')),
+          branches: [...organization.branches.values()].sort((a, b) => a.name.localeCompare(b.name, 'fa')),
         }))
-        .sort((a, b) => a.name.localeCompare(b.name, 'fa')),
+        .sort((a, b) => a.name.localeCompare(b.name, 'fa') || a.statusLabel.localeCompare(b.statusLabel, 'fa')),
       ...[...personalCustomers.values()]
-        .sort((a, b) => a.name.localeCompare(b.name, 'fa')),
-      ...(unassigned.length ? [{
-        kind: 'unassigned',
-        id: 'unassigned',
-        name: 'دستگاه‌های بدون مشتری',
-        devices: unassigned,
+        .sort((a, b) => a.name.localeCompare(b.name, 'fa') || a.statusLabel.localeCompare(b.statusLabel, 'fa')),
+      ...(noContract.length ? [{
+        kind: 'unassigned', id: 'no-contract',
+        name: 'بدون سابقه قرارداد', statusLabel: 'هیچ سابقه اتصال به قراردادی ثبت نشده',
+        devices: noContract,
       }] : []),
     ];
   }
@@ -489,7 +495,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
           });
 
           if (group.kind === 'organization') {
-            const organizationKey = `organization:${group.id}`;
+            const organizationKey = `organization:${group.groupKey || group.id}`;
             const collapsed = collapsedBranches.has(organizationKey);
             return (
               <section
@@ -510,7 +516,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                     <ChevronDown size={15} className={`shrink-0 text-brand-400 transition-transform ${collapsed ? '-rotate-90' : ''}`} />
                     <span className="min-w-0">
                       <span className="block truncate text-xs font-bold text-text-primary">{group.name}</span>
-                      <span className="mt-0.5 block text-[9px] text-text-muted">شرکت</span>
+                      <span className="mt-0.5 block text-[9px] text-text-muted">شرکت · {group.statusLabel}</span>
                     </span>
                   </span>
                   <span className="shrink-0 rounded-md bg-bg-elevated px-2 py-1 text-[10px] font-bold tabular-nums text-brand-400">{group.count.toLocaleString('fa-IR')} دستگاه</span>
@@ -547,7 +553,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
           }
 
           if (group.kind === 'personal' || group.kind === 'unassigned') {
-            const groupKey = `${group.kind}:${group.id}`;
+            const groupKey = `${group.kind}:${group.groupKey || group.id}`;
             const collapsed = collapsedBranches.has(groupKey);
             return (
               <section
@@ -568,7 +574,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                     <ChevronDown size={14} className={`shrink-0 text-text-muted transition-transform ${collapsed ? '-rotate-90' : ''}`} />
                     <span className="min-w-0">
                       <span className="block truncate text-xs font-bold text-text-primary">{group.name}</span>
-                      <span className="mt-0.5 block text-[9px] text-text-muted">{group.kind === 'personal' ? (group.username ? `مشتری شخصی · ${group.username}` : 'مشتری شخصی') : 'مالکیت ثبت‌نشده'}</span>
+                      <span className="mt-0.5 block text-[9px] text-text-muted">{group.kind === 'personal' ? `${group.username ? `مشتری شخصی · ${group.username}` : 'مشتری شخصی'} · ${group.statusLabel}` : group.statusLabel}</span>
                     </span>
                   </span>
                   <span className="shrink-0 rounded-md bg-bg-base px-2 py-1 text-[10px] font-bold tabular-nums text-text-muted">{group.devices.length.toLocaleString('fa-IR')} دستگاه</span>
