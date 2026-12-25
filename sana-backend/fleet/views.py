@@ -1906,7 +1906,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
             return Response([])
 
         contract_grouping_by_device = {}
-        if getattr(request.user, 'is_site_admin', False):
+        if getattr(getattr(request, 'user', None), 'is_site_admin', False):
             today = timezone.localdate()
             now = timezone.now()
             links = SubscriptionDevice.objects.filter(
