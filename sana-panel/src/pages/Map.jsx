@@ -316,7 +316,8 @@ function groupDevicesByBranch(devices) {
         const key = `${customerKey}:${status}`;
         if (!organizations.has(key)) {
           organizations.set(key, {
-            kind: 'organization', id: key,
+            kind: 'organization', id: customerKey,
+            groupKey: key,
             name: device.organization_name || 'شرکت نامشخص',
             statusLabel: statusLabels[status] || 'وضعیت قرارداد نامشخص',
             branches: new globalThis.Map(), count: 0,
@@ -339,7 +340,8 @@ function groupDevicesByBranch(devices) {
         const key = `${customerKey}:${status}`;
         if (!personalCustomers.has(key)) {
           personalCustomers.set(key, {
-            kind: 'personal', id: key,
+            kind: 'personal', id: customerKey,
+            groupKey: key,
             name: device.owner_name || 'مشتری شخصی نامشخص',
             username: device.owner_username || '',
             statusLabel: statusLabels[status] || 'وضعیت قرارداد نامشخص',
@@ -493,7 +495,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
           });
 
           if (group.kind === 'organization') {
-            const organizationKey = `organization:${group.id}`;
+            const organizationKey = `organization:${group.groupKey || group.id}`;
             const collapsed = collapsedBranches.has(organizationKey);
             return (
               <section
@@ -551,7 +553,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
           }
 
           if (group.kind === 'personal' || group.kind === 'unassigned') {
-            const groupKey = `${group.kind}:${group.id}`;
+            const groupKey = `${group.kind}:${group.groupKey || group.id}`;
             const collapsed = collapsedBranches.has(groupKey);
             return (
               <section
