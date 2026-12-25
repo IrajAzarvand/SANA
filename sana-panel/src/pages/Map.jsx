@@ -440,7 +440,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                   <span className="min-w-0 flex-1">
                     <span data-latin-digits="true" className="block truncate text-xs font-semibold text-text-primary">{device.vehicle_plate || device.imei || `دستگاه ${device.device_id}`}</span>
                     <span className={`mt-1 block text-[10px] font-medium ${connectionMeta.tone}`}>{connectionMeta.label}</span>
-                    <span className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-border-base/70 pt-2 text-[10px]">
+                    <span data-testid="live-map-device-metadata" className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-border-base/70 pt-2 text-[10px]">
                       <DeviceListInfo label="IMEI" value={device.imei || 'ثبت نشده'} latinDigits />
                       {device.branch_id && device.branch_name
                         ? <DeviceListInfo label="شعبه" value={device.branch_name} />
