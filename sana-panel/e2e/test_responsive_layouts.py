@@ -776,6 +776,8 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             personal_one = panel.locator('[data-customer-type="personal"][data-customer-id="70"]')
             self.assertEqual(personal_one.get_by_test_id("live-map-device-row").count(), 2)
             self.assertIn("personal-one", personal_one.inner_text())
+            personal_two = panel.locator('[data-customer-type="personal"][data-customer-id="71"]')
+            self.assertIn("قراردادهای منقضی", personal_two.inner_text())
             self.assertEqual(panel.get_by_test_id("live-map-device-row").count(), 7)
 
             alpha_toggle = alpha.get_by_test_id("live-map-customer-toggle")
