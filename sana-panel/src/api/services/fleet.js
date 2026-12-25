@@ -443,11 +443,11 @@ export const notificationsAPI = {
         ? await announcementsAPI.markRead(announcementId)
         : await panelNotificationsAPI.markRead(eventKey);
     if (isGps) {
-      setCachedFeedRead('gpsResult', (item) => String(item.device_id) === String(deviceId) && String(item.id) === String(eventId));
+      setCachedFeedRead('gpsResult', (item) => String(item.device_id) === String(deviceId) && String(item.id) === String(eventId), { unreadDelta: 1 });
     } else if (isAnnouncement) {
-      setCachedFeedRead('announcementResult', (item) => String(item.announcement_id) === String(announcementId));
+      setCachedFeedRead('announcementResult', (item) => String(item.announcement_id) === String(announcementId), { unreadDelta: 1 });
     } else {
-      setCachedFeedRead('businessResult', (item) => String(item.id) === String(eventKey));
+      setCachedFeedRead('businessResult', (item) => String(item.id) === String(eventKey), { unreadDelta: 1 });
     }
     invalidatePendingNotificationRequests();
     return result;
@@ -462,7 +462,7 @@ export const notificationsAPI = {
           ...(status === 'resolved' ? { is_resolved: true } : { is_read: true }),
         }
         : item
-    ));
+    ), { unreadDelta: status === 'unread' ? 0 : 1 });
     invalidatePendingNotificationRequests();
     return result;
   },
