@@ -536,8 +536,8 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         # Leaving the complete sidebar collapses it back to icon-only mode.
                         page.mouse.move(10, height / 2)
                         page.wait_for_function(
-                            """(maximumWidth) => (document.querySelector('[data-testid="panel-sidebar"]')?.getBoundingClientRect().width ?? Infinity) < maximumWidth""",
-                            arg=sidebar_box["width"] * 1.1,
+                            """(maximumWidth) => (document.querySelector('[data-testid="panel-sidebar"]')?.getBoundingClientRect().width ?? Infinity) <= maximumWidth""",
+                            arg=sidebar_box["width"] + 1,
                             timeout=5000,
                         )
                         self.assertAlmostEqual(sidebar.bounding_box()["width"], sidebar_box["width"], delta=1)
