@@ -2394,6 +2394,52 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
         self.assertEqual(response.data[0]["organization_name"], "شرکت قراردادی")
         self.assertIsNone(response.data[0]["owner_user_id"])
 
+    def test_site_admin_uses_latest_contract_for_non_active_statuses(self):
+        today = timezone.localdate()
+        statuses = ("expired", "suspended", "cancelled", "pending")
+        links = []
+        expected_customers = {}
+        for index, status in enumerate(statuses, start=1):
+            user = SimpleNamespace(pk=100 + index, full_name=f"مشتری {status}", username=f"customer-{status}")
+            subscription = SimpleNamespace(customer_type="personal", organization=None, user=user, computed_status=status)
+            link = SimpleNamespace(
+                device_id=index,
+                assigned_at=timezone.now() - timedelta(days=index),
+                unassigned_at=timezone.now() if status != "pending" else None,
+                start_date=today + timedelta(days=1) if status == "pending" else today - timedelta(days=30),
+                end_date=today - timedelta(days=1) if status == "expired" else today + timedelta(days=30),
+                subscription=subscription,
+            )
+            links.append(link)
+            expected_customers[index] = (status, user.pk, user.username)
+
+        self.contract_links_query.select_related.return_value.order_by.return_value = links
+        devices = [
+            SimpleNamespace(
+                pk=index, imei=f"3520167030058{index:02d}", vehicle_id=None,
+                vehicle=None, organization_id=None, organization=None,
+                owner_user_id=None, owner_user=None, branch_id=None, branch=None,
+            )
+            for index in range(1, len(statuses) + 1)
+        ]
+        queryset = MagicMock()
+        queryset.filter.return_value.select_related.return_value = devices
+        view = DeviceViewSet()
+        view.get_queryset = MagicMock(return_value=queryset)
+        view.filter_queryset = MagicMock(return_value=queryset)
+        admin = SimpleNamespace(is_site_admin=True, is_main_user=False, is_branch_manager=False, organization_id=None, branch_id=None, branch=None)
+
+        with patch("fleet.views.traccar_devices", return_value=[]), patch("fleet.views.traccar_current_positions", return_value=[]):
+            response = view.map_positions(SimpleNamespace(user=admin))
+
+        self.assertEqual(len(response.data), len(statuses))
+        for item in response.data:
+            expected_status, expected_user_id, expected_username = expected_customers[item["device_id"]]
+            self.assertEqual(item["customer_type"], "personal")
+            self.assertEqual(item["contract_status"], expected_status)
+            self.assertEqual(item["owner_user_id"], expected_user_id)
+            self.assertEqual(item["owner_username"], expected_username)
+
     def test_site_admin_marks_device_without_contract_history_separately(self):
         device = SimpleNamespace(pk=9, imei="352016703005869", vehicle_id=None, vehicle=None, organization_id=42, organization=SimpleNamespace(pk=42, name="مالک صریح"), owner_user_id=None, owner_user=None, branch_id=None, branch=None)
         queryset = MagicMock()
