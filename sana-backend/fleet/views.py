@@ -3104,4 +3104,8 @@ class DeviceCustomerAccessPeriodViewSet(mixins.ListModelMixin, viewsets.GenericV
             'device', 'organization', 'user', 'subscription', 'branch'
         ).all()
         device_id = _validated_positive_database_id(
+            self.request.query_params.get('device'), 'device'
+        )
+        if device_id is not None:
+            queryset = queryset.filter(device_id=device_id)
         return queryset
