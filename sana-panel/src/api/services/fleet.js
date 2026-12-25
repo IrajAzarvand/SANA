@@ -1,4 +1,5 @@
 import apiClient, { getAuthToken } from '../client';
+import { updateNotificationFeedResult } from '../../utils/notificationFeedCache';
 
 export const vehiclesAPI = {
   list: async (params = {}) => {
@@ -295,24 +296,46 @@ function invalidateNotificationCache() {
   notificationPageRequests.clear();
 }
 
-function updateCachedNotificationFeed(feedName, updater) {
-  if (!notificationCache || notificationCache[feedName]?.status !== 'fulfilled') return;
-  const feed = notificationCache[feedName];
-  const value = feed.value || {};
-  const results = Array.isArray(value.results) ? value.results : [];
-  notificationCache = {
-    ...notificationCache,
-    [feedName]: {
-      ...feed,
-      value: { ...value, results: updater(results) },
-    },
-  };
+const notificationFeedIndexes = {
+  businessResult: 0,
+  gpsResult: 1,
+  announcementResult: 2,
+};
+
+function updateCachedNotificationFeed(feedName, updater, options) {
+  if (notificationCache?.[feedName]) {
+    notificationCache = {
+      ...notificationCache,
+      [feedName]: updateNotificationFeedResult(notificationCache[feedName], updater, options),
+    };
+    notificationCacheAt = Date.now();
+  }
+
+  const feedIndex = notificationFeedIndexes[feedName];
+  if (feedIndex === undefined) return;
+
+  for (const [key, cached] of notificationPageCache) {
+    if (!Array.isArray(cached.value) || !cached.value[feedIndex]) continue;
+    const value = [...cached.value];
+    value[feedIndex] = updateNotificationFeedResult(value[feedIndex], updater, options);
+    notificationPageCache.set(key, { ...cached, value, at: Date.now() });
+  }
 }
 
-function setCachedFeedRead(feedName, predicate) {
-  updateCachedNotificationFeed(feedName, (results) => results.map((item) => (
-    predicate(item) ? { ...item, is_read: true, status: item.status === 'unread' ? 'read' : item.status } : item
-  )));
+function setCachedFeedRead(feedName, predicate, options) {
+  updateCachedNotificationFeed(feedName, (item) => (
+    predicate(item)
+      ? { ...item, is_read: true, status: item.status === 'unread' ? 'read' : item.status }
+      : item
+  ), options);
+}
+
+function invalidatePendingNotificationRequests() {
+  // Retain the now-updated caches; only detach reads that started before the
+  // workflow mutation so they cannot overwrite the newer local state.
+  notificationCacheGeneration += 1;
+  notificationRequest = null;
+  notificationPageRequests.clear();
 }
 
 // Shared notification client: source feeds remain separate, workflow actions are centralized.
@@ -420,18 +443,18 @@ export const notificationsAPI = {
         ? await announcementsAPI.markRead(announcementId)
         : await panelNotificationsAPI.markRead(eventKey);
     if (isGps) {
-      setCachedFeedRead('gpsResult', (item) => String(item.device_id) === String(deviceId) && String(item.id) === String(eventId));
+      setCachedFeedRead('gpsResult', (item) => String(item.device_id) === String(deviceId) && String(item.id) === String(eventId), { unreadDelta: 1 });
     } else if (isAnnouncement) {
-      setCachedFeedRead('announcementResult', (item) => String(item.announcement_id) === String(announcementId));
+      setCachedFeedRead('announcementResult', (item) => String(item.announcement_id) === String(announcementId), { unreadDelta: 1 });
     } else {
-      setCachedFeedRead('businessResult', (item) => String(item.id) === String(eventKey));
+      setCachedFeedRead('businessResult', (item) => String(item.id) === String(eventKey), { unreadDelta: 1 });
     }
-    invalidateNotificationCache();
+    invalidatePendingNotificationRequests();
     return result;
   },
   updateGpsStatus: async ({ deviceId, eventId, status }) => {
     const result = await alertsAPI.updateStatus({ deviceId, eventId, status });
-    updateCachedNotificationFeed('gpsResult', (results) => results.map((item) => (
+    updateCachedNotificationFeed('gpsResult', (item) => (
       String(item.device_id) === String(deviceId) && String(item.id) === String(eventId)
         ? {
           ...item,
@@ -439,8 +462,8 @@ export const notificationsAPI = {
           ...(status === 'resolved' ? { is_resolved: true } : { is_read: true }),
         }
         : item
-    )));
-    invalidateNotificationCache();
+    ), { unreadDelta: status === 'unread' ? 0 : 1 });
+    invalidatePendingNotificationRequests();
     return result;
   },
   markAllRead: async () => {
@@ -450,15 +473,15 @@ export const notificationsAPI = {
       announcementsAPI.markAllRead(),
     ]);
     if (results[0].status === 'fulfilled') {
-      setCachedFeedRead('businessResult', () => true);
+      setCachedFeedRead('businessResult', () => true, { resetUnreadCounts: true });
     }
     if (results[1].status === 'fulfilled') {
-      setCachedFeedRead('gpsResult', () => true);
+      setCachedFeedRead('gpsResult', () => true, { resetUnreadCounts: true });
     }
     if (results[2].status === 'fulfilled') {
-      setCachedFeedRead('announcementResult', () => true);
+      setCachedFeedRead('announcementResult', () => true, { resetUnreadCounts: true });
     }
-    invalidateNotificationCache();
+    invalidatePendingNotificationRequests();
     return results;
   },
 };
