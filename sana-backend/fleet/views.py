@@ -1185,13 +1185,10 @@ class DeviceViewSet(viewsets.ModelViewSet):
             return paginate_alert_results(request, [], empty_counts)
 
         authorized_device_ids = [device.pk for device in devices]
-        if request.user.is_personal_user or request.user.is_branch_manager:
-            preference = PersonalAlertPreference.objects.filter(
-                user=request.user
-            ).only('disabled_event_types').first()
-            disabled_event_types = set(preference.disabled_event_types or []) if preference else set()
-        else:
-            disabled_event_types = set()
+        preference = PersonalAlertPreference.objects.filter(
+            user=request.user
+        ).only('disabled_event_types').first()
+        disabled_event_types = set(preference.disabled_event_types or []) if preference else set()
 
         def get_persisted_alert_counts():
             states = DeviceAlertState.objects.filter(
