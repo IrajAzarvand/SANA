@@ -55,7 +55,10 @@ function PersonalRecentAlerts() {
       ? (gpsResult.value?.results || []).map((item) => ({
           id: `gps-${item.device_id}-${item.id}`,
           title: gpsEventTitles[item.type] || 'رویداد GPS',
-          message: item.vehicle_plate ? `خودرو: ${item.vehicle_plate}` : 'رویداد از دستگاه مجاز دریافت شد',
+          message: item.type === 'alarm' && typeof item.attributes?.alarm === 'string'
+            ? `هشدار دستگاه: ${item.attributes.alarm.split(',').map((value) => value.trim()).filter(Boolean).join('، ')}`
+            : item.vehicle_plate ? `خودرو: ${item.vehicle_plate}` : 'رویداد از دستگاه مجاز دریافت شد',
+          device_identifier: item.device_imei || '',
           created_at: item.event_time,
           is_read: item.status !== 'unread',
           category: 'gps',
@@ -116,6 +119,7 @@ function PersonalRecentAlerts() {
                   <Badge variant={item.is_read ? 'neutral' : 'warning'}>{item.is_read ? 'خوانده‌شده' : 'جدید'}</Badge>
                 </div>
                 {item.message && <p data-latin-digits="true" className="mt-1 text-xs leading-5 text-text-secondary">{item.message}</p>}
+                {item.category === 'gps' && item.device_identifier && <p data-latin-digits="true" className="mt-1 text-[11px] text-text-muted">شناسه دستگاه: {item.device_identifier}</p>}
                 <p className="mt-1 text-[10px] text-text-muted">{item.created_at ? formatJalaliDateTime(item.created_at) : 'زمان نامشخص'}</p>
               </div>
             </div>

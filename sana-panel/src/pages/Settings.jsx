@@ -889,7 +889,8 @@ function NotificationsSection() {
   };
 
   return (
-    <Card title="تنظیمات اعلان‌ها" subtitle="انتخاب رویدادهایی که در مرکز هشدارهای پنل نمایش داده می‌شوند">
+    <>
+      <Card title="تنظیمات اعلان‌ها" subtitle="انتخاب رویدادهایی که در مرکز هشدارهای پنل نمایش داده می‌شوند">
       <p role="note" className="mb-4 text-xs leading-6 text-text-muted">
         در حال حاضر فقط نمایش هشدارها در مرکز هشدارها قابل تنظیم است. ارسال اعلان از طریق ایمیل، پیامک و پوش هنوز در سامانه فعال نیست.
       </p>
@@ -925,14 +926,15 @@ function NotificationsSection() {
       </div>
 
       {error && <p role="alert" className="mt-4 text-sm text-danger">{error}</p>}
-      {success && <p role="status" className="mt-4 text-sm text-success">{success}</p>}
       <div className="flex items-center justify-end gap-2 pt-4 mt-5 border-t border-border-base">
         <Button variant="secondary" onClick={handleCancel} disabled={loading || saving || !preferencesLoaded}>انصراف</Button>
         <Button data-testid="notification-preferences-save-button" onClick={handleSave} disabled={loading || saving || !preferencesLoaded}>
           {saving ? 'در حال ذخیره...' : 'ذخیره تغییرات'}
         </Button>
       </div>
-    </Card>
+      </Card>
+      {success && <p role="status" className="mt-3 text-sm text-success">{success}</p>}
+    </>
   );
 }
 

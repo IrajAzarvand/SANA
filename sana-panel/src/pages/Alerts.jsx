@@ -40,16 +40,6 @@ const eventTypes = {
   media: { label: 'رسانه جدید', severity: 'info', message: 'رسانه‌ای از دستگاه دریافت شد' },
 };
 
-const alarmLabels = {
-  general: 'هشدار عمومی', sos: 'دکمه اضطراری', vibration: 'لرزش',
-  movement: 'حرکت غیرمجاز', overspeed: 'سرعت غیرمجاز', fallDown: 'سقوط',
-  lowPower: 'ولتاژ برق پایین', lowBattery: 'باتری ضعیف', fault: 'خطای دستگاه',
-  powerOff: 'خاموشی برق', powerOn: 'وصل شدن برق', door: 'باز شدن در',
-  geofence: 'هشدار محدوده جغرافیایی', gpsAntennaCut: 'قطع آنتن GPS',
-  accident: 'تصادف', tow: 'یدک‌کش شدن', idle: 'درجا کار کردن موتور',
-  fuelLeak: 'نشت سوخت', tampering: 'دست‌کاری دستگاه', removing: 'جدا شدن دستگاه',
-};
-
 function presentGpsEvent(alert) {
   const config = eventTypes[alert.type] || {
     label: alert.type ? `رویداد Traccar: ${alert.type}` : 'رویداد ناشناخته',
@@ -71,7 +61,7 @@ function presentGpsEvent(alert) {
   if (attributes.driverName) details.push(`راننده: ${attributes.driverName}`);
   if (attributes.address) details.push(`موقعیت: ${attributes.address}`);
   const message = alert.type === 'alarm' && alarms.length
-    ? `هشدار دستگاه: ${alarms.map((value) => alarmLabels[value] || `هشدار دستگاه (${value})`).join('، ')}`
+    ? `هشدار دستگاه: ${alarms.join('، ')}`
     : config.message;
   return {
     ...alert,
@@ -80,6 +70,7 @@ function presentGpsEvent(alert) {
     category: 'gps',
     title: config.label,
     message,
+    device_identifier: alert.device_imei || '',
     detail: details.join(' • '),
     event_details: buildTraccarEventDetails(alert),
     vehicle: alert.vehicle_plate || 'خودرو بدون پلاک',
@@ -147,6 +138,7 @@ function NotificationCard({ item, personal, busy, onRead, onReview, onResolve })
             {!item.is_read && <span className="h-2 w-2 rounded-full bg-brand-500" title="خوانده‌نشده" />}
           </div>
           <p data-latin-digits="true" className="mt-2 whitespace-pre-line text-sm leading-6 text-text-secondary">{item.message}</p>
+          {isGps && item.device_identifier && <p data-latin-digits="true" className="mt-1 text-xs leading-5 text-text-muted">شناسه دستگاه: {item.device_identifier}</p>}
           {item.detail && <p data-latin-digits="true" className="mt-1 text-xs leading-5 text-text-muted">{item.detail}</p>}
           {isGps && item.event_details?.length > 0 && (
             <details className="mt-3 rounded-lg border border-border-base bg-bg-hover/40 px-3 py-2">
