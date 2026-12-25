@@ -2532,7 +2532,6 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
         assignments.assert_called_once_with(
             vehicle_id__in={9},
             ended_at__isnull=True,
-            is_archived=False,
             driver__is_archived=False,
         )
 
