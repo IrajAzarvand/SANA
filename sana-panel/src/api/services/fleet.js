@@ -302,11 +302,11 @@ const notificationFeedIndexes = {
   announcementResult: 2,
 };
 
-function updateCachedNotificationFeed(feedName, updater) {
+function updateCachedNotificationFeed(feedName, updater, options) {
   if (notificationCache?.[feedName]) {
     notificationCache = {
       ...notificationCache,
-      [feedName]: updateNotificationFeedResult(notificationCache[feedName], updater),
+      [feedName]: updateNotificationFeedResult(notificationCache[feedName], updater, options),
     };
     notificationCacheAt = Date.now();
   }
@@ -317,17 +317,17 @@ function updateCachedNotificationFeed(feedName, updater) {
   for (const [key, cached] of notificationPageCache) {
     if (!Array.isArray(cached.value) || !cached.value[feedIndex]) continue;
     const value = [...cached.value];
-    value[feedIndex] = updateNotificationFeedResult(value[feedIndex], updater);
+    value[feedIndex] = updateNotificationFeedResult(value[feedIndex], updater, options);
     notificationPageCache.set(key, { ...cached, value, at: Date.now() });
   }
 }
 
-function setCachedFeedRead(feedName, predicate) {
+function setCachedFeedRead(feedName, predicate, options) {
   updateCachedNotificationFeed(feedName, (item) => (
     predicate(item)
       ? { ...item, is_read: true, status: item.status === 'unread' ? 'read' : item.status }
       : item
-  ));
+  ), options);
 }
 
 function invalidatePendingNotificationRequests() {
@@ -473,13 +473,13 @@ export const notificationsAPI = {
       announcementsAPI.markAllRead(),
     ]);
     if (results[0].status === 'fulfilled') {
-      setCachedFeedRead('businessResult', () => true);
+      setCachedFeedRead('businessResult', () => true, { resetUnreadCounts: true });
     }
     if (results[1].status === 'fulfilled') {
-      setCachedFeedRead('gpsResult', () => true);
+      setCachedFeedRead('gpsResult', () => true, { resetUnreadCounts: true });
     }
     if (results[2].status === 'fulfilled') {
-      setCachedFeedRead('announcementResult', () => true);
+      setCachedFeedRead('announcementResult', () => true, { resetUnreadCounts: true });
     }
     invalidatePendingNotificationRequests();
     return results;
