@@ -488,7 +488,7 @@ function DeviceDetails({ position, onClose }) {
         <div className="px-3 pb-2 text-[10px] text-warning">Fix فعلی نامعتبر است؛ آخرین مختصات معتبر نمایش داده می‌شود.</div>
       )}
       <details className="border-t border-white/10">
-        <summary className="cursor-pointer px-3 py-2 text-[10px] font-semibold text-text-secondary">اطلاعات فنی و Attributeهای Traccar</summary>
+        <summary className="cursor-pointer px-3 py-2 text-[10px] font-semibold text-text-secondary">اطلاعات فنی</summary>
         <div className="max-h-[min(32vh,240px)] overflow-y-auto overscroll-contain px-3 pb-2">
           {keys.map((key) => (
             <div key={key} className="flex items-start justify-between gap-3 border-b border-white/5 py-1 text-[10px]">
