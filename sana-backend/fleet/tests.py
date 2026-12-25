@@ -2516,11 +2516,18 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
             patch("fleet.views.traccar_current_positions", return_value=[]),
         ):
             response = view.map_positions(SimpleNamespace(
-                user=SimpleNamespace(is_site_admin=True)
+                user=SimpleNamespace(
+                    is_site_admin=False,
+                    is_main_user=True,
+                    is_branch_manager=False,
+                    is_personal_user=False,
+                    organization_id=42,
+                )
             ))
 
         self.assertEqual(response.data[0]["vehicle_plate"], "۱۲الف۳۴۵")
         self.assertEqual(response.data[0]["driver_name"], "علی رضایی")
+        self.assertEqual(response.data[0]["branch_name"], "شعبه مرکزی")
         assignments.assert_called_once_with(
             vehicle_id__in={9},
             ended_at__isnull=True,
