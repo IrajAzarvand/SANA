@@ -21,13 +21,17 @@ test('buildTraccarEventDetails exposes Traccar event metadata and every attribut
     },
   });
 
-  assert.deepEqual(details.slice(0, 5).map((entry) => entry.key), [
+  assert.deepEqual(details.slice(0, 4).map((entry) => entry.key), [
     'id',
     'deviceId',
     'positionId',
     'geofenceId',
-    'maintenanceId',
   ]);
+  assert.equal(details.find((entry) => entry.key === 'id').label, 'شناسه رویداد');
+  assert.equal(details.find((entry) => entry.key === 'deviceId').label, 'شناسه دستگاه');
+  assert.equal(details.find((entry) => entry.key === 'positionId').label, 'شناسه موقعیت');
+  assert.equal(details.find((entry) => entry.key === 'geofenceId').label, 'شناسه محدوده جغرافیایی');
+  assert.equal(details.some((entry) => entry.key === 'maintenanceId'), false);
   assert.equal(details.find((entry) => entry.key === 'ignition').label, TRACCAR_ATTRIBUTE_LABELS.ignition);
   assert.equal(details.find((entry) => entry.key === 'ignition').value, 'بله');
   assert.equal(details.find((entry) => entry.key === 'sat').value, '0');
@@ -39,4 +43,9 @@ test('buildTraccarEventDetails exposes Traccar event metadata and every attribut
 test('buildTraccarEventDetails safely handles missing or invalid attributes', () => {
   assert.deepEqual(buildTraccarEventDetails({ attributes: null }), []);
   assert.deepEqual(buildTraccarEventDetails({ attributes: ['not', 'an', 'object'] }), []);
+});
+
+test('buildTraccarEventDetails omits optional zero position and geofence identifiers', () => {
+  const details = buildTraccarEventDetails({ id: 1, position_id: 0, geofence_id: 0 });
+  assert.deepEqual(details.map((entry) => entry.key), ['id']);
 });

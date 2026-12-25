@@ -1,8 +1,7 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   Bell, CheckCheck, CircleAlert, FileText, CarFront, ClipboardList,
-  Search, Check, Eye, ArrowUpRight, RefreshCw, Inbox, ChevronLeft, ChevronRight,
+  Search, Check, Eye, RefreshCw, Inbox, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import { useAuth } from '../context/AuthContext';
@@ -126,7 +125,7 @@ function Metric({ icon: Icon, label, value, tone = 'default' }) {
   );
 }
 
-function NotificationCard({ item, personal, busy, onRead, onReview, onResolve, onNavigate }) {
+function NotificationCard({ item, personal, busy, onRead, onReview, onResolve }) {
   const isGps = item.category === 'gps';
   const tone = item.severity === 'critical'
     ? 'border-r-danger bg-danger/5'
@@ -152,13 +151,13 @@ function NotificationCard({ item, personal, busy, onRead, onReview, onResolve, o
           {isGps && item.event_details?.length > 0 && (
             <details className="mt-3 rounded-lg border border-border-base bg-bg-hover/40 px-3 py-2">
               <summary className="cursor-pointer text-xs font-medium text-text-secondary">
-                جزئیات کامل رویداد Traccar ({item.event_details.length})
+                جزئیات کامل رویداد
               </summary>
               <dl className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {item.event_details.map((entry) => (
                   <div key={entry.id} className="min-w-0 rounded-md bg-bg-elevated px-3 py-2">
                     <dt className="text-[11px] text-text-muted">
-                      {entry.label} <span dir="ltr" className="font-mono">({entry.key})</span>
+                      {entry.label}
                     </dt>
                     <dd data-latin-digits="true" dir="auto" className="mt-1 whitespace-pre-wrap break-words text-xs text-text-primary">{entry.value}</dd>
                   </div>
@@ -186,9 +185,6 @@ function NotificationCard({ item, personal, busy, onRead, onReview, onResolve, o
           {personal && isGps && !item.is_resolved && ['unread', 'read', 'reviewed'].includes(item.status) && (
             <button type="button" onClick={() => onResolve(item)} disabled={busy} aria-busy={busy || undefined} title={busy ? "در حال ثبت وضعیت…" : "رفع شد"} aria-label="رفع شد" className="rounded-lg p-2 text-text-muted hover:bg-success/10 hover:text-success disabled:opacity-40">{busy ? <RefreshCw size={16} className="animate-spin" /> : <CheckCheck size={16} />}</button>
           )}
-          {item.path && (
-            <button type="button" onClick={() => onNavigate(item)} title="مشاهده جزئیات" aria-label="مشاهده جزئیات" className="rounded-lg p-2 text-text-muted hover:bg-bg-hover hover:text-text-primary"><ArrowUpRight size={17} /></button>
-          )}
         </div>
       </div>
     </article>
@@ -196,7 +192,6 @@ function NotificationCard({ item, personal, busy, onRead, onReview, onResolve, o
 }
 
 export default function Alerts() {
-  const navigate = useNavigate();
   const { isPersonal, isSiteAdmin, isMainUser } = useAuth();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -570,10 +565,6 @@ export default function Alerts() {
               onRead={markRead}
               onReview={(entry) => updateGpsStatus(entry, 'reviewed')}
               onResolve={(entry) => updateGpsStatus(entry, 'resolved')}
-              onNavigate={(entry) => {
-                if (!entry.is_read) markRead(entry);
-                if (entry.path && entry.path !== '/panel/alerts') navigate(entry.path);
-              }}
             />
           ))}
         </div>
