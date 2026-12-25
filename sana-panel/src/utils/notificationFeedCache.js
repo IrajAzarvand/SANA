@@ -1,0 +1,34 @@
+export function updateNotificationFeedResult(feedResult, updateItem) {
+  if (feedResult?.status !== 'fulfilled') return feedResult;
+
+  const value = feedResult.value || {};
+  const items = Array.isArray(value.results) ? value.results : [];
+  let unreadDelta = 0;
+  const results = items.map((item) => {
+    const nextItem = updateItem(item);
+    const wasUnread = item.is_read === false || item.status === 'unread';
+    const isUnread = nextItem.is_read === false || nextItem.status === 'unread';
+    if (wasUnread && !isUnread) unreadDelta += 1;
+    return nextItem;
+  });
+
+  const counts = value.counts && typeof value.counts === 'object'
+    ? { ...value.counts }
+    : null;
+  if (counts && unreadDelta > 0) {
+    for (const key of ['unread_total', 'unread', 'unread_count']) {
+      if (Number.isFinite(Number(counts[key]))) {
+        counts[key] = Math.max(0, Number(counts[key]) - unreadDelta);
+      }
+    }
+  }
+
+  return {
+    ...feedResult,
+    value: {
+      ...value,
+      results,
+      ...(counts ? { counts } : {}),
+    },
+  };
+}
