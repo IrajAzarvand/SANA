@@ -2245,6 +2245,7 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
 
         response = view.map_positions(request)
 
+        self.assertTrue(all("customer_type" not in item for item in response.data))
         self.assertEqual(
             [(item["branch_id"], item["branch_name"]) for item in response.data],
             [(10, "شعبه خودی"), (None, None), (None, "بدون شعبه")],
@@ -2344,7 +2345,6 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
         ):
             response = view.map_positions(SimpleNamespace(user=admin))
 
-        self.assertTrue(all("customer_type" not in item for item in response.data))
         self.assertEqual(
             [
                 (
