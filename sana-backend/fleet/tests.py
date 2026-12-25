@@ -2376,8 +2376,8 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
         organization = SimpleNamespace(pk=42, name="شرکت قراردادی")
         active_subscription = SimpleNamespace(customer_type="organization", organization=organization, user=None, computed_status="active")
         expired_subscription = SimpleNamespace(customer_type="personal", organization=None, user=SimpleNamespace(pk=77, full_name="مشتری قدیمی", username="old-customer"), computed_status="expired")
-        current_link = SimpleNamespace(device_id=1, assigned_at=timezone.now(), unassigned_at=None, start_date=today - timedelta(days=2), end_date=today + timedelta(days=20), subscription=active_subscription)
-        historical_link = SimpleNamespace(device_id=1, assigned_at=timezone.now() - timedelta(days=1), unassigned_at=timezone.now(), start_date=today - timedelta(days=30), end_date=today - timedelta(days=10), subscription=expired_subscription)
+        current_link = SimpleNamespace(device_id=1, assigned_at=timezone.now() - timedelta(days=2), unassigned_at=None, start_date=today - timedelta(days=2), end_date=today + timedelta(days=20), subscription=active_subscription)
+        historical_link = SimpleNamespace(device_id=1, assigned_at=timezone.now(), unassigned_at=timezone.now(), start_date=today - timedelta(days=30), end_date=today - timedelta(days=10), subscription=expired_subscription)
         self.contract_links_query.select_related.return_value.order_by.return_value = [historical_link, current_link]
         device = SimpleNamespace(pk=1, imei="352016703005861", vehicle_id=None, vehicle=None, organization_id=None, organization=None, owner_user_id=None, owner_user=None, branch_id=None, branch=None)
         queryset = MagicMock()
