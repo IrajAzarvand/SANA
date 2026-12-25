@@ -2496,7 +2496,6 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
             branch_id=10,
             branch=branch,
         )
-        driver = SimpleNamespace(__str__=lambda self: "علی رضایی")
         # Use a normal class so str(driver) follows the model's __str__ contract.
         class TestDriver:
             def __str__(self):
