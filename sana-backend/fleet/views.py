@@ -2100,8 +2100,13 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 or (
                     getattr(request_user, 'is_main_user', False)
                     and organization_id
-                    and device_branch
-                    and device_branch.organization_id == organization_id
+                    and (
+                        not device_branch_id
+                        or (
+                            device_branch
+                            and device_branch.organization_id == organization_id
+                        )
+                    )
                 )
                 or (
                     getattr(request_user, 'is_branch_manager', False)
@@ -3103,4 +3108,3 @@ class DeviceCustomerAccessPeriodViewSet(mixins.ListModelMixin, viewsets.GenericV
         )
         if device_id is not None:
             queryset = queryset.filter(device_id=device_id)
-        return queryset
