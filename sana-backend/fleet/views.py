@@ -2185,8 +2185,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     device.vehicle.plate if vehicle_visible else None
                 ),
                 'driver_name': str(active_driver) if active_driver else None,
-                # Branch labels are exposed only to the owning company's main
-                # user. Other roles retain their existing live-map payload.
+                # Branch labels are exposed only to roles authorized for the
+                # device's tenant; ownership grouping fields are site-admin only.
                 'branch_id': branch_id,
                 'branch_name': branch_name,
                 **ownership_metadata,
