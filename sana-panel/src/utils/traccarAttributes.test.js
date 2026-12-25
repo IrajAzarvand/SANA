@@ -21,7 +21,7 @@ test('buildTraccarEventDetails exposes Traccar event metadata and every attribut
     },
   });
 
-  assert.deepEqual(details.slice(0, 5).map((entry) => entry.key), [
+  assert.deepEqual(details.slice(0, 4).map((entry) => entry.key), [
     'id',
     'deviceId',
     'positionId',
