@@ -2521,6 +2521,7 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
                     is_main_user=True,
                     is_branch_manager=False,
                     is_personal_user=False,
+                    is_authenticated=True,
                     organization_id=42,
                 )
             ))
@@ -2531,7 +2532,6 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
         assignments.assert_called_once_with(
             vehicle_id__in={9},
             ended_at__isnull=True,
-            is_archived=False,
             driver__is_archived=False,
         )
 
