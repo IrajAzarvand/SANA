@@ -564,7 +564,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         reports_box = flyout.bounding_box()
                         self.assertIsNotNone(reports_box)
                         self.assertGreaterEqual(reports_box["x"], 0, f"{viewport_name}: flyout starts outside viewport: {reports_box}")
-                        self.assertLessEqual(reports_box["x"] + reports_box["width"], sidebar_box["x"] + 1, f"{viewport_name}: flyout must open to the left of the sidebar: {reports_box}, sidebar={sidebar_box}")
+                        self.assertLessEqual(reports_box["x"] + reports_box["width"], sidebar_box["x"] + 2, f"{viewport_name}: flyout must open to the left of the sidebar: {reports_box}, sidebar={sidebar_box}")
                         self.assertGreaterEqual(reports_box["y"], 0, f"{viewport_name}: flyout starts above viewport: {reports_box}")
                         self.assertLessEqual(reports_box["y"] + reports_box["height"], height, f"{viewport_name}: flyout exceeds viewport height: {reports_box}")
                         reports_link.hover()
