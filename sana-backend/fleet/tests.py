@@ -2344,6 +2344,7 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
         ):
             response = view.map_positions(SimpleNamespace(user=admin))
 
+        self.assertTrue(all("customer_type" not in item for item in response.data))
         self.assertEqual(
             [
                 (
