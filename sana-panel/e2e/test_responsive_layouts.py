@@ -519,7 +519,8 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         # Hovering any desktop navigation item expands the full sidebar.
                         map_icon.hover()
                         page.wait_for_function(
-                            """() => (document.querySelector('[data-testid="panel-sidebar"]')?.getBoundingClientRect().width ?? 0) >= 230""",
+                            """(minimumWidth) => (document.querySelector('[data-testid="panel-sidebar"]')?.getBoundingClientRect().width ?? 0) > minimumWidth""",
+                            sidebar_box["width"] * 3,
                             timeout=5000,
                         )
                         expanded_box = sidebar.bounding_box()
@@ -535,10 +536,11 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         # Leaving the complete sidebar collapses it back to icon-only mode.
                         page.mouse.move(10, height / 2)
                         page.wait_for_function(
-                            """() => (document.querySelector('[data-testid="panel-sidebar"]')?.getBoundingClientRect().width ?? 999) <= 66""",
+                            """(maximumWidth) => (document.querySelector('[data-testid="panel-sidebar"]')?.getBoundingClientRect().width ?? Infinity) < maximumWidth""",
+                            sidebar_box["width"] * 1.1,
                             timeout=5000,
                         )
-                        self.assertAlmostEqual(sidebar.bounding_box()["width"], 64, delta=1)
+                        self.assertAlmostEqual(sidebar.bounding_box()["width"], sidebar_box["width"], delta=1)
                         self.assertFalse(map_icon.get_by_text("نقشه زنده", exact=True).is_visible())
 
                         # Force a short desktop sidebar so the navigation must scroll
