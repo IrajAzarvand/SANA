@@ -66,7 +66,7 @@ export function buildTraccarEventDetails(event = {}) {
     ['geofenceId', event.geofence_id],
   ];
   const rows = metadata
-    .filter(([key, value]) => value !== null && value !== undefined && value !== '' && !(key === 'geofenceId' && value === 0))
+    .filter(([key, value]) => value !== null && value !== undefined && value !== '' && !(['positionId', 'geofenceId'].includes(key) && value === 0))
     .map(([key, value]) => ({
       id: `metadata:${key}`,
       key,
