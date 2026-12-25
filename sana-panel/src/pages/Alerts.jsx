@@ -1,5 +1,4 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   Bell, CheckCheck, CircleAlert, FileText, CarFront, ClipboardList,
   Search, Check, Eye, RefreshCw, Inbox, ChevronLeft, ChevronRight,
@@ -126,7 +125,7 @@ function Metric({ icon: Icon, label, value, tone = 'default' }) {
   );
 }
 
-function NotificationCard({ item, personal, busy, onRead, onReview, onResolve, onNavigate }) {
+function NotificationCard({ item, personal, busy, onRead, onReview, onResolve }) {
   const isGps = item.category === 'gps';
   const tone = item.severity === 'critical'
     ? 'border-r-danger bg-danger/5'
@@ -193,7 +192,6 @@ function NotificationCard({ item, personal, busy, onRead, onReview, onResolve, o
 }
 
 export default function Alerts() {
-  const navigate = useNavigate();
   const { isPersonal, isSiteAdmin, isMainUser } = useAuth();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -567,10 +565,6 @@ export default function Alerts() {
               onRead={markRead}
               onReview={(entry) => updateGpsStatus(entry, 'reviewed')}
               onResolve={(entry) => updateGpsStatus(entry, 'resolved')}
-              onNavigate={(entry) => {
-                if (!entry.is_read) markRead(entry);
-                if (entry.path && entry.path !== '/panel/alerts') navigate(entry.path);
-              }}
             />
           ))}
         </div>
