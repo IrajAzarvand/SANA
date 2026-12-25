@@ -47,7 +47,13 @@ export default function Sidebar({ isOpen, onClose }) {
     };
     window.addEventListener('sana:notification-count-updated', syncUnreadCount);
     window.dispatchEvent(new Event('sana:notification-count-request'));
-    return () => window.removeEventListener('sana:notification-count-updated', syncUnreadCount);
+    return () => {
+      window.removeEventListener('sana:notification-count-updated', syncUnreadCount);
+      if (collapseTimeoutRef.current !== null) {
+        window.clearTimeout(collapseTimeoutRef.current);
+        collapseTimeoutRef.current = null;
+      }
+    };
   }, []);
 
   const menuItems = buildSidebarMenu(user?.role, unreadCount);
@@ -84,7 +90,7 @@ export default function Sidebar({ isOpen, onClose }) {
         className={`
           fixed inset-y-0 right-0 z-50 h-dvh max-h-dvh w-[min(15rem,calc(100vw-3rem))] bg-bg-elevated border-l border-border-base
           flex flex-col lg:relative lg:inset-auto lg:h-auto lg:max-h-none ${isDesktopExpanded ? 'lg:w-60' : 'lg:w-16'} lg:shrink-0 lg:overflow-visible
-          transition-[width,transform] duration-300 ease-in-out
+          transition-transform duration-300 ease-in-out
           ${isOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'}
         `}
       >
@@ -121,7 +127,7 @@ export default function Sidebar({ isOpen, onClose }) {
                         onMouseEnter={(event) => openMenu(item, event.currentTarget)}
                         onFocus={(event) => openMenu(item, event.currentTarget)}
                         onClick={(event) => openMenu(item, event.currentTarget)}
-                        className={`group flex min-h-11 w-full items-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all text-right lg:px-2.5 ${isDesktopExpanded ? 'lg:justify-start' : 'lg:px-0 lg:justify-center'}
+                        className={`group flex min-h-11 w-full items-center gap-2.5 px-2.5 py-2.5 rounded-field text-[13px] transition-all text-right lg:justify-start lg:pr-[15px] lg:pl-0
                           ${isActive
                             ? 'bg-bg-hover text-text-primary font-medium'
                             : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
