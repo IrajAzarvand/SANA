@@ -861,6 +861,8 @@ class PersonalAlertPreferencesSecurityTests(SimpleTestCase):
                 pk=1,
                 is_authenticated=True,
                 is_personal_user=False,
+                is_site_admin=False,
+                is_main_user=False,
                 is_branch_manager=False,
             ),
         )
