@@ -731,6 +731,24 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                 "has_position": False,
             },
             {
+                "device_id": 8, "imei": "352016703005868",
+                "customer_type": "personal", "contract_status": "suspended", "owner_user_id": 72,
+                "owner_name": "مشتری سوم", "owner_username": "personal-three",
+                "connection_status": "unknown", "status": "unknown", "has_position": False,
+            },
+            {
+                "device_id": 9, "imei": "352016703005869",
+                "customer_type": "personal", "contract_status": "cancelled", "owner_user_id": 73,
+                "owner_name": "مشتری چهارم", "owner_username": "personal-four",
+                "connection_status": "unknown", "status": "unknown", "has_position": False,
+            },
+            {
+                "device_id": 10, "imei": "352016703005870",
+                "customer_type": "personal", "contract_status": "pending", "owner_user_id": 74,
+                "owner_name": "مشتری پنجم", "owner_username": "personal-five",
+                "connection_status": "unknown", "status": "unknown", "has_position": False,
+            },
+            {
                 "device_id": 7, "imei": "352016703005867",
                 "customer_type": "no_contract", "contract_status": None,
                 "connection_status": "unknown", "status": "unknown",
@@ -752,18 +770,18 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             panel.wait_for(state="visible", timeout=10000)
             groups = panel.get_by_test_id("live-map-customer-group")
             page.wait_for_function(
-                "() => document.querySelectorAll('[data-testid=\"live-map-customer-group\"]').length === 5",
+                "() => document.querySelectorAll('[data-testid=\"live-map-customer-group\"]').length === 8",
                 timeout=10000,
             )
-            self.assertEqual(groups.count(), 5)
+            self.assertEqual(groups.count(), 8)
             self.assertEqual(
                 panel.locator('[data-customer-type="organization"]').count(), 2
             )
             self.assertEqual(
-                panel.locator('[data-customer-type="personal"]').count(), 2
+                panel.locator('[data-customer-type="personal"]').count(), 5
             )
             self.assertEqual(
-                panel.locator('[data-customer-type="unassigned"]').count(), 1
+                panel.locator('[data-customer-type="no_contract"]').count(), 1
             )
             company_branches = panel.get_by_test_id("live-map-company-branch")
             self.assertEqual(company_branches.count(), 3)
@@ -778,7 +796,10 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             self.assertIn("personal-one", personal_one.inner_text())
             personal_two = panel.locator('[data-customer-type="personal"][data-customer-id="71"]')
             self.assertIn("قراردادهای منقضی", personal_two.inner_text())
-            self.assertEqual(panel.get_by_test_id("live-map-device-row").count(), 7)
+            self.assertIn("قراردادهای تعلیق‌شده", panel.locator('[data-customer-id="72"]').inner_text())
+            self.assertIn("قراردادهای لغوشده", panel.locator('[data-customer-id="73"]').inner_text())
+            self.assertIn("قراردادهای در انتظار شروع", panel.locator('[data-customer-id="74"]').inner_text())
+            self.assertEqual(panel.get_by_test_id("live-map-device-row").count(), 10)
 
             alpha_toggle = alpha.get_by_test_id("live-map-customer-toggle")
             alpha_toggle.click()
