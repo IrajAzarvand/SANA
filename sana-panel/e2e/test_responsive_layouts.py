@@ -160,12 +160,22 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             2,
             f"{viewport_name}: device metadata must use two columns.",
         )
-        for label in ("IMEI", "شعبه", "نام راننده", "پلاک خودرو"):
+        for label in ("شعبه", "نام راننده", "پلاک خودرو"):
             self.assertEqual(
                 metadata_grid.get_by_text(label, exact=True).count(),
                 1,
                 f"{viewport_name}: missing device metadata field {label}.",
             )
+        self.assertEqual(
+            metadata_grid.get_by_text("IMEI", exact=True).count(),
+            0,
+            f"{viewport_name}: IMEI must not be repeated in the card body.",
+        )
+        self.assertEqual(
+            first_device_row.get_by_text("359000000000000", exact=True).count(),
+            1,
+            f"{viewport_name}: the card title must identify the device by IMEI.",
+        )
         self.assertEqual(
             first_device_row.get_by_text("متصل", exact=True).count(),
             1,

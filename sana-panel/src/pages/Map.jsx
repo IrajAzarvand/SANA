@@ -438,13 +438,13 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                 >
                   <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${connectionMeta.dot}`} />
                   <span className="min-w-0 flex-1">
-                    <span data-latin-digits="true" className="block truncate text-xs font-semibold text-text-primary">{device.vehicle_plate || device.imei || `دستگاه ${device.device_id}`}</span>
+                    <span data-latin-digits="true" className="block truncate text-xs font-semibold text-text-primary">{device.imei || `دستگاه ${device.device_id}`}</span>
                     <span className={`mt-1 block text-[10px] font-medium ${connectionMeta.tone}`}>{connectionMeta.label}</span>
                     <span data-testid="live-map-device-metadata" className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-border-base/70 pt-2 text-[10px]">
-                      <DeviceListInfo label="IMEI" value={device.imei || 'ثبت نشده'} latinDigits />
-                      {device.branch_id && device.branch_name
-                        ? <DeviceListInfo label="شعبه" value={device.branch_name} />
-                        : <span aria-hidden="true" />}
+                      <DeviceListInfo
+                        label="شعبه"
+                        value={device.branch_id ? (device.branch_name || 'نامشخص') : 'بدون شعبه'}
+                      />
                       <DeviceListInfo label="نام راننده" value={device.driver_name || 'تخصیص ندارد'} />
                       <DeviceListInfo label="پلاک خودرو" value={device.vehicle_plate || 'ثبت نشده'} />
                     </span>
