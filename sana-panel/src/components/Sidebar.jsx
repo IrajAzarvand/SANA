@@ -60,7 +60,7 @@ export default function Sidebar({ isOpen, onClose }) {
         className={`
           fixed inset-y-0 right-0 z-50 h-dvh max-h-dvh w-[min(15rem,calc(100vw-3rem))] bg-bg-elevated border-l border-border-base
           flex flex-col lg:relative lg:inset-auto lg:h-auto lg:max-h-none ${isDesktopExpanded ? 'lg:w-60' : 'lg:w-16'} lg:shrink-0 lg:overflow-visible
-          transition-transform duration-300 ease-in-out
+          transition-[width,transform] duration-300 ease-in-out
           ${isOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'}
         `}
       >
@@ -138,7 +138,6 @@ export default function Sidebar({ isOpen, onClose }) {
                       to={item.path}
                       onClick={() => {
                         setActiveMenuId(null);
-                        setHoveredItem(null);
                         onClose?.();
                       }}
                       aria-label={item.label}
@@ -198,11 +197,11 @@ export default function Sidebar({ isOpen, onClose }) {
 
         {isSiteAdmin && (
           <div className={`shrink-0 border-t border-border-base p-3 ${isDesktopExpanded ? 'lg:p-3' : 'lg:p-1'}`}>
-            <div title="ادمین کل سایت" className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-danger/10 border border-danger/30 lg:px-0 lg:justify-center">
+            <div title="ادمین کل سایت" className={`flex items-center gap-3 px-3 py-2.5 rounded-field bg-danger/10 border border-danger/30 ${isDesktopExpanded ? 'lg:justify-start' : 'lg:px-0 lg:justify-center'}`}>
               <div className="w-8 h-8 rounded-field bg-danger/20 flex items-center justify-center">
                 <Globe size={16} className="text-danger" />
               </div>
-              <div className="flex-1 lg:hidden">
+              <div className={`flex-1 ${isDesktopExpanded ? 'lg:block' : 'lg:hidden'}`}>
                 <div className="text-[10px] text-danger/80 leading-tight">حالت</div>
                 <div className="text-sm text-danger font-medium leading-tight">ادمین کل سایت</div>
               </div>
@@ -211,8 +210,8 @@ export default function Sidebar({ isOpen, onClose }) {
         )}
 
         {isOrganization && (
-          <div className="shrink-0 border-t border-border-base p-3 lg:p-1">
-            <div title={isBranchManager ? user.branch?.name : "همه شعب"} className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base hover:border-border-strong transition-colors text-right lg:px-0 lg:justify-center">
+          <div className={`shrink-0 border-t border-border-base p-3 ${isDesktopExpanded ? 'lg:p-3' : 'lg:p-1'}`}>
+            <div title={isBranchManager ? user.branch?.name : "همه شعب"} className={`flex items-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base hover:border-border-strong transition-colors text-right ${isDesktopExpanded ? 'lg:justify-start' : 'lg:px-0 lg:justify-center'}`}>
               <div className="w-8 h-8 rounded-field bg-brand-900 flex items-center justify-center">
                 <Building2 size={16} className="text-brand-400" />
               </div>
@@ -231,7 +230,7 @@ export default function Sidebar({ isOpen, onClose }) {
 
         {isPersonal && (
           <div className="shrink-0 border-t border-border-base p-3 lg:p-1">
-            <div title={fullName} className="flex items-center justify-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base lg:px-0 lg:justify-center">
+            <div title={fullName} className={`flex items-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base ${isDesktopExpanded ? 'lg:justify-start' : 'lg:px-0 lg:justify-center'}`}>
               <div className="w-8 h-8 rounded-full bg-brand-500 flex items-center justify-center text-bg-base font-bold text-sm">
                 {avatarInitial}
               </div>
