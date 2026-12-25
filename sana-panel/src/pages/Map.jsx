@@ -321,7 +321,8 @@ function groupDevicesByBranch(devices) {
         if (!organization.branches.has(branchKey)) {
           organization.branches.set(branchKey, {
             id: branchKey,
-            name: device.branch_name || 'بدون شعبه',
+            name: device.branch_id == null
+              ? 'بدون شعبه' : (device.branch_name || 'شعبه نامشخص'),
             devices: [],
           });
         }
