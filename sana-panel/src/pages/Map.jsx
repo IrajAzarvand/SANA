@@ -389,14 +389,6 @@ function groupDevicesByBranch(devices) {
 function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setStatusFilter, onSelect, total, loading, error, counts }) {
   const [collapsedBranches, setCollapsedBranches] = useState(() => new Set());
   const branchGroups = groupDevicesByBranch(devices);
-  const toggleBranch = (branchKey) => {
-    setCollapsedBranches((current) => {
-      const next = new Set(current);
-      if (next.has(branchKey)) next.delete(branchKey);
-      else next.add(branchKey);
-      return next;
-    });
-  };
   return (
     <>
       <div className="shrink-0 border-b border-border-base p-3">
@@ -527,7 +519,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                   const branchCollapsed = collapsedBranches.has(branchKey);
                   const branchDomId = `live-map-devices-${branchKey.replaceAll(':', '-')}`;
                   return (
-                    <div key={branchKey} className="mr-2 border-r border-border-base/80 pr-2">
+                    <div key={branchKey} data-testid="live-map-company-branch" data-branch-id={branch.id} className="mr-2 border-r border-border-base/80 pr-2">
                       <button
                         type="button"
                         data-testid="live-map-branch-toggle"
