@@ -2093,17 +2093,31 @@ class DeviceViewSet(viewsets.ModelViewSet):
             branch_name = None
             request_user = getattr(request, 'user', None)
             organization_id = getattr(request_user, 'organization_id', None)
-            is_company_main_user = bool(
-                getattr(request_user, 'is_main_user', False) and organization_id
+            device_branch_id = getattr(device, 'branch_id', None)
+            device_branch = getattr(device, 'branch', None)
+            can_view_device_branch = bool(
+                getattr(request_user, 'is_site_admin', False)
+                or (
+                    getattr(request_user, 'is_main_user', False)
+                    and organization_id
+                    and device_branch
+                    and device_branch.organization_id == organization_id
+                )
+                or (
+                    getattr(request_user, 'is_branch_manager', False)
+                    and getattr(request_user, 'branch_id', None)
+                    and device_branch_id == request_user.branch_id
+                    and device_branch
+                    and device_branch.organization_id == getattr(
+                        getattr(request_user, 'branch', None), 'organization_id', None
+                    )
+                )
             )
-            if is_company_main_user:
-                device_branch_id = getattr(device, 'branch_id', None)
-                if device_branch_id:
-                    device_branch = getattr(device, 'branch', None)
-                    if device_branch and device_branch.organization_id == organization_id:
-                        branch_id = device_branch_id
-                        branch_name = device_branch.name
-                else:
+            if can_view_device_branch:
+                if device_branch_id and device_branch:
+                    branch_id = device_branch_id
+                    branch_name = device_branch.name
+                elif not device_branch_id:
                     branch_name = 'بدون شعبه'
             traccar_status = str((traccar_device or {}).get('status') or '').strip().lower()
             connection_status = (
