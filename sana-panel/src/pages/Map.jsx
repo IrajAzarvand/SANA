@@ -443,7 +443,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                     <span data-testid="live-map-device-metadata" className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-border-base/70 pt-2 text-[10px]">
                       <DeviceListInfo
                         label="شعبه"
-                        value={device.branch_id ? (device.branch_name || 'تخصیص ندارد') : 'بدون شعبه'}
+                        value={device.branch_id ? (device.branch_name || 'نامشخص') : 'بدون شعبه'}
                       />
                       <DeviceListInfo label="نام راننده" value={device.driver_name || 'تخصیص ندارد'} />
                       <DeviceListInfo label="پلاک خودرو" value={device.vehicle_plate || 'ثبت نشده'} />
