@@ -45,7 +45,7 @@ test('buildTraccarEventDetails safely handles missing or invalid attributes', ()
   assert.deepEqual(buildTraccarEventDetails({ attributes: ['not', 'an', 'object'] }), []);
 });
 
-test('buildTraccarEventDetails omits optional zero geofence identifiers', () => {
-  const details = buildTraccarEventDetails({ id: 1, geofence_id: 0 });
+test('buildTraccarEventDetails omits optional zero position and geofence identifiers', () => {
+  const details = buildTraccarEventDetails({ id: 1, position_id: 0, geofence_id: 0 });
   assert.deepEqual(details.map((entry) => entry.key), ['id']);
 });
