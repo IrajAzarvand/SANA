@@ -1,4 +1,5 @@
 import apiClient, { getAuthToken } from '../client';
+import { updateNotificationFeedResult } from '../../utils/notificationFeedCache';
 
 export const vehiclesAPI = {
   list: async (params = {}) => {
@@ -295,24 +296,46 @@ function invalidateNotificationCache() {
   notificationPageRequests.clear();
 }
 
+const notificationFeedIndexes = {
+  businessResult: 0,
+  gpsResult: 1,
+  announcementResult: 2,
+};
+
 function updateCachedNotificationFeed(feedName, updater) {
-  if (!notificationCache || notificationCache[feedName]?.status !== 'fulfilled') return;
-  const feed = notificationCache[feedName];
-  const value = feed.value || {};
-  const results = Array.isArray(value.results) ? value.results : [];
-  notificationCache = {
-    ...notificationCache,
-    [feedName]: {
-      ...feed,
-      value: { ...value, results: updater(results) },
-    },
-  };
+  if (notificationCache?.[feedName]) {
+    notificationCache = {
+      ...notificationCache,
+      [feedName]: updateNotificationFeedResult(notificationCache[feedName], updater),
+    };
+    notificationCacheAt = Date.now();
+  }
+
+  const feedIndex = notificationFeedIndexes[feedName];
+  if (feedIndex === undefined) return;
+
+  for (const [key, cached] of notificationPageCache) {
+    if (!Array.isArray(cached.value) || !cached.value[feedIndex]) continue;
+    const value = [...cached.value];
+    value[feedIndex] = updateNotificationFeedResult(value[feedIndex], updater);
+    notificationPageCache.set(key, { ...cached, value, at: Date.now() });
+  }
 }
 
 function setCachedFeedRead(feedName, predicate) {
-  updateCachedNotificationFeed(feedName, (results) => results.map((item) => (
-    predicate(item) ? { ...item, is_read: true, status: item.status === 'unread' ? 'read' : item.status } : item
-  )));
+  updateCachedNotificationFeed(feedName, (item) => (
+    predicate(item)
+      ? { ...item, is_read: true, status: item.status === 'unread' ? 'read' : item.status }
+      : item
+  ));
+}
+
+function invalidatePendingNotificationRequests() {
+  // Retain the now-updated caches; only detach reads that started before the
+  // workflow mutation so they cannot overwrite the newer local state.
+  notificationCacheGeneration += 1;
+  notificationRequest = null;
+  notificationPageRequests.clear();
 }
 
 // Shared notification client: source feeds remain separate, workflow actions are centralized.
@@ -426,7 +449,7 @@ export const notificationsAPI = {
     } else {
       setCachedFeedRead('businessResult', (item) => String(item.id) === String(eventKey));
     }
-    invalidateNotificationCache();
+    invalidatePendingNotificationRequests();
     return result;
   },
   updateGpsStatus: async ({ deviceId, eventId, status }) => {
@@ -440,7 +463,7 @@ export const notificationsAPI = {
         }
         : item
     )));
-    invalidateNotificationCache();
+    invalidatePendingNotificationRequests();
     return result;
   },
   markAllRead: async () => {
@@ -458,7 +481,7 @@ export const notificationsAPI = {
     if (results[2].status === 'fulfilled') {
       setCachedFeedRead('announcementResult', () => true);
     }
-    invalidateNotificationCache();
+    invalidatePendingNotificationRequests();
     return results;
   },
 };
