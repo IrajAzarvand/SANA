@@ -2294,6 +2294,75 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
                 self.assertEqual(response.data[0]["branch_id"], 10)
                 self.assertEqual(response.data[0]["branch_name"], "شعبه خودی")
 
+    def test_site_admin_receives_customer_ownership_metadata_for_map_grouping(self):
+        organization = SimpleNamespace(pk=42, name="شرکت نمونه")
+        personal_owner = SimpleNamespace(
+            pk=77,
+            first_name="مشتری",
+            last_name="شخصی",
+            full_name="مشتری شخصی",
+            username="personal-customer",
+        )
+        branch = SimpleNamespace(organization_id=42, name="شعبه مرکزی")
+        devices = [
+            SimpleNamespace(
+                pk=1, imei="352016703005861", vehicle_id=None, vehicle=None,
+                organization_id=42, organization=organization,
+                owner_user_id=None, owner_user=None,
+                branch_id=10, branch=branch,
+            ),
+            SimpleNamespace(
+                pk=2, imei="352016703005862", vehicle_id=None, vehicle=None,
+                organization_id=None, organization=None,
+                owner_user_id=77, owner_user=personal_owner,
+                branch_id=None, branch=None,
+            ),
+            SimpleNamespace(
+                pk=3, imei="352016703005863", vehicle_id=None, vehicle=None,
+                organization_id=None, organization=None,
+                owner_user_id=None, owner_user=None,
+                branch_id=None, branch=None,
+            ),
+        ]
+        queryset = MagicMock()
+        queryset.filter.return_value.select_related.return_value = devices
+        view = DeviceViewSet()
+        view.get_queryset = MagicMock(return_value=queryset)
+        view.filter_queryset = MagicMock(return_value=queryset)
+        admin = SimpleNamespace(
+            is_site_admin=True,
+            is_main_user=False,
+            is_branch_manager=False,
+            organization_id=None,
+            branch_id=None,
+            branch=None,
+        )
+
+        with (
+            patch("fleet.views.traccar_devices", return_value=[]),
+            patch("fleet.views.traccar_current_positions", return_value=[]),
+        ):
+            response = view.map_positions(SimpleNamespace(user=admin))
+
+        self.assertEqual(
+            [
+                (
+                    item["customer_type"],
+                    item["organization_id"],
+                    item["organization_name"],
+                    item["owner_user_id"],
+                    item["owner_name"],
+                    item["owner_username"],
+                )
+                for item in response.data
+            ],
+            [
+                ("organization", 42, "شرکت نمونه", None, None, None),
+                ("personal", None, None, 77, "مشتری شخصی", "personal-customer"),
+                ("unassigned", None, None, None, None, None),
+            ],
+        )
+
     def test_map_does_not_expose_branch_metadata_to_other_roles(self):
         device = SimpleNamespace(
             pk=1,
