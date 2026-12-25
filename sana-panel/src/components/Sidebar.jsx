@@ -136,6 +136,7 @@ export default function Sidebar({ isOpen, onClose }) {
                   ) : (
                     <NavLink
                       to={item.path}
+                      onMouseEnter={() => setActiveMenuId(null)}
                       onClick={() => {
                         setActiveMenuId(null);
                         onClose?.();
