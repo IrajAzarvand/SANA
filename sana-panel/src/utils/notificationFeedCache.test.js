@@ -67,3 +67,25 @@ test('resets unread counters after a successful mark-all-read action', () => {
   assert.equal(updated.value.counts.unread, 0);
   assert.equal(updated.value.counts.all_total, 20);
 });
+
+
+test('adjusts global unread counters when the changed item is outside a cached page', () => {
+  const page = {
+    status: 'fulfilled',
+    value: {
+      results: [{ id: 'another-event', is_read: false }],
+      counts: { unread_total: 8, unread: 8, all_total: 20 },
+    },
+  };
+
+  const updated = updateNotificationFeedResult(
+    page,
+    (item) => item,
+    { unreadDelta: 1 },
+  );
+
+  assert.equal(updated.value.results[0].is_read, false);
+  assert.equal(updated.value.counts.unread_total, 7);
+  assert.equal(updated.value.counts.unread, 7);
+  assert.equal(updated.value.counts.all_total, 20);
+});
