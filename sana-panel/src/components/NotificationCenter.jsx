@@ -33,16 +33,6 @@ const gpsEventLabels = {
   media: 'رسانه جدید',
 };
 
-const alarmLabels = {
-  general: 'هشدار عمومی', sos: 'دکمه اضطراری', vibration: 'لرزش',
-  movement: 'حرکت غیرمجاز', overspeed: 'سرعت غیرمجاز', fallDown: 'سقوط',
-  lowPower: 'ولتاژ برق پایین', lowBattery: 'باتری ضعیف', fault: 'خطای دستگاه',
-  powerOff: 'خاموشی برق', powerOn: 'وصل شدن برق', door: 'باز شدن در',
-  geofence: 'هشدار محدوده جغرافیایی', gpsAntennaCut: 'قطع آنتن GPS',
-  accident: 'تصادف', tow: 'یدک‌کش شدن', idle: 'درجا کار کردن موتور',
-  fuelLeak: 'نشت سوخت', tampering: 'دست‌کاری دستگاه', removing: 'جدا شدن دستگاه',
-};
-
 const localizeGpsAlert = (item) => {
   const attributes = item.attributes || {};
   const rawAlarm = attributes.alarm;
@@ -61,7 +51,7 @@ const localizeGpsAlert = (item) => {
 
   const title = gpsEventLabels[item.type] || (item.type ? 'رویداد دستگاه' : 'رویداد ناشناخته');
   const message = item.type === 'alarm' && alarms.length
-    ? `هشدار دستگاه: ${alarms.map((value) => alarmLabels[value] || 'هشدار دستگاه').join('، ')}`
+    ? `هشدار دستگاه: ${alarms.join('، ')}`
     : ({
       deviceMoving: 'حرکت خودرو آغاز شد',
       deviceStopped: 'خودرو متوقف شد',
@@ -117,7 +107,8 @@ export default function NotificationCenter() {
         ...item,
         notification_key: alertKey(item),
         ...localizeGpsAlert(item),
-        message: [localizeGpsAlert(item).message, item.device_imei ? `شناسه دستگاه: ${item.device_imei}` : ''].filter(Boolean).join(' · '),
+        message: localizeGpsAlert(item).message,
+        device_identifier: item.device_imei || '',
         created_at: item.event_time,
         is_read: item.status !== 'unread',
         path: '/panel/alerts',
@@ -361,6 +352,7 @@ export default function NotificationCenter() {
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-xs font-medium text-text-primary [overflow-wrap:anywhere]">{item.title}</span>
                     <span data-latin-digits="true" className="mt-1 block break-words text-[11px] text-text-muted [overflow-wrap:anywhere]">{item.message}</span>
+                    {item.device_identifier && <span data-latin-digits="true" className="mt-1 block break-words text-[11px] text-text-muted [overflow-wrap:anywhere]">شناسه دستگاه: {item.device_identifier}</span>}
                     <span className="mt-1 block break-words text-[10px] text-text-muted [overflow-wrap:anywhere]">{item.created_at ? formatJalaliDateTime(item.created_at) : 'زمان نامشخص'}</span>
                   </span>
                   {updating === item.notification_key ? <LoaderCircle size={14} className="animate-spin text-text-muted" /> : !item.is_read ? <Check size={14} className="text-text-muted" /> : null}
