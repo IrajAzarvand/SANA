@@ -984,9 +984,14 @@ class DeviceViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get', 'put'], url_path='alert-preferences', throttle_classes=[ScopedRateThrottle], throttle_scope='personal_alert_preferences')
     def alert_preferences(self, request):
-        """Read or update the signed-in personal user's Traccar alert filters."""
-        if not (request.user.is_personal_user or request.user.is_branch_manager):
-            return Response({'detail': 'این تنظیمات فقط برای مشتری شخصی و مدیر شعبه فعال است.'}, status=403)
+        """Read or update the signed-in user's own Traccar alert filters."""
+        if not (
+            request.user.is_personal_user
+            or request.user.is_site_admin
+            or request.user.is_main_user
+            or request.user.is_branch_manager
+        ):
+            return Response({'detail': 'اجازه مدیریت تنظیمات اعلان‌ها را ندارید.'}, status=403)
         if not isinstance(request.data, dict):
             return Response({'detail': 'ساختار درخواست باید یک شیء JSON باشد.'}, status=400)
 
@@ -1059,7 +1064,12 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     ).values_list('device_id', flat=True)
 
                 disabled_event_types = set()
-                if request.user.is_personal_user or request.user.is_branch_manager:
+                if (
+                    request.user.is_personal_user
+                    or request.user.is_site_admin
+                    or request.user.is_main_user
+                    or request.user.is_branch_manager
+                ):
                     preference = PersonalAlertPreference.objects.filter(
                         user=request.user
                     ).only('disabled_event_types').first()
