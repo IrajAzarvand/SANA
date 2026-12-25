@@ -520,7 +520,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         map_icon.hover()
                         page.wait_for_function(
                             """(minimumWidth) => (document.querySelector('[data-testid="panel-sidebar"]')?.getBoundingClientRect().width ?? 0) > minimumWidth""",
-                            sidebar_box["width"] * 3,
+                            arg=sidebar_box["width"] * 3,
                             timeout=5000,
                         )
                         expanded_box = sidebar.bounding_box()
@@ -537,7 +537,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         page.mouse.move(10, height / 2)
                         page.wait_for_function(
                             """(maximumWidth) => (document.querySelector('[data-testid="panel-sidebar"]')?.getBoundingClientRect().width ?? Infinity) < maximumWidth""",
-                            sidebar_box["width"] * 1.1,
+                            arg=sidebar_box["width"] * 1.1,
                             timeout=5000,
                         )
                         self.assertAlmostEqual(sidebar.bounding_box()["width"], sidebar_box["width"], delta=1)
