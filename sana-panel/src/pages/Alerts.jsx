@@ -152,13 +152,13 @@ function NotificationCard({ item, personal, busy, onRead, onReview, onResolve, o
           {isGps && item.event_details?.length > 0 && (
             <details className="mt-3 rounded-lg border border-border-base bg-bg-hover/40 px-3 py-2">
               <summary className="cursor-pointer text-xs font-medium text-text-secondary">
-                جزئیات کامل رویداد Traccar ({item.event_details.length})
+                جزئیات کامل رویداد
               </summary>
               <dl className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {item.event_details.map((entry) => (
                   <div key={entry.id} className="min-w-0 rounded-md bg-bg-elevated px-3 py-2">
                     <dt className="text-[11px] text-text-muted">
-                      {entry.label} <span dir="ltr" className="font-mono">({entry.key})</span>
+                      {entry.label}
                     </dt>
                     <dd data-latin-digits="true" dir="auto" className="mt-1 whitespace-pre-wrap break-words text-xs text-text-primary">{entry.value}</dd>
                   </div>
