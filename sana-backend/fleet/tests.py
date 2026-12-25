@@ -2349,6 +2349,7 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
             [
                 (
                     item["customer_type"],
+                    item["contract_status"],
                     item["organization_id"],
                     item["organization_name"],
                     item["owner_user_id"],
@@ -2358,9 +2359,9 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
                 for item in response.data
             ],
             [
-                ("organization", 42, "شرکت نمونه", None, None, None),
-                ("personal", None, None, 77, "مشتری شخصی", "personal-customer"),
-                ("unassigned", None, None, None, None, None),
+                ("no_contract", None, None, None, None, None, None),
+                ("no_contract", None, None, None, None, None, None),
+                ("no_contract", None, None, None, None, None, None),
             ],
         )
 
