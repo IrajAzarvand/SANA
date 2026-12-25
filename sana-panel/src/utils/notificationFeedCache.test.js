@@ -47,3 +47,23 @@ test('leaves rejected feed results unchanged', () => {
   const feed = { status: 'rejected', reason: new Error('offline') };
   assert.equal(updateNotificationFeedResult(feed, () => ({})), feed);
 });
+
+test('resets unread counters after a successful mark-all-read action', () => {
+  const feed = {
+    status: 'fulfilled',
+    value: {
+      results: [{ id: 'event-1', is_read: false }],
+      counts: { unread_total: 14, unread: 14, all_total: 20 },
+    },
+  };
+
+  const updated = updateNotificationFeedResult(
+    feed,
+    (item) => ({ ...item, is_read: true, status: 'read' }),
+    { resetUnreadCounts: true },
+  );
+
+  assert.equal(updated.value.counts.unread_total, 0);
+  assert.equal(updated.value.counts.unread, 0);
+  assert.equal(updated.value.counts.all_total, 20);
+});
