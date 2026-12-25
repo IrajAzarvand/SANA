@@ -1917,7 +1917,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
             assignments = DriverVehicleAssignment.objects.filter(
                 vehicle_id__in=visible_vehicle_ids,
                 ended_at__isnull=True,
-                is_archived=False,
                 driver__is_archived=False,
             ).select_related('driver').order_by('vehicle_id', '-started_at', '-id')
             for assignment in assignments:
