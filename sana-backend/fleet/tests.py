@@ -2162,8 +2162,13 @@ class PersonalLifecycleEventAccessTests(TestCase):
 class LiveMapDeviceCoverageTests(SimpleTestCase):
     def setUp(self):
         cache.delete('sana:traccar:live-snapshot:v1')
+        self.contract_links_query = MagicMock()
+        self.contract_links_query.select_related.return_value = []
+        self.contract_links_patch = patch("fleet.views.SubscriptionDevice.objects.filter", return_value=self.contract_links_query)
+        self.contract_links_patch.start()
 
     def tearDown(self):
+        self.contract_links_patch.stop()
         cache.delete('sana:traccar:live-snapshot:v1')
 
     @patch("fleet.views.traccar_current_positions", return_value=[])
@@ -2364,6 +2369,42 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
                 ("no_contract", None, None, None, None, None, None),
             ],
         )
+
+    def test_site_admin_uses_current_contract_before_newer_historical_contract(self):
+        today = timezone.localdate()
+        organization = SimpleNamespace(pk=42, name="شرکت قراردادی")
+        active_subscription = SimpleNamespace(customer_type="organization", organization=organization, user=None, computed_status="active")
+        expired_subscription = SimpleNamespace(customer_type="personal", organization=None, user=SimpleNamespace(pk=77, full_name="مشتری قدیمی", username="old-customer"), computed_status="expired")
+        current_link = SimpleNamespace(device_id=1, assigned_at=timezone.now(), unassigned_at=None, start_date=today - timedelta(days=2), end_date=today + timedelta(days=20), subscription=active_subscription)
+        historical_link = SimpleNamespace(device_id=1, assigned_at=timezone.now() - timedelta(days=1), unassigned_at=timezone.now(), start_date=today - timedelta(days=30), end_date=today - timedelta(days=10), subscription=expired_subscription)
+        self.contract_links_query.select_related.return_value = [historical_link, current_link]
+        device = SimpleNamespace(pk=1, imei="352016703005861", vehicle_id=None, vehicle=None, organization_id=None, organization=None, owner_user_id=None, owner_user=None, branch_id=None, branch=None)
+        queryset = MagicMock()
+        queryset.filter.return_value.select_related.return_value = [device]
+        view = DeviceViewSet()
+        view.get_queryset = MagicMock(return_value=queryset)
+        view.filter_queryset = MagicMock(return_value=queryset)
+        admin = SimpleNamespace(is_site_admin=True, is_main_user=False, is_branch_manager=False, organization_id=None, branch_id=None, branch=None)
+        with patch("fleet.views.traccar_devices", return_value=[]), patch("fleet.views.traccar_current_positions", return_value=[]):
+            response = view.map_positions(SimpleNamespace(user=admin))
+        self.assertEqual(response.data[0]["customer_type"], "organization")
+        self.assertEqual(response.data[0]["contract_status"], "active")
+        self.assertEqual(response.data[0]["organization_id"], 42)
+        self.assertEqual(response.data[0]["organization_name"], "شرکت قراردادی")
+        self.assertIsNone(response.data[0]["owner_user_id"])
+
+    def test_site_admin_marks_device_without_contract_history_separately(self):
+        device = SimpleNamespace(pk=9, imei="352016703005869", vehicle_id=None, vehicle=None, organization_id=42, organization=SimpleNamespace(pk=42, name="مالک صریح"), owner_user_id=None, owner_user=None, branch_id=None, branch=None)
+        queryset = MagicMock()
+        queryset.filter.return_value.select_related.return_value = [device]
+        view = DeviceViewSet()
+        view.get_queryset = MagicMock(return_value=queryset)
+        view.filter_queryset = MagicMock(return_value=queryset)
+        admin = SimpleNamespace(is_site_admin=True, is_main_user=False, is_branch_manager=False, organization_id=None, branch_id=None, branch=None)
+        with patch("fleet.views.traccar_devices", return_value=[]), patch("fleet.views.traccar_current_positions", return_value=[]):
+            response = view.map_positions(SimpleNamespace(user=admin))
+        self.assertEqual(response.data[0]["customer_type"], "no_contract")
+        self.assertIsNone(response.data[0]["organization_id"])
 
     def test_map_does_not_expose_branch_metadata_to_other_roles(self):
         device = SimpleNamespace(
