@@ -880,7 +880,11 @@ class AllRoleAlertPreferencesTests(TestCase):
                     username=f'{role}_own_alert_preferences',
                     password='test-password',
                     role=role,
-                    account_type='personal',
+                    account_type=(
+                        'admin' if role == 'site_admin'
+                        else 'organization' if role in ('main_user', 'branch_manager')
+                        else 'personal'
+                    ),
                 )
                 get_request = APIRequestFactory().get('/api/devices/alert-preferences/')
                 force_authenticate(get_request, user=user)
