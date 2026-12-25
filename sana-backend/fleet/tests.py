@@ -2163,7 +2163,8 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
     def setUp(self):
         cache.delete('sana:traccar:live-snapshot:v1')
         self.contract_links_query = MagicMock()
-        self.contract_links_query.select_related.return_value = []
+        self.contract_links_query.select_related.return_value = MagicMock()
+        self.contract_links_query.select_related.return_value.order_by.return_value = []
         self.contract_links_patch = patch("fleet.views.SubscriptionDevice.objects.filter", return_value=self.contract_links_query)
         self.contract_links_patch.start()
 
@@ -2377,7 +2378,7 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
         expired_subscription = SimpleNamespace(customer_type="personal", organization=None, user=SimpleNamespace(pk=77, full_name="مشتری قدیمی", username="old-customer"), computed_status="expired")
         current_link = SimpleNamespace(device_id=1, assigned_at=timezone.now(), unassigned_at=None, start_date=today - timedelta(days=2), end_date=today + timedelta(days=20), subscription=active_subscription)
         historical_link = SimpleNamespace(device_id=1, assigned_at=timezone.now() - timedelta(days=1), unassigned_at=timezone.now(), start_date=today - timedelta(days=30), end_date=today - timedelta(days=10), subscription=expired_subscription)
-        self.contract_links_query.select_related.return_value = [historical_link, current_link]
+        self.contract_links_query.select_related.return_value.order_by.return_value = [historical_link, current_link]
         device = SimpleNamespace(pk=1, imei="352016703005861", vehicle_id=None, vehicle=None, organization_id=None, organization=None, owner_user_id=None, owner_user=None, branch_id=None, branch=None)
         queryset = MagicMock()
         queryset.filter.return_value.select_related.return_value = [device]
