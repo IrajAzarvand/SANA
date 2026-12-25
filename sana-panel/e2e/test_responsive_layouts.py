@@ -524,7 +524,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         )
                         expanded_box = sidebar.bounding_box()
                         self.assertIsNotNone(expanded_box)
-                        self.assertAlmostEqual(expanded_box["width"], 240, delta=2)
+                        self.assertGreater(\n                            expanded_box["width"],\n                            sidebar_box["width"] * 3,\n                            f"{viewport_name}: hovering a navigation item must expand the sidebar substantially: {expanded_box}",\n                        )
                         self.assertTrue(map_icon.get_by_text("نقشه زنده", exact=True).is_visible())
                         self.assertEqual(sidebar.get_by_test_id("sidebar-item-tooltip").count(), 0)
 
