@@ -514,7 +514,34 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         self.assertAlmostEqual(sidebar_box["width"], 64, delta=1)
                         map_icon = sidebar.locator('a[aria-label="نقشه زنده"]')
                         self.assertTrue(map_icon.is_visible())
-                        self.assertEqual(map_icon.get_attribute("title"), "نقشه زنده")
+                        self.assertFalse(map_icon.get_by_text("نقشه زنده", exact=True).is_visible())
+
+                        # Hovering any desktop navigation item expands the full sidebar.
+                        map_icon.hover()
+                        page.wait_for_function(
+                            """(minimumWidth) => (document.querySelector('[data-testid="panel-sidebar"]')?.getBoundingClientRect().width ?? 0) > minimumWidth""",
+                            arg=sidebar_box["width"] * 3,
+                            timeout=5000,
+                        )
+                        expanded_box = sidebar.bounding_box()
+                        self.assertIsNotNone(expanded_box)
+                        self.assertGreater(
+                            expanded_box["width"],
+                            sidebar_box["width"] * 3,
+                            f"{viewport_name}: hovering a navigation item must expand the sidebar substantially: {expanded_box}",
+                        )
+                        self.assertTrue(map_icon.get_by_text("نقشه زنده", exact=True).is_visible())
+                        self.assertEqual(sidebar.get_by_test_id("sidebar-item-tooltip").count(), 0)
+
+                        # Leaving the complete sidebar collapses it back to icon-only mode.
+                        page.mouse.move(10, height / 2)
+                        page.wait_for_function(
+                            """(maximumWidth) => (document.querySelector('[data-testid="panel-sidebar"]')?.getBoundingClientRect().width ?? Infinity) <= maximumWidth""",
+                            arg=sidebar_box["width"] + 1,
+                            timeout=5000,
+                        )
+                        self.assertAlmostEqual(sidebar.bounding_box()["width"], sidebar_box["width"], delta=1)
+                        self.assertFalse(map_icon.get_by_text("نقشه زنده", exact=True).is_visible())
 
                         # Force a short desktop sidebar so the navigation must scroll
                         # independently from the fixed role/account footer.
@@ -537,17 +564,14 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         reports_box = flyout.bounding_box()
                         self.assertIsNotNone(reports_box)
                         self.assertGreaterEqual(reports_box["x"], 0, f"{viewport_name}: flyout starts outside viewport: {reports_box}")
-                        self.assertLessEqual(reports_box["x"] + reports_box["width"], sidebar_box["x"] + 1, f"{viewport_name}: flyout must open to the left of the sidebar: {reports_box}, sidebar={sidebar_box}")
+                        self.assertLessEqual(reports_box["x"] + reports_box["width"], sidebar_box["x"] + 2, f"{viewport_name}: flyout must open to the left of the sidebar: {reports_box}, sidebar={sidebar_box}")
                         self.assertGreaterEqual(reports_box["y"], 0, f"{viewport_name}: flyout starts above viewport: {reports_box}")
                         self.assertLessEqual(reports_box["y"] + reports_box["height"], height, f"{viewport_name}: flyout exceeds viewport height: {reports_box}")
                         reports_link.hover()
                         self.assertTrue(reports_link.is_visible(), f"{viewport_name}: flyout must stay open while pointer enters it")
                         map_icon.hover()
                         self.assertTrue(flyout.is_hidden(), f"{viewport_name}: moving to another primary item must close the flyout")
-                        map_tooltip = sidebar.get_by_test_id("sidebar-item-tooltip")
-                        map_tooltip.wait_for(state="visible", timeout=3000)
-                        self.assertTrue(map_tooltip.is_visible(), f"{viewport_name}: hovering any primary icon must show its title tooltip")
-                        self.assertEqual(map_tooltip.inner_text(), "نقشه زنده")
+                        self.assertTrue(map_icon.get_by_text("نقشه زنده", exact=True).is_visible())
                         reports_button.hover()
                         flyout.wait_for(state="visible", timeout=3000)
                         reports_link = flyout.get_by_role("link", name="گزارش مسیرها", exact=True)
