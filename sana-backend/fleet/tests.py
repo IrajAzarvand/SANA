@@ -861,6 +861,8 @@ class PersonalAlertPreferencesSecurityTests(SimpleTestCase):
                 pk=1,
                 is_authenticated=True,
                 is_personal_user=False,
+                is_site_admin=False,
+                is_main_user=False,
                 is_branch_manager=False,
             ),
         )
@@ -868,7 +870,43 @@ class PersonalAlertPreferencesSecurityTests(SimpleTestCase):
         response = DeviceViewSet.as_view({'get': 'alert_preferences'})(request)
 
         self.assertEqual(response.status_code, 403)
-        self.assertIn('فقط برای مشتری شخصی', response.data['detail'])
+        self.assertIn('اجازه مدیریت تنظیمات اعلان‌ها', response.data['detail'])
+
+
+
+class AllRoleAlertPreferencesTests(TestCase):
+    def test_each_supported_role_can_manage_only_its_own_preferences(self):
+        for role in ('site_admin', 'main_user', 'branch_manager', 'personal_user'):
+            with self.subTest(role=role):
+                user = User.objects.create_user(
+                    username=f'{role}_own_alert_preferences',
+                    password='test-password',
+                    role=role,
+                    account_type=(
+                        'admin' if role == 'site_admin'
+                        else 'organization' if role in ('main_user', 'branch_manager')
+                        else 'personal'
+                    ),
+                )
+                get_request = APIRequestFactory().get('/api/devices/alert-preferences/')
+                force_authenticate(get_request, user=user)
+                initial = DeviceViewSet.as_view({'get': 'alert_preferences'})(get_request)
+                self.assertEqual(initial.status_code, 200)
+                self.assertEqual(initial.data, {'disabled_event_types': []})
+
+                put_request = APIRequestFactory().put(
+                    '/api/devices/alert-preferences/',
+                    {'disabled_event_types': ['ignitionOn', 'deviceOffline']},
+                    format='json',
+                )
+                force_authenticate(put_request, user=user)
+                updated = DeviceViewSet.as_view({'put': 'alert_preferences'})(put_request)
+                self.assertEqual(updated.status_code, 200)
+                self.assertEqual(
+                    PersonalAlertPreference.objects.get(user=user).disabled_event_types,
+                    ['deviceOffline', 'ignitionOn'],
+                )
+
 
 
 class BranchManagerAlertPreferencesTests(TestCase):

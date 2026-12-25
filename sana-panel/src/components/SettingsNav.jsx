@@ -10,7 +10,7 @@ export default function SettingsNav({ active, onChange }) {
     { id: 'security',      label: 'امنیت',            icon: Shield,    show: true },
     { id: 'organization',  label: 'اطلاعات سازمان',   icon: Building2, show: isSiteAdmin || isMainUser },
     { id: 'branches',      label: 'شعبه‌ها',           icon: GitBranch, show: isSiteAdmin || isMainUser },
-    { id: 'notifications', label: 'اعلان‌ها',          icon: Bell,      show: isPersonal || isBranchManager },
+    { id: 'notifications', label: 'اعلان‌ها',          icon: Bell,      show: isSiteAdmin || isMainUser || isBranchManager || isPersonal },
     { id: 'system',        label: 'تنظیمات سامانه',   icon: Globe,     show: isSiteAdmin },
   ].filter((item) => item.show);
 
