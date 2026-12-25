@@ -514,7 +514,28 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         self.assertAlmostEqual(sidebar_box["width"], 64, delta=1)
                         map_icon = sidebar.locator('a[aria-label="نقشه زنده"]')
                         self.assertTrue(map_icon.is_visible())
-                        self.assertEqual(map_icon.get_attribute("title"), "نقشه زنده")
+                        self.assertFalse(map_icon.get_by_text("نقشه زنده", exact=True).is_visible())
+
+                        # Hovering any desktop navigation item expands the full sidebar.
+                        map_icon.hover()
+                        page.wait_for_function(
+                            """() => (document.querySelector('[data-testid="panel-sidebar"]')?.getBoundingClientRect().width ?? 0) >= 230""",
+                            timeout=5000,
+                        )
+                        expanded_box = sidebar.bounding_box()
+                        self.assertIsNotNone(expanded_box)
+                        self.assertAlmostEqual(expanded_box["width"], 240, delta=2)
+                        self.assertTrue(map_icon.get_by_text("نقشه زنده", exact=True).is_visible())
+                        self.assertEqual(sidebar.get_by_test_id("sidebar-item-tooltip").count(), 0)
+
+                        # Leaving the complete sidebar collapses it back to icon-only mode.
+                        page.mouse.move(10, height / 2)
+                        page.wait_for_function(
+                            """() => (document.querySelector('[data-testid="panel-sidebar"]')?.getBoundingClientRect().width ?? 999) <= 66""",
+                            timeout=5000,
+                        )
+                        self.assertAlmostEqual(sidebar.bounding_box()["width"], 64, delta=1)
+                        self.assertFalse(map_icon.get_by_text("نقشه زنده", exact=True).is_visible())
 
                         # Force a short desktop sidebar so the navigation must scroll
                         # independently from the fixed role/account footer.
@@ -544,10 +565,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                         self.assertTrue(reports_link.is_visible(), f"{viewport_name}: flyout must stay open while pointer enters it")
                         map_icon.hover()
                         self.assertTrue(flyout.is_hidden(), f"{viewport_name}: moving to another primary item must close the flyout")
-                        map_tooltip = sidebar.get_by_test_id("sidebar-item-tooltip")
-                        map_tooltip.wait_for(state="visible", timeout=3000)
-                        self.assertTrue(map_tooltip.is_visible(), f"{viewport_name}: hovering any primary icon must show its title tooltip")
-                        self.assertEqual(map_tooltip.inner_text(), "نقشه زنده")
+                        self.assertTrue(map_icon.get_by_text("نقشه زنده", exact=True).is_visible())
                         reports_button.hover()
                         flyout.wait_for(state="visible", timeout=3000)
                         reports_link = flyout.get_by_role("link", name="گزارش مسیرها", exact=True)
