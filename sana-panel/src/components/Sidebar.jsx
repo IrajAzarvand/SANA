@@ -215,7 +215,7 @@ export default function Sidebar({ isOpen, onClose }) {
               <div className="w-8 h-8 rounded-field bg-brand-900 flex items-center justify-center">
                 <Building2 size={16} className="text-brand-400" />
               </div>
-              <div className="flex-1 lg:hidden">
+              <div className={`flex-1 ${isDesktopExpanded ? 'lg:block' : 'lg:hidden'}`}>
                 <div className="text-[10px] text-text-muted leading-tight">
                   {isBranchManager ? 'شعبه' : 'شعبه فعال'}
                 </div>
