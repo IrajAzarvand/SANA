@@ -574,7 +574,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                     <ChevronDown size={14} className={`shrink-0 text-text-muted transition-transform ${collapsed ? '-rotate-90' : ''}`} />
                     <span className="min-w-0">
                       <span className="block truncate text-xs font-bold text-text-primary">{group.name}</span>
-                      <span className="mt-0.5 block text-[9px] text-text-muted">{group.kind === 'personal' ? (group.username ? `مشتری شخصی · ${group.username}` : 'مشتری شخصی') : group.statusLabel}</span>
+                      <span className="mt-0.5 block text-[9px] text-text-muted">{group.kind === 'personal' ? `${group.username ? `مشتری شخصی · ${group.username}` : 'مشتری شخصی'} · ${group.statusLabel}` : group.statusLabel}</span>
                     </span>
                   </span>
                   <span className="shrink-0 rounded-md bg-bg-base px-2 py-1 text-[10px] font-bold tabular-nums text-text-muted">{group.devices.length.toLocaleString('fa-IR')} دستگاه</span>
