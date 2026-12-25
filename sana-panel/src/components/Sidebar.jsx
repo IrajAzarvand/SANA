@@ -229,7 +229,7 @@ export default function Sidebar({ isOpen, onClose }) {
         )}
 
         {isPersonal && (
-          <div className="shrink-0 border-t border-border-base p-3 lg:p-1">
+          <div className={`shrink-0 border-t border-border-base p-3 ${isDesktopExpanded ? 'lg:p-3' : 'lg:p-1'}`}>
             <div title={fullName} className={`flex items-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base ${isDesktopExpanded ? 'lg:justify-start' : 'lg:px-0 lg:justify-center'}`}>
               <div className="w-8 h-8 rounded-full bg-brand-500 flex items-center justify-center text-bg-base font-bold text-sm">
                 {avatarInitial}
