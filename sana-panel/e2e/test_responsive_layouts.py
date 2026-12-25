@@ -781,7 +781,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                 panel.locator('[data-customer-type="personal"]').count(), 5
             )
             self.assertEqual(
-                panel.locator('[data-customer-type="no_contract"]').count(), 1
+                panel.locator('[data-customer-type="unassigned"]').count(), 1
             )
             company_branches = panel.get_by_test_id("live-map-company-branch")
             self.assertEqual(company_branches.count(), 3)
