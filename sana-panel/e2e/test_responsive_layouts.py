@@ -152,6 +152,25 @@ class ResponsivePanelE2ETests(unittest.TestCase):
         self.assertGreater(scroll_metrics["clientHeight"], 40, f"{viewport_name}: no usable device-list height: {scroll_metrics}")
         self.assertEqual(scroll_metrics["overflowY"], "auto")
         self.assertGreater(scroll_metrics["scrollHeight"], scroll_metrics["clientHeight"], f"{viewport_name}: list is not scrollable: {scroll_metrics}")
+        first_device_row = scroll_region.get_by_test_id("live-map-device-row").first
+        metadata_grid = first_device_row.get_by_test_id("live-map-device-metadata")
+        self.assertEqual(metadata_grid.count(), 1, f"{viewport_name}: compact device metadata must render.")
+        self.assertEqual(
+            metadata_grid.evaluate("element => getComputedStyle(element).gridTemplateColumns.split(' ').length"),
+            2,
+            f"{viewport_name}: device metadata must use two columns.",
+        )
+        for label in ("IMEI", "شعبه", "نام راننده", "پلاک خودرو"):
+            self.assertEqual(
+                metadata_grid.get_by_text(label, exact=True).count(),
+                1,
+                f"{viewport_name}: missing device metadata field {label}.",
+            )
+        self.assertEqual(
+            first_device_row.get_by_text("متصل", exact=True).count(),
+            1,
+            f"{viewport_name}: connection state must appear in the device row header.",
+        )
         search_input = panel.get_by_label("جست‌وجوی دستگاه")
         search_box = search_input.bounding_box()
         self.assertIsNotNone(search_box, f"{viewport_name}: device search must be visible.")
@@ -608,6 +627,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                                     "branch_id": 101 if i < 8 else 202 if i < 16 else 303,
                                     "branch_name": "شعبه مرکزی" if i < 8 else "شعبه شمال" if i < 16 else "شعبه جنوب",
                                     "vehicle_plate": f"TEST-{i + 1:03d}",
+                                    "driver_name": f"راننده {i + 1}",
                                     "imei": f"359000000000{i:03d}",
                                     "phone": "",
                                     "has_position": False,

@@ -422,7 +422,11 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
               hidden={group.branchName ? collapsedBranches.has(group.branchId == null ? 'unassigned' : String(group.branchId)) : false}
             >
             {group.devices.map((device) => {
-              const meta = STATUS_META[device.status] || STATUS_META.unknown;
+              const connectionMeta = device.connection_status === 'online'
+                ? { label: 'متصل', tone: 'text-success', dot: 'bg-success' }
+                : device.connection_status === 'offline'
+                  ? { label: 'قطع', tone: 'text-text-muted', dot: 'bg-text-muted' }
+                  : { label: 'نامشخص', tone: 'text-text-secondary', dot: 'bg-text-secondary' };
               const active = String(selectedId) === String(device.device_id);
               return (
                 <button
@@ -432,16 +436,18 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                   onClick={() => onSelect(device.device_id)}
                   className={`mb-1.5 flex w-full items-start gap-2 rounded-lg border px-2.5 py-2.5 text-right transition ${active ? 'border-brand-400/50 bg-brand-500/10' : 'border-transparent bg-bg-base/70 hover:border-border-base'}`}
                 >
-                  <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
+                  <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${connectionMeta.dot}`} />
                   <span className="min-w-0 flex-1">
                     <span data-latin-digits="true" className="block truncate text-xs font-semibold text-text-primary">{device.vehicle_plate || device.imei || `دستگاه ${device.device_id}`}</span>
-                    <span data-latin-digits="true" className="mt-1 block truncate text-[10px] text-text-muted" dir="ltr">{device.imei || 'IMEI ثبت نشده'}</span>
-                    <span className={`mt-1 block text-[10px] ${meta.tone}`}>{device.connection_status === 'online' ? 'متصل' : device.connection_status === 'offline' ? 'قطع' : 'اتصال نامشخص'} · {meta.label}</span>
-                    {device.gps_fix_status === 'stale' && <span className="mt-0.5 block text-[10px] text-warning">GPS قدیمی</span>}
-                    {device.position_is_current && device.speed != null
-                      ? <span className="mt-0.5 block text-[10px] text-text-muted">{Number(device.speed).toLocaleString('fa-IR')} km/h</span>
-                      : <span className="mt-0.5 block text-[10px] text-text-muted">سرعت فعلی نامشخص</span>}
-                    <span className="mt-0.5 block truncate text-[9px] text-text-muted">آخرین دریافت: {formatTime(device.last_seen)}</span>
+                    <span className={`mt-1 block text-[10px] font-medium ${connectionMeta.tone}`}>{connectionMeta.label}</span>
+                    <span data-testid="live-map-device-metadata" className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-border-base/70 pt-2 text-[10px]">
+                      <DeviceListInfo label="IMEI" value={device.imei || 'ثبت نشده'} latinDigits />
+                      {device.branch_id && device.branch_name
+                        ? <DeviceListInfo label="شعبه" value={device.branch_name} />
+                        : <span aria-hidden="true" />}
+                      <DeviceListInfo label="نام راننده" value={device.driver_name || 'تخصیص ندارد'} />
+                      <DeviceListInfo label="پلاک خودرو" value={device.vehicle_plate || 'ثبت نشده'} />
+                    </span>
                   </span>
                 </button>
               );
@@ -451,6 +457,15 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
         ))}
       </div>
     </>
+  );
+}
+
+function DeviceListInfo({ label, value, latinDigits = false }) {
+  return (
+    <span className="min-w-0">
+      <span className="block text-text-muted">{label}</span>
+      <span data-latin-digits={latinDigits ? 'true' : undefined} dir={latinDigits ? 'ltr' : undefined} className="mt-0.5 block truncate text-text-primary">{value}</span>
+    </span>
   );
 }
 

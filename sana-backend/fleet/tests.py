@@ -2481,6 +2481,100 @@ class LiveMapDeviceCoverageTests(SimpleTestCase):
         self.assertEqual(response.data[0]["status"], "unknown")
 
 
+    def test_map_includes_visible_vehicle_branch_and_active_driver_metadata(self):
+        branch = SimpleNamespace(organization_id=42, name="شعبه مرکزی")
+        vehicle = SimpleNamespace(
+            plate="۱۲الف۳۴۵",
+            organization_id=42,
+            branch_id=10,
+        )
+        device = SimpleNamespace(
+            pk=7,
+            imei="352016703005868",
+            vehicle_id=9,
+            vehicle=vehicle,
+            branch_id=10,
+            branch=branch,
+        )
+        # Use a normal class so str(driver) follows the model's __str__ contract.
+        class TestDriver:
+            def __str__(self):
+                return "علی رضایی"
+
+        assignment = SimpleNamespace(vehicle_id=9, driver=TestDriver())
+        queryset = MagicMock()
+        queryset.filter.return_value.select_related.return_value = [device]
+        view = DeviceViewSet()
+        view.get_queryset = MagicMock(return_value=queryset)
+        view.filter_queryset = MagicMock(return_value=queryset)
+        assignment_query = MagicMock()
+        assignment_query.select_related.return_value.order_by.return_value = [assignment]
+
+        with (
+            patch("fleet.views.DriverVehicleAssignment.objects.filter", return_value=assignment_query) as assignments,
+            patch("fleet.views.traccar_devices", return_value=[]),
+            patch("fleet.views.traccar_current_positions", return_value=[]),
+        ):
+            response = view.map_positions(SimpleNamespace(
+                user=SimpleNamespace(
+                    is_site_admin=False,
+                    is_main_user=True,
+                    is_branch_manager=False,
+                    is_personal_user=False,
+                    is_authenticated=True,
+                    organization_id=42,
+                )
+            ))
+
+        self.assertEqual(response.data[0]["vehicle_plate"], "۱۲الف۳۴۵")
+        self.assertEqual(response.data[0]["driver_name"], "علی رضایی")
+        self.assertEqual(response.data[0]["branch_name"], "شعبه مرکزی")
+        assignments.assert_called_once_with(
+            vehicle_id__in={9},
+            ended_at__isnull=True,
+            driver__is_archived=False,
+        )
+
+    def test_map_does_not_expose_driver_for_vehicle_outside_user_scope(self):
+        vehicle = SimpleNamespace(
+            plate="۱۲الف۳۴۵",
+            organization_id=99,
+            branch_id=20,
+        )
+        device = SimpleNamespace(
+            pk=8,
+            imei="352016703005869",
+            vehicle_id=10,
+            vehicle=vehicle,
+            branch_id=None,
+            branch=None,
+        )
+        queryset = MagicMock()
+        queryset.filter.return_value.select_related.return_value = [device]
+        view = DeviceViewSet()
+        view.get_queryset = MagicMock(return_value=queryset)
+        view.filter_queryset = MagicMock(return_value=queryset)
+
+        with (
+            patch("fleet.views.DriverVehicleAssignment.objects.filter") as assignments,
+            patch("fleet.views.traccar_devices", return_value=[]),
+            patch("fleet.views.traccar_current_positions", return_value=[]),
+        ):
+            response = view.map_positions(SimpleNamespace(
+                user=SimpleNamespace(
+                    is_site_admin=False,
+                    is_main_user=True,
+                    is_branch_manager=False,
+                    is_personal_user=False,
+                    organization_id=42,
+                )
+            ))
+
+        self.assertIsNone(response.data[0]["vehicle_plate"])
+        self.assertIsNone(response.data[0]["driver_name"])
+        assignments.assert_not_called()
+
+
 class OrganizationAndAdminAlertsAccessTests(TestCase):
     def setUp(self):
         self.organization = Organization.objects.create(

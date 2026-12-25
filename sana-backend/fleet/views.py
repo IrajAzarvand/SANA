@@ -1905,6 +1905,25 @@ class DeviceViewSet(viewsets.ModelViewSet):
         if not devices:
             return Response([])
 
+        # Resolve active drivers in one bounded query, and only for vehicles
+        # whose details are visible to the requesting user.
+        visible_vehicle_ids = {
+            device.vehicle_id
+            for device in devices
+            if device.vehicle_id and _device_vehicle_visible_to_user(device, request.user)
+        }
+        active_driver_by_vehicle = {}
+        if visible_vehicle_ids:
+            assignments = DriverVehicleAssignment.objects.filter(
+                vehicle_id__in=visible_vehicle_ids,
+                ended_at__isnull=True,
+                driver__is_archived=False,
+            ).select_related('driver').order_by('vehicle_id', '-started_at', '-id')
+            for assignment in assignments:
+                active_driver_by_vehicle.setdefault(
+                    assignment.vehicle_id, assignment.driver
+                )
+
         sana_by_imei = {str(device.imei).strip(): device for device in devices}
         try:
             traccar_devices_list, traccar_positions = traccar_live_snapshot()
@@ -2098,6 +2117,15 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 traccar_device, position, now, has_position and position_is_current
             )
 
+            vehicle_visible = bool(
+                device.vehicle_id
+                and _device_vehicle_visible_to_user(device, request.user)
+            )
+            active_driver = (
+                active_driver_by_vehicle.get(device.vehicle_id)
+                if vehicle_visible else None
+            )
+
             output.append({
                 'device_id': device.pk,
                 'imei': device.imei,
@@ -2109,10 +2137,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 'phone': (traccar_device or {}).get('phone'),
                 'vehicle_id': device.vehicle_id,
                 'vehicle_plate': (
-                    device.vehicle.plate
-                    if device.vehicle_id and _device_vehicle_visible_to_user(device, request.user)
-                    else None
+                    device.vehicle.plate if vehicle_visible else None
                 ),
+                'driver_name': str(active_driver) if active_driver else None,
                 # Branch labels are exposed only to the owning company's main
                 # user. Other roles retain their existing live-map payload.
                 'branch_id': branch_id,
