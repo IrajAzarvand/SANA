@@ -55,7 +55,13 @@ export default function Sidebar({ isOpen, onClose }) {
       <aside
         data-testid="panel-sidebar"
         onMouseEnter={() => setIsDesktopExpanded(true)}
-        onMouseLeave={() => { setIsDesktopExpanded(false); setActiveMenuId(null); }}
+        onMouseLeave={(event) => {
+          // The desktop flyout is positioned outside the sidebar's visual box,
+          // but remains its DOM child. Do not collapse while the pointer enters it.
+          if (event.currentTarget.contains(event.relatedTarget)) return;
+          setIsDesktopExpanded(false);
+          setActiveMenuId(null);
+        }}
         onFocusCapture={() => setIsDesktopExpanded(true)}
         className={`
           fixed inset-y-0 right-0 z-50 h-dvh max-h-dvh w-[min(15rem,calc(100vw-3rem))] bg-bg-elevated border-l border-border-base
