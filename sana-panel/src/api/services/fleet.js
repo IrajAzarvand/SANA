@@ -454,7 +454,7 @@ export const notificationsAPI = {
   },
   updateGpsStatus: async ({ deviceId, eventId, status }) => {
     const result = await alertsAPI.updateStatus({ deviceId, eventId, status });
-    updateCachedNotificationFeed('gpsResult', (results) => results.map((item) => (
+    updateCachedNotificationFeed('gpsResult', (item) => (
       String(item.device_id) === String(deviceId) && String(item.id) === String(eventId)
         ? {
           ...item,
@@ -462,7 +462,7 @@ export const notificationsAPI = {
           ...(status === 'resolved' ? { is_resolved: true } : { is_read: true }),
         }
         : item
-    )));
+    ));
     invalidatePendingNotificationRequests();
     return result;
   },
