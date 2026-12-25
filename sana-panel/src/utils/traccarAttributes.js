@@ -39,11 +39,10 @@ export const TRACCAR_ATTRIBUTE_LABELS = {
 
 
 const TRACCAR_EVENT_METADATA_LABELS = {
-  id: 'شناسه رویداد Traccar',
-  deviceId: 'شناسه دستگاه در Traccar',
-  positionId: 'شناسه موقعیت در Traccar',
+  id: 'شناسه رویداد',
+  deviceId: 'شناسه دستگاه',
+  positionId: 'شناسه موقعیت',
   geofenceId: 'شناسه محدوده جغرافیایی',
-  maintenanceId: 'شناسه سرویس Traccar',
 };
 
 function formatTraccarAttributeValue(value) {
@@ -65,10 +64,9 @@ export function buildTraccarEventDetails(event = {}) {
     ['deviceId', event.traccar_device_id],
     ['positionId', event.position_id],
     ['geofenceId', event.geofence_id],
-    ['maintenanceId', event.maintenance_id],
   ];
   const rows = metadata
-    .filter(([, value]) => value !== null && value !== undefined && value !== '')
+    .filter(([key, value]) => value !== null && value !== undefined && value !== '' && !(key === 'geofenceId' && value === 0))
     .map(([key, value]) => ({
       id: `metadata:${key}`,
       key,
