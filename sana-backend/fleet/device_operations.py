@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Q
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -15,11 +16,6 @@ _TRANSFER_BLOCKED_DEVICE_STATUSES = {
     'faulty', 'in_repair', 'ready', 'lost', 'stolen', 'unusable', 'disposed',
 }
 
-_VEHICLE_OCCUPANCY_EXEMPT_STATUSES = {
-    'faulty', 'in_repair', 'lost', 'stolen', 'unusable', 'disposed',
-}
-
-
 def _ensure_vehicle_available(
     vehicle,
     *,
@@ -32,9 +28,7 @@ def _ensure_vehicle_available(
         return
     if vehicle.is_archived:
         raise ValidationError({field: 'خودروی بایگانی‌شده قابل تخصیص دستگاه نیست.'})
-    occupied = Device.objects.filter(vehicle_id=vehicle.pk).exclude(
-        management_status__in=_VEHICLE_OCCUPANCY_EXEMPT_STATUSES
-    )
+    occupied = Device.objects.filter(vehicle_id=vehicle.pk)
     if excluding_device_ids:
         occupied = occupied.exclude(pk__in=excluding_device_ids)
     if occupied.exists():
@@ -503,6 +497,8 @@ def execute_device_operation(
     operation_type,
     performed_by,
     replacement_device=None,
+    replaced_vehicle_device=None,
+    vehicle_assignment=False,
     subscription=None,
     target_subscription=None,
     target_organization=None,
@@ -519,6 +515,8 @@ def execute_device_operation(
     requested_device_ids = {device.pk}
     if replacement_device:
         requested_device_ids.add(replacement_device.pk)
+    if replaced_vehicle_device:
+        requested_device_ids.add(replaced_vehicle_device.pk)
     locked_devices = {
         locked.pk: locked
         for locked in Device.objects.select_for_update()
@@ -532,6 +530,14 @@ def execute_device_operation(
         replacement_device = locked_devices[replacement_device.pk]
         if replacement_device.is_archived:
             raise ValidationError({'replacement_device': 'دستگاه جایگزین بایگانی شده و قابل استفاده نیست.'})
+    if replaced_vehicle_device:
+        replaced_vehicle_device = locked_devices.get(replaced_vehicle_device.pk)
+        if replaced_vehicle_device is None:
+            raise ValidationError({'replaced_device_id': 'دستگاه فعلی خودرو دیگر در دسترس نیست؛ فهرست را تازه‌سازی کنید.'})
+        if replaced_vehicle_device.is_archived:
+            raise ValidationError({'replaced_device_id': 'دستگاه فعلی خودرو بایگانی شده و قابل جایگزینی نیست.'})
+        if replaced_vehicle_device.pk == device.pk:
+            raise ValidationError({'device_id': 'دستگاه جدید نمی‌تواند همان دستگاه فعلی باشد.'})
 
     # Serialize every installation against other operations targeting the same
     # vehicle. Device-row locks alone cannot prevent two different devices
@@ -569,6 +575,7 @@ def execute_device_operation(
         vehicle_id for vehicle_id in (
             device.vehicle_id,
             replacement_device.vehicle_id if replacement_device else None,
+            replaced_vehicle_device.vehicle_id if replaced_vehicle_device else None,
             target_vehicle.pk if target_vehicle else None,
             previous_event_vehicle_id,
         ) if vehicle_id is not None
@@ -1148,7 +1155,111 @@ def execute_device_operation(
                 raise ValidationError({'target_vehicle': 'شعبه خودروی مقصد باید متعلق به سازمان مشتری فعلی باشد.'})
             if customer['user']:
                 raise ValidationError({'target_vehicle': 'خودروی مشتری شخصی نمی‌تواند به شعبه سازمانی متصل باشد.'})
-        _ensure_vehicle_available(target_vehicle, excluding_device_ids=(device.pk,))
+
+        if vehicle_assignment:
+            if device.management_status in _TRANSFER_BLOCKED_DEVICE_STATUSES:
+                raise ValidationError({'device_id': 'وضعیت فعلی دستگاه برای اتصال به خودرو مجاز نیست.'})
+            if device.branch_id is not None and device.branch_id != target_vehicle.branch_id:
+                raise ValidationError({'device_id': 'دستگاه باید بدون شعبه یا متعلق به همان شعبه خودرو باشد؛ انتقال شعبه را جداگانه انجام دهید.'})
+            if device.vehicle_id is not None:
+                raise ValidationError({'device_id': 'فقط دستگاهی که هنوز به خودرویی متصل نیست قابل انتخاب است.'})
+            attached_devices = list(
+                Device.objects.filter(vehicle_id=target_vehicle.pk).order_by('pk')
+            )
+            if len(attached_devices) > 1:
+                raise ValidationError({
+                    'target_vehicle': 'بیش از یک دستگاه به این خودرو متصل است؛ ابتدا سوابق دستگاه‌های خودرو باید بررسی و اصلاح شود.'
+                })
+            if attached_devices:
+                if replaced_vehicle_device is None or attached_devices[0].pk != replaced_vehicle_device.pk:
+                    raise ValidationError({
+                        'replaced_device_id': 'خودرو دستگاه دیگری دارد؛ برای جایگزینی، دستگاه فعلی را صریحاً تأیید کنید.'
+                    })
+            elif replaced_vehicle_device is not None:
+                raise ValidationError({
+                    'replaced_device_id': 'دستگاه فعلی خودرو تغییر کرده است؛ فهرست را تازه‌سازی و دوباره تلاش کنید.'
+                })
+
+            replaced_subscription = None
+            replaced_customer = None
+            if replaced_vehicle_device is not None:
+                if replaced_vehicle_device.vehicle_id != target_vehicle.pk:
+                    raise ValidationError({'replaced_device_id': 'دستگاه انتخاب‌شده دیگر روی این خودرو نصب نیست.'})
+                replaced_active_link = replaced_vehicle_device.subscription_links.filter(
+                    unassigned_at__isnull=True
+                ).select_related('subscription').order_by('-assigned_at', '-id').first()
+                replaced_subscription = (
+                    replaced_active_link.subscription if replaced_active_link else None
+                )
+                _validate_current_contract_for_reassignment(
+                    replaced_vehicle_device,
+                    replaced_subscription,
+                    replaced_active_link,
+                )
+                replaced_customer = _current_customer(
+                    replaced_vehicle_device, replaced_subscription
+                )
+                if (
+                    getattr(replaced_customer['organization'], 'pk', None)
+                    != getattr(customer['organization'], 'pk', None)
+                    or getattr(replaced_customer['user'], 'pk', None)
+                    != getattr(customer['user'], 'pk', None)
+                ):
+                    raise ValidationError({
+                        'replaced_device_id': 'دستگاه فعلی خودرو به مشتری دیگری تعلق دارد و قابل جایگزینی با این دستگاه نیست.'
+                    })
+                if DeviceReplacementRelation.objects.filter(
+                    Q(source_device=replaced_vehicle_device)
+                    | Q(replacement_device=replaced_vehicle_device),
+                    replacement_type='temporary_repair',
+                    returned_at__isnull=True,
+                ).exists():
+                    raise ValidationError({
+                        'replaced_device_id': 'دستگاه فعلی در چرخه جایگزینی موقت قرار دارد و قابل جداشدن نیست.'
+                    })
+
+                # Detach only the vehicle relation. Keep the customer's active
+                # contract/access, legal ownership, holder, branch and status.
+                old_vehicle_branch = replaced_vehicle_device.branch
+                old_status = replaced_vehicle_device.management_status
+                replaced_vehicle_device.vehicle = None
+                replaced_vehicle_device.save(update_fields=['vehicle', 'updated_at'])
+
+                replaced_operation = DeviceOperation.objects.create(
+                    operation_type='transfer_vehicle',
+                    device=replaced_vehicle_device,
+                    subscription=replaced_subscription,
+                    target_vehicle=target_vehicle,
+                    reason='replacement',
+                    description=(
+                        f'دستگاه با IMEI {replaced_vehicle_device.imei} از خودرو '
+                        f'{target_vehicle.plate} جدا و با دستگاه {device.imei} جایگزین شد.'
+                    ),
+                    old_status=old_status,
+                    new_status=old_status,
+                    performed_by=performed_by,
+                )
+                record_device_lifecycle_event(
+                    device_operation=replaced_operation,
+                    device=replaced_vehicle_device,
+                    event_type='transferred',
+                    performed_by=performed_by,
+                    subscription=replaced_subscription,
+                    organization=replaced_customer['organization'],
+                    user=replaced_customer['user'],
+                    vehicle=target_vehicle,
+                    branch=old_vehicle_branch,
+                    reason='replacement',
+                    description=(
+                        f'از خودرو {target_vehicle.plate} جدا شد؛ وضعیت دستگاه و ارتباط آن '
+                        'با مشتری و شعبه بدون تغییر باقی ماند.'
+                    ),
+                )
+        else:
+            if replaced_vehicle_device is not None:
+                raise ValidationError({'replaced_device_id': 'پارامتر جایگزینی فقط در تخصیص دستگاه از فهرست خودروها مجاز است.'})
+            _ensure_vehicle_available(target_vehicle, excluding_device_ids=(device.pk,))
+
         old_vehicle = device.vehicle
         device.vehicle = target_vehicle
         device.branch = target_vehicle.branch

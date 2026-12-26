@@ -26,6 +26,14 @@ export const vehiclesAPI = {
     const response = await apiClient.post(`/vehicles/${id}/restore/`);
     return response.data;
   },
+  deviceAssignment: async (id) => {
+    const response = await apiClient.get(`/vehicles/${id}/device-assignment/`);
+    return response.data;
+  },
+  assignDevice: async (id, data) => {
+    const response = await apiClient.post(`/vehicles/${id}/device-assignment/`, data);
+    return response.data;
+  },
 };
 
 export const deviceLifecycleAPI = {

@@ -1,7 +1,7 @@
 import Form from '../components/Form.jsx';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, Plus, Truck, Pencil, Archive, Eye, RotateCcw } from 'lucide-react';
+import { Search, Plus, Truck, Pencil, Archive, Eye, RotateCcw, Link2 } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import Card from '../components/Card';
 import Badge from '../components/Badge';
@@ -53,6 +53,12 @@ export default function Vehicles() {
   const [vehicleAssignments, setVehicleAssignments] = useState([]);
   const [assignmentHistoryLoading, setAssignmentHistoryLoading] = useState(false);
   const [assignmentHistoryError, setAssignmentHistoryError] = useState('');
+  const [deviceAssignmentVehicle, setDeviceAssignmentVehicle] = useState(null);
+  const [deviceAssignmentData, setDeviceAssignmentData] = useState(null);
+  const [deviceAssignmentLoading, setDeviceAssignmentLoading] = useState(false);
+  const [deviceAssignmentSaving, setDeviceAssignmentSaving] = useState(false);
+  const [deviceAssignmentError, setDeviceAssignmentError] = useState('');
+  const [selectedDeviceId, setSelectedDeviceId] = useState('');
   const [vehicleDetails, setVehicleDetails] = useState(null);
   const [vehicleDetailsLoading, setVehicleDetailsLoading] = useState(false);
   const [vehicleDetailsError, setVehicleDetailsError] = useState('');
@@ -255,6 +261,55 @@ export default function Vehicles() {
     }
   };
 
+  const openDeviceAssignment = async (vehicle) => {
+    setDeviceAssignmentVehicle(vehicle);
+    setDeviceAssignmentData(null);
+    setSelectedDeviceId('');
+    setDeviceAssignmentError('');
+    setDeviceAssignmentLoading(true);
+    try {
+      const result = await vehiclesAPI.deviceAssignment(vehicle.id);
+      setDeviceAssignmentData(result);
+    } catch (err) {
+      setDeviceAssignmentError(getApiErrorMessage(err));
+    } finally {
+      setDeviceAssignmentLoading(false);
+    }
+  };
+
+  const submitDeviceAssignment = async () => {
+    if (!deviceAssignmentVehicle || !selectedDeviceId || !deviceAssignmentData) return;
+    const currentDevice = deviceAssignmentData.current_device;
+    const selectedDevice = deviceAssignmentData.available_devices.find(
+      (device) => String(device.id) === String(selectedDeviceId),
+    );
+    if (!selectedDevice) {
+      setDeviceAssignmentError('دستگاه انتخاب‌شده دیگر در فهرست دستگاه‌های مجاز نیست؛ فهرست را تازه‌سازی کنید.');
+      return;
+    }
+    const payload = { device_id: Number(selectedDeviceId) };
+    if (currentDevice) {
+      const approved = confirm(
+        `دستگاه با شماره IMEI ${currentDevice.imei} روی این خودرو نصب است.\nآیا دستگاه جدید با IMEI ${selectedDevice.imei} جایگزین شود؟\nوضعیت، مشتری و شعبه دستگاه قبلی بدون تغییر باقی می‌ماند و دریافت اطلاعات GPS آن ادامه خواهد داشت.`,
+      );
+      if (!approved) return;
+      payload.replace_device_id = currentDevice.id;
+    }
+    setDeviceAssignmentSaving(true);
+    setDeviceAssignmentError('');
+    try {
+      await vehiclesAPI.assignDevice(deviceAssignmentVehicle.id, payload);
+      setDeviceAssignmentVehicle(null);
+      setDeviceAssignmentData(null);
+      setSelectedDeviceId('');
+      refetch();
+    } catch (err) {
+      setDeviceAssignmentError(getApiErrorMessage(err));
+    } finally {
+      setDeviceAssignmentSaving(false);
+    }
+  };
+
   const handleArchive = async (vehicle) => {
     const confirmation = prompt(`برای بایگانی خودرو، پلاک آن را دقیقاً وارد کنید:\n${vehicle.plate}`);
     if (confirmation === null) return;
@@ -290,6 +345,14 @@ export default function Vehicles() {
     if (vehicle.is_archived) {
       if (isSiteAdmin) items.push({ label: 'بازیابی از بایگانی', icon: RotateCcw, onClick: () => handleRestore(vehicle.id) });
       return items;
+    }
+
+    if (isSiteAdmin || isMainUser || isPersonal) {
+      items.push({
+        label: 'اختصاص دستگاه',
+        icon: Link2,
+        onClick: () => openDeviceAssignment(vehicle),
+      });
     }
 
     if (isSiteAdmin || isMainUser || isPersonal) {
@@ -541,6 +604,95 @@ export default function Vehicles() {
           </>
         )}
       </Card>
+
+      <Modal
+        open={Boolean(deviceAssignmentVehicle)}
+        onClose={() => {
+          if (deviceAssignmentSaving) return;
+          setDeviceAssignmentVehicle(null);
+          setDeviceAssignmentData(null);
+          setDeviceAssignmentError('');
+          setSelectedDeviceId('');
+        }}
+        title={deviceAssignmentVehicle ? <span data-latin-digits="true">اختصاص دستگاه — {deviceAssignmentVehicle.plate}</span> : 'اختصاص دستگاه'}
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setDeviceAssignmentVehicle(null);
+                setDeviceAssignmentData(null);
+                setDeviceAssignmentError('');
+                setSelectedDeviceId('');
+              }}
+              disabled={deviceAssignmentSaving}
+            >
+              انصراف
+            </Button>
+            <Button
+              onClick={submitDeviceAssignment}
+              disabled={deviceAssignmentSaving || deviceAssignmentLoading || !selectedDeviceId}
+            >
+              {deviceAssignmentSaving ? 'در حال ذخیره...' : 'اختصاص دستگاه'}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {deviceAssignmentLoading && (
+            <div className="py-4 text-center text-sm text-text-muted">در حال دریافت دستگاه‌های مجاز مشتری...</div>
+          )}
+          {deviceAssignmentError && (
+            <div className="space-y-3 rounded-lg border border-warning/25 bg-warning/5 p-3 text-sm text-text-secondary">
+              <div>{deviceAssignmentError}</div>
+              <Button variant="secondary" size="sm" onClick={() => openDeviceAssignment(deviceAssignmentVehicle)}>
+                تلاش دوباره
+              </Button>
+            </div>
+          )}
+          {!deviceAssignmentLoading && deviceAssignmentData && (
+            <>
+              {deviceAssignmentData.current_device ? (
+                <div className="rounded-xl border border-border-base bg-bg-base p-3">
+                  <div className="text-xs text-text-muted">دستگاه فعلی خودرو</div>
+                  <div data-latin-digits="true" dir="ltr" className="mt-1 font-mono font-semibold text-text-primary">
+                    {deviceAssignmentData.current_device.imei}
+                  </div>
+                  <div className="mt-1 text-xs text-text-secondary">
+                    وضعیت: {deviceAssignmentData.current_device.management_status}
+                    {deviceAssignmentData.current_device.branch__name ? ` — شعبه: ${deviceAssignmentData.current_device.branch__name}` : ''}
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-border-base bg-bg-base p-3 text-sm text-text-secondary">
+                  در حال حاضر دستگاهی به این خودرو متصل نیست.
+                </div>
+              )}
+              {deviceAssignmentData.available_devices.length > 0 ? (
+                <Select
+                  label="انتخاب دستگاه آزاد متعلق به همین مشتری"
+                  placeholder="انتخاب دستگاه بر اساس IMEI..."
+                  value={selectedDeviceId}
+                  onChange={(event) => setSelectedDeviceId(event.target.value)}
+                  options={deviceAssignmentData.available_devices.map((device) => ({
+                    value: device.id,
+                    label: `${device.imei}${device.branch__name ? ` — ${device.branch__name}` : ' — بدون شعبه'}`,
+                  }))}
+                />
+              ) : (
+                <div className="py-3 text-center text-sm text-text-muted">
+                  دستگاه آزاد و واجد شرایطی برای این مشتری پیدا نشد.
+                </div>
+              )}
+              {deviceAssignmentData.current_device && (
+                <p className="text-xs leading-6 text-text-muted">
+                  با تأیید جایگزینی، دستگاه قبلی از خودرو جدا می‌شود؛ وضعیت عملیاتی، مالکیت، مشتری، شعبه و دریافت GPS آن تغییر نمی‌کند.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </Modal>
 
       <Modal
         open={Boolean(assignmentHistoryVehicle)}

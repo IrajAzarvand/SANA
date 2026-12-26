@@ -3116,6 +3116,13 @@ class VehicleBranchCompanyBoundaryTests(TestCase):
         )
         self.factory = APIRequestFactory()
 
+    def get_vehicle_device_assignment(self, user, vehicle):
+        request = self.factory.get(f'/api/vehicles/{vehicle.pk}/device-assignment/')
+        force_authenticate(request, user=user)
+        return VehicleViewSet.as_view({'get': 'device_assignment'})(
+            request, pk=vehicle.pk
+        )
+
     def post_vehicle(self, user, payload):
         request = self.factory.post('/api/vehicles/', payload, format='json')
         force_authenticate(request, user=user)
@@ -3128,6 +3135,78 @@ class VehicleBranchCompanyBoundaryTests(TestCase):
         force_authenticate(request, user=user)
         return VehicleViewSet.as_view({'patch': 'partial_update'})(
             request, pk=vehicle.pk
+        )
+
+    def test_vehicle_device_assignment_lists_only_unattached_devices_for_its_customer(self):
+        today = timezone.localdate()
+        contract_a = Subscription.objects.create(
+            contract_number='VEHICLE-ASSIGN-A',
+            customer_type='organization',
+            organization=self.company_a,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        contract_b = Subscription.objects.create(
+            contract_number='VEHICLE-ASSIGN-B',
+            customer_type='organization',
+            organization=self.company_b,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        vehicle = Vehicle.objects.create(
+            plate='18الف818',
+            organization=self.company_a,
+            branch=self.branch_a,
+        )
+        attached = Device.objects.create(
+            imei='860000000009101',
+            organization=self.company_a,
+            current_holder_organization=self.company_a,
+            branch=self.branch_a,
+            vehicle=vehicle,
+            management_status='installed',
+        )
+        available = Device.objects.create(
+            imei='860000000009102',
+            organization=self.company_a,
+            current_holder_organization=self.company_a,
+            branch=self.branch_a,
+            management_status='installed',
+        )
+        foreign = Device.objects.create(
+            imei='860000000009103',
+            organization=self.company_b,
+            current_holder_organization=self.company_b,
+            management_status='installed',
+        )
+        for device, contract in (
+            (attached, contract_a),
+            (available, contract_a),
+            (foreign, contract_b),
+        ):
+            SubscriptionDevice.objects.create(
+                subscription=contract,
+                device=device,
+                start_date=contract.start_date,
+                end_date=contract.end_date,
+            )
+            DeviceCustomerAccessPeriod.objects.create(
+                device=device,
+                organization=contract.organization,
+                subscription=contract,
+                branch=device.branch,
+                started_at=timezone.now() - timedelta(minutes=2),
+            )
+
+        response = self.get_vehicle_device_assignment(self.company_manager, vehicle)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['current_device']['id'], attached.pk)
+        self.assertEqual(
+            [item['id'] for item in response.data['available_devices']],
+            [available.pk],
         )
 
     def test_company_manager_can_assign_vehicle_to_own_company_branch(self):
@@ -3224,6 +3303,31 @@ class VehicleBranchCompanyBoundaryTests(TestCase):
         self.assertEqual(vehicle.organization_id, self.company_b.pk)
         self.assertIsNone(vehicle.owner_user_id)
         self.assertEqual(vehicle.branch_id, self.branch_b.pk)
+
+    def test_vehicle_edit_persists_updated_fields_after_database_refresh(self):
+        vehicle = Vehicle.objects.create(
+            plate='91الف191',
+            organization=self.company_a,
+            branch=self.branch_a,
+        )
+
+        response = self.patch_vehicle(
+            self.site_admin,
+            vehicle,
+            {'plate': '92الف292', 'branch': self.branch_a2.pk},
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        vehicle.refresh_from_db()
+        self.assertEqual(vehicle.plate, '92الف292')
+        self.assertEqual(vehicle.branch_id, self.branch_a2.pk)
+        self.assertTrue(
+            Vehicle.objects.filter(
+                pk=vehicle.pk,
+                plate='92الف292',
+                branch=self.branch_a2,
+            ).exists()
+        )
 
     def test_company_manager_can_move_vehicle_between_own_company_branches(self):
         vehicle = Vehicle.objects.create(
