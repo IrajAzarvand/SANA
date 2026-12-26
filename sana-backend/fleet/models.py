@@ -148,6 +148,10 @@ class Vehicle(ArchiveOnlyModel):
                 name='vehicle_plate_normalized_unique',
             ),
             models.CheckConstraint(
+                condition=~models.Q(plate_normalized=''),
+                name='vehicle_plate_normalized_nonempty',
+            ),
+            models.CheckConstraint(
                 condition=(
                     (models.Q(organization__isnull=False) & models.Q(owner_user__isnull=True))
                     | (models.Q(organization__isnull=True) & models.Q(owner_user__isnull=False))
