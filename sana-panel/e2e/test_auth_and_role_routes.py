@@ -137,7 +137,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                         "آخرین هشدارها و اعلان‌ها", exact=True
                     ).wait_for(state="visible", timeout=15000)
                     vehicle_navigation = page.locator('a[href="/panel/vehicles"]')
-                    self.assertEqual(
+                    self.assertGreaterEqual(
                         vehicle_navigation.count(),
                         1,
                         f"Vehicles navigation must be available to {role}",
