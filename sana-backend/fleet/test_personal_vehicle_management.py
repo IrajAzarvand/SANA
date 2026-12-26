@@ -134,5 +134,5 @@ class PersonalVehicleManagementApiTests(TestCase):
 
         response = self.client.delete(f'/api/vehicles/{vehicle.pk}/')
 
-        self.assertEqual(response.status_code, 405)
+        self.assertEqual(response.status_code, 403)
         self.assertTrue(Vehicle.objects.filter(pk=vehicle.pk).exists())
