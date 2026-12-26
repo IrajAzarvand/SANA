@@ -79,10 +79,9 @@ export default function Vehicles() {
     isSiteAdmin && showArchivedTypes ? { include_archived: 'true' } : {},
   ), [isSiteAdmin, showArchivedTypes]);
 
-  const fetchPersonalUsers = useCallback(() => fetchAllPages(
-    usersAPI.list,
-    { role: 'personal_user', account_type: 'personal', is_active: 'true' },
-  ), []);
+  const fetchPersonalUsers = useCallback(() => isSiteAdmin
+    ? fetchAllPages(usersAPI.list, { role: 'personal_user', account_type: 'personal' })
+    : Promise.resolve([]), [isSiteAdmin]);
 
   const { data: vehicles, loading, error, refetch } = useApi(fetchVehicles, [fetchVehicles]);
   const {
@@ -101,7 +100,7 @@ export default function Vehicles() {
     error: organizationsError,
     refetch: refetchOrganizations,
   } = useApi(fetchOrganizations, []);
-  const { data: personalUsers, error: personalUsersError } = useApi(fetchPersonalUsers, []);
+  const { data: personalUsers, error: personalUsersError } = useApi(fetchPersonalUsers, [fetchPersonalUsers]);
 
   // فیلتر
   const filtered = useMemo(() => {
@@ -162,6 +161,10 @@ export default function Vehicles() {
   // ذخیره
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSiteAdmin && !form.organization && !form.owner_user) {
+      alert('برای ثبت خودروی شخصی، انتخاب مالک شخصی الزامی است.');
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -519,7 +522,7 @@ export default function Vehicles() {
                       <div className="mt-1 text-xs text-text-muted">{v.vehicle_type_name || 'نوع خودرو ثبت نشده'}</div>
                       {v.is_archived && <Badge variant="warning">بایگانی‌شده</Badge>}
                     </div>
-                    <ActionMenu items={getMenuItems(v)} />
+                    {getMenuItems(v).length > 0 && <ActionMenu items={getMenuItems(v)} />}
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border-base pt-3 text-xs">
                     {(isSiteAdmin || isMainUser || isBranchManager) && <div><div className="text-text-muted">شرکت</div><div className="mt-1 text-text-primary">{v.organization_name || '—'}</div></div>}
@@ -738,6 +741,8 @@ export default function Vehicles() {
               </>
             )}
             {isSiteAdmin && editingVehicle && !editingVehicle.organization && (
+              <>
+              {personalUsersError && <ErrorState error={personalUsersError} compact />}
               <Select
                 label="مالک شخصی"
                 placeholder="انتخاب مشتری..."
@@ -745,6 +750,7 @@ export default function Vehicles() {
                 onChange={(e) => setForm({ ...form, owner_user: e.target.value })}
                 options={personalOwnerOptions}
               />
+              </>
             )}
             <Select
               label="نوع خودرو"
