@@ -783,6 +783,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
         if device.is_archived:
             raise ValidationError({'device': 'دستگاه بایگانی‌شده قابل اتصال به خودرو نیست.'})
 
+        if device.management_status in {'faulty', 'in_repair', 'ready', 'lost', 'stolen', 'unusable', 'disposed'}:
+            raise ValidationError({'device': 'وضعیت فعلی دستگاه برای اتصال یا انتقال به خودرو مجاز نیست.'})
+
         active_link = device.subscription_links.filter(
             unassigned_at__isnull=True
         ).select_related('subscription', 'subscription__organization', 'subscription__user').order_by(
