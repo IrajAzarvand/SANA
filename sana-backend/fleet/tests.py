@@ -3123,6 +3123,17 @@ class VehicleBranchCompanyBoundaryTests(TestCase):
             request, pk=vehicle.pk
         )
 
+    def post_vehicle_device_assignment(self, user, vehicle, payload):
+        request = self.factory.post(
+            f'/api/vehicles/{vehicle.pk}/device-assignment/',
+            payload,
+            format='json',
+        )
+        force_authenticate(request, user=user)
+        return VehicleViewSet.as_view({'post': 'device_assignment'})(
+            request, pk=vehicle.pk
+        )
+
     def post_vehicle(self, user, payload):
         request = self.factory.post('/api/vehicles/', payload, format='json')
         force_authenticate(request, user=user)
@@ -3208,6 +3219,21 @@ class VehicleBranchCompanyBoundaryTests(TestCase):
             [item['id'] for item in response.data['available_devices']],
             [available.pk],
         )
+
+        assignment_response = self.post_vehicle_device_assignment(
+            self.company_manager,
+            vehicle,
+            {'device_id': available.pk, 'replace_device_id': attached.pk},
+        )
+
+        self.assertEqual(assignment_response.status_code, 200, assignment_response.data)
+        attached.refresh_from_db()
+        available.refresh_from_db()
+        self.assertIsNone(attached.vehicle_id)
+        self.assertEqual(attached.branch_id, self.branch_a.pk)
+        self.assertEqual(attached.management_status, 'installed')
+        self.assertEqual(available.vehicle_id, vehicle.pk)
+        self.assertEqual(available.branch_id, self.branch_a.pk)
 
     def test_company_manager_can_assign_vehicle_to_own_company_branch(self):
         response = self.post_vehicle(
