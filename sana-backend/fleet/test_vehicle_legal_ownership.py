@@ -93,7 +93,7 @@ class VehicleLegalOwnershipTests(TestCase):
         response = self.client.post(
             '/api/vehicles/',
             {
-                'plate': 'LEGALOWNER-API-PERSONAL',
+                'plate': 'ADMIN-PERSONAL-01',
                 'owner_user': self.personal_owner.pk,
             },
             format='json',
