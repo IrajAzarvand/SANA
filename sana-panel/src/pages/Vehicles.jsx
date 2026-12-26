@@ -46,8 +46,6 @@ export default function Vehicles() {
   const [filterType, setFilterType] = useState('');
   const [filterDeviceStatus, setFilterDeviceStatus] = useState('');
   const [showArchived, setShowArchived] = useState(false);
-  const [typeManagementOpen, setTypeManagementOpen] = useState(false);
-  const [showArchivedTypes, setShowArchivedTypes] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -59,7 +57,7 @@ export default function Vehicles() {
   const [vehicleDetailsLoading, setVehicleDetailsLoading] = useState(false);
   const [vehicleDetailsError, setVehicleDetailsError] = useState('');
   const [form, setForm] = useState({
-    plate: '', vehicle_type: '', branch: '', organization: '', owner_user: '',
+    plate: '', branch: '', organization: '', owner_user: '',
   });
 
   const { isSiteAdmin, isPersonal, isMainUser, isBranchManager } = useAuth();
@@ -74,10 +72,7 @@ export default function Vehicles() {
 
   const fetchOrganizations = useCallback(() => fetchAllPages(organizationsAPI.list), []);
 
-  const fetchVehicleTypes = useCallback(() => fetchAllPages(
-    vehicleTypesAPI.list,
-    isSiteAdmin && showArchivedTypes ? { include_archived: 'true' } : {},
-  ), [isSiteAdmin, showArchivedTypes]);
+  const fetchVehicleTypes = useCallback(() => fetchAllPages(vehicleTypesAPI.list), []);
 
   const fetchPersonalUsers = useCallback(() => isSiteAdmin
     ? fetchAllPages(usersAPI.list, { role: 'personal_user', account_type: 'personal' })
@@ -91,7 +86,6 @@ export default function Vehicles() {
   } = useApi(fetchBranches, []);
   const {
     data: vehicleTypes,
-    loading: vehicleTypesLoading,
     error: vehicleTypesError,
     refetch: refetchVehicleTypes,
   } = useApi(fetchVehicleTypes, [fetchVehicleTypes]);
@@ -169,7 +163,6 @@ export default function Vehicles() {
     try {
       const payload = {
         plate: form.plate,
-        vehicle_type: form.vehicle_type || null,
         branch: form.branch || null,
       };
       if (isSiteAdmin) {
@@ -208,7 +201,6 @@ export default function Vehicles() {
       setEditingVehicle(null);
       setForm({
         plate: '',
-        vehicle_type: '',
         branch: isBranchManager && branches?.[0]?.id || '',
         organization: '',
         owner_user: '',
@@ -227,7 +219,6 @@ export default function Vehicles() {
     setEditingVehicle(vehicle);
     setForm({
       plate: vehicle.plate,
-      vehicle_type: vehicle.vehicle_type || '',
       branch: vehicle.branch || '',
       organization: vehicle.organization || '',
       owner_user: vehicle.owner_user || '',
@@ -280,26 +271,6 @@ export default function Vehicles() {
     try {
       await vehiclesAPI.restore(id);
       refetch();
-    } catch (err) {
-      alert(getApiErrorMessage(err));
-    }
-  };
-
-  const handleArchiveVehicleType = async (vehicleType) => {
-    if (!confirm(`نوع خودرو «${vehicleType.name}» بایگانی شود؟ خودروهای قبلی و سوابق آن‌ها حفظ می‌شوند.`)) return;
-    try {
-      await vehicleTypesAPI.archive(vehicleType.id);
-      refetchVehicleTypes();
-    } catch (err) {
-      alert(getApiErrorMessage(err));
-    }
-  };
-
-  const handleRestoreVehicleType = async (vehicleType) => {
-    if (!confirm(`نوع خودرو «${vehicleType.name}» بازیابی شود؟`)) return;
-    try {
-      await vehicleTypesAPI.restore(vehicleType.id);
-      refetchVehicleTypes();
     } catch (err) {
       alert(getApiErrorMessage(err));
     }
@@ -379,17 +350,11 @@ export default function Vehicles() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {(isSiteAdmin || isMainUser) && (
-              <Button variant="secondary" onClick={() => setTypeManagementOpen(true)}>
-                مدیریت انواع خودرو
-              </Button>
-            )}
             {canCreate && (
               <Button icon={Plus} onClick={() => {
                 setEditingVehicle(null);
                 setForm({
                   plate: '',
-                  vehicle_type: '',
                   branch: isBranchManager && branches?.[0]?.id || '',
                   organization: '',
                   owner_user: '',
@@ -581,58 +546,6 @@ export default function Vehicles() {
       </Card>
 
       <Modal
-        open={typeManagementOpen}
-        onClose={() => setTypeManagementOpen(false)}
-        title="مدیریت انواع خودرو"
-      >
-        <div className="space-y-4">
-          {isSiteAdmin && (
-            <label className="flex items-center gap-2 text-sm text-text-secondary">
-              <input
-                type="checkbox"
-                checked={showArchivedTypes}
-                onChange={(event) => setShowArchivedTypes(event.target.checked)}
-              />
-              نمایش انواع بایگانی‌شده
-            </label>
-          )}
-          {vehicleTypesLoading && <LoadingSpinner />}
-          {vehicleTypesError && <ErrorState error={vehicleTypesError} onRetry={refetchVehicleTypes} compact />}
-          {!vehicleTypesLoading && !vehicleTypesError && vehicleTypes?.length === 0 && (
-            <EmptyState title="نوع خودرویی ثبت نشده است" />
-          )}
-          <div className="space-y-2">
-            {(vehicleTypes || []).map((vehicleType) => {
-              const canArchiveType = !vehicleType.is_archived
-                && (isSiteAdmin || (isMainUser && Boolean(vehicleType.organization)));
-              const canRestoreType = isSiteAdmin && vehicleType.is_archived;
-              return (
-                <div key={vehicleType.id} className="flex items-center justify-between gap-3 rounded-lg border border-border-base p-3">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium text-text-primary">{vehicleType.name}</div>
-                    <div className="mt-1 text-xs text-text-muted">
-                      {vehicleType.organization_name || (vehicleType.organization ? 'نوع متعلق به شرکت' : 'نوع عمومی سامانه')}
-                    </div>
-                    {vehicleType.is_archived && <Badge variant="warning">بایگانی‌شده</Badge>}
-                  </div>
-                  {canArchiveType && (
-                    <Button size="sm" variant="danger" onClick={() => handleArchiveVehicleType(vehicleType)}>
-                      بایگانی
-                    </Button>
-                  )}
-                  {canRestoreType && (
-                    <Button size="sm" variant="secondary" onClick={() => handleRestoreVehicleType(vehicleType)}>
-                      بازیابی
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
         open={Boolean(assignmentHistoryVehicle)}
         onClose={() => {
           setAssignmentHistoryVehicle(null);
@@ -702,14 +615,13 @@ export default function Vehicles() {
               }} disabled={saving}>
                 انصراف
               </Button>
-              <Button type="submit" form="add-vehicle-form" disabled={saving || vehicleTypesLoading || Boolean(vehicleTypesError)}>
+              <Button type="submit" form="add-vehicle-form" disabled={saving}>
                 {saving ? 'در حال ذخیره...' : 'ذخیره'}
               </Button>
             </>
           }
         >
           <Form id="add-vehicle-form" onSubmit={handleSubmit} className="space-y-4">
-            {vehicleTypesError && <ErrorState error={vehicleTypesError} onRetry={refetchVehicleTypes} compact />}
             {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
             {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
             <Input
@@ -752,13 +664,6 @@ export default function Vehicles() {
               />
               </>
             )}
-            <Select
-              label="نوع خودرو"
-              placeholder="انتخاب کنید..."
-              value={form.vehicle_type}
-              onChange={(e) => setForm({ ...form, vehicle_type: e.target.value })}
-              options={typeOptions}
-            />
             {(isMainUser || (isSiteAdmin && Boolean(form.organization))) && (
               <Select
                 label="شعبه (اختیاری)"
