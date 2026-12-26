@@ -171,6 +171,8 @@ class VehicleOccupancyConcurrencyTests(TransactionTestCase):
 
     def test_vehicle_device_replacement_preserves_old_device_state_and_customer_access(self):
         incoming_device, old_device = self.devices
+        incoming_device.branch = self.branch
+        incoming_device.save(update_fields=['branch', 'updated_at'])
         old_device.vehicle = self.vehicle
         old_device.branch = self.branch
         old_device.management_status = 'active'

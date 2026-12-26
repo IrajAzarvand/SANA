@@ -1161,8 +1161,8 @@ def execute_device_operation(
         if vehicle_assignment:
             if device.management_status in _TRANSFER_BLOCKED_DEVICE_STATUSES:
                 raise ValidationError({'device_id': 'وضعیت فعلی دستگاه برای اتصال به خودرو مجاز نیست.'})
-            if device.branch_id is not None and device.branch_id != target_vehicle.branch_id:
-                raise ValidationError({'device_id': 'دستگاه باید بدون شعبه یا متعلق به همان شعبه خودرو باشد؛ انتقال شعبه را جداگانه انجام دهید.'})
+            if device.branch_id != target_vehicle.branch_id:
+                raise ValidationError({'device_id': 'دستگاه باید دقیقاً متعلق به همان شعبه خودرو باشد؛ انتقال شعبه را جداگانه انجام دهید.'})
             if device.vehicle_id is not None:
                 raise ValidationError({'device_id': 'فقط دستگاهی که هنوز به خودرویی متصل نیست قابل انتخاب است.'})
             attached_devices = list(
