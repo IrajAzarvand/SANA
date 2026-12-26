@@ -355,7 +355,6 @@ export default function Vehicles() {
                 setEditingVehicle(null);
                 setForm({
                   plate: '',
-                  vehicle_type: '',
                   branch: isBranchManager && branches?.[0]?.id || '',
                   organization: '',
                   owner_user: '',
@@ -623,7 +622,6 @@ export default function Vehicles() {
           }
         >
           <Form id="add-vehicle-form" onSubmit={handleSubmit} className="space-y-4">
-            {vehicleTypesError && <ErrorState error={vehicleTypesError} onRetry={refetchVehicleTypes} compact />}
             {organizationsError && <ErrorState error={organizationsError} onRetry={refetchOrganizations} compact />}
             {branchesError && <ErrorState error={branchesError} onRetry={refetchBranches} compact />}
             <Input
