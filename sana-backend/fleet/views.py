@@ -462,14 +462,9 @@ class VehicleViewSet(viewsets.ModelViewSet):
                 })
             qs = qs.filter(**{field: value})
 
-        # Keep the picker flag identical to _ensure_vehicle_available:
-        # any non-exempt device reserves the vehicle, including legacy archived links.
+        # Every attached device reserves the vehicle, regardless of management status.
         qs = qs.annotate(has_device_reserving_vehicle=Exists(
-            Device.objects.filter(vehicle_id=OuterRef('pk')).exclude(
-                management_status__in=[
-                    'faulty', 'in_repair', 'lost', 'stolen', 'unusable', 'disposed',
-                ]
-            )
+            Device.objects.filter(vehicle_id=OuterRef('pk'))
         ))
 
         return qs
@@ -504,6 +499,110 @@ class VehicleViewSet(viewsets.ModelViewSet):
             if not _is_duplicate_vehicle_plate_integrity_error(exc):
                 raise
             raise ValidationError({'plate': 'این پلاک قبلاً برای خودروی دیگری ثبت شده است.'}) from None
+
+    @action(detail=True, methods=['get', 'post'], url_path='device-assignment')
+    def device_assignment(self, request, pk=None):
+        user = request.user
+        if not (
+            getattr(user, 'is_site_admin', False)
+            or getattr(user, 'is_main_user', False)
+            or getattr(user, 'is_personal_user', False)
+        ):
+            return Response(
+                {'detail': 'اجازه اختصاص دستگاه به خودرو را ندارید.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        vehicle = self.get_object()
+        if vehicle.organization_id:
+            customer_device_ids = active_customer_access_periods(
+                organization_id=vehicle.organization_id
+            ).values_list('device_id', flat=True)
+        elif vehicle.owner_user_id:
+            customer_device_ids = active_personal_contract_links(
+                user_id=vehicle.owner_user_id
+            ).values_list('device_id', flat=True)
+        else:
+            raise ValidationError({'vehicle': 'مالک قانونی خودرو مشخص نیست؛ اختصاص دستگاه ممکن نیست.'})
+
+        if request.method == 'GET':
+            attached_devices = list(
+                Device.objects.filter(vehicle_id=vehicle.pk)
+                .order_by('pk')
+                .values('id', 'imei', 'management_status', 'branch__name')
+            )
+            if len(attached_devices) > 1:
+                return Response(
+                    {'detail': 'بیش از یک دستگاه به این خودرو متصل است؛ ابتدا باید سوابق موجود بررسی شود.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            candidates = Device.objects.filter(
+                pk__in=customer_device_ids,
+                vehicle__isnull=True,
+                is_archived=False,
+            ).exclude(
+                management_status__in=[
+                    'faulty', 'in_repair', 'ready', 'lost', 'stolen', 'unusable', 'disposed',
+                ]
+            )
+            if vehicle.organization_id:
+                candidates = candidates.filter(
+                    Q(branch__isnull=True) | Q(branch_id=vehicle.branch_id)
+                )
+            else:
+                candidates = candidates.filter(branch__isnull=True)
+            candidates = candidates.order_by('imei')
+            return Response({
+                'vehicle': {'id': vehicle.pk, 'plate': vehicle.plate},
+                'current_device': attached_devices[0] if attached_devices else None,
+                'available_devices': list(candidates.values(
+                    'id', 'imei', 'management_status', 'branch__name'
+                )),
+            })
+
+        device_id = _validated_positive_database_id(
+            request.data.get('device_id'), 'device_id'
+        )
+        if device_id is None:
+            raise ValidationError({'device_id': 'انتخاب دستگاه الزامی است.'})
+        replaced_device_id = _validated_positive_database_id(
+            request.data.get('replace_device_id'), 'replace_device_id'
+        )
+        device = Device.objects.filter(pk=device_id).first()
+        if device is None:
+            raise ValidationError({'device_id': 'دستگاه انتخاب‌شده پیدا نشد.'})
+        if not customer_device_ids.filter(device_id=device_id).exists():
+            raise ValidationError({
+                'device_id': 'دستگاه باید به مشتری همین خودرو و با قرارداد فعال و دسترسی معتبر اختصاص داده شده باشد.'
+            })
+        replaced_device = None
+        if replaced_device_id is not None:
+            replaced_device = Device.objects.filter(pk=replaced_device_id).first()
+            if replaced_device is None:
+                raise ValidationError({'replace_device_id': 'دستگاه فعلی خودرو پیدا نشد؛ فهرست را تازه‌سازی کنید.'})
+
+        from .device_operations import execute_device_operation
+
+        execute_device_operation(
+            device=device,
+            operation_type='transfer_vehicle',
+            performed_by=user,
+            target_vehicle=vehicle,
+            replaced_vehicle_device=replaced_device,
+            vehicle_assignment=True,
+            reason='replacement' if replaced_device else 'other',
+            description=(
+                f'اختصاص دستگاه {device.imei} به خودرو {vehicle.plate}'
+                if replaced_device is None
+                else f'جایگزینی دستگاه {replaced_device.imei} با دستگاه {device.imei} در خودرو {vehicle.plate}'
+            ),
+        )
+        return Response({
+            'detail': 'دستگاه با موفقیت به خودرو اختصاص داده شد.',
+            'vehicle_id': vehicle.pk,
+            'device_id': device.pk,
+            'replaced_device_id': replaced_device.pk if replaced_device else None,
+        })
 
     @action(detail=True, methods=['post'], url_path='archive')
     def archive(self, request, pk=None):
