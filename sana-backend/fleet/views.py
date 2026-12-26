@@ -519,7 +519,7 @@ class VehicleViewSet(viewsets.ModelViewSet):
                 organization_id=vehicle.organization_id
             ).values_list('device_id', flat=True)
         elif vehicle.owner_user_id:
-            customer_device_ids = active_customer_access_periods(
+            customer_device_ids = active_personal_contract_links(
                 user_id=vehicle.owner_user_id
             ).values_list('device_id', flat=True)
         else:

@@ -3235,6 +3235,48 @@ class VehicleBranchCompanyBoundaryTests(TestCase):
         self.assertEqual(available.vehicle_id, vehicle.pk)
         self.assertEqual(available.branch_id, self.branch_a.pk)
 
+    def test_personal_vehicle_lists_devices_from_active_personal_contract_links(self):
+        today = timezone.localdate()
+        personal_customer = User.objects.create_user(
+            username='vehicle_assignment_personal',
+            password='test-password',
+            role='personal_user',
+            account_type='personal',
+        )
+        contract = Subscription.objects.create(
+            contract_number='VEHICLE-ASSIGN-PERSONAL',
+            customer_type='personal',
+            user=personal_customer,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        vehicle = Vehicle.objects.create(
+            plate='19الف919',
+            owner_user=personal_customer,
+        )
+        available = Device.objects.create(
+            imei='860000000009104',
+            owner_user=personal_customer,
+            current_holder_user=personal_customer,
+            management_status='installed',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=contract,
+            device=available,
+            start_date=contract.start_date,
+            end_date=contract.end_date,
+        )
+
+        response = self.get_vehicle_device_assignment(personal_customer, vehicle)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIsNone(response.data['current_device'])
+        self.assertEqual(
+            [item['id'] for item in response.data['available_devices']],
+            [available.pk],
+        )
+
     def test_company_manager_can_assign_vehicle_to_own_company_branch(self):
         response = self.post_vehicle(
             self.company_manager,
