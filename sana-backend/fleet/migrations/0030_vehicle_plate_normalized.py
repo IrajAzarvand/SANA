@@ -11,7 +11,7 @@ def _normalize_plate(value):
         '\u064a': '\u06cc',
         '\u0643': '\u06a9',
     }
-    return re.sub(r'[\\s\\-\\u2010-\\u2015]+', '', str(value or '').translate(str.maketrans(translation)))
+    return re.sub(r'[\s\-\u2010-\u2015]+', '', str(value or '').translate(str.maketrans(translation)))
 
 
 def populate_plate_keys(apps, schema_editor):
@@ -36,7 +36,7 @@ def populate_plate_keys(apps, schema_editor):
             details.append(f"normalized={key!r}: {records}")
         raise RuntimeError(
             "Vehicle plate normalization found duplicate plates. No records were changed. "
-            "Resolve these collisions manually, then rerun the migration:\\n" + '\\n'.join(details)
+            "Resolve these collisions manually, then rerun the migration:\n" + '\n'.join(details)
         )
 
     for row in rows:
