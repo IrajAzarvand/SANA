@@ -43,6 +43,12 @@ from .customer_access import active_customer_access_periods, active_personal_con
 MAX_DATABASE_ID = (2 ** 63) - 1
 
 
+def _is_duplicate_vehicle_plate_integrity_error(exc):
+    cause = getattr(exc, '__cause__', None)
+    diagnostics = getattr(cause, 'diag', None)
+    return getattr(diagnostics, 'constraint_name', None) == 'vehicle_plate_normalized_unique'
+
+
 def _validated_positive_database_id(raw_value, field_name):
     """Validate API-supplied database identifiers before ORM conversion."""
     if raw_value in (None, ''):
@@ -492,7 +498,9 @@ class VehicleViewSet(viewsets.ModelViewSet):
         try:
             with transaction.atomic():
                 serializer.save()
-        except IntegrityError:
+        except IntegrityError as exc:
+            if not _is_duplicate_vehicle_plate_integrity_error(exc):
+                raise
             raise ValidationError({'plate': 'این پلاک قبلاً برای خودروی دیگری ثبت شده است.'}) from None
 
     @action(detail=True, methods=['post'], url_path='archive')
@@ -582,7 +590,9 @@ class VehicleViewSet(viewsets.ModelViewSet):
             try:
                 with transaction.atomic():
                     serializer.save()
-            except IntegrityError:
+            except IntegrityError as exc:
+                if not _is_duplicate_vehicle_plate_integrity_error(exc):
+                    raise
                 raise ValidationError({'plate': 'این پلاک قبلاً برای خودروی دیگری ثبت شده است.'}) from None
 
 
