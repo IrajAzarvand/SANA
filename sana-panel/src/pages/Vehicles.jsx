@@ -660,7 +660,7 @@ export default function Vehicles() {
                   </div>
                   <div className="mt-1 text-xs text-text-secondary">
                     وضعیت: {deviceAssignmentData.current_device.management_status}
-                    {deviceAssignmentData.current_device.branch__name ? ` — شعبه: ${deviceAssignmentData.current_device.branch__name}` : ''}
+                    {deviceAssignmentVehicle?.organization && deviceAssignmentData.current_device.branch__name ? ` — شعبه: ${deviceAssignmentData.current_device.branch__name}` : ''}
                   </div>
                 </div>
               ) : (
@@ -676,7 +676,7 @@ export default function Vehicles() {
                   onChange={(event) => setSelectedDeviceId(event.target.value)}
                   options={deviceAssignmentData.available_devices.map((device) => ({
                     value: device.id,
-                    label: `${device.imei}${device.branch__name ? ` — ${device.branch__name}` : ' — بدون شعبه'}`,
+                    label: `${device.imei}${deviceAssignmentVehicle?.organization ? (device.branch__name ? ` — ${device.branch__name}` : ' — بدون شعبه') : ''}`,
                   }))}
                 />
               ) : (
