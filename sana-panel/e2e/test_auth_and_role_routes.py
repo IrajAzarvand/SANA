@@ -926,7 +926,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page.get_by_role("button", name="افزودن خودرو", exact=True).click()
             dialog = page.get_by_role("dialog")
             dialog.get_by_placeholder("مثلاً ۱۲ب۳۴۵۶۷").fill(vehicle_plate)
-            self.select_branch_in_dialog(page, dialog, 1, branch_name)
+            self.select_branch_in_dialog(page, dialog, 0, branch_name)
             dialog.get_by_role("button", name="ذخیره", exact=True).click()
             dialog.wait_for(state="hidden", timeout=10000)
             vehicles_response = api.get("vehicles/?page_size=1000")
