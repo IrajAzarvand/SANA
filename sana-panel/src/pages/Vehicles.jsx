@@ -72,10 +72,7 @@ export default function Vehicles() {
 
   const fetchOrganizations = useCallback(() => fetchAllPages(organizationsAPI.list), []);
 
-  const fetchVehicleTypes = useCallback(() => fetchAllPages(
-    vehicleTypesAPI.list,
-    isSiteAdmin && showArchivedTypes ? { include_archived: 'true' } : {},
-  ), [isSiteAdmin, showArchivedTypes]);
+  const fetchVehicleTypes = useCallback(() => fetchAllPages(vehicleTypesAPI.list), []);
 
   const fetchPersonalUsers = useCallback(() => isSiteAdmin
     ? fetchAllPages(usersAPI.list, { role: 'personal_user', account_type: 'personal' })
@@ -275,26 +272,6 @@ export default function Vehicles() {
     try {
       await vehiclesAPI.restore(id);
       refetch();
-    } catch (err) {
-      alert(getApiErrorMessage(err));
-    }
-  };
-
-  const handleArchiveVehicleType = async (vehicleType) => {
-    if (!confirm(`نوع خودرو «${vehicleType.name}» بایگانی شود؟ خودروهای قبلی و سوابق آن‌ها حفظ می‌شوند.`)) return;
-    try {
-      await vehicleTypesAPI.archive(vehicleType.id);
-      refetchVehicleTypes();
-    } catch (err) {
-      alert(getApiErrorMessage(err));
-    }
-  };
-
-  const handleRestoreVehicleType = async (vehicleType) => {
-    if (!confirm(`نوع خودرو «${vehicleType.name}» بازیابی شود؟`)) return;
-    try {
-      await vehicleTypesAPI.restore(vehicleType.id);
-      refetchVehicleTypes();
     } catch (err) {
       alert(getApiErrorMessage(err));
     }
