@@ -847,11 +847,42 @@ class DeviceViewSet(viewsets.ModelViewSet):
 
         current_vehicle = None
         if device.vehicle_id:
-            current_vehicle = Vehicle.objects.filter(pk=device.vehicle_id).values(
-                'id', 'plate', 'branch__name'
-            ).first()
-            if current_vehicle is None:
+            current_vehicle_object = Vehicle.objects.filter(pk=device.vehicle_id).first()
+            if current_vehicle_object is None:
                 raise ValidationError({'device': 'خودروی فعلی دستگاه پیدا نشد؛ سوابق نیازمند بررسی است.'})
+            if (
+                current_vehicle_object.is_archived
+                or current_vehicle_object.branch_id != device.branch_id
+                or (
+                    subscription.customer_type == 'organization'
+                    and (
+                        current_vehicle_object.organization_id != organization.pk
+                        or current_vehicle_object.owner_user_id is not None
+                    )
+                )
+                or (
+                    subscription.customer_type == 'personal'
+                    and (
+                        current_vehicle_object.owner_user_id != owner.pk
+                        or current_vehicle_object.organization_id is not None
+                        or current_vehicle_object.branch_id is not None
+                    )
+                )
+            ):
+                return Response(
+                    {'detail': 'خودروی فعلی با مشتری یا شعبه دستگاه مطابقت ندارد؛ سوابق نیازمند بررسی است.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if Device.objects.filter(vehicle_id=current_vehicle_object.pk).count() > 1:
+                return Response(
+                    {'detail': 'بیش از یک دستگاه به خودروی فعلی متصل است؛ ابتدا سوابق موجود بررسی شود.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            current_vehicle = {
+                'id': current_vehicle_object.pk,
+                'plate': current_vehicle_object.plate,
+                'branch__name': current_vehicle_object.branch.name if current_vehicle_object.branch_id else None,
+            }
 
         if request.method == 'GET':
             return Response({
