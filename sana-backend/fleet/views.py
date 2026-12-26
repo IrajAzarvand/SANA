@@ -545,12 +545,9 @@ class VehicleViewSet(viewsets.ModelViewSet):
                     'faulty', 'in_repair', 'ready', 'lost', 'stolen', 'unusable', 'disposed',
                 ]
             )
-            if vehicle.organization_id:
-                candidates = candidates.filter(
-                    Q(branch__isnull=True) | Q(branch_id=vehicle.branch_id)
-                )
-            else:
-                candidates = candidates.filter(branch__isnull=True)
+            # A company vehicle may only receive devices from its exact
+            # branch. Branchless vehicles receive only branchless devices.
+            candidates = candidates.filter(branch_id=vehicle.branch_id)
             candidates = candidates.order_by('imei')
             return Response({
                 'vehicle': {'id': vehicle.pk, 'plate': vehicle.plate},
