@@ -1392,6 +1392,19 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         finally:
             context.close()
 
+    def test_branch_manager_vehicle_page_is_read_only(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        try:
+            self.login(page, "e2e-branch-manager")
+            page.goto(f"{BASE_URL}/panel/vehicles", wait_until="domcontentloaded")
+            page.get_by_role("heading", name="خودروها").wait_for(state="visible", timeout=10000)
+            self.assertEqual(page.get_by_role("button", name="افزودن خودرو").count(), 0)
+            self.assertEqual(page.get_by_text("سوابق رانندگان", exact=True).count(), 0)
+            self.assertEqual(page.get_by_text("بایگانی", exact=True).count(), 0)
+        finally:
+            context.close()
+
     def test_unauthenticated_user_cannot_open_panel_routes(self):
         context = self.browser.new_context()
         page = context.new_page()
