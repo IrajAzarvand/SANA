@@ -462,8 +462,7 @@ class VehicleViewSet(viewsets.ModelViewSet):
                 })
             qs = qs.filter(**{field: value})
 
-        # Keep the picker flag identical to _ensure_vehicle_available:
-        # any non-exempt device reserves the vehicle, including legacy archived links.
+        # Every attached device reserves the vehicle, regardless of management status.
         qs = qs.annotate(has_device_reserving_vehicle=Exists(
             Device.objects.filter(vehicle_id=OuterRef('pk'))
         ))

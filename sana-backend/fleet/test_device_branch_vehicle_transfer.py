@@ -312,7 +312,7 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
         self.assertTrue(by_id[self.source_vehicle.pk]['has_device_reserving_vehicle'])
         self.assertFalse(by_id[self.target_vehicle.pk]['has_device_reserving_vehicle'])
 
-    def test_vehicle_picker_occupancy_matches_server_exemption_statuses(self):
+    def test_vehicle_picker_counts_all_device_statuses_as_occupying(self):
         occupying_device = Device.objects.create(
             imei='860000000009933',
             organization=self.organization,
@@ -341,7 +341,7 @@ class DeviceBranchAndVehicleTransferTests(TestCase):
         response = self.client.get('/api/vehicles/')
         rows = response.data.get('results', response.data)
         by_id = {row['id']: row for row in rows}
-        self.assertFalse(by_id[self.target_vehicle.pk]['has_device_reserving_vehicle'])
+        self.assertTrue(by_id[self.target_vehicle.pk]['has_device_reserving_vehicle'])
 
     def test_vehicle_transfer_rejects_vehicle_in_inactive_branch(self):
         inactive_branch = Branch.objects.create(

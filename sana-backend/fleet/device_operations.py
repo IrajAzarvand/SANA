@@ -1506,7 +1506,7 @@ def execute_device_operation(
             if locked_vehicle is not None:
                 occupied = Device.objects.filter(vehicle_id=locked_vehicle.pk).exclude(
                     pk__in=(device.pk, replacement_device.pk)
-                ).exclude(management_status__in=_VEHICLE_OCCUPANCY_EXEMPT_STATUSES)
+                )
                 if occupied.exists():
                     vehicle_valid = False
 
