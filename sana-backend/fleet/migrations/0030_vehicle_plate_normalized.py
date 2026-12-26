@@ -52,13 +52,13 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='vehicle',
             name='plate_normalized',
-            field=models.CharField(max_length=20, null=True, editable=False),
+            field=models.CharField(max_length=20, null=True, editable=False, verbose_name='کلید استاندارد پلاک'),
         ),
         migrations.RunPython(populate_plate_keys, migrations.RunPython.noop),
         migrations.AlterField(
             model_name='vehicle',
             name='plate_normalized',
-            field=models.CharField(max_length=20, editable=False),
+            field=models.CharField(max_length=20, editable=False, verbose_name='کلید استاندارد پلاک'),
         ),
         migrations.AddConstraint(
             model_name='vehicle',
