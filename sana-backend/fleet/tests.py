@@ -3255,6 +3255,51 @@ class VehicleBranchCompanyBoundaryTests(TestCase):
         self.assertEqual(available.vehicle_id, vehicle.pk)
         self.assertEqual(available.branch_id, self.branch_a.pk)
 
+    def test_branch_vehicle_rejects_branchless_device_assignment_api(self):
+        today = timezone.localdate()
+        contract = Subscription.objects.create(
+            contract_number='VEHICLE-ASSIGN-API-BRANCH',
+            customer_type='organization',
+            organization=self.company_a,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        vehicle = Vehicle.objects.create(
+            plate='21الف021',
+            organization=self.company_a,
+            branch=self.branch_a,
+        )
+        branchless = Device.objects.create(
+            imei='860000000009108',
+            organization=self.company_a,
+            current_holder_organization=self.company_a,
+            management_status='installed',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=contract,
+            device=branchless,
+            start_date=contract.start_date,
+            end_date=contract.end_date,
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=branchless,
+            organization=contract.organization,
+            subscription=contract,
+            started_at=timezone.now() - timedelta(minutes=2),
+        )
+
+        response = self.post_vehicle_device_assignment(
+            self.company_manager,
+            vehicle,
+            {'device_id': branchless.pk},
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        branchless.refresh_from_db()
+        self.assertIsNone(branchless.vehicle_id)
+        self.assertIsNone(branchless.branch_id)
+
     def test_branchless_company_vehicle_lists_only_branchless_devices(self):
         today = timezone.localdate()
         contract = Subscription.objects.create(
