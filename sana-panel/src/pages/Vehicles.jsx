@@ -541,7 +541,6 @@ export default function Vehicles() {
           <>
           <div className="grid grid-cols-1 gap-3 lg:hidden">
             {filtered.map((v) => {
-              const devStatus = deviceStatusMap[v.device_status] || deviceStatusMap.none;
               return (
                 <article key={v.id} className="rounded-card border border-border-base bg-bg-base p-3">
                   <div className="flex items-start justify-between gap-3">
@@ -554,7 +553,7 @@ export default function Vehicles() {
                   <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border-base pt-3 text-xs">
                     {(isSiteAdmin || isMainUser || isBranchManager) && <div><div className="text-text-muted">مالک خودرو</div><div className="mt-1 text-text-primary">{v.organization_name || v.owner_name || '—'}</div></div>}
                     {(showBranchColumn || isBranchManager) && <div><div className="text-text-muted">شعبه</div><div className="mt-1 text-text-primary">{v.branch_name || '—'}</div></div>}
-                    <div><div className="text-text-muted">وضعیت دستگاه</div><div className="mt-1"><Badge variant={devStatus.variant}>{devStatus.label}</Badge></div></div>
+                    <div><div className="text-text-muted">دستگاه</div><div data-latin-digits="true" dir="ltr" className="mt-1 truncate font-mono text-text-primary">{v.device_imei || '—'}</div></div>
                   </div>
                 </article>
               );
@@ -575,7 +574,6 @@ export default function Vehicles() {
               </thead>
               <tbody>
                 {filtered.map((v) => {
-                  const devStatus = deviceStatusMap[v.device_status] || deviceStatusMap.none;
                   return (
                     <tr
                       key={v.id}
@@ -590,7 +588,7 @@ export default function Vehicles() {
                         <td className="py-3 px-4 text-text-secondary">{v.branch_name || '—'}</td>
                       )}
                       <td className="py-3 px-4">
-                        <Badge variant={devStatus.variant}>{devStatus.label}</Badge>
+                        <span data-latin-digits="true" dir="ltr" className="font-mono text-xs text-text-primary">{v.device_imei || '—'}</span>
                       </td>
                       <td className="py-3 px-2">
                         <ActionMenu items={getMenuItems(v)} />

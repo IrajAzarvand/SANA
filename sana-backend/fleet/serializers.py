@@ -471,6 +471,7 @@ class VehicleListSerializer(serializers.ModelSerializer):
     organization_name = serializers.CharField(source='organization.name', read_only=True)
     branch_name = serializers.CharField(source='branch.name', read_only=True)
     device_status = serializers.SerializerMethodField()
+    device_imei = serializers.SerializerMethodField()
     has_device_reserving_vehicle = serializers.BooleanField(read_only=True)
 
     class Meta:
@@ -481,9 +482,22 @@ class VehicleListSerializer(serializers.ModelSerializer):
             'organization', 'organization_name',
             'owner_user', 'owner_name',
             'branch', 'branch_name',
-            'device_status', 'has_device_reserving_vehicle', 'is_archived',
+            'device_status', 'device_imei', 'has_device_reserving_vehicle', 'is_archived',
             'created_at',
         ]
+
+    @extend_schema_field(serializers.CharField(allow_null=True, read_only=True))
+    def get_device_imei(self, obj):
+        request = self.context.get('request')
+        if not request:
+            return None
+        devices = obj.devices.filter(
+            pk__in=authorized_devices_for_user(request.user).values_list('pk', flat=True),
+            is_archived=False,
+            management_status__in=('active', 'installed'),
+        ).order_by('-updated_at', '-id')
+        device = devices.first()
+        return device.imei if device else None
 
     @extend_schema_field(serializers.CharField(read_only=True))
     def get_device_status(self, obj):

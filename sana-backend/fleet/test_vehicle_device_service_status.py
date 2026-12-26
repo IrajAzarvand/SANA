@@ -87,13 +87,15 @@ class VehicleDeviceServiceStatusTests(TestCase):
         )
         return device
 
-    def vehicle_status(self, user, vehicle):
+    def vehicle_list_row(self, user, vehicle):
         self.client.force_authenticate(user=user)
         response = self.client.get('/api/vehicles/')
         self.assertEqual(response.status_code, 200, response.data)
         rows = response.data.get('results', response.data) if isinstance(response.data, dict) else response.data
-        row = next(item for item in rows if item['id'] == vehicle.pk)
-        return row['device_status']
+        return next(item for item in rows if item['id'] == vehicle.pk)
+
+    def vehicle_status(self, user, vehicle):
+        return self.vehicle_list_row(user, vehicle)['device_status']
 
     def test_active_device_is_reported_active_even_if_newer_faulty_device_is_attached(self):
         vehicle = self.make_vehicle(
@@ -146,10 +148,9 @@ class VehicleDeviceServiceStatusTests(TestCase):
         )
         self.attach_organization_device(vehicle, '860000000007104')
 
-        self.assertEqual(
-            self.vehicle_status(self.branch_manager, vehicle),
-            'active',
-        )
+        row = self.vehicle_list_row(self.branch_manager, vehicle)
+        self.assertEqual(row['device_status'], 'active')
+        self.assertEqual(row['device_imei'], '860000000007104')
 
     def test_personal_customer_sees_service_status_from_own_active_contract(self):
         today = timezone.localdate()
@@ -182,6 +183,59 @@ class VehicleDeviceServiceStatusTests(TestCase):
             self.vehicle_status(self.personal_user, vehicle),
             'active',
         )
+
+    def test_vehicle_list_shows_installed_device_imei_for_organization_customer(self):
+        vehicle = self.make_vehicle(
+            '76الف716', organization=self.organization, branch=self.branch,
+        )
+        device = self.attach_organization_device(vehicle, '860000000007116')
+
+        row = self.vehicle_list_row(self.main_user, vehicle)
+
+        self.assertEqual(row['device_imei'], device.imei)
+
+    def test_vehicle_list_shows_installed_device_imei_for_personal_customer(self):
+        today = timezone.localdate()
+        vehicle = self.make_vehicle('77الف717', owner_user=self.personal_user)
+        device = Device.objects.create(
+            imei='860000000007117',
+            owner_user=self.personal_user,
+            vehicle=vehicle,
+            management_status='installed',
+        )
+        subscription = Subscription.objects.create(
+            contract_number='VEH-SERVICE-PERSONAL-LIST-003',
+            customer_type='personal',
+            user=self.personal_user,
+            start_date=today - timedelta(days=5),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=device,
+            start_date=subscription.start_date,
+            end_date=subscription.end_date,
+            assigned_at=timezone.now() - timedelta(minutes=2),
+        )
+
+        row = self.vehicle_list_row(self.personal_user, vehicle)
+
+        self.assertEqual(row['device_imei'], device.imei)
+
+    def test_vehicle_list_hides_imei_when_device_is_not_authorized(self):
+        vehicle = self.make_vehicle(
+            '78الف718', organization=self.organization, branch=self.branch,
+        )
+        self.attach_organization_device(
+            vehicle,
+            '860000000007118',
+            contract_status='suspended',
+        )
+
+        row = self.vehicle_list_row(self.main_user, vehicle)
+
+        self.assertIsNone(row['device_imei'])
 
     def test_vehicle_detail_shows_installed_device_imei_for_organization_customer(self):
         vehicle = self.make_vehicle(
