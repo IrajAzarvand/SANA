@@ -484,13 +484,12 @@ export default function Vehicles() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div data-latin-digits="true" className="font-mono text-base font-semibold text-text-primary">{v.plate}</div>
-                      <div className="mt-1 text-xs text-text-muted">{v.vehicle_type_name || 'نوع خودرو ثبت نشده'}</div>
                       {v.is_archived && <Badge variant="warning">بایگانی‌شده</Badge>}
                     </div>
                     {getMenuItems(v).length > 0 && <ActionMenu items={getMenuItems(v)} />}
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border-base pt-3 text-xs">
-                    {(isSiteAdmin || isMainUser || isBranchManager) && <div><div className="text-text-muted">شرکت</div><div className="mt-1 text-text-primary">{v.organization_name || '—'}</div></div>}
+                    {(isSiteAdmin || isMainUser || isBranchManager) && <div><div className="text-text-muted">مالک خودرو</div><div className="mt-1 text-text-primary">{v.organization_name || v.owner_name || '—'}</div></div>}
                     {(showBranchColumn || isBranchManager) && <div><div className="text-text-muted">شعبه</div><div className="mt-1 text-text-primary">{v.branch_name || '—'}</div></div>}
                     <div><div className="text-text-muted">وضعیت دستگاه</div><div className="mt-1"><Badge variant={devStatus.variant}>{devStatus.label}</Badge></div></div>
                   </div>
@@ -503,8 +502,7 @@ export default function Vehicles() {
               <thead>
                 <tr className="border-b border-border-base">
                   <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">پلاک</th>
-                  <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">نوع</th>
-                  {(isSiteAdmin || isMainUser || isBranchManager) && <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">شرکت</th>}
+                  {(isSiteAdmin || isMainUser || isBranchManager) && <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">مالک خودرو</th>}
                   {showBranchColumn && (
                     <th className="text-right py-3 px-4 text-xs font-medium text-text-muted">شعبه</th>
                   )}
@@ -524,8 +522,7 @@ export default function Vehicles() {
                         <span data-latin-digits="true" className="font-mono font-medium text-text-primary">{v.plate}</span>
                         {v.is_archived && <Badge variant="warning">بایگانی‌شده</Badge>}
                       </td>
-                      <td className="py-3 px-4 text-text-secondary">{v.vehicle_type_name || '—'}</td>
-                      {(isSiteAdmin || isMainUser || isBranchManager) && <td className="py-3 px-4 text-text-secondary">{v.organization_name || '—'}</td>}
+                      {(isSiteAdmin || isMainUser || isBranchManager) && <td className="py-3 px-4 text-text-secondary">{v.organization_name || v.owner_name || '—'}</td>}
                       {showBranchColumn && (
                         <td className="py-3 px-4 text-text-secondary">{v.branch_name || '—'}</td>
                       )}
