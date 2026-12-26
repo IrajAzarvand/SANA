@@ -136,6 +136,12 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                     page.get_by_text(
                         "آخرین هشدارها و اعلان‌ها", exact=True
                     ).wait_for(state="visible", timeout=15000)
+                    vehicle_navigation = page.locator('a[href="/panel/vehicles"]')
+                    self.assertEqual(
+                        vehicle_navigation.count(),
+                        1,
+                        f"Vehicles navigation must be available to {role}",
+                    )
                     user_menu = page.get_by_role("button", name="منوی کاربر")
                     user_menu.wait_for(state="visible", timeout=10000)
                     displayed_role = "مدیر شعبه" if role == "branch_manager" else role_label
