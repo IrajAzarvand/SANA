@@ -804,6 +804,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
         ):
             raise ValidationError({'subscription': 'قرارداد فعلی دستگاه فعال یا معتبر نیست.'})
 
+        from .device_operations import _validate_current_contract_for_reassignment
+        _validate_current_contract_for_reassignment(device, subscription, active_link)
+
         if subscription.customer_type == 'organization':
             organization = subscription.organization
             if (
