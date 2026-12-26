@@ -716,7 +716,7 @@ export default function Vehicles() {
               onChange={(e) => setForm({ ...form, plate: e.target.value })}
               required
             />
-            {isSiteAdmin && (!editingVehicle || !editingVehicle.organization) && (
+            {isSiteAdmin && !editingVehicle && (
               <>
                 <Select
                   label="شرکت مالک"
