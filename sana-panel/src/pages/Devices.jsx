@@ -1256,6 +1256,7 @@ function DevicesTab() {
       )}
 
       <DeviceVehicleAssignmentModal
+        key={vehicleAssignmentDevice?.id || 'closed'}
         device={vehicleAssignmentDevice}
         onClose={() => setVehicleAssignmentDevice(null)}
         onSaved={async () => {
@@ -1370,21 +1371,14 @@ function DevicesTab() {
 
 function DeviceVehicleAssignmentModal({ device, onClose, onSaved }) {
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(device));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [vehicleId, setVehicleId] = useState('');
 
   useEffect(() => {
-    if (!device) {
-      setData(null);
-      setVehicleId('');
-      setError('');
-      return undefined;
-    }
+    if (!device) return undefined;
     let cancelled = false;
-    setLoading(true);
-    setError('');
     devicesAPI.vehicleAssignment(device.id)
       .then((result) => {
         if (cancelled) return;
@@ -1748,6 +1742,7 @@ function PersonalDevicesView({ devices, onRefresh }) {
         </div>
       )}
       <DeviceVehicleAssignmentModal
+        key={vehicleAssignmentDevice?.id || 'closed'}
         device={vehicleAssignmentDevice}
         onClose={() => setVehicleAssignmentDevice(null)}
         onSaved={async () => {
