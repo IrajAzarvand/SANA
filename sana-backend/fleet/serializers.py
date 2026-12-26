@@ -4,6 +4,7 @@ from django.db.models import Q
 from django.utils import timezone
 from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user, branch_manager_organization_id
 from organizations.models import SubscriptionDevice, Organization
+from .plate_normalization import normalize_vehicle_plate
 from .models import VehicleType, Vehicle, DeviceModel, Device, Driver, DriverVehicleAssignment, DeviceLifecycleEvent, DeviceReplacementRelation, DeviceOperation, DeviceCustomerAccessPeriod, DeviceOwnershipHistory, SUPPORTED_TRACCAR_VERSION
 
 
@@ -292,6 +293,17 @@ class VehicleSerializer(serializers.ModelSerializer):
         ).order_by('-updated_at', '-id').first()
         return device.imei if device else None
 
+    def validate_plate(self, value):
+        normalized = normalize_vehicle_plate(value)
+        if not normalized:
+            raise serializers.ValidationError('پلاک خودرو نمی‌تواند خالی باشد.')
+        duplicates = Vehicle.objects.filter(plate_normalized=normalized)
+        if self.instance is not None:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
+            raise serializers.ValidationError('این پلاک قبلاً برای خودروی دیگری ثبت شده است.')
+        return value
+
     def validate(self, attrs):
         request = self.context.get('request')
         user = request.user if request else None
@@ -453,6 +465,8 @@ class VehicleSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
 class VehicleListSerializer(serializers.ModelSerializer):
+    owner_user = serializers.IntegerField(source='owner_user_id', read_only=True, allow_null=True)
+    owner_name = serializers.CharField(source='owner_user.full_name', read_only=True, allow_null=True)
     vehicle_type_name = serializers.CharField(source='vehicle_type.name', read_only=True)
     organization_name = serializers.CharField(source='organization.name', read_only=True)
     branch_name = serializers.CharField(source='branch.name', read_only=True)
@@ -465,6 +479,7 @@ class VehicleListSerializer(serializers.ModelSerializer):
             'id', 'plate',
             'vehicle_type', 'vehicle_type_name',
             'organization', 'organization_name',
+            'owner_user', 'owner_name',
             'branch', 'branch_name',
             'device_status', 'has_device_reserving_vehicle', 'is_archived',
             'created_at',

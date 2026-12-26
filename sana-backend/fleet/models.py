@@ -7,6 +7,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from .traccar_catalog import SUPPORTED_TRACCAR_VERSION
+from .plate_normalization import normalize_vehicle_plate
 
 
 
@@ -121,6 +122,7 @@ class Vehicle(ArchiveOnlyModel):
 
     # اطلاعات خودرو
     plate = models.CharField(max_length=20, verbose_name='پلاک')
+    plate_normalized = models.CharField(max_length=20, editable=False, verbose_name='کلید استاندارد پلاک')
     vehicle_type = models.ForeignKey(
         VehicleType,
         on_delete=models.PROTECT,
@@ -141,6 +143,14 @@ class Vehicle(ArchiveOnlyModel):
         verbose_name_plural = 'خودروها'
         ordering = ['plate']
         constraints = [
+            models.UniqueConstraint(
+                fields=['plate_normalized'],
+                name='vehicle_plate_normalized_unique',
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(plate_normalized=''),
+                name='vehicle_plate_normalized_nonempty',
+            ),
             models.CheckConstraint(
                 condition=(
                     (models.Q(organization__isnull=False) & models.Q(owner_user__isnull=True))
@@ -149,6 +159,16 @@ class Vehicle(ArchiveOnlyModel):
                 name='vehicle_exactly_one_legal_owner',
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        normalized = normalize_vehicle_plate(self.plate)
+        if not normalized:
+            raise ValidationError({'plate': 'پلاک خودرو نمی‌تواند خالی باشد.'})
+        self.plate_normalized = normalized
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None:
+            kwargs['update_fields'] = set(update_fields) | {'plate_normalized'}
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return self.plate

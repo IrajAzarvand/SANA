@@ -88,6 +88,21 @@ class VehicleLegalOwnershipTests(TestCase):
         self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(Vehicle.objects.filter(plate='LEGALOWNER-API-NONE').exists())
 
+    def test_site_admin_can_create_vehicle_for_a_personal_customer(self):
+        self.client.force_authenticate(self.admin)
+        response = self.client.post(
+            '/api/vehicles/',
+            {
+                'plate': 'ADMIN-PERSONAL-01',
+                'owner_user': self.personal_owner.pk,
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        vehicle = Vehicle.objects.get(pk=response.data['id'])
+        self.assertEqual(vehicle.owner_user_id, self.personal_owner.pk)
+        self.assertIsNone(vehicle.organization_id)
+
     def test_site_admin_cannot_assign_vehicle_to_non_personal_user_as_personal_owner(self):
         self.client.force_authenticate(self.admin)
         response = self.client.post(

@@ -15,7 +15,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorState from '../components/ErrorState';
 import { getListEmptyState } from '../utils/listEmptyState';
 import { useAuth } from '../context/AuthContext';
-import { vehiclesAPI, vehicleTypesAPI, driverVehicleAssignmentsAPI } from '../api/services/fleet';
+import { vehiclesAPI, vehicleTypesAPI, driverVehicleAssignmentsAPI, usersAPI } from '../api/services/fleet';
 import { formatJalaliDateTime } from '../utils/dateUtils';
 import { branchesAPI, organizationsAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
@@ -59,7 +59,7 @@ export default function Vehicles() {
   const [vehicleDetailsLoading, setVehicleDetailsLoading] = useState(false);
   const [vehicleDetailsError, setVehicleDetailsError] = useState('');
   const [form, setForm] = useState({
-    plate: '', vehicle_type: '', branch: '', organization: '',
+    plate: '', vehicle_type: '', branch: '', organization: '', owner_user: '',
   });
 
   const { isSiteAdmin, isPersonal, isMainUser, isBranchManager } = useAuth();
@@ -79,6 +79,10 @@ export default function Vehicles() {
     isSiteAdmin && showArchivedTypes ? { include_archived: 'true' } : {},
   ), [isSiteAdmin, showArchivedTypes]);
 
+  const fetchPersonalUsers = useCallback(() => isSiteAdmin
+    ? fetchAllPages(usersAPI.list, { role: 'personal_user', account_type: 'personal' })
+    : Promise.resolve([]), [isSiteAdmin]);
+
   const { data: vehicles, loading, error, refetch } = useApi(fetchVehicles, [fetchVehicles]);
   const {
     data: branches,
@@ -96,6 +100,7 @@ export default function Vehicles() {
     error: organizationsError,
     refetch: refetchOrganizations,
   } = useApi(fetchOrganizations, []);
+  const { data: personalUsers, error: personalUsersError } = useApi(fetchPersonalUsers, [fetchPersonalUsers]);
 
   // فیلتر
   const filtered = useMemo(() => {
@@ -133,6 +138,10 @@ export default function Vehicles() {
     .filter((organization) => organization.status === 'active')
     .map((organization) => ({ value: organization.id, label: organization.name })), [organizations]);
 
+  const personalOwnerOptions = useMemo(() => (personalUsers || [])
+    .filter((user) => user.is_active)
+    .map((user) => ({ value: user.id, label: user.full_name || user.username })), [personalUsers]);
+
   const typeOptions = useMemo(() => {
     return (vehicleTypes || []).map((t) => ({ value: t.id, label: t.name }));
   }, [vehicleTypes]);
@@ -152,6 +161,10 @@ export default function Vehicles() {
   // ذخیره
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSiteAdmin && !form.organization && !form.owner_user) {
+      alert('برای ثبت خودروی شخصی، انتخاب مالک شخصی الزامی است.');
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -159,8 +172,9 @@ export default function Vehicles() {
         vehicle_type: form.vehicle_type || null,
         branch: form.branch || null,
       };
-      if (isSiteAdmin && (!editingVehicle || !editingVehicle.organization)) {
+      if (isSiteAdmin) {
         payload.organization = form.organization || null;
+        payload.owner_user = form.organization ? null : (form.owner_user || null);
       }
 
       if (editingVehicle) {
@@ -197,6 +211,7 @@ export default function Vehicles() {
         vehicle_type: '',
         branch: isBranchManager && branches?.[0]?.id || '',
         organization: '',
+        owner_user: '',
       });
       refetch();
     } catch (err) {
@@ -215,6 +230,7 @@ export default function Vehicles() {
       vehicle_type: vehicle.vehicle_type || '',
       branch: vehicle.branch || '',
       organization: vehicle.organization || '',
+      owner_user: vehicle.owner_user || '',
     });
     setModalOpen(true);
   };
@@ -292,7 +308,7 @@ export default function Vehicles() {
   const getMenuItems = (vehicle) => {
     const items = [];
 
-    if (isSiteAdmin || isMainUser || isBranchManager) {
+    if (isSiteAdmin || isMainUser) {
       items.push({
         label: 'سوابق رانندگان',
         icon: Eye,
@@ -313,7 +329,7 @@ export default function Vehicles() {
       });
     }
 
-    if (isSiteAdmin || isMainUser) {
+    if (isSiteAdmin || isMainUser || isPersonal) {
       items.push({
         label: 'بایگانی',
         icon: Archive,
@@ -376,6 +392,7 @@ export default function Vehicles() {
                   vehicle_type: '',
                   branch: isBranchManager && branches?.[0]?.id || '',
                   organization: '',
+                  owner_user: '',
                 });
                 setModalOpen(true);
               }}>
@@ -505,7 +522,7 @@ export default function Vehicles() {
                       <div className="mt-1 text-xs text-text-muted">{v.vehicle_type_name || 'نوع خودرو ثبت نشده'}</div>
                       {v.is_archived && <Badge variant="warning">بایگانی‌شده</Badge>}
                     </div>
-                    <ActionMenu items={getMenuItems(v)} />
+                    {getMenuItems(v).length > 0 && <ActionMenu items={getMenuItems(v)} />}
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border-base pt-3 text-xs">
                     {(isSiteAdmin || isMainUser || isBranchManager) && <div><div className="text-text-muted">شرکت</div><div className="mt-1 text-text-primary">{v.organization_name || '—'}</div></div>}
@@ -702,14 +719,38 @@ export default function Vehicles() {
               onChange={(e) => setForm({ ...form, plate: e.target.value })}
               required
             />
-            {isSiteAdmin && (!editingVehicle || !editingVehicle.organization) && (
+            {isSiteAdmin && !editingVehicle && (
+              <>
+                <Select
+                  label="شرکت مالک"
+                  placeholder="برای خودروی شرکتی انتخاب کنید..."
+                  value={form.organization}
+                  onChange={(e) => setForm({ ...form, organization: e.target.value, owner_user: '', branch: '' })}
+                  options={organizationOptions}
+                />
+                {!form.organization && (
+                  <Select
+                    label="مالک شخصی"
+                    placeholder="برای خودروی شخصی، مشتری را انتخاب کنید..."
+                    value={form.owner_user}
+                    onChange={(e) => setForm({ ...form, owner_user: e.target.value, branch: '' })}
+                    options={personalOwnerOptions}
+                  />
+                )}
+                {personalUsersError && <ErrorState error={personalUsersError} compact />}
+              </>
+            )}
+            {isSiteAdmin && editingVehicle && !editingVehicle.organization && (
+              <>
+              {personalUsersError && <ErrorState error={personalUsersError} compact />}
               <Select
-                label="شرکت مالک (اختیاری)"
-                placeholder="انتخاب شرکت..."
-                value={form.organization}
-                onChange={(e) => setForm({ ...form, organization: e.target.value, branch: '' })}
-                options={organizationOptions}
+                label="مالک شخصی"
+                placeholder="انتخاب مشتری..."
+                value={form.owner_user}
+                onChange={(e) => setForm({ ...form, owner_user: e.target.value })}
+                options={personalOwnerOptions}
               />
+              </>
             )}
             <Select
               label="نوع خودرو"
@@ -718,7 +759,7 @@ export default function Vehicles() {
               onChange={(e) => setForm({ ...form, vehicle_type: e.target.value })}
               options={typeOptions}
             />
-            {(isMainUser || isSiteAdmin) && (
+            {(isMainUser || (isSiteAdmin && Boolean(form.organization))) && (
               <Select
                 label="شعبه (اختیاری)"
                 placeholder="انتخاب کنید..."

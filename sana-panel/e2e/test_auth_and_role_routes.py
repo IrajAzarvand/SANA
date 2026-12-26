@@ -136,6 +136,12 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                     page.get_by_text(
                         "آخرین هشدارها و اعلان‌ها", exact=True
                     ).wait_for(state="visible", timeout=15000)
+                    vehicle_navigation = page.locator('a[href="/panel/vehicles"]')
+                    self.assertGreaterEqual(
+                        vehicle_navigation.count(),
+                        1,
+                        f"Vehicles navigation must be available to {role}",
+                    )
                     user_menu = page.get_by_role("button", name="منوی کاربر")
                     user_menu.wait_for(state="visible", timeout=10000)
                     displayed_role = "مدیر شعبه" if role == "branch_manager" else role_label
@@ -1383,6 +1389,19 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 "نام کاربری یا رمز عبور اشتباه است", exact=True
             ).wait_for(state="visible", timeout=10000)
             self.assertEqual(page.evaluate("window.location.pathname"), "/login")
+        finally:
+            context.close()
+
+    def test_branch_manager_vehicle_page_is_read_only(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        try:
+            self.login(page, "e2e-branch-manager")
+            page.goto(f"{BASE_URL}/panel/vehicles", wait_until="domcontentloaded")
+            page.get_by_role("heading", name="خودروها").wait_for(state="visible", timeout=10000)
+            self.assertEqual(page.get_by_role("button", name="افزودن خودرو").count(), 0)
+            self.assertEqual(page.get_by_text("سوابق رانندگان", exact=True).count(), 0)
+            self.assertEqual(page.get_by_text("بایگانی", exact=True).count(), 0)
         finally:
             context.close()
 

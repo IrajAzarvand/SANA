@@ -13,14 +13,14 @@ function getTopLevelPaths(role) {
   return buildSidebarMenu(role).map((item) => item.path || item.id);
 }
 
-test('vehicle and driver navigation is visible only to site administrators', () => {
+test('vehicle navigation is visible to every authorized role while driver navigation stays admin-only', () => {
   const adminPaths = getAllPaths(buildSidebarMenu('site_admin'));
   assert.ok(adminPaths.includes('/panel/vehicles'));
   assert.ok(adminPaths.includes('/panel/drivers'));
 
   for (const role of ['main_user', 'branch_manager', 'personal_user']) {
     const paths = getAllPaths(buildSidebarMenu(role));
-    assert.ok(!paths.includes('/panel/vehicles'), `${role} should not see vehicles in the sidebar`);
+    assert.ok(paths.includes('/panel/vehicles'), `${role} should see vehicles in the sidebar`);
     assert.ok(!paths.includes('/panel/drivers'), `${role} should not see drivers in the sidebar`);
   }
 });
@@ -52,7 +52,7 @@ test('personal users only see personal customer navigation', () => {
 
   assert.ok(personalPaths.includes('/panel/devices'));
   assert.ok(personalPaths.includes('/panel/subscriptions'));
-  assert.ok(!personalPaths.includes('/panel/vehicles'));
+  assert.ok(personalPaths.includes('/panel/vehicles'));
   assert.ok(!personalPaths.includes('/panel/drivers'));
   assert.ok(!personalPaths.includes('/panel/branches'));
   assert.ok(!personalPaths.includes('/panel/users'));
@@ -67,18 +67,18 @@ test('sidebar items are ordered by workflow for every role', () => {
   ]);
   assert.deepEqual(getTopLevelPaths('main_user'), [
     '/panel/dashboard', '/panel/map',
-    '/panel/devices',
+    '/panel/vehicles', '/panel/devices',
     '/panel/branches', '/panel/users', '/panel/subscriptions',
     'reports', '/panel/alerts', '/panel/settings',
   ]);
   assert.deepEqual(getTopLevelPaths('branch_manager'), [
     '/panel/dashboard', '/panel/map',
-    '/panel/devices',
+    '/panel/vehicles', '/panel/devices',
     'reports', '/panel/alerts', '/panel/settings',
   ]);
   assert.deepEqual(getTopLevelPaths('personal_user'), [
     '/panel/dashboard', '/panel/map',
-    '/panel/devices', '/panel/subscriptions',
+    '/panel/vehicles', '/panel/devices', '/panel/subscriptions',
     'reports', '/panel/alerts', '/panel/settings',
   ]);
 });

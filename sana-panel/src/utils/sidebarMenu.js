@@ -5,7 +5,7 @@ import {
 
 export function buildSidebarMenu(role, unreadCount = 0) {
   // Keep navigation grouped by workflow: overview, fleet, organization,
-  // then reporting and system utilities. Fleet management stays admin-only for now.
+  // then reporting and system utilities.
   const adminMenu = [
     { path: '/panel/dashboard', icon: LayoutDashboard, label: 'داشبورد' },
     { path: '/panel/map', icon: MapIcon, label: 'نقشه زنده' },
@@ -36,6 +36,7 @@ export function buildSidebarMenu(role, unreadCount = 0) {
   const companyMenu = [
     { path: '/panel/dashboard', icon: LayoutDashboard, label: 'داشبورد' },
     { path: '/panel/map', icon: MapIcon, label: 'نقشه زنده' },
+    { path: '/panel/vehicles', icon: Truck, label: 'خودروها' },
 
     { path: '/panel/devices', icon: Cpu, label: 'دستگاه‌ها' },
 
@@ -56,6 +57,7 @@ export function buildSidebarMenu(role, unreadCount = 0) {
   const branchManagerMenu = [
     { path: '/panel/dashboard', icon: LayoutDashboard, label: 'داشبورد' },
     { path: '/panel/map', icon: MapIcon, label: 'نقشه زنده' },
+    { path: '/panel/vehicles', icon: Truck, label: 'خودروهای شعبه' },
 
     { path: '/panel/devices', icon: Cpu, label: 'دستگاه‌های شعبه' },
 
@@ -72,6 +74,7 @@ export function buildSidebarMenu(role, unreadCount = 0) {
   const personalMenu = [
     { path: '/panel/dashboard', icon: LayoutDashboard, label: 'داشبورد' },
     { path: '/panel/map', icon: MapIcon, label: 'نقشه' },
+    { path: '/panel/vehicles', icon: Truck, label: 'خودروهای من' },
 
     { path: '/panel/devices', icon: Cpu, label: 'دستگاه‌های من' },
     { path: '/panel/subscriptions', icon: FileText, label: 'قرارداد' },

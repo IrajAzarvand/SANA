@@ -93,6 +93,39 @@ class PersonalVehicleManagementApiTests(TestCase):
         vehicle.refresh_from_db()
         self.assertEqual(vehicle.plate, '۱۲الف۳۳۳۳۳')
 
+    def test_personal_user_can_archive_own_vehicle(self):
+        vehicle = Vehicle.objects.create(
+            owner_user=self.owner,
+            plate='۱۲الف۶۶۶۶۶',
+        )
+
+        response = self.client.post(
+            f'/api/vehicles/{vehicle.pk}/archive/',
+            {'confirm_plate': vehicle.plate},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        vehicle.refresh_from_db()
+        self.assertTrue(vehicle.is_archived)
+        self.assertEqual(vehicle.archived_by_id, self.owner.pk)
+
+    def test_personal_user_cannot_archive_another_users_vehicle(self):
+        vehicle = Vehicle.objects.create(
+            owner_user=self.other_owner,
+            plate='۱۲الف۷۷۷۷۷',
+        )
+
+        response = self.client.post(
+            f'/api/vehicles/{vehicle.pk}/archive/',
+            {'confirm_plate': vehicle.plate},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 404)
+        vehicle.refresh_from_db()
+        self.assertFalse(vehicle.is_archived)
+
     def test_personal_user_cannot_delete_vehicle(self):
         vehicle = Vehicle.objects.create(
             owner_user=self.owner,
