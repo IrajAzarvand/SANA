@@ -64,4 +64,11 @@ class Migration(migrations.Migration):
             model_name='vehicle',
             constraint=models.UniqueConstraint(fields=('plate_normalized',), name='vehicle_plate_normalized_unique'),
         ),
+        migrations.AddConstraint(
+            model_name='vehicle',
+            constraint=models.CheckConstraint(
+                condition=~models.Q(plate_normalized=''),
+                name='vehicle_plate_normalized_nonempty',
+            ),
+        ),
     ]
