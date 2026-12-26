@@ -3139,6 +3139,15 @@ class VehicleBranchCompanyBoundaryTests(TestCase):
         force_authenticate(request, user=user)
         return VehicleViewSet.as_view({'post': 'create'})(request)
 
+    def put_vehicle(self, user, vehicle, payload):
+        request = self.factory.put(
+            f'/api/vehicles/{vehicle.pk}/', payload, format='json'
+        )
+        force_authenticate(request, user=user)
+        return VehicleViewSet.as_view({'put': 'update'})(
+            request, pk=vehicle.pk
+        )
+
     def patch_vehicle(self, user, vehicle, payload):
         request = self.factory.patch(
             f'/api/vehicles/{vehicle.pk}/', payload, format='json'
@@ -3379,10 +3388,15 @@ class VehicleBranchCompanyBoundaryTests(TestCase):
             branch=self.branch_a,
         )
 
-        response = self.patch_vehicle(
+        response = self.put_vehicle(
             self.site_admin,
             vehicle,
-            {'plate': '92الف292', 'branch': self.branch_a2.pk},
+            {
+                'plate': '92الف292',
+                'branch': self.branch_a2.pk,
+                'organization': self.company_a.pk,
+                'owner_user': None,
+            },
         )
 
         self.assertEqual(response.status_code, 200, response.data)
