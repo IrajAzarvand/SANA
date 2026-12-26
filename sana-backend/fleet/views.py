@@ -481,11 +481,13 @@ class VehicleViewSet(viewsets.ModelViewSet):
             if user is not None and getattr(user, 'is_personal_user', False):
                 return [IsAuthenticated()]
             return [IsMainUserOrSiteAdmin()]
-        if self.action in ['destroy', 'archive']:
+        if self.action == 'archive':
             request = getattr(self, 'request', None)
             user = getattr(request, 'user', None)
             if user is not None and getattr(user, 'is_personal_user', False):
                 return [IsAuthenticated()]
+            return [IsMainUserOrSiteAdmin()]
+        if self.action == 'destroy':
             return [IsMainUserOrSiteAdmin()]
         if self.action == 'restore':
             return [IsSiteAdmin()]
