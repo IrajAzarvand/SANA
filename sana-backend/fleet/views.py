@@ -766,6 +766,172 @@ class DeviceViewSet(viewsets.ModelViewSet):
     search_fields = ['imei', 'sim_number', 'device_model__manufacturer', 'device_model__name', 'vehicle__plate']
     ordering_fields = ['created_at', 'imei']
 
+    @action(detail=True, methods=['get', 'post'], url_path='vehicle-assignment')
+    def vehicle_assignment(self, request, pk=None):
+        user = request.user
+        if not (
+            getattr(user, 'is_site_admin', False)
+            or getattr(user, 'is_main_user', False)
+            or getattr(user, 'is_personal_user', False)
+        ):
+            return Response(
+                {'detail': 'اجازه اختصاص خودرو به دستگاه را ندارید.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        device = self.get_object()
+        if device.is_archived:
+            raise ValidationError({'device': 'دستگاه بایگانی‌شده قابل اتصال به خودرو نیست.'})
+
+        if device.management_status in {'faulty', 'in_repair', 'ready', 'lost', 'stolen', 'unusable', 'disposed'}:
+            raise ValidationError({'device': 'وضعیت فعلی دستگاه برای اتصال یا انتقال به خودرو مجاز نیست.'})
+
+        active_link = device.subscription_links.filter(
+            unassigned_at__isnull=True
+        ).select_related('subscription', 'subscription__organization', 'subscription__user').order_by(
+            '-assigned_at', '-id'
+        ).first()
+        if active_link is None:
+            raise ValidationError({'subscription': 'دستگاه باید قرارداد فعال و معتبر فعلی داشته باشد.'})
+        subscription = active_link.subscription
+        today = timezone.localdate()
+        if (
+            subscription.status != 'active'
+            or subscription.start_date > today
+            or subscription.end_date < today
+            or active_link.start_date > today
+            or active_link.end_date < today
+        ):
+            raise ValidationError({'subscription': 'قرارداد فعلی دستگاه فعال یا معتبر نیست.'})
+
+        from .device_operations import _validate_current_contract_for_reassignment
+        _validate_current_contract_for_reassignment(device, subscription, active_link)
+
+        if subscription.customer_type == 'organization':
+            organization = subscription.organization
+            if (
+                organization is None
+                or organization.status != 'active'
+                or subscription.user_id is not None
+                or device.branch_id and (
+                    device.branch.organization_id != organization.pk
+                    or device.branch.status != 'active'
+                )
+            ):
+                raise ValidationError({'device': 'اطلاعات مشتری یا شعبه دستگاه معتبر نیست.'})
+            vehicles = Vehicle.objects.filter(
+                organization_id=organization.pk,
+                owner_user__isnull=True,
+                branch_id=device.branch_id,
+            )
+        elif subscription.customer_type == 'personal':
+            owner = subscription.user
+            if (
+                owner is None
+                or not owner.is_active
+                or not owner.is_personal_user
+                or subscription.organization_id is not None
+                or device.branch_id is not None
+            ):
+                raise ValidationError({'device': 'اطلاعات مشتری شخصی دستگاه معتبر نیست.'})
+            vehicles = Vehicle.objects.filter(
+                owner_user_id=owner.pk,
+                organization__isnull=True,
+                branch__isnull=True,
+            )
+        else:
+            raise ValidationError({'subscription': 'نوع مشتری قرارداد دستگاه معتبر نیست.'})
+
+        vehicles = vehicles.filter(is_archived=False).exclude(
+            devices__isnull=False
+        ).order_by('plate').distinct()
+        if device.vehicle_id:
+            vehicles = vehicles.exclude(pk=device.vehicle_id)
+
+        current_vehicle = None
+        if device.vehicle_id:
+            current_vehicle_object = Vehicle.objects.filter(pk=device.vehicle_id).first()
+            if current_vehicle_object is None:
+                raise ValidationError({'device': 'خودروی فعلی دستگاه پیدا نشد؛ سوابق نیازمند بررسی است.'})
+            if (
+                current_vehicle_object.is_archived
+                or current_vehicle_object.branch_id != device.branch_id
+                or (
+                    subscription.customer_type == 'organization'
+                    and (
+                        current_vehicle_object.organization_id != organization.pk
+                        or current_vehicle_object.owner_user_id is not None
+                    )
+                )
+                or (
+                    subscription.customer_type == 'personal'
+                    and (
+                        current_vehicle_object.owner_user_id != owner.pk
+                        or current_vehicle_object.organization_id is not None
+                        or current_vehicle_object.branch_id is not None
+                    )
+                )
+            ):
+                return Response(
+                    {'detail': 'خودروی فعلی با مشتری یا شعبه دستگاه مطابقت ندارد؛ سوابق نیازمند بررسی است.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if Device.objects.filter(vehicle_id=current_vehicle_object.pk).count() > 1:
+                return Response(
+                    {'detail': 'بیش از یک دستگاه به خودروی فعلی متصل است؛ ابتدا سوابق موجود بررسی شود.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            current_vehicle = {
+                'id': current_vehicle_object.pk,
+                'plate': current_vehicle_object.plate,
+                'branch__name': current_vehicle_object.branch.name if current_vehicle_object.branch_id else None,
+            }
+
+        if request.method == 'GET':
+            return Response({
+                'device': {'id': device.pk, 'imei': device.imei},
+                'current_vehicle': current_vehicle,
+                'available_vehicles': list(vehicles.values('id', 'plate', 'branch__name')),
+            })
+
+        target_vehicle_id = _validated_positive_database_id(
+            request.data.get('vehicle_id'), 'vehicle_id'
+        )
+        if target_vehicle_id is None:
+            raise ValidationError({'vehicle_id': 'انتخاب خودرو الزامی است.'})
+        if current_vehicle and request.data.get('confirm_transfer') is not True:
+            raise ValidationError({
+                'confirm_transfer': 'برای انتقال دستگاه از خودروی فعلی، تأیید صریح لازم است.'
+            })
+
+        target_vehicle = vehicles.filter(pk=target_vehicle_id).first()
+        if target_vehicle is None:
+            raise ValidationError({
+                'vehicle_id': 'خودروی انتخاب‌شده آزاد نیست یا به همان مشتری و شعبه دستگاه تعلق ندارد؛ فهرست را تازه‌سازی کنید.'
+            })
+
+        from .device_operations import execute_device_operation
+
+        execute_device_operation(
+            device=device,
+            operation_type='transfer_vehicle',
+            performed_by=user,
+            target_vehicle=target_vehicle,
+            strict_vehicle_branch=True,
+            reason='other',
+            description=(
+                f'انتقال دستگاه {device.imei} از خودروی '
+                f'{current_vehicle["plate"] if current_vehicle else "بدون خودرو"} '
+                f'به خودروی {target_vehicle.plate} از صفحه دستگاه‌ها'
+            ),
+        )
+        return Response({
+            'detail': 'دستگاه با موفقیت به خودروی انتخاب‌شده منتقل شد.',
+            'device_id': device.pk,
+            'vehicle_id': target_vehicle.pk,
+            'previous_vehicle_id': current_vehicle['id'] if current_vehicle else None,
+        })
+
     def _get_traccar_devices(self):
         """Fetch Traccar's device catalog at most once per list request."""
         if not hasattr(self, '_traccar_devices_cache'):

@@ -117,6 +117,14 @@ export const devicesAPI = {
     const response = await apiClient.post(`/devices/${id}/restore/`);
     return response.data;
   },
+  vehicleAssignment: async (id) => {
+    const response = await apiClient.get(`/devices/${id}/vehicle-assignment/`);
+    return response.data;
+  },
+  assignVehicle: async (id, data) => {
+    const response = await apiClient.post(`/devices/${id}/vehicle-assignment/`, data);
+    return response.data;
+  },
   mapPositions: async () => {
     const response = await apiClient.get('/devices/map-positions/');
     return response.data;

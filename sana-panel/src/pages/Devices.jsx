@@ -129,6 +129,7 @@ function DevicesTab() {
   const [editError, setEditError] = useState('');
   const [editModelLoaded, setEditModelLoaded] = useState(false);
   const [deviceHistoryId, setDeviceHistoryId] = useState(null);
+  const [vehicleAssignmentDevice, setVehicleAssignmentDevice] = useState(null);
   const [branchModalDevice, setBranchModalDevice] = useState(null);
   const [branchModalValue, setBranchModalValue] = useState('');
   const [branchEndDate, setBranchEndDate] = useState('');
@@ -711,6 +712,14 @@ function DevicesTab() {
       });
     }
 
+    if ((isSiteAdmin || isMainUser) && !device.is_archived && device.subscription_id) {
+      items.push({
+        label: 'اختصاص خودرو',
+        icon: CarFront,
+        onClick: () => setVehicleAssignmentDevice(device),
+      });
+    }
+
     if (isSiteAdmin) {
       items.push({
         label: 'تاریخچه و رویدادها',
@@ -1246,6 +1255,16 @@ function DevicesTab() {
         </Modal>
       )}
 
+      <DeviceVehicleAssignmentModal
+        key={vehicleAssignmentDevice?.id || 'closed'}
+        device={vehicleAssignmentDevice}
+        onClose={() => setVehicleAssignmentDevice(null)}
+        onSaved={async () => {
+          setVehicleAssignmentDevice(null);
+          await refetch();
+        }}
+      />
+
       {/* مودال افزودن */}
       <AddDeviceModal
         open={addModalOpen}
@@ -1350,6 +1369,111 @@ function DevicesTab() {
 }
 
 
+function DeviceVehicleAssignmentModal({ device, onClose, onSaved }) {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(Boolean(device));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [vehicleId, setVehicleId] = useState('');
+
+  useEffect(() => {
+    if (!device) return undefined;
+    let cancelled = false;
+    devicesAPI.vehicleAssignment(device.id)
+      .then((result) => {
+        if (cancelled) return;
+        setData(result);
+        setVehicleId('');
+      })
+      .catch((err) => {
+        if (!cancelled) setError(getApiErrorMessages(err).join('\n') || 'دریافت خودروهای مجاز ناموفق بود.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [device]);
+
+  const handleSubmit = async () => {
+    if (!device || !vehicleId) return;
+    const target = data?.available_vehicles?.find((item) => String(item.id) === vehicleId);
+    if (!target) return;
+    const current = data?.current_vehicle;
+    if (current && !window.confirm(
+      `این دستگاه با IMEI ${device.imei} اکنون روی خودروی ${current.plate} نصب است.\n\nآیا دستگاه به خودروی ${target.plate} منتقل شود؟\nسابقه اتصال قبلی حفظ خواهد شد و وضعیت دستگاه و دریافت GPS تغییر نمی‌کند.`
+    )) return;
+
+    setSaving(true);
+    setError('');
+    try {
+      await devicesAPI.assignVehicle(device.id, {
+        vehicle_id: Number(vehicleId),
+        ...(current ? { confirm_transfer: true } : {}),
+      });
+      await onSaved?.();
+    } catch (err) {
+      setError(getApiErrorMessages(err).join('\n') || 'اختصاص خودرو ناموفق بود.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={Boolean(device)}
+      onClose={() => { if (!saving) onClose?.(); }}
+      title="اختصاص خودرو"
+      footer={(
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>انصراف</Button>
+          <Button onClick={handleSubmit} disabled={saving || loading || !vehicleId}>
+            {saving ? 'در حال ثبت...' : 'ثبت تخصیص'}
+          </Button>
+        </>
+      )}
+    >
+      {device && (
+        <div className="space-y-4">
+          <div className="rounded-field border border-border-base bg-bg-subtle p-3 text-xs text-text-secondary">
+            <div className="font-mono text-text-primary" data-latin-digits="true">{device.imei}</div>
+            {data?.current_vehicle ? (
+              <div className="mt-2">خودروی فعلی: <span className="font-medium text-text-primary" data-latin-digits="true">{data.current_vehicle.plate}</span></div>
+            ) : (
+              <div className="mt-2">این دستگاه در حال حاضر به خودرویی متصل نیست.</div>
+            )}
+          </div>
+          {error && <div className="rounded-field border border-danger/30 bg-danger/10 p-3 text-xs text-danger whitespace-pre-line">{error}</div>}
+          {loading ? (
+            <p className="text-xs text-text-muted">در حال دریافت خودروهای مجاز...</p>
+          ) : (
+            <>
+              <Select
+                label="خودروی مقصد"
+                value={vehicleId}
+                onChange={(event) => setVehicleId(event.target.value)}
+                disabled={saving || !data?.available_vehicles?.length}
+                options={[
+                  { value: '', label: 'انتخاب خودرو' },
+                  ...(data?.available_vehicles || []).map((vehicle) => ({
+                    value: String(vehicle.id),
+                    label: `${vehicle.plate}${vehicle.branch__name ? ` — ${vehicle.branch__name}` : ''}`,
+                  })),
+                ]}
+              />
+              {!data?.available_vehicles?.length && <p className="text-xs text-warning">خودروی آزاد و واجد شرایطی برای این دستگاه وجود ندارد.</p>}
+              {data?.current_vehicle && (
+                <p className="text-[11px] leading-6 text-text-muted">
+                  با انتقال، اتصال قبلی در تاریخچه ثبت می‌شود. وضعیت مدیریتی دستگاه، مشتری، شعبه و دریافت اطلاعات GPS تغییر نخواهد کرد.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 const personalGpsStatus = {
   moving: { label: 'در حال حرکت', variant: 'success', icon: CarFront },
   stopped: { label: 'متوقف', variant: 'info', icon: MapPin },
@@ -1357,7 +1481,8 @@ const personalGpsStatus = {
   unknown: { label: 'وضعیت نامشخص', variant: 'neutral', icon: Wifi },
 };
 
-function PersonalDevicesView({ devices }) {
+function PersonalDevicesView({ devices, onRefresh }) {
+  const [vehicleAssignmentDevice, setVehicleAssignmentDevice] = useState(null);
   const [positions, setPositions] = useState([]);
   const [gpsAvailable, setGpsAvailable] = useState(null);
   const [gpsLoading, setGpsLoading] = useState(true);
@@ -1559,7 +1684,15 @@ function PersonalDevicesView({ devices }) {
                       </div>
                     )}
                   </div>
-
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={CarFront}
+                    onClick={() => setVehicleAssignmentDevice(device)}
+                    disabled={device.is_archived || !device.subscription_id}
+                  >
+                    اختصاص خودرو
+                  </Button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-x-4 gap-y-4 px-4 py-4 sm:grid-cols-3">
@@ -1608,8 +1741,16 @@ function PersonalDevicesView({ devices }) {
           })}
         </div>
       )}
-
-
+      <DeviceVehicleAssignmentModal
+        key={vehicleAssignmentDevice?.id || 'closed'}
+        device={vehicleAssignmentDevice}
+        onClose={() => setVehicleAssignmentDevice(null)}
+        onSaved={async () => {
+          setVehicleAssignmentDevice(null);
+          await onRefresh?.();
+          await loadPositions(true);
+        }}
+      />
     </div>
   );
 }
