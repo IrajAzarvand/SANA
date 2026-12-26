@@ -1127,6 +1127,8 @@ def execute_device_operation(
     elif operation_type == 'transfer_vehicle':
         if not target_vehicle:
             raise ValidationError({'target_vehicle': 'خودرو مقصد را مشخص کنید'})
+        if target_vehicle.is_archived:
+            raise ValidationError({'target_vehicle': 'خودروی بایگانی‌شده قابل تخصیص یا انتقال دستگاه نیست.'})
         _validate_current_contract_for_reassignment(device, subscription, active_link)
         customer = _current_customer(device, subscription)
         if customer['organization'] and customer['organization'].status != 'active':

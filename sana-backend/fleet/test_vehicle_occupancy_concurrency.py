@@ -149,6 +149,26 @@ class VehicleOccupancyConcurrencyTests(TransactionTestCase):
         self.assertEqual(DeviceOperation.objects.count(), initial_operation_count)
         self.assertEqual(DeviceLifecycleEvent.objects.count(), initial_event_count)
 
+    def test_vehicle_device_assignment_rejects_archived_vehicle(self):
+        incoming_device = self.devices[0]
+        self.vehicle.is_archived = True
+        self.vehicle.archived_at = timezone.now()
+        self.vehicle.save(update_fields=['is_archived', 'archived_at', 'updated_at'])
+
+        with self.assertRaises(ValidationError):
+            device_operations.execute_device_operation(
+                device=incoming_device,
+                operation_type='transfer_vehicle',
+                performed_by=self.admin,
+                target_vehicle=self.vehicle,
+                vehicle_assignment=True,
+                reason='other',
+            )
+
+        incoming_device.refresh_from_db()
+        self.assertIsNone(incoming_device.vehicle_id)
+        self.assertFalse(DeviceOperation.objects.filter(device=incoming_device).exists())
+
     def test_vehicle_device_replacement_preserves_old_device_state_and_customer_access(self):
         incoming_device, old_device = self.devices
         old_device.vehicle = self.vehicle
