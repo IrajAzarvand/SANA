@@ -712,7 +712,7 @@ function DevicesTab() {
       });
     }
 
-    if ((isSiteAdmin || isMainUser) && !device.is_archived) {
+    if ((isSiteAdmin || isMainUser) && !device.is_archived && device.subscription_id) {
       items.push({
         label: 'اختصاص خودرو',
         icon: CarFront,
@@ -1695,7 +1695,7 @@ function PersonalDevicesView({ devices, onRefresh }) {
                     variant="secondary"
                     icon={CarFront}
                     onClick={() => setVehicleAssignmentDevice(device)}
-                    disabled={device.is_archived}
+                    disabled={device.is_archived || !device.subscription_id}
                   >
                     اختصاص خودرو
                   </Button>
