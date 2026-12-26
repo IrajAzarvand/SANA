@@ -223,7 +223,7 @@ class BackendPermissionMatrixTests(SimpleTestCase):
             (VehicleTypeViewSet, 'restore', 'POST', {'site_admin'}),
             (VehicleViewSet, 'create', 'POST', {'site_admin', 'main_user', 'personal_user'}),
             (VehicleViewSet, 'update', 'PATCH', {'site_admin', 'main_user', 'personal_user'}),
-            (VehicleViewSet, 'archive', 'POST', {'site_admin', 'main_user'}),
+            (VehicleViewSet, 'archive', 'POST', {'site_admin', 'main_user', 'personal_user'}),
             (VehicleViewSet, 'destroy', 'DELETE', {'site_admin', 'main_user'}),
             (VehicleViewSet, 'restore', 'POST', {'site_admin'}),
             (DeviceViewSet, 'create', 'POST', {'site_admin'}),
