@@ -1487,7 +1487,7 @@ const personalGpsStatus = {
   unknown: { label: 'وضعیت نامشخص', variant: 'neutral', icon: Wifi },
 };
 
-function PersonalDevicesView({ devices }) {
+function PersonalDevicesView({ devices, onRefresh }) {
   const [vehicleAssignmentDevice, setVehicleAssignmentDevice] = useState(null);
   const [positions, setPositions] = useState([]);
   const [gpsAvailable, setGpsAvailable] = useState(null);
@@ -1752,6 +1752,7 @@ function PersonalDevicesView({ devices }) {
         onClose={() => setVehicleAssignmentDevice(null)}
         onSaved={async () => {
           setVehicleAssignmentDevice(null);
+          await onRefresh?.();
           await loadPositions(true);
         }}
       />
