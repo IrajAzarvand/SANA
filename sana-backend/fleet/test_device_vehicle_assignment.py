@@ -232,6 +232,15 @@ class DeviceSideVehicleAssignmentTests(TestCase):
             [item['id'] for item in response.data['available_vehicles']],
             [target.pk],
         )
+        transfer = self.client.post(
+            f'/api/devices/{device.pk}/vehicle-assignment/',
+            {'vehicle_id': target.pk, 'confirm_transfer': True},
+            format='json',
+        )
+        self.assertEqual(transfer.status_code, 200, transfer.data)
+        device.refresh_from_db()
+        self.assertEqual(device.vehicle_id, target.pk)
+        self.assertEqual(device.management_status, 'installed')
 
     def test_branchless_company_device_lists_only_branchless_company_vehicles(self):
         target = Vehicle.objects.create(
