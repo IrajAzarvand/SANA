@@ -6,7 +6,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from datetime import datetime, timedelta, time as datetime_time
 import math
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q
 from rest_framework import viewsets, filters, mixins, status
 from rest_framework.decorators import action
@@ -476,6 +476,10 @@ class VehicleViewSet(viewsets.ModelViewSet):
                 return [IsAuthenticated()]
             return [IsMainUserOrSiteAdmin()]
         if self.action in ['destroy', 'archive']:
+            request = getattr(self, 'request', None)
+            user = getattr(request, 'user', None)
+            if user is not None and getattr(user, 'is_personal_user', False):
+                return [IsAuthenticated()]
             return [IsMainUserOrSiteAdmin()]
         if self.action == 'restore':
             return [IsSiteAdmin()]
@@ -483,6 +487,13 @@ class VehicleViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         return Response({'detail': 'حذف فیزیکی خودرو مجاز نیست؛ از عملیات بایگانی استفاده کنید.'}, status=405)
+
+    def perform_create(self, serializer):
+        try:
+            with transaction.atomic():
+                serializer.save()
+        except IntegrityError:
+            raise ValidationError({'plate': 'این پلاک قبلاً برای خودروی دیگری ثبت شده است.'}) from None
 
     @action(detail=True, methods=['post'], url_path='archive')
     def archive(self, request, pk=None):
@@ -568,7 +579,11 @@ class VehicleViewSet(viewsets.ModelViewSet):
                     'branch': 'ابتدا دستگاه‌های متصل را از مسیر رسمی چرخه عمر به شعبه مقصد منتقل یا از خودرو جدا کنید.'
                 })
             serializer.instance = vehicle
-            serializer.save()
+            try:
+                with transaction.atomic():
+                    serializer.save()
+            except IntegrityError:
+                raise ValidationError({'plate': 'این پلاک قبلاً برای خودروی دیگری ثبت شده است.'}) from None
 
 
 class DeviceModelViewSet(viewsets.ReadOnlyModelViewSet):
