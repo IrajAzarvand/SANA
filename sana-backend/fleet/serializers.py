@@ -465,7 +465,7 @@ class VehicleSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
 class VehicleListSerializer(serializers.ModelSerializer):
-    owner_user = serializers.IntegerField(read_only=True, allow_null=True)
+    owner_user = serializers.IntegerField(source='owner_user_id', read_only=True, allow_null=True)
     owner_name = serializers.CharField(source='owner_user.full_name', read_only=True, allow_null=True)
     vehicle_type_name = serializers.CharField(source='vehicle_type.name', read_only=True)
     organization_name = serializers.CharField(source='organization.name', read_only=True)
