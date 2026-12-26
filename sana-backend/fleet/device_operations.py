@@ -1150,6 +1150,12 @@ def execute_device_operation(
                 raise ValidationError({'target_vehicle': 'خودرو مقصد باید متعلق به همان مشتری شخصی باشد.'})
         else:
             raise ValidationError({'device': 'مشتری فعلی دستگاه مشخص نیست.'})
+        if device.branch_id != target_vehicle.branch_id:
+            raise ValidationError({
+                'target_vehicle': 'خودروی مقصد باید دقیقاً متعلق به همان شعبه دستگاه باشد؛ انتقال شعبه را جداگانه انجام دهید.'
+            })
+        if device.management_status in _TRANSFER_BLOCKED_DEVICE_STATUSES:
+            raise ValidationError({'device': 'وضعیت فعلی دستگاه برای اتصال یا انتقال به خودرو مجاز نیست.'})
         if target_vehicle.branch_id:
             if target_vehicle.branch.status != 'active':
                 raise ValidationError({'target_vehicle': 'شعبه خودروی مقصد باید فعال باشد.'})
@@ -1159,10 +1165,6 @@ def execute_device_operation(
                 raise ValidationError({'target_vehicle': 'خودروی مشتری شخصی نمی‌تواند به شعبه سازمانی متصل باشد.'})
 
         if vehicle_assignment:
-            if device.management_status in _TRANSFER_BLOCKED_DEVICE_STATUSES:
-                raise ValidationError({'device_id': 'وضعیت فعلی دستگاه برای اتصال به خودرو مجاز نیست.'})
-            if device.branch_id != target_vehicle.branch_id:
-                raise ValidationError({'device_id': 'دستگاه باید دقیقاً متعلق به همان شعبه خودرو باشد؛ انتقال شعبه را جداگانه انجام دهید.'})
             if device.vehicle_id is not None:
                 raise ValidationError({'device_id': 'فقط دستگاهی که هنوز به خودرویی متصل نیست قابل انتخاب است.'})
             attached_devices = list(
