@@ -7,7 +7,7 @@ _TRANSLATION = str.maketrans({
     '\u064a': '\u06cc',  # Arabic yeh -> Persian yeh
     '\u0643': '\u06a9',  # Arabic kaf -> Persian kaf
 })
-_SEPARATORS = re.compile(r'[\\s\\-\\u2010-\\u2015]+')
+_SEPARATORS = re.compile(r'[\s\-\u2010-\u2015]+')
 
 
 def normalize_vehicle_plate(value):
