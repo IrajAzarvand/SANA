@@ -753,7 +753,7 @@ export default function Vehicles() {
               onChange={(e) => setForm({ ...form, vehicle_type: e.target.value })}
               options={typeOptions}
             />
-            {(isMainUser || isSiteAdmin) && (
+            {(isMainUser || (isSiteAdmin && Boolean(form.organization))) && (
               <Select
                 label="شعبه (اختیاری)"
                 placeholder="انتخاب کنید..."
