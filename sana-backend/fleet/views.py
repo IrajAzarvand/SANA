@@ -914,6 +914,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
             operation_type='transfer_vehicle',
             performed_by=user,
             target_vehicle=target_vehicle,
+            strict_vehicle_branch=True,
             reason='other',
             description=(
                 f'انتقال دستگاه {device.imei} از خودروی '
