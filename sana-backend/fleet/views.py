@@ -571,6 +571,10 @@ class VehicleViewSet(viewsets.ModelViewSet):
         device = Device.objects.filter(pk=device_id).first()
         if device is None:
             raise ValidationError({'device_id': 'دستگاه انتخاب‌شده پیدا نشد.'})
+        if not customer_device_ids.filter(device_id=device_id).exists():
+            raise ValidationError({
+                'device_id': 'دستگاه باید به مشتری همین خودرو و با قرارداد فعال و دسترسی معتبر اختصاص داده شده باشد.'
+            })
         replaced_device = None
         if replaced_device_id is not None:
             replaced_device = Device.objects.filter(pk=replaced_device_id).first()
