@@ -114,6 +114,12 @@ class DeviceSideVehicleAssignmentTests(TestCase):
             organization=self.organization,
             branch=None,
         )
+        occupied = Vehicle.objects.create(
+            plate='94الف905',
+            organization=self.organization,
+            branch=self.branch,
+        )
+        self.make_org_device('860000000009106', vehicle=occupied)
         device = self.make_org_device('860000000009101', vehicle=current)
 
         self.client.force_authenticate(user=self.main_user)
@@ -222,6 +228,55 @@ class DeviceSideVehicleAssignmentTests(TestCase):
 
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['current_vehicle']['id'], current.pk)
+        self.assertEqual(
+            [item['id'] for item in response.data['available_vehicles']],
+            [target.pk],
+        )
+
+    def test_branchless_company_device_lists_only_branchless_company_vehicles(self):
+        target = Vehicle.objects.create(
+            plate='87الف897',
+            organization=self.organization,
+            branch=None,
+        )
+        Vehicle.objects.create(
+            plate='86الف896',
+            organization=self.organization,
+            branch=self.branch,
+        )
+        today = timezone.localdate()
+        now = timezone.now()
+        device = Device.objects.create(
+            imei='860000000009107',
+            organization=self.organization,
+            management_status='installed',
+        )
+        subscription = Subscription.objects.create(
+            contract_number='DEV-VEH-BRANCHLESS-001',
+            customer_type='organization',
+            organization=self.organization,
+            start_date=today - timedelta(days=5),
+            end_date=today + timedelta(days=20),
+            status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=subscription,
+            device=device,
+            start_date=subscription.start_date,
+            end_date=subscription.end_date,
+            assigned_at=now - timedelta(minutes=2),
+        )
+        DeviceCustomerAccessPeriod.objects.create(
+            device=device,
+            organization=self.organization,
+            subscription=subscription,
+            started_at=now - timedelta(minutes=1),
+        )
+
+        self.client.force_authenticate(user=self.main_user)
+        response = self.client.get(f'/api/devices/{device.pk}/vehicle-assignment/')
+
+        self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(
             [item['id'] for item in response.data['available_vehicles']],
             [target.pk],
