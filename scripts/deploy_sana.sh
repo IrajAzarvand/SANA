@@ -446,6 +446,11 @@ for OLD_RELEASE in "$RELEASES_DIR"/*; do
         fail "Could not preserve previously published frontend assets from $OLD_RELEASE."
 done
 
+# Bound disk usage while allowing long-lived browser tabs to survive normal
+# deployment intervals. Vite's hashed filenames make retained assets immutable.
+find "$NEW_FRONTEND_ASSETS" -type f -mtime +90 -delete ||
+    fail "Could not prune expired frontend assets."
+
 rm -rf "$FRONTEND_DIR"
 
 echo "Preparing backend..."
