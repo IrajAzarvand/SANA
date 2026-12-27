@@ -16,27 +16,27 @@ export default function MovementChart({ data }) {
             </linearGradient>
           </defs>
 
-          <CartesianGrid strokeDasharray="3 3" stroke="#1F2D4D" />
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border-base)" />
           <XAxis
             dataKey="hour"
-            stroke="#5F6E8F"
-            tick={{ fill: '#9BA8C4', fontSize: 12 }}
+            stroke="var(--color-text-muted)"
+            tick={{ fill: 'var(--color-text-secondary)', fontSize: 12 }}
             style={{ fontFamily: 'Vazirmatn' }}
           />
           <YAxis
-            stroke="#5F6E8F"
-            tick={{ fill: '#9BA8C4', fontSize: 12 }}
+            stroke="var(--color-text-muted)"
+            tick={{ fill: 'var(--color-text-secondary)', fontSize: 12 }}
           />
           <Tooltip
             contentStyle={{
-              background: '#16213A',
-              border: '1px solid #1F2D4D',
+              background: 'var(--color-bg-overlay)',
+              border: '1px solid var(--color-border-base)',
               borderRadius: '10px',
               fontFamily: 'Vazirmatn',
               direction: 'rtl',
             }}
-            labelStyle={{ color: '#E8EDF7' }}
-            itemStyle={{ color: '#9BA8C4' }}
+            labelStyle={{ color: 'var(--color-text-primary)' }}
+            itemStyle={{ color: 'var(--color-text-secondary)' }}
           />
           <Legend
             wrapperStyle={{ fontFamily: 'Vazirmatn', direction: 'rtl', fontSize: 12 }}
