@@ -259,3 +259,8 @@ img, svg, video, canvas {
   z-index: 1102;
   touch-action: manipulation;
 }
+
+/* Decorative icon tiles keep their accent in dark mode; light mode shows the icon only. */
+html[data-theme="light"] .theme-icon-surface {
+  background-color: transparent !important;
+}
