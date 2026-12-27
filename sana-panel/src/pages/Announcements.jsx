@@ -161,7 +161,7 @@ export default function Announcements() {
 
       <section className="rounded-2xl border border-border-base bg-bg-elevated p-4 sm:p-6">
         <div className="mb-5 flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-500/10 text-brand-500"><Megaphone size={21} /></span>
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-500/10 text-brand-500 theme-icon-surface"><Megaphone size={21} /></span>
           <div>
             <h2 className="text-sm font-bold text-text-primary">{form.revisionOf ? 'انتشار اطلاعیه اصلاحی' : 'انتشار اطلاعیه جدید'}</h2>
             <p className="mt-1 text-xs text-text-muted">پس از انتشار، یک نسخه ثابت برای هر مخاطب ثبت می‌شود.</p>
