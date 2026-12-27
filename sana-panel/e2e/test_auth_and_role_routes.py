@@ -1847,7 +1847,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         aborted_chunks = []
 
         def abort_first_lazy_chunk(route):
-            if not aborted_chunks:
+            if "Vehicles-" in route.request.url and not aborted_chunks:
                 aborted_chunks.append(route.request.url)
                 route.abort()
                 return
