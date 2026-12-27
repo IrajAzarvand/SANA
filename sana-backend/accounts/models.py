@@ -82,6 +82,48 @@ class User(AbstractBaseUser, PermissionsMixin):
         ('personal_user', 'کاربر شخصی'),
     ]
 
+    DEFAULT_LANDING_PAGE_CHOICES = [
+        ('dashboard', 'داشبورد'),
+        ('map', 'نقشه زنده'),
+        ('devices', 'دستگاه‌ها'),
+        ('reports', 'گزارش‌ها'),
+        ('tripReports', 'گزارش سفرها'),
+        ('liveLogs', 'گزارش زنده خام'),
+        ('alerts', 'هشدارها'),
+        ('announcements', 'اعلان‌ها'),
+        ('settings', 'تنظیمات'),
+        ('vehicles', 'خودروها'),
+        ('drivers', 'رانندگان'),
+        ('subscriptions', 'قراردادها'),
+        ('companies', 'شرکت‌ها'),
+        ('users', 'کاربران'),
+        ('branches', 'شعبه‌ها'),
+    ]
+
+    DEFAULT_LANDING_PAGE_ROLE_ACCESS = {
+        'site_admin': {
+            'dashboard', 'map', 'devices', 'reports', 'tripReports', 'liveLogs',
+            'alerts', 'announcements', 'settings', 'vehicles', 'drivers',
+            'subscriptions', 'companies', 'users', 'branches',
+        },
+        'main_user': {
+            'dashboard', 'map', 'devices', 'reports', 'tripReports', 'alerts',
+            'settings', 'vehicles', 'drivers', 'subscriptions', 'users', 'branches',
+        },
+        'branch_manager': {
+            'dashboard', 'map', 'devices', 'reports', 'tripReports', 'alerts',
+            'settings', 'vehicles', 'drivers',
+        },
+        'personal_user': {
+            'dashboard', 'map', 'devices', 'reports', 'tripReports', 'alerts',
+            'settings', 'vehicles', 'subscriptions',
+        },
+    }
+
+    @classmethod
+    def is_landing_page_allowed(cls, role, page):
+        return page in cls.DEFAULT_LANDING_PAGE_ROLE_ACCESS.get(role, set())
+
     # اطلاعات پایه
     username = models.CharField(max_length=150, unique=True, verbose_name='نام کاربری')
     email = models.EmailField(blank=True, null=True, verbose_name='ایمیل')
@@ -97,6 +139,12 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
     role = models.CharField(
         max_length=20, choices=ROLE_CHOICES, default='personal_user', verbose_name='نقش'
+    )
+    default_landing_page = models.CharField(
+        max_length=32,
+        choices=DEFAULT_LANDING_PAGE_CHOICES,
+        default='dashboard',
+        verbose_name='صفحه پیش‌فرض پس از ورود',
     )
 
     # ارتباط با سازمان و شعبه (اختیاری - برای کاربران سازمانی)

@@ -51,7 +51,7 @@ class UserSerializer(serializers.ModelSerializer):
             'id', 'username', 'email', 'mobile',
             'first_name', 'last_name', 'full_name', 'national_id',
             'address',
-            'account_type', 'role',
+            'account_type', 'role', 'default_landing_page',
             'organization', 'organization_name', 'organization_data',
             'branch', 'branch_name',
             'is_active', 'archived_at', 'archived_by', 'date_joined',
@@ -106,7 +106,7 @@ class UserCreateSerializer(serializers.ModelSerializer):
         fields = [
             'username', 'password', 'email', 'mobile',
             'first_name', 'last_name', 'national_id',
-            'account_type', 'role',
+            'account_type', 'role', 'default_landing_page',
             'organization', 'branch', 'address',
         ]
 
@@ -139,6 +139,11 @@ class UserCreateSerializer(serializers.ModelSerializer):
         branch = attrs.get('branch')
         role = attrs.get('role')
         account_type = attrs.get('account_type')
+        landing_page = attrs.get('default_landing_page', 'dashboard')
+        if not User.is_landing_page_allowed(role, landing_page):
+            raise serializers.ValidationError({
+                'default_landing_page': 'صفحه انتخاب‌شده برای نقش این کاربر مجاز نیست.'
+            })
         try:
             organization, branch = validate_user_assignment(
                 role,
@@ -207,7 +212,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             'email', 'mobile', 'first_name', 'last_name', 'national_id',
-            'address', 'branch',
+            'address', 'branch', 'default_landing_page',
         ]
 
     def get_fields(self):
@@ -303,6 +308,15 @@ class UserUpdateSerializer(serializers.ModelSerializer):
             attrs['organization'] = organization
         if 'branch' in attrs:
             attrs['branch'] = branch
+
+        landing_page = attrs.get('default_landing_page', self.instance.default_landing_page if self.instance else 'dashboard')
+        if not User.is_landing_page_allowed(role, landing_page):
+            if self.instance and role != self.instance.role and 'default_landing_page' not in attrs:
+                attrs['default_landing_page'] = 'dashboard'
+            else:
+                raise serializers.ValidationError({
+                    'default_landing_page': 'صفحه انتخاب‌شده برای نقش این کاربر مجاز نیست.'
+                })
 
         if self.instance and self.instance.archived_at and attrs.get('is_active') is True:
             raise serializers.ValidationError({

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { canAccessPanelRoute, isKnownPanelRole, PANEL_ROLES, PANEL_ROUTE_ACCESS } from './panelRouteAccess.js';
+import { canAccessPanelRoute, getAllowedRequestedLocation, isKnownPanelRole, PANEL_ROLES, PANEL_ROUTE_ACCESS } from './panelRouteAccess.js';
 
 const expectedAccess = {
   dashboard: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
@@ -59,4 +59,31 @@ test('only the four supported account roles are recognized', () => {
   for (const role of ['unknown_role', undefined, null, '', 'SITE_ADMIN']) {
     assert.equal(isKnownPanelRole(role), false);
   }
+});
+
+
+test('allowed login destinations preserve query parameters and hash fragments', () => {
+  assert.deepEqual(
+    getAllowedRequestedLocation('main_user', {
+      pathname: '/panel/reports/trips/',
+      search: '?device=352016703005868&from=2026-12-01',
+      hash: '#history',
+    }),
+    {
+      pathname: '/panel/reports/trips/',
+      search: '?device=352016703005868&from=2026-12-01',
+      hash: '#history',
+    },
+  );
+});
+
+test('login destination restoration rejects paths outside the role access policy', () => {
+  assert.equal(
+    getAllowedRequestedLocation('main_user', {
+      pathname: '/panel/reports/live-logs',
+      search: '?source=traccar',
+      hash: '#latest',
+    }),
+    null,
+  );
 });

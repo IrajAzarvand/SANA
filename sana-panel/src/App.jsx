@@ -4,6 +4,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 const Login = lazy(() => import('./pages/Login'));
 import PanelLayout from './layouts/PanelLayout';
 import ProtectedRoute from './components/auth/ProtectedRoute';
+import PanelIndexRedirect from './components/auth/PanelIndexRedirect';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Map = lazy(() => import('./pages/Map'));
 const Vehicles = lazy(() => import('./pages/Vehicles'));
@@ -35,7 +36,7 @@ export default function App() {
               <PanelLayout />
             </ProtectedRoute>
           }>
-            <Route index element={<Navigate to="/panel/dashboard" replace />} />
+            <Route index element={<PanelIndexRedirect />} />
 
             <Route path="dashboard" element={<ProtectedRoute routeKey="dashboard"><Dashboard /></ProtectedRoute>} />
             <Route path="map"       element={<ProtectedRoute routeKey="map"><Map /></ProtectedRoute>} />
