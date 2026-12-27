@@ -670,7 +670,7 @@ function DeviceDetails({ position, onClose }) {
         <summary className="cursor-pointer px-3 py-2 text-[10px] font-semibold text-text-secondary">اطلاعات فنی</summary>
         <div className="max-h-[min(32vh,240px)] overflow-y-auto overscroll-contain px-3 pb-2">
           {keys.map((key) => (
-            <div key={key} className="flex items-start justify-between gap-3 border-b border-border-base/40 py-1 text-[10px]">
+            <div key={key} className="flex items-start justify-between gap-3 border-b border-border-base py-1 text-[10px]">
               <span className="text-text-muted">{ATTRIBUTE_LABELS[key] || key} <span className="opacity-60">({key})</span></span>
               <strong data-latin-digits="true" className="break-all text-left font-medium text-text-primary">{Object.prototype.hasOwnProperty.call(attributes, key) ? formatAttribute(attributes[key]) : 'فاقد اطلاعات'}</strong>
             </div>
