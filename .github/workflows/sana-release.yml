@@ -21,7 +21,7 @@ on:
         type: boolean
 
 concurrency:
-  group: sana-release-${ github.ref }
+  group: sana-release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -33,9 +33,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
-      release_tag: ${ steps.metadata.outputs.release_tag }
-      source_commit: ${ steps.metadata.outputs.source_commit }
-      archive_name: ${ steps.metadata.outputs.archive_name }
+      release_tag: ${{ steps.metadata.outputs.release_tag }}
+      source_commit: ${{ steps.metadata.outputs.source_commit }}
+      archive_name: ${{ steps.metadata.outputs.archive_name }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -45,8 +45,8 @@ jobs:
       - name: Resolve release tag and exact source commit
         id: metadata
         env:
-          EVENT_NAME: ${ github.event_name }
-          REQUESTED_TAG: ${ inputs.release_tag || '' }
+          EVENT_NAME: ${{ github.event_name }}
+          REQUESTED_TAG: ${{ inputs.release_tag || '' }}
         run: |
           set -Eeuo pipefail
 
@@ -108,8 +108,8 @@ jobs:
 
       - name: Build deterministic source archive from the exact commit
         env:
-          SOURCE_COMMIT: ${ steps.metadata.outputs.source_commit }
-          ARCHIVE_NAME: ${ steps.metadata.outputs.archive_name }
+          SOURCE_COMMIT: ${{ steps.metadata.outputs.source_commit }}
+          ARCHIVE_NAME: ${{ steps.metadata.outputs.archive_name }}
         run: |
           set -Eeuo pipefail
           mkdir -p dist
@@ -140,9 +140,9 @@ jobs:
 
       - name: Generate release manifest and checksums
         env:
-          RELEASE_TAG: ${ steps.metadata.outputs.release_tag }
-          SOURCE_COMMIT: ${ steps.metadata.outputs.source_commit }
-          ARCHIVE_NAME: ${ steps.metadata.outputs.archive_name }
+          RELEASE_TAG: ${{ steps.metadata.outputs.release_tag }}
+          SOURCE_COMMIT: ${{ steps.metadata.outputs.source_commit }}
+          ARCHIVE_NAME: ${{ steps.metadata.outputs.archive_name }}
         run: |
           set -Eeuo pipefail
           archive="dist/$ARCHIVE_NAME"
@@ -199,9 +199,9 @@ jobs:
       - name: Upload verified build output
         uses: actions/upload-artifact@v4
         with:
-          name: sana-release-${ steps.metadata.outputs.release_tag }
+          name: sana-release-${{ steps.metadata.outputs.release_tag }}
           path: |
-            dist/${ steps.metadata.outputs.archive_name }
+            dist/${{ steps.metadata.outputs.archive_name }}
             dist/manifest.json
             dist/SHA256SUMS
           if-no-files-found: error
@@ -209,7 +209,7 @@ jobs:
 
   publish:
     name: Create or update the GitHub Release
-    if: ${ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish == true) }
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish == true) }}
     needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -219,21 +219,21 @@ jobs:
       - name: Checkout exact tagged source
         uses: actions/checkout@v4
         with:
-          ref: ${ needs.package.outputs.source_commit }
+          ref: ${{ needs.package.outputs.source_commit }}
           fetch-depth: 0
 
       - name: Download verified build output
         uses: actions/download-artifact@v4
         with:
-          name: sana-release-${ needs.package.outputs.release_tag }
+          name: sana-release-${{ needs.package.outputs.release_tag }}
           path: dist
 
       - name: Verify tag and create or update Release
         env:
-          GH_TOKEN: ${ github.token }
-          RELEASE_TAG: ${ needs.package.outputs.release_tag }
-          SOURCE_COMMIT: ${ needs.package.outputs.source_commit }
-          ARCHIVE_NAME: ${ needs.package.outputs.archive_name }
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.package.outputs.release_tag }}
+          SOURCE_COMMIT: ${{ needs.package.outputs.source_commit }}
+          ARCHIVE_NAME: ${{ needs.package.outputs.archive_name }}
         run: |
           set -Eeuo pipefail
 
