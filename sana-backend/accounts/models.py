@@ -146,6 +146,12 @@ class User(AbstractBaseUser, PermissionsMixin):
         default='dashboard',
         verbose_name='صفحه پیش‌فرض پس از ورود',
     )
+    theme = models.CharField(
+        max_length=5,
+        choices=[('dark', 'تیره'), ('light', 'روشن')],
+        default='dark',
+        verbose_name='قالب ظاهری',
+    )
 
     # ارتباط با سازمان و شعبه (اختیاری - برای کاربران سازمانی)
     organization = models.ForeignKey(

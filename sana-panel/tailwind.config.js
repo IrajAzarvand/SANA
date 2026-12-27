@@ -8,15 +8,15 @@ export default {
   theme: {
     extend: {
       colors: {
-        'bg-base':      '#0B1220',
-        'bg-elevated':  '#111A2E',
-        'bg-overlay':   '#16213A',
-        'bg-hover':     '#1B2848',
-        'border-base':   '#1F2D4D',
-        'border-strong': '#2A3B5F',
-        'text-primary':   '#E8EDF7',
-        'text-secondary': '#9BA8C4',
-        'text-muted':     '#5F6E8F',
+         'bg-base':      'var(--color-bg-base)',
+         'bg-elevated':  'var(--color-bg-elevated)',
+         'bg-overlay':   'var(--color-bg-overlay)',
+         'bg-hover':     'var(--color-bg-hover)',
+         'border-base':   'var(--color-border-base)',
+         'border-strong': 'var(--color-border-strong)',
+         'text-primary':   'var(--color-text-primary)',
+         'text-secondary': 'var(--color-text-secondary)',
+         'text-muted':     'var(--color-text-muted)',
         'brand': {
           400: '#2DD4BF',
           500: '#14B8A6',

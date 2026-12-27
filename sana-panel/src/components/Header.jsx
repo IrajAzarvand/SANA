@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Command, Menu, ChevronDown, LogOut, User } from 'lucide-react';
+import { Command, Menu, ChevronDown, LogOut, User, Sun, Moon } from 'lucide-react';
 import SanaLogo from './SanaLogo';
 import CommandPalette from './CommandPalette';
 import NotificationCenter from './NotificationCenter';
@@ -11,7 +11,7 @@ export default function Header({ onMenuClick }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const navigate = useNavigate();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const { user, logout } = useAuth();
+  const { user, logout, toggleTheme } = useAuth();
   const fullName = [user?.first_name, user?.last_name].filter(Boolean).join(' ').trim()
     || user?.full_name || user?.username || 'کاربر';
   const avatarInitial = (user?.first_name || user?.full_name || user?.username || 'ک').trim().charAt(0);
@@ -45,6 +45,16 @@ export default function Header({ onMenuClick }) {
           <span className="mr-auto hidden sm:inline-flex rounded border border-border-base bg-bg-elevated px-1.5 py-0.5 text-[10px] text-text-muted" dir="ltr">Ctrl K</span>
         </button>
         <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => toggleTheme().catch(() => {})}
+            className="flex h-10 w-10 items-center justify-center rounded-field text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+            aria-label={user?.theme === 'light' ? 'فعال‌کردن تم تیره' : 'فعال‌کردن تم روشن'}
+            title={user?.theme === 'light' ? 'تم تیره' : 'تم روشن'}
+            data-testid="theme-toggle"
+          >
+            {user?.theme === 'light' ? <Moon size={19} /> : <Sun size={19} />}
+          </button>
           <NotificationCenter />
           <div className="relative">
             <button onClick={() => setProfileOpen(!profileOpen)} className="flex min-h-11 items-center gap-2 p-1 pl-2 rounded-field hover:bg-bg-hover transition-colors" aria-expanded={profileOpen} aria-label="منوی کاربر">

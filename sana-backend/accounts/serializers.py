@@ -51,7 +51,7 @@ class UserSerializer(serializers.ModelSerializer):
             'id', 'username', 'email', 'mobile',
             'first_name', 'last_name', 'full_name', 'national_id',
             'address',
-            'account_type', 'role', 'default_landing_page',
+            'account_type', 'role', 'default_landing_page', 'theme',
             'organization', 'organization_name', 'organization_data',
             'branch', 'branch_name',
             'is_active', 'archived_at', 'archived_by', 'date_joined',
@@ -405,11 +405,11 @@ class UserUpdateSerializer(serializers.ModelSerializer):
 
 
 class UserProfileUpdateSerializer(serializers.ModelSerializer):
-    """Allow an authenticated user to update only their own profile fields."""
+    """Allow an authenticated user to update only their own profile fields and theme."""
 
     class Meta:
         model = User
-        fields = ['email', 'mobile', 'first_name', 'last_name']
+        fields = ['email', 'mobile', 'first_name', 'last_name', 'theme']
 
 
 class ChangePasswordSerializer(serializers.Serializer):
