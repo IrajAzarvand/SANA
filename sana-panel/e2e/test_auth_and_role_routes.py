@@ -179,6 +179,11 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 panel.evaluate("(element) => getComputedStyle(element).backgroundColor"),
                 "rgb(255, 255, 255)",
             )
+            icon_surface = page.locator(".theme-icon-surface").first
+            self.assertEqual(
+                icon_surface.evaluate("(element) => getComputedStyle(element).backgroundColor"),
+                "rgba(0, 0, 0, 0)",
+            )
             self.assertEqual(
                 page.get_by_test_id("theme-toggle").get_attribute("aria-label"),
                 "فعال‌کردن تم تیره",
