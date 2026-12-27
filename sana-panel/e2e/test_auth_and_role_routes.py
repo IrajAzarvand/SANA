@@ -1841,5 +1841,40 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             executor.submit(lambda: asyncio.run(run_scenario())).result()
 
 
+    def test_stale_lazy_loaded_chunk_recovers_after_one_reload(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        aborted_chunks = []
+
+        def abort_first_lazy_chunk(route):
+            if not aborted_chunks:
+                aborted_chunks.append(route.request.url)
+                route.abort()
+                return
+            route.continue_()
+
+        try:
+            self.login(page, "e2e-site-admin")
+            page.route("**/assets/*.js", abort_first_lazy_chunk)
+            page.locator('a[href="/panel/vehicles"]').first.click()
+            page.wait_for_url(f"{BASE_URL}/panel/vehicles", timeout=10000)
+            page.get_by_role("heading", name="خودروها").wait_for(
+                state="visible",
+                timeout=20000,
+            )
+            self.assertEqual(
+                len(aborted_chunks),
+                1,
+                "The test must simulate exactly one failed lazy-loaded chunk request",
+            )
+            self.assertEqual(
+                page.get_by_text("خطایی رخ داد", exact=True).count(),
+                0,
+                "A stale chunk should recover instead of leaving the error screen visible",
+            )
+        finally:
+            context.close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
