@@ -1469,7 +1469,7 @@ function TraccarPortManager() {
           <div className="flex items-center justify-between border-b border-border-base px-4 py-2">
             <div className="flex items-center gap-3">
               <span className="text-xs font-medium text-text-primary">گزارش اجرای عملیات</span>
-              <button type="button" title="کپی تمام لاگ‌ها" aria-label="کپی تمام لاگ‌ها" disabled={!logs.length} onClick={copyLogs} className="inline-flex h-8 w-8 items-center justify-center rounded-field border border-white/15 text-text-secondary transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"><Copy size={15} aria-hidden="true" /></button>
+              <button type="button" title="کپی تمام لاگ‌ها" aria-label="کپی تمام لاگ‌ها" disabled={!logs.length} onClick={copyLogs} className="inline-flex h-8 w-8 items-center justify-center rounded-field border border-border-base text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"><Copy size={15} aria-hidden="true" /></button>
             </div>
             <div className="flex items-center gap-3 text-[10px] text-text-muted">
               {captureRunning && <span dir="ltr" className="font-mono">{formatCaptureTime(captureRemainingSeconds)}</span>}
