@@ -641,8 +641,8 @@ function DeviceDetails({ position, onClose }) {
   const keys = [...new Set([...COMMON_ATTRIBUTES, ...Object.keys(attributes)])];
 
   return (
-    <div dir="rtl" className="flex max-h-[65vh] flex-col overflow-hidden rounded-xl border border-white/10 bg-bg-elevated/95 shadow-xl backdrop-blur-md">
-      <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
+    <div dir="rtl" className="flex max-h-[65vh] flex-col overflow-hidden rounded-xl border border-border-base bg-bg-elevated/95 shadow-xl backdrop-blur-md">
+      <div className="flex items-center justify-between gap-2 border-b border-border-base px-3 py-2">
         <div className="min-w-0">
           <div data-latin-digits="true" className="truncate text-xs font-bold text-text-primary">{title}</div>
           <div className={`mt-0.5 text-[10px] ${meta.tone}`}>{meta.label}</div>
@@ -666,7 +666,7 @@ function DeviceDetails({ position, onClose }) {
       {position.gps_fix_status === 'invalid' && hasCoordinates(position) && (
         <div className="px-3 pb-2 text-[10px] text-warning">Fix فعلی نامعتبر است؛ آخرین مختصات معتبر نمایش داده می‌شود.</div>
       )}
-      <details className="border-t border-white/10">
+      <details className="border-t border-border-base">
         <summary className="cursor-pointer px-3 py-2 text-[10px] font-semibold text-text-secondary">اطلاعات فنی</summary>
         <div className="max-h-[min(32vh,240px)] overflow-y-auto overscroll-contain px-3 pb-2">
           {keys.map((key) => (
