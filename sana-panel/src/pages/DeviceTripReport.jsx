@@ -12,7 +12,7 @@ export default function DeviceTripReport() {
     <div className="w-full min-w-0 max-w-full overflow-x-clip space-y-4">
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-500">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-500 theme-icon-surface">
             <Route size={19} />
           </div>
           <div className="min-w-0">
