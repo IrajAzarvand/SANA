@@ -143,6 +143,11 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 panel.evaluate("(element) => getComputedStyle(element).backgroundColor"),
                 "rgb(17, 26, 46)",
             )
+            icon_surface = page.locator(".theme-icon-surface").first
+            self.assertNotEqual(
+                icon_surface.evaluate("(element) => getComputedStyle(element).backgroundColor"),
+                "rgba(0, 0, 0, 0)",
+            )
             with page.expect_response(
                 lambda response: response.request.method == "PATCH"
                 and response.url.endswith("/users/me/")
@@ -158,6 +163,10 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertEqual(
                 panel.evaluate("(element) => getComputedStyle(element).backgroundColor"),
                 "rgb(255, 255, 255)",
+            )
+            self.assertEqual(
+                icon_surface.evaluate("(element) => getComputedStyle(element).backgroundColor"),
+                "rgba(0, 0, 0, 0)",
             )
             page.reload(wait_until="domcontentloaded")
             page.wait_for_function(
