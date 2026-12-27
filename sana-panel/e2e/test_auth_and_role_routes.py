@@ -1856,7 +1856,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         try:
             self.login(page, "e2e-site-admin")
             page.route("**/assets/*.js", abort_first_lazy_chunk)
-            page.locator('a[href="/panel/vehicles"]').first.click()
+            page.locator('a[href="/panel/vehicles"]:visible').first.click()
             page.wait_for_url(f"{BASE_URL}/panel/vehicles", timeout=10000)
             page.get_by_role("heading", name="خودروها").wait_for(
                 state="visible",
