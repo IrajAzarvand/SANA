@@ -110,7 +110,7 @@ function PersonalRecentAlerts() {
             </div>
           ) : items.map((item) => (
             <div key={item.id} className="flex items-start gap-3 rounded-xl border border-border-base bg-bg-base p-3">
-              <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${item.category === 'gps' ? 'bg-info/10 text-info' : 'bg-brand-500/10 text-brand-400'}`}>
+              <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${item.category === 'gps' ? 'bg-info/10 text-info' : 'bg-brand-500/10 text-brand-400'} theme-icon-surface`}>
                 {item.category === 'gps' ? <Radio size={17} /> : <FileText size={17} />}
               </span>
               <div className="min-w-0 flex-1">
@@ -244,7 +244,7 @@ function CustomerDashboard() {
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-4 rounded-2xl border border-border-base bg-bg-base/80 px-5 py-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-500/10 text-brand-400">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-500/10 text-brand-400 theme-icon-surface">
                 <Car size={25} />
               </div>
               <div>
@@ -333,7 +333,7 @@ function CustomerDashboard() {
                 <h2 className="text-base font-bold text-text-primary">کیفیت اتصال دستگاه‌ها</h2>
                 <p className="mt-1 text-xs text-text-muted">نمای کلی دسترسی دستگاه‌ها به شبکه GPS</p>
               </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-500/10 text-brand-400">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-500/10 text-brand-400 theme-icon-surface">
                 <Signal size={20} />
               </div>
             </div>
@@ -386,7 +386,7 @@ function CustomerDashboard() {
                     to={item.to}
                     className="group flex items-center gap-3 rounded-xl border border-border-base bg-bg-base p-3 transition-all hover:border-border-strong hover:bg-bg-hover"
                   >
-                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${item.tone}`}>
+                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${item.tone} theme-icon-surface`}>
                       <Icon size={19} />
                     </span>
                     <span className="min-w-0 flex-1">
@@ -404,7 +404,7 @@ function CustomerDashboard() {
         <section className="overflow-hidden rounded-2xl border border-border-base bg-bg-elevated">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-base px-5 py-4">
             <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-500/10 text-brand-400">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-500/10 text-brand-400 theme-icon-surface">
                 <FileText size={20} />
               </span>
               <div>
