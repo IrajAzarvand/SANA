@@ -4,6 +4,33 @@
 @tailwind components;
 @tailwind utilities;
 
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg-base: #0B1220;
+  --color-bg-elevated: #111A2E;
+  --color-bg-overlay: #16213A;
+  --color-bg-hover: #1B2848;
+  --color-border-base: #1F2D4D;
+  --color-border-strong: #2A3B5F;
+  --color-text-primary: #E8EDF7;
+  --color-text-secondary: #9BA8C4;
+  --color-text-muted: #5F6E8F;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --color-bg-base: #F4F7FB;
+  --color-bg-elevated: #FFFFFF;
+  --color-bg-overlay: #FFFFFF;
+  --color-bg-hover: #E9EFF7;
+  --color-border-base: #D8E0EB;
+  --color-border-strong: #B8C5D6;
+  --color-text-primary: #172337;
+  --color-text-secondary: #52627A;
+  --color-text-muted: #718096;
+}
+
 * {
   font-family: 'Vazirmatn', sans-serif;
 }
@@ -34,8 +61,8 @@ html, body, #root {
 }
 
 body {
-  background-color: #0B1220;
-  color: #E8EDF7;
+  background-color: var(--color-bg-base);
+  color: var(--color-text-primary);
   direction: rtl;
   text-align: right;
   font-family: 'Vazirmatn', sans-serif;
