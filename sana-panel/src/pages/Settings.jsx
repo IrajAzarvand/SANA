@@ -1004,7 +1004,7 @@ function SystemSection() {
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <div className="rounded-card border border-border-base bg-bg-base p-4">
               <div className="mb-3 flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-field bg-brand-500/10 theme-icon-surface text-brand-400 theme-icon-surface"><GlobeIcon size={19} /></div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-field bg-brand-500/10 text-brand-400 theme-icon-surface"><GlobeIcon size={19} /></div>
                 <div>
                   <h3 className="text-sm font-semibold text-text-primary">ارائه‌دهنده پیش‌فرض نقشه</h3>
                   <p className="mt-1 text-xs text-text-muted">نقشه‌ای که هنگام بازکردن صفحه نقشه زنده نمایش داده می‌شود</p>
@@ -1026,7 +1026,7 @@ function SystemSection() {
 
             <div className="rounded-card border border-border-base bg-bg-base p-4">
               <div className="mb-3 flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-field bg-brand-500/10 theme-icon-surface text-brand-400 theme-icon-surface"><ActivityIcon /></div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-field bg-brand-500/10 text-brand-400 theme-icon-surface"><ActivityIcon /></div>
                 <div>
                   <h3 className="text-sm font-semibold text-text-primary">بازه به‌روزرسانی خودکار</h3>
                   <p className="mt-1 text-xs text-text-muted">فاصله دریافت دوباره موقعیت دستگاه‌ها از API</p>
