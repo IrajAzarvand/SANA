@@ -355,9 +355,9 @@ function LiveTerminal() {
         )}
       </div>
 
-      <div className="min-w-0 overflow-hidden rounded-2xl border border-border-base bg-[#0b1220] shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#111827] px-3 py-2.5 sm:px-4">
-          <div className="flex min-w-0 items-center gap-2 text-[11px] text-slate-400">
+      <div className="min-w-0 overflow-hidden rounded-2xl border border-border-base bg-bg-base shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-base bg-bg-elevated px-3 py-2.5 sm:px-4">
+          <div className="flex min-w-0 items-center gap-2 text-[11px] text-text-muted">
             <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-400/90" />
             <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400/90" />
             <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400/90" />
@@ -368,7 +368,7 @@ function LiveTerminal() {
               type="button"
               onClick={handleClear}
               title="پاک کردن نمایش"
-              className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white"
+              className="rounded-lg p-2 text-text-muted hover:bg-bg-hover hover:text-text-primary"
             >
               <Trash2 size={15} />
             </button>
@@ -377,7 +377,7 @@ function LiveTerminal() {
               onClick={() => setFollowing((value) => !value)}
               title={following ? 'توقف اسکرول خودکار' : 'ادامه اسکرول خودکار'}
               aria-pressed={following}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-2 text-xs text-slate-100 hover:bg-white/15"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-bg-hover px-2.5 py-2 text-xs text-text-secondary hover:bg-border-base"
             >
               {following ? <Pause size={13} /> : <Play size={13} />}
               <span>{following ? 'توقف اسکرول' : 'دنبال‌کردن'}</span>
@@ -387,7 +387,7 @@ function LiveTerminal() {
               onClick={handlePauseToggle}
               title={paused ? 'ادامه نمایش خطوط' : 'توقف نمایش خطوط'}
               aria-pressed={paused}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-2 text-xs text-slate-100 hover:bg-white/15"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-bg-hover px-2.5 py-2 text-xs text-text-secondary hover:bg-border-base"
             >
               {paused ? <Play size={13} /> : <Pause size={13} />}
               <span>{paused ? 'ادامه نمایش' : 'توقف نمایش'}</span>
@@ -409,7 +409,7 @@ function LiveTerminal() {
           )}
           {error && <p className="mb-3 whitespace-pre-wrap break-words text-rose-300">Connection error: {error}</p>}
           {visibleLines.length === 0 && !error && (
-            <div className="text-slate-500">
+            <div className="text-text-muted">
               <p>{connectionStatus === 'connecting' ? 'Connecting to live sources...' : 'Waiting for log events...'}</p>
               {selectedSource === 'network' && !activeCapture && (
                 <p className="mt-1 text-amber-300">Enter a Traccar port and start packet monitoring to receive network events.</p>
@@ -417,15 +417,15 @@ function LiveTerminal() {
             </div>
           )}
           {visibleLines.map((line) => (
-            <div key={line.id} className="grid min-w-0 grid-cols-[minmax(74px,auto)_minmax(0,1fr)] gap-2 border-b border-white/[0.035] py-0.5">
+            <div key={line.id} className="grid min-w-0 grid-cols-[minmax(74px,auto)_minmax(0,1fr)] gap-2 border-b border-border-base py-0.5">
               <span className="select-none break-words text-sky-400/80">[{LOG_SOURCES[line.source]?.label || line.source}]</span>
-              <span className="min-w-0 whitespace-pre-wrap break-all text-slate-200">{line.text}</span>
+              <span className="min-w-0 whitespace-pre-wrap break-all text-text-primary">{line.text}</span>
             </div>
           ))}
           {connectionStatus === 'live' && <span className="mt-1 inline-block h-3.5 w-1.5 animate-pulse bg-emerald-400 align-middle" />}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 px-3 py-2 text-[11px] text-slate-400 sm:px-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-base px-3 py-2 text-[11px] text-text-muted sm:px-4">
           <span>{visibleLines.length.toLocaleString('fa-IR')} خط در نمایش · حداکثر {MAX_LINES_PER_SOURCE} خط برای هر منبع</span>
           <span className="inline-flex items-center gap-1"><ShieldCheck size={12} /> فقط خواندنی · بدون فایل لاگ جدید</span>
         </div>

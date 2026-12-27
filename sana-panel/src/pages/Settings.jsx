@@ -1465,18 +1465,18 @@ function TraccarPortManager() {
           <Button variant="secondary" disabled={busy} onClick={() => setLogs([])}>پاک‌کردن خروجی</Button>
         </div>
 
-        <div className="overflow-hidden rounded-field border border-border-base bg-[#0b1220]">
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-2">
+        <div className="overflow-hidden rounded-field border border-border-base bg-bg-base">
+          <div className="flex items-center justify-between border-b border-border-base px-4 py-2">
             <div className="flex items-center gap-3">
-              <span className="text-xs font-medium text-slate-200">گزارش اجرای عملیات</span>
-              <button type="button" title="کپی تمام لاگ‌ها" aria-label="کپی تمام لاگ‌ها" disabled={!logs.length} onClick={copyLogs} className="inline-flex h-8 w-8 items-center justify-center rounded-field border border-white/15 text-slate-300 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"><Copy size={15} aria-hidden="true" /></button>
+              <span className="text-xs font-medium text-text-primary">گزارش اجرای عملیات</span>
+              <button type="button" title="کپی تمام لاگ‌ها" aria-label="کپی تمام لاگ‌ها" disabled={!logs.length} onClick={copyLogs} className="inline-flex h-8 w-8 items-center justify-center rounded-field border border-border-base text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"><Copy size={15} aria-hidden="true" /></button>
             </div>
-            <div className="flex items-center gap-3 text-[10px] text-slate-400">
+            <div className="flex items-center gap-3 text-[10px] text-text-muted">
               {captureRunning && <span dir="ltr" className="font-mono">{formatCaptureTime(captureRemainingSeconds)}</span>}
               <span>{captureStreaming ? 'رصد زنده فعال' : busy ? 'در حال اجرا' : captureRunning ? 'شنود فعال' : 'آماده'}</span>
             </div>
           </div>
-          {copyFeedback && <div role="status" className="border-b border-white/10 px-4 py-1 text-[10px] text-slate-300">{copyFeedback}</div>}
+          {copyFeedback && <div role="status" className="border-b border-border-base px-4 py-1 text-[10px] text-text-secondary">{copyFeedback}</div>}
           <pre
             role="log"
             aria-live="polite"

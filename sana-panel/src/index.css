@@ -4,6 +4,33 @@
 @tailwind components;
 @tailwind utilities;
 
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg-base: #0B1220;
+  --color-bg-elevated: #111A2E;
+  --color-bg-overlay: #16213A;
+  --color-bg-hover: #1B2848;
+  --color-border-base: #1F2D4D;
+  --color-border-strong: #2A3B5F;
+  --color-text-primary: #E8EDF7;
+  --color-text-secondary: #9BA8C4;
+  --color-text-muted: #5F6E8F;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --color-bg-base: #F4F7FB;
+  --color-bg-elevated: #FFFFFF;
+  --color-bg-overlay: #FFFFFF;
+  --color-bg-hover: #E9EFF7;
+  --color-border-base: #D8E0EB;
+  --color-border-strong: #B8C5D6;
+  --color-text-primary: #172337;
+  --color-text-secondary: #52627A;
+  --color-text-muted: #718096;
+}
+
 * {
   font-family: 'Vazirmatn', sans-serif;
 }
@@ -34,8 +61,8 @@ html, body, #root {
 }
 
 body {
-  background-color: #0B1220;
-  color: #E8EDF7;
+  background-color: var(--color-bg-base);
+  color: var(--color-text-primary);
   direction: rtl;
   text-align: right;
   font-family: 'Vazirmatn', sans-serif;
@@ -48,14 +75,14 @@ body {
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #0B1220;
+  background: var(--color-bg-base);
 }
 ::-webkit-scrollbar-thumb {
-  background: #1F2D4D;
+  background: var(--color-border-base);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #2A3B5F;
+  background: var(--color-border-strong);
 }
 
 /* ═══════════════════════════════════════════════
@@ -98,8 +125,8 @@ body {
 /* ─── پاپ‌آپ نشان (SANA) ─── */
 
 .sana-popup .leaflet-popup-content-wrapper {
-  background: #16213A !important;
-  border: 1px solid #1F2D4D !important;
+  background: var(--color-bg-overlay) !important;
+  border: 1px solid var(--color-border-base) !important;
   border-radius: 14px !important;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5) !important;
   padding: 0 !important;
@@ -108,12 +135,12 @@ body {
 .sana-popup .leaflet-popup-content {
   margin: 0 !important;
   padding: 14px !important;
-  color: #E8EDF7 !important;
+  color: var(--color-text-primary) !important;
 }
 
 .sana-popup .leaflet-popup-tip {
-  background: #16213A !important;
-  border: 1px solid #1F2D4D !important;
+  background: var(--color-bg-overlay) !important;
+  border: 1px solid var(--color-border-base) !important;
 }
 
 .sana-popup .leaflet-popup-close-button {
@@ -196,7 +223,7 @@ img, svg, video, canvas {
   position: sticky;
   left: 0;
   z-index: 2;
-  background-color: #16213A;
+  background-color: var(--color-bg-overlay);
 }
 
 .overflow-x-auto > table:has(tbody button[aria-label="نمایش عملیات"]) thead th:last-child,

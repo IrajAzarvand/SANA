@@ -52,8 +52,8 @@ function createMarkerIcon(L, status) {
 function createEndpointIcon(L, color, label) {
   const svg = `
     <svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="16" cy="16" r="12" fill="${color}" stroke="#0B1220" stroke-width="3"/>
-      <text x="16" y="21" text-anchor="middle" font-family="Vazirmatn" font-size="12" font-weight="bold" fill="#0B1220">${label}</text>
+      <circle cx="16" cy="16" r="12" fill="${color}" stroke="var(--color-bg-base)" stroke-width="3"/>
+      <text x="16" y="21" text-anchor="middle" font-family="Vazirmatn" font-size="12" font-weight="bold" fill="var(--color-bg-base)">${label}</text>
     </svg>
   `;
   return L.divIcon({
@@ -241,14 +241,14 @@ function updateMarkers(L, map, vehicles, selectedId, onSelect, markersRef) {
 
     const popupContent = `
       <div dir="rtl" style="font-family: 'Vazirmatn', sans-serif; min-width: 240px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid #1F2D4D; margin-bottom: 10px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--color-border-base); margin-bottom: 10px;">
           <div style="display: flex; align-items: center; gap: 10px;">
             <div style="width: 36px; height: 36px; border-radius: 10px; background: ${mapStatusColors[v.status].color}20; display: flex; align-items: center; justify-content: center;">
               <img src="${getMarkerIcon(v.status)}" style="width: 24px; height: 24px; object-fit: contain;" />
             </div>
             <div>
-              <div style="font-weight: 700; color: #E8EDF7; font-size: 14px; font-family: 'JetBrains Mono', monospace;">${v.plate}</div>
-              <div style="font-size: 10px; color: #5F6E8F; margin-top: 2px;">${v.driver}</div>
+              <div style="font-weight: 700; color: var(--color-text-primary); font-size: 14px; font-family: 'JetBrains Mono', monospace;">${v.plate}</div>
+              <div style="font-size: 10px; color: var(--color-text-muted); margin-top: 2px;">${v.driver}</div>
             </div>
           </div>
           <div style="background: ${mapStatusColors[v.status].color}20; color: ${mapStatusColors[v.status].color}; font-size: 10px; font-weight: 600; padding: 3px 8px; border-radius: 6px;">
@@ -257,34 +257,34 @@ function updateMarkers(L, map, vehicles, selectedId, onSelect, markersRef) {
         </div>
 
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
-          <div style="background: #0B1220; border: 1px solid #1F2D4D; border-radius: 8px; padding: 6px 8px;">
-            <div style="font-size: 9px; color: #5F6E8F; margin-bottom: 2px;">سرعت</div>
-            <div style="font-size: 13px; font-weight: 700; color: #E8EDF7; font-family: 'JetBrains Mono', monospace;">
-              ${v.speed} <span style="font-size: 9px; color: #5F6E8F; font-weight: 400;">km/h</span>
+          <div style="background: var(--color-bg-base); border: 1px solid var(--color-border-base); border-radius: 8px; padding: 6px 8px;">
+            <div style="font-size: 9px; color: var(--color-text-muted); margin-bottom: 2px;">سرعت</div>
+            <div style="font-size: 13px; font-weight: 700; color: var(--color-text-primary); font-family: 'JetBrains Mono', monospace;">
+              ${v.speed} <span style="font-size: 9px; color: var(--color-text-muted); font-weight: 400;">km/h</span>
             </div>
           </div>
-          <div style="background: #0B1220; border: 1px solid #1F2D4D; border-radius: 8px; padding: 6px 8px;">
-            <div style="font-size: 9px; color: #5F6E8F; margin-bottom: 2px;">مسافت امروز</div>
-            <div style="font-size: 13px; font-weight: 700; color: #E8EDF7; font-family: 'JetBrains Mono', monospace;">
-              ${v.todayDistance} <span style="font-size: 9px; color: #5F6E8F; font-weight: 400;">km</span>
+          <div style="background: var(--color-bg-base); border: 1px solid var(--color-border-base); border-radius: 8px; padding: 6px 8px;">
+            <div style="font-size: 9px; color: var(--color-text-muted); margin-bottom: 2px;">مسافت امروز</div>
+            <div style="font-size: 13px; font-weight: 700; color: var(--color-text-primary); font-family: 'JetBrains Mono', monospace;">
+              ${v.todayDistance} <span style="font-size: 9px; color: var(--color-text-muted); font-weight: 400;">km</span>
             </div>
           </div>
         </div>
 
-        <div style="display: flex; align-items: flex-start; gap: 6px; margin-bottom: 10px; padding: 8px; background: #0B1220; border-radius: 8px; border: 1px solid #1F2D4D;">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5F6E8F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-top: 2px; flex-shrink: 0;">
+        <div style="display: flex; align-items: flex-start; gap: 6px; margin-bottom: 10px; padding: 8px; background: var(--color-bg-base); border-radius: 8px; border: 1px solid var(--color-border-base);">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--color-text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-top: 2px; flex-shrink: 0;">
             <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
             <circle cx="12" cy="10" r="3"></circle>
           </svg>
-          <div style="font-size: 10px; color: #9BA8C4; line-height: 1.5;">${v.address}</div>
+          <div style="font-size: 10px; color: var(--color-text-secondary); line-height: 1.5;">${v.address}</div>
         </div>
 
-        <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 8px; border-top: 1px solid #1F2D4D;">
-          <div style="font-size: 9px; color: #5F6E8F;">${v.lastUpdate}</div>
+        <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--color-border-base);">
+          <div style="font-size: 9px; color: var(--color-text-muted);">${v.lastUpdate}</div>
           <div style="display: flex; gap: 6px;">
             <button
               onclick="event.stopPropagation(); window.dispatchEvent(new CustomEvent('sana:view-trip', { detail: { id: ${v.id} } }))"
-              style="font-size: 10px; color: #9BA8C4; background: transparent; border: 1px solid #1F2D4D; padding: 4px 8px; border-radius: 6px; cursor: pointer; font-family: 'Vazirmatn', sans-serif;"
+              style="font-size: 10px; color: var(--color-text-secondary); background: transparent; border: 1px solid var(--color-border-base); padding: 4px 8px; border-radius: 6px; cursor: pointer; font-family: 'Vazirmatn', sans-serif;"
             >
               مسیر
             </button>

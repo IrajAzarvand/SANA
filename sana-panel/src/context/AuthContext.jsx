@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { authAPI } from '../api/services/auth';
 import { getAuthStorage, setAuthItem, saveAuthSession, clearAuthData } from '../api/client';
 
@@ -7,6 +7,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const themeUpdateInFlight = useRef(false);
 
   // بازیابی نشست از محل ذخیره‌سازی انتخاب‌شده هنگام ورود
   useEffect(() => {
@@ -67,6 +68,34 @@ export function AuthProvider({ children }) {
     setAuthItem('sana_user', JSON.stringify(updatedUser));
   }, []);
 
+  const toggleTheme = useCallback(async () => {
+    if (!user || themeUpdateInFlight.current) return;
+    themeUpdateInFlight.current = true;
+    const nextTheme = user.theme === 'light' ? 'dark' : 'light';
+    const previousUser = user;
+    const optimisticUser = { ...user, theme: nextTheme };
+    setUser(optimisticUser);
+    setAuthItem('sana_user', JSON.stringify(optimisticUser));
+    document.documentElement.dataset.theme = nextTheme;
+    try {
+      const savedUser = await authAPI.updateProfile({ theme: nextTheme });
+      setUser(savedUser);
+      setAuthItem('sana_user', JSON.stringify(savedUser));
+      document.documentElement.dataset.theme = savedUser.theme || nextTheme;
+    } catch (error) {
+      setUser(previousUser);
+      setAuthItem('sana_user', JSON.stringify(previousUser));
+      document.documentElement.dataset.theme = previousUser.theme || 'dark';
+      throw error;
+    } finally {
+      themeUpdateInFlight.current = false;
+    }
+  }, [user]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = user?.theme === 'light' ? 'light' : 'dark';
+  }, [user?.theme]);
+
   const logout = useCallback(async ({ revokeServer = true } = {}) => {
     try {
       if (revokeServer) {
@@ -111,7 +140,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={{
-      user, loading, login, logout, updateUser,
+      user, loading, login, logout, updateUser, toggleTheme,
       isSiteAdmin, isMainUser, isBranchManager, isPersonal, isOrganization,
       can,
     }}>

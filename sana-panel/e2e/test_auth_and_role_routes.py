@@ -126,6 +126,42 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         finally:
             context.close()
 
+    def test_theme_toggle_persists_after_reload(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        try:
+            self.login(page, "e2e-site-admin")
+            toggle = page.get_by_test_id("theme-toggle")
+            toggle.wait_for(state="visible", timeout=10000)
+            self.assertEqual(page.locator("html").get_attribute("data-theme"), "dark")
+            with page.expect_response(
+                lambda response: response.request.method == "PATCH"
+                and response.url.endswith("/users/me/")
+            ) as update_info:
+                toggle.click()
+            update_response = update_info.value
+            self.assertEqual(update_response.status, 200)
+            self.assertEqual(update_response.json().get("theme"), "light")
+            page.wait_for_function(
+                "() => document.documentElement.dataset.theme === 'light'",
+                timeout=5000,
+            )
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_function(
+                "() => document.documentElement.dataset.theme === 'light'",
+                timeout=10000,
+            )
+            self.assertEqual(
+                page.get_by_test_id("theme-toggle").get_attribute("aria-label"),
+                "فعال‌کردن تم تیره",
+            )
+            self.assertEqual(page_errors, [])
+        finally:
+            context.close()
+
+
     def test_double_submit_sends_only_one_login_request(self):
         context = self.browser.new_context()
         page = context.new_page()

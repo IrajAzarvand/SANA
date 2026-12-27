@@ -4,6 +4,16 @@ import App from './App.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import './index.css';
 import { installPersianDigitsObserver } from './utils/persianDigits.js';
+import { getAuthStorage } from './api/client.js';
+
+// Apply the cached preference before React paints, avoiding a dark-theme flash
+// for users whose saved preference is light.
+try {
+  const cachedUser = JSON.parse(getAuthStorage().getItem('sana_user') || 'null');
+  document.documentElement.dataset.theme = cachedUser?.theme === 'light' ? 'light' : 'dark';
+} catch {
+  document.documentElement.dataset.theme = 'dark';
+}
 
 installPersianDigitsObserver(document.body);
 
