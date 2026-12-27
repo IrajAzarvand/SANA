@@ -427,6 +427,30 @@ echo "Installing frontend dependencies..."
 
 mkdir -p "$RELEASE_DIR/frontend"
 mv "$FRONTEND_DIR/dist" "$RELEASE_DIR/frontend/dist"
+
+# Keep content-hashed Vite chunks from retained releases available after the
+# current symlink switches. Long-lived tabs may still request lazy-loaded
+# chunks from the build that was active when the tab was opened.
+NEW_FRONTEND_ASSETS="$RELEASE_DIR/frontend/dist/assets"
+[[ -d "$NEW_FRONTEND_ASSETS" ]] || fail "Frontend build did not produce an assets directory."
+
+echo "Preserving previously published frontend assets..."
+for OLD_RELEASE in "$RELEASES_DIR"/*; do
+    [[ -d "$OLD_RELEASE" ]] || continue
+    [[ "$OLD_RELEASE" == "$RELEASE_DIR" ]] && continue
+
+    OLD_FRONTEND_ASSETS="$OLD_RELEASE/frontend/dist/assets"
+    [[ -d "$OLD_FRONTEND_ASSETS" ]] || continue
+
+    cp -an "$OLD_FRONTEND_ASSETS/." "$NEW_FRONTEND_ASSETS/" ||
+        fail "Could not preserve previously published frontend assets from $OLD_RELEASE."
+done
+
+# Bound disk usage while allowing long-lived browser tabs to survive normal
+# deployment intervals. Vite's hashed filenames make retained assets immutable.
+find "$NEW_FRONTEND_ASSETS" -type f -mtime +90 -delete ||
+    fail "Could not prune expired frontend assets."
+
 rm -rf "$FRONTEND_DIR"
 
 echo "Preparing backend..."
