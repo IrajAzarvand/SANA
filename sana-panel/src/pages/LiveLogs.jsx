@@ -417,7 +417,7 @@ function LiveTerminal() {
             </div>
           )}
           {visibleLines.map((line) => (
-            <div key={line.id} className="grid min-w-0 grid-cols-[minmax(74px,auto)_minmax(0,1fr)] gap-2 border-b border-border-base/40 py-0.5">
+            <div key={line.id} className="grid min-w-0 grid-cols-[minmax(74px,auto)_minmax(0,1fr)] gap-2 border-b border-border-base py-0.5">
               <span className="select-none break-words text-sky-400/80">[{LOG_SOURCES[line.source]?.label || line.source}]</span>
               <span className="min-w-0 whitespace-pre-wrap break-all text-text-primary">{line.text}</span>
             </div>
