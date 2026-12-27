@@ -481,7 +481,7 @@ export default function Alerts() {
       <section className="overflow-hidden rounded-2xl border border-border-base bg-bg-elevated">
         <div className="flex flex-col justify-between gap-4 border-b border-border-base bg-gradient-to-l from-brand-500/10 via-bg-elevated to-bg-elevated px-5 py-5 sm:flex-row sm:items-center sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-500/10 text-brand-500"><Bell size={24} /></div>
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-500/10 text-brand-500 theme-icon-surface"><Bell size={24} /></div>
             <div>
               <h2 className="text-base font-bold text-text-primary">صندوق اعلان‌ها</h2>
               <p className="mt-1 text-xs text-text-muted">نمایش یکپارچه، بدون تفکیک صفحه‌ای منابع اعلان</p>
