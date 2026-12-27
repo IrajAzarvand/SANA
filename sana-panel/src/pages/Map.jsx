@@ -221,7 +221,7 @@ export default function Map() {
         <aside
           data-testid="live-device-panel"
           id="live-device-list"
-          className={`absolute right-3 top-3 z-[1001] flex h-[min(72%,560px)] min-h-[220px] w-[min(380px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-border-base bg-bg-elevated/95 shadow-2xl backdrop-blur-xl transition-transform duration-200 lg:bottom-3 lg:left-auto lg:right-3 lg:top-3 lg:h-auto lg:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto'} `}
+          className={`absolute right-3 top-3 z-[1001] flex h-[min(72%,560px)] min-h-[220px] w-[min(380px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-border-base bg-bg-elevated shadow-2xl backdrop-blur-xl transition-transform duration-200 lg:bottom-3 lg:left-auto lg:right-3 lg:top-3 lg:h-auto lg:w-[360px] ${mobileListOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto'} `}
         >
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-base px-3 py-3 sm:px-4">
             <div className="min-w-0">
@@ -264,7 +264,7 @@ export default function Map() {
           onClick={() => setMobileListOpen((value) => !value)}
           aria-expanded={mobileListOpen}
           aria-controls="live-device-list"
-          className="absolute right-3 top-3 z-[1002] flex items-center gap-2 rounded-xl border border-border-base bg-bg-elevated/95 px-3 py-2.5 text-xs font-semibold text-text-primary shadow-xl backdrop-blur-md lg:hidden"
+          className="absolute right-3 top-3 z-[1002] flex items-center gap-2 rounded-xl border border-border-base bg-bg-elevated px-3 py-2.5 text-xs font-semibold text-text-primary shadow-xl backdrop-blur-md lg:hidden"
         >
           <CarFront size={16} />
           فهرست دستگاه‌ها
@@ -279,13 +279,13 @@ export default function Map() {
         )}
 
         {!loading && !error && counts.total === 0 && (
-          <div className="pointer-events-none absolute left-1/2 top-1/2 z-[1000] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border-base bg-bg-elevated/95 px-4 py-3 text-center text-xs text-text-primary shadow-lg backdrop-blur-md">
+          <div className="pointer-events-none absolute left-1/2 top-1/2 z-[1000] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border-base bg-bg-elevated px-4 py-3 text-center text-xs text-text-primary shadow-lg backdrop-blur-md">
             <MapPin size={17} className="mx-auto mb-1 text-text-muted" />
             هنوز دستگاهی برای این حساب ثبت نشده است.
           </div>
         )}
         {!loading && !error && counts.total > 0 && counts.withPosition === 0 && (
-          <div className="pointer-events-none absolute left-1/2 top-1/2 z-[900] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border-base bg-bg-elevated/95 px-4 py-3 text-center text-xs text-text-primary shadow-lg backdrop-blur-md">
+          <div className="pointer-events-none absolute left-1/2 top-1/2 z-[900] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border-base bg-bg-elevated px-4 py-3 text-center text-xs text-text-primary shadow-lg backdrop-blur-md">
             <MapPin size={17} className="mx-auto mb-1 text-text-muted" />
             هنوز هیچ‌یک از دستگاه‌ها مختصات قابل‌نمایش ارسال نکرده‌اند.
           </div>
@@ -468,13 +468,13 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                 key={device.device_id}
                 data-testid="live-map-device-row"
                 onClick={() => onSelect(device.device_id)}
-                className={`mb-1.5 flex w-full items-start gap-2 rounded-lg border px-2.5 py-2.5 text-right transition ${active ? 'border-brand-400/50 bg-brand-500/10' : 'border-transparent bg-bg-base/70 hover:border-border-base'}`}
+                className={`mb-1.5 flex w-full items-start gap-2 rounded-lg border px-2.5 py-2.5 text-right transition ${active ? 'border-brand-400/50 bg-brand-500/10' : 'border-transparent bg-bg-base hover:border-border-base'}`}
               >
                 <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${connectionMeta.dot}`} />
                 <span className="min-w-0 flex-1">
                   <span data-latin-digits="true" className="block truncate text-xs font-semibold text-text-primary">{device.imei || `دستگاه ${device.device_id}`}</span>
                   <span className={`mt-1 block text-[10px] font-medium ${connectionMeta.tone}`}>{connectionMeta.label}</span>
-                  <span data-testid="live-map-device-metadata" className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-border-base/70 pt-2 text-[10px]">
+                  <span data-testid="live-map-device-metadata" className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-border-base pt-2 text-[10px]">
                     <DeviceListInfo
                       label="شعبه"
                       value={device.branch_id ? (device.branch_name || 'نامشخص') : 'بدون شعبه'}
@@ -526,7 +526,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                   const branchCollapsed = collapsedBranches.has(branchKey);
                   const branchDomId = `live-map-devices-${branchKey.replaceAll(':', '-')}`;
                   return (
-                    <div key={branchKey} data-testid="live-map-company-branch" data-branch-id={branch.id} className="mr-2 border-r border-border-base/80 pr-2">
+                    <div key={branchKey} data-testid="live-map-company-branch" data-branch-id={branch.id} className="mr-2 border-r border-border-base pr-2">
                       <button
                         type="button"
                         data-testid="live-map-branch-toggle"
@@ -534,7 +534,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                         aria-expanded={!branchCollapsed}
                         aria-controls={branchDomId}
                         onClick={() => toggleGroup(branchKey)}
-                        className="mb-1 flex w-full items-center justify-between gap-2 rounded-md border border-border-base/70 bg-bg-elevated/90 px-2.5 py-2 text-right transition hover:border-brand-400/40 hover:bg-bg-hover"
+                        className="mb-1 flex w-full items-center justify-between gap-2 rounded-md border border-border-base bg-bg-elevated px-2.5 py-2 text-right transition hover:border-brand-400/40 hover:bg-bg-hover"
                       >
                         <span className="flex min-w-0 items-center gap-2">
                           <ChevronDown size={13} className={`shrink-0 text-text-muted transition-transform ${branchCollapsed ? '-rotate-90' : ''}`} />
@@ -568,7 +568,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                   data-testid="live-map-customer-toggle"
                   aria-expanded={!collapsed}
                   onClick={() => toggleGroup(groupKey)}
-                  className="sticky top-0 z-[1] mb-1 flex w-full items-center justify-between gap-2 rounded-lg border border-border-base bg-bg-elevated/95 px-3 py-2.5 text-right backdrop-blur transition hover:border-brand-400/40 hover:bg-bg-hover"
+                  className="sticky top-0 z-[1] mb-1 flex w-full items-center justify-between gap-2 rounded-lg border border-border-base bg-bg-elevated px-3 py-2.5 text-right backdrop-blur transition hover:border-brand-400/40 hover:bg-bg-hover"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <ChevronDown size={14} className={`shrink-0 text-text-muted transition-transform ${collapsed ? '-rotate-90' : ''}`} />
@@ -579,7 +579,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                   </span>
                   <span className="shrink-0 rounded-md bg-bg-base px-2 py-1 text-[10px] font-bold tabular-nums text-text-muted">{group.devices.length.toLocaleString('fa-IR')} دستگاه</span>
                 </button>
-                <div hidden={collapsed} className="mr-2 border-r border-border-base/80 pr-2">
+                <div hidden={collapsed} className="mr-2 border-r border-border-base pr-2">
                   {renderDeviceRows(group.devices)}
                 </div>
               </section>
@@ -604,7 +604,7 @@ function DeviceList({ devices, selectedId, search, setSearch, statusFilter, setS
                   aria-expanded={!collapsed}
                   aria-controls={deviceListId}
                   onClick={() => toggleGroup(branchKey)}
-                  className="sticky top-0 z-[1] mb-1 flex w-full items-center justify-between gap-2 rounded-md border border-border-base/70 bg-bg-elevated/95 px-2.5 py-2 text-right backdrop-blur transition hover:border-brand-400/40 hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                  className="sticky top-0 z-[1] mb-1 flex w-full items-center justify-between gap-2 rounded-md border border-border-base bg-bg-elevated px-2.5 py-2 text-right backdrop-blur transition hover:border-brand-400/40 hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <ChevronDown size={14} className={`shrink-0 text-text-muted transition-transform duration-200 ${collapsed ? '-rotate-90' : ''}`} />
@@ -641,7 +641,7 @@ function DeviceDetails({ position, onClose }) {
   const keys = [...new Set([...COMMON_ATTRIBUTES, ...Object.keys(attributes)])];
 
   return (
-    <div dir="rtl" className="flex max-h-[65vh] flex-col overflow-hidden rounded-xl border border-border-base bg-bg-elevated/95 shadow-xl backdrop-blur-md">
+    <div dir="rtl" className="flex max-h-[65vh] flex-col overflow-hidden rounded-xl border border-border-base bg-bg-elevated shadow-xl backdrop-blur-md">
       <div className="flex items-center justify-between gap-2 border-b border-border-base px-3 py-2">
         <div className="min-w-0">
           <div data-latin-digits="true" className="truncate text-xs font-bold text-text-primary">{title}</div>

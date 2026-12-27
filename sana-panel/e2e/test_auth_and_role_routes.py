@@ -133,9 +133,16 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         try:
             self.login(page, "e2e-site-admin")
+            page.goto(f"{BASE_URL}/panel/map", wait_until="domcontentloaded")
+            panel = page.get_by_test_id("live-device-panel")
+            panel.wait_for(state="visible", timeout=10000)
             toggle = page.get_by_test_id("theme-toggle")
             toggle.wait_for(state="visible", timeout=10000)
             self.assertEqual(page.locator("html").get_attribute("data-theme"), "dark")
+            self.assertEqual(
+                panel.evaluate("(element) => getComputedStyle(element).backgroundColor"),
+                "rgb(17, 26, 46)",
+            )
             with page.expect_response(
                 lambda response: response.request.method == "PATCH"
                 and response.url.endswith("/users/me/")
@@ -148,10 +155,20 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 "() => document.documentElement.dataset.theme === 'light'",
                 timeout=5000,
             )
+            self.assertEqual(
+                panel.evaluate("(element) => getComputedStyle(element).backgroundColor"),
+                "rgb(255, 255, 255)",
+            )
             page.reload(wait_until="domcontentloaded")
             page.wait_for_function(
                 "() => document.documentElement.dataset.theme === 'light'",
                 timeout=10000,
+            )
+            panel = page.get_by_test_id("live-device-panel")
+            panel.wait_for(state="visible", timeout=10000)
+            self.assertEqual(
+                panel.evaluate("(element) => getComputedStyle(element).backgroundColor"),
+                "rgb(255, 255, 255)",
             )
             self.assertEqual(
                 page.get_by_test_id("theme-toggle").get_attribute("aria-label"),
