@@ -25,7 +25,7 @@ function Metric({ label, value, icon: Icon, tone = 'brand', detail }) {
     <div className="rounded-2xl border border-border-base bg-bg-elevated p-3 sm:p-4">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm text-text-secondary">{label}</span>
-        <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${tones[tone] || tones.brand}`}>
+        <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${tones[tone] || tones.brand} theme-icon-surface`}>
           <Icon size={17} />
         </span>
       </div>
