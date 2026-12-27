@@ -17,6 +17,7 @@ import { organizationsAPI, branchesAPI } from '../api/services/organizations';
 import { useApi } from '../hooks/useApi';
 import { fetchAllPages } from '../utils/fetchAllPages';
 import { getApiErrorMessages } from '../utils/apiErrorMessage';
+import { getLandingPageOptions } from '../utils/panelRouteAccess.js';
 
 const roleMap = {
   site_admin:     { label: 'ادمین کل سایت', variant: 'danger' },
@@ -33,7 +34,7 @@ export default function Users() {
   const [showArchived, setShowArchived] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [formError, setFormError] = useState('');
-  const emptyForm = { username: '', password: '', first_name: '', last_name: '', email: '', mobile: '', national_id: '', address: '', role: 'branch_manager', account_type: 'organization', organization: '', branch: '' };
+  const emptyForm = { username: '', password: '', first_name: '', last_name: '', email: '', mobile: '', national_id: '', address: '', role: 'branch_manager', account_type: 'organization', organization: '', branch: '', default_landing_page: 'dashboard' };
   const [form, setForm] = useState(emptyForm);
   const [usernameCheck, setUsernameCheck] = useState({ status: 'idle', username: '' });
 
@@ -504,6 +505,7 @@ export default function Users() {
                   national_id: form.national_id,
                   address: form.address,
                   branch: form.branch ? Number(form.branch) : null,
+                  default_landing_page: form.default_landing_page || 'dashboard',
                 };
                 if (!editingUser) {
                   payload.role = isSiteAdmin ? form.role : 'branch_manager';
@@ -584,7 +586,7 @@ export default function Users() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm text-text-secondary mb-2">نقش</label>
-                <select value={form.role || 'branch_manager'} onChange={(e) => setForm((f) => ({ ...f, role: e.target.value, account_type: e.target.value === 'site_admin' ? 'admin' : e.target.value === 'personal_user' ? 'personal' : 'organization', organization: e.target.value === 'personal_user' || e.target.value === 'site_admin' ? '' : f.organization, branch: '' }))} className="w-full bg-bg-base border border-border-base rounded-field px-4 py-2.5 text-sm text-text-primary">
+                <select value={form.role || 'branch_manager'} onChange={(e) => setForm((f) => ({ ...f, role: e.target.value, account_type: e.target.value === 'site_admin' ? 'admin' : e.target.value === 'personal_user' ? 'personal' : 'organization', organization: e.target.value === 'personal_user' || e.target.value === 'site_admin' ? '' : f.organization, branch: '', default_landing_page: 'dashboard' }))} className="w-full bg-bg-base border border-border-base rounded-field px-4 py-2.5 text-sm text-text-primary">
                   <option value="site_admin">ادمین کل سایت</option>
                   <option value="main_user">مدیر شرکت</option>
                   <option value="branch_manager">مدیر شعبه</option>
@@ -611,6 +613,20 @@ export default function Users() {
               </select>
             </div>
           )}
+
+          <div>
+            <label className="block text-sm text-text-secondary mb-2">صفحه پیش‌فرض پس از ورود</label>
+            <select
+              value={form.default_landing_page || 'dashboard'}
+              onChange={(e) => setForm((f) => ({ ...f, default_landing_page: e.target.value }))}
+              className="w-full bg-bg-base border border-border-base rounded-field px-4 py-2.5 text-sm text-text-primary"
+            >
+              {getLandingPageOptions(form.role || (isMainUser ? 'branch_manager' : 'personal_user')).map((option) => (
+                <option key={option.key} value={option.key}>{option.label}</option>
+              ))}
+            </select>
+            <p className="mt-1.5 text-xs text-text-muted">اگر صفحه‌ای انتخاب نشود، کاربر پس از ورود به داشبورد هدایت می‌شود.</p>
+          </div>
         </div>
       </Modal>
 

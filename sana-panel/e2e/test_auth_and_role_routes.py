@@ -73,7 +73,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         cls.browser.close()
         cls.playwright.stop()
 
-    def login(self, page, username, password=PASSWORD, remember=False):
+    def login(self, page, username, password=PASSWORD, remember=False, expected_path="/panel/dashboard"):
         page.goto(f"{BASE_URL}/login", wait_until="domcontentloaded")
         page.get_by_placeholder("نام کاربری خود را وارد کنید").fill(username)
         page.get_by_placeholder("رمز عبور خود را وارد کنید").fill(password)
@@ -92,9 +92,39 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             username,
             f"Login response returned an unexpected user for {username}",
         )
-        page.wait_for_url(f"{BASE_URL}/panel/dashboard", timeout=15000)
+        page.wait_for_url(f"{BASE_URL}{expected_path}", timeout=15000)
         page.locator("header").first.wait_for(state="visible", timeout=10000)
         return page
+
+    def test_login_uses_the_users_configured_default_landing_page(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+
+        def configure_map_landing_page(route):
+            response = route.fetch()
+            payload = response.json()
+            payload["user"]["default_landing_page"] = "map"
+            route.fulfill(status=response.status, json=payload)
+
+        def configure_map_profile(route):
+            response = route.fetch()
+            payload = response.json()
+            payload["default_landing_page"] = "map"
+            route.fulfill(status=response.status, json=payload)
+
+        page.route("**/auth/login/", configure_map_landing_page)
+        page.route("**/users/me/", configure_map_profile)
+        try:
+            self.login(page, "e2e-site-admin", expected_path="/panel/map")
+            self.assertEqual(
+                page.evaluate("window.location.pathname"),
+                "/panel/map",
+            )
+            page.locator("header").first.wait_for(state="visible", timeout=10000)
+            page.goto(f"{BASE_URL}/panel", wait_until="domcontentloaded")
+            page.wait_for_url(f"{BASE_URL}/panel/map", timeout=10000)
+        finally:
+            context.close()
 
     def test_double_submit_sends_only_one_login_request(self):
         context = self.browser.new_context()

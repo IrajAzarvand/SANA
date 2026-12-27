@@ -2129,3 +2129,98 @@ class BusinessNotificationPaginationTests(SimpleTestCase):
         response = paginate_notification_results(request, [], {})
 
         self.assertEqual(response.status_code, 400)
+
+
+
+class UserDefaultLandingPageTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.admin = User.objects.create_user(
+            username='landing-page-admin',
+            password='test-password-123',
+            role='site_admin',
+            account_type='admin',
+        )
+        self.target = User.objects.create_user(
+            username='landing-page-target',
+            password='test-password-123',
+            role='personal_user',
+            account_type='personal',
+        )
+        today = timezone.localdate()
+        Subscription.objects.create(
+            contract_number='LANDING-PAGE-PERSONAL-001',
+            customer_type='personal',
+            user=self.target,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+
+    def test_login_returns_the_users_default_landing_page(self):
+        self.target.default_landing_page = 'vehicles'
+        self.target.save(update_fields=['default_landing_page'])
+
+        response = self.client.post(
+            '/api/auth/login/',
+            {'username': self.target.username, 'password': 'test-password-123'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['user']['default_landing_page'], 'vehicles')
+
+    def test_existing_users_default_to_dashboard(self):
+        self.assertEqual(self.target.default_landing_page, 'dashboard')
+
+    def test_site_admin_can_update_a_users_default_landing_page(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.patch(
+            f'/api/users/{self.target.pk}/',
+            {'default_landing_page': 'map'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.target.refresh_from_db()
+        self.assertEqual(self.target.default_landing_page, 'map')
+        self.assertEqual(response.data['default_landing_page'], 'map')
+
+    def test_user_cannot_be_assigned_a_page_forbidden_to_their_role(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.patch(
+            f'/api/users/{self.target.pk}/',
+            {'default_landing_page': 'liveLogs'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.target.refresh_from_db()
+        self.assertEqual(self.target.default_landing_page, 'dashboard')
+
+    def test_role_change_resets_an_incompatible_landing_page_to_dashboard(self):
+        another_admin = User.objects.create_user(
+            username='landing-page-admin-2',
+            password='test-password-123',
+            role='site_admin',
+            account_type='admin',
+        )
+        self.target.role = 'site_admin'
+        self.target.account_type = 'admin'
+        self.target.default_landing_page = 'liveLogs'
+        self.target.save(update_fields=['role', 'account_type', 'default_landing_page'])
+
+        self.client.force_authenticate(user=self.admin)
+        response = self.client.patch(
+            f'/api/users/{self.target.pk}/',
+            {'role': 'personal_user', 'account_type': 'personal'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.target.refresh_from_db()
+        self.assertEqual(self.target.role, 'personal_user')
+        self.assertEqual(self.target.default_landing_page, 'dashboard')
+        self.assertTrue(another_admin.is_active)

@@ -1,13 +1,15 @@
 import Form from '../components/Form.jsx';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { User, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import SanaLogo from '../components/SanaLogo';
 import { useAuth } from '../context/AuthContext';
 import { getApiErrorMessage } from '../utils/apiErrorMessage.js';
+import { getAllowedRequestedLocation, getDefaultLandingPath } from '../utils/panelRouteAccess.js';
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
   const [form, setForm] = useState({ username: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
@@ -26,8 +28,9 @@ export default function Login() {
 
     setLoading(true);
     try {
-      await login(form.username, form.password, remember);
-      navigate('/panel/dashboard');
+      const user = await login(form.username, form.password, remember);
+      const requestedLocation = getAllowedRequestedLocation(user.role, location.state?.from);
+      navigate(requestedLocation || getDefaultLandingPath(user), { replace: true });
     } catch (err) {
       console.error('Login error:', err);
 

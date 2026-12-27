@@ -1,10 +1,11 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { canAccessPanelRoute, isKnownPanelRole } from '../../utils/panelRouteAccess.js';
 import SanaLogo from '../SanaLogo';
 
 export default function ProtectedRoute({ children, allowRoles = null, routeKey = null }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -19,7 +20,7 @@ export default function ProtectedRoute({ children, allowRoles = null, routeKey =
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
   // Invalid or unknown roles must never enter the panel shell. Redirecting
