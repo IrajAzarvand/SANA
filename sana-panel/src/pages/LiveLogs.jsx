@@ -269,7 +269,7 @@ function LiveTerminal() {
                 aria-pressed={selected}
                 className={`flex min-w-0 items-center gap-3 rounded-xl border p-3 text-right transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500/40 ${selected ? 'border-brand-500 bg-brand-500/10' : 'border-border-base bg-bg-base hover:border-brand-500/50 hover:bg-bg-hover'}`}
               >
-                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${selected ? 'bg-brand-500/15 text-brand-600' : 'bg-bg-hover text-text-muted'}`}>
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${selected ? 'bg-brand-500/15 text-brand-600' : 'bg-bg-hover text-text-muted'} theme-icon-surface`}>
                   <Icon size={17} />
                 </span>
                 <span className="min-w-0 flex-1">

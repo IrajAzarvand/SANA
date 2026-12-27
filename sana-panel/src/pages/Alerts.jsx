@@ -126,7 +126,7 @@ function NotificationCard({ item, personal, busy, onRead, onReview, onResolve })
   return (
     <article className={`group rounded-xl border border-border-base border-r-[3px] ${tone} bg-bg-elevated p-4 transition-colors hover:bg-bg-hover/50`}>
       <div className="flex items-start gap-3">
-        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${isGps ? 'bg-info/10 text-info' : item.category === 'contract' ? 'bg-brand-500/10 text-brand-500' : item.category === 'announcement' ? 'bg-brand-500/10 text-brand-500' : 'bg-bg-hover text-text-secondary'}`}>
+        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${isGps ? 'bg-info/10 text-info' : item.category === 'contract' ? 'bg-brand-500/10 text-brand-500' : item.category === 'announcement' ? 'bg-brand-500/10 text-brand-500' : 'bg-bg-hover text-text-secondary'} theme-icon-surface`}>
           {isGps ? <CarFront size={21} /> : item.category === 'contract' ? <FileText size={21} /> : item.category === 'announcement' ? <Bell size={21} /> : <ClipboardList size={21} />}
         </div>
         <div className="min-w-0 flex-1">
@@ -481,7 +481,7 @@ export default function Alerts() {
       <section className="overflow-hidden rounded-2xl border border-border-base bg-bg-elevated">
         <div className="flex flex-col justify-between gap-4 border-b border-border-base bg-gradient-to-l from-brand-500/10 via-bg-elevated to-bg-elevated px-5 py-5 sm:flex-row sm:items-center sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-500/10 text-brand-500"><Bell size={24} /></div>
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-500/10 text-brand-500 theme-icon-surface"><Bell size={24} /></div>
             <div>
               <h2 className="text-base font-bold text-text-primary">صندوق اعلان‌ها</h2>
               <p className="mt-1 text-xs text-text-muted">نمایش یکپارچه، بدون تفکیک صفحه‌ای منابع اعلان</p>

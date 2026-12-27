@@ -391,7 +391,7 @@ export default function Users() {
                 className="w-full flex items-center justify-between gap-3 p-1 hover:bg-bg-hover rounded-field transition-colors"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-field bg-info/10 flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-field bg-info/10 theme-icon-surface flex items-center justify-center">
                     <UsersIcon size={18} className="text-info" />
                   </div>
                   <div className="text-right">

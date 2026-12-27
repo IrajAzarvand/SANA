@@ -887,7 +887,7 @@ export default function SubscriptionDetail() {
         <div className="p-5 border-b border-border-base">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl bg-brand-500/10 flex items-center justify-center">
+              <div className="w-11 h-11 rounded-xl bg-brand-500/10 theme-icon-surface flex items-center justify-center">
                 {isOrg ? <Building2 size={21} className="text-brand-400" /> : <UserIcon size={21} className="text-brand-400" />}
               </div>
               <div>
@@ -1284,7 +1284,7 @@ export default function SubscriptionDetail() {
                 <details key={operation.id} className="group border border-border-base rounded-xl bg-bg-base overflow-hidden">
                   <summary className="list-none cursor-pointer px-4 py-3.5 flex items-center justify-between gap-4 hover:bg-bg-hover transition-colors">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-lg bg-brand-500/10 flex items-center justify-center flex-shrink-0">
+                      <div className="w-9 h-9 rounded-lg bg-brand-500/10 theme-icon-surface flex items-center justify-center flex-shrink-0">
                         <History size={16} className="text-brand-400" />
                       </div>
                       <div className="min-w-0">
@@ -1359,7 +1359,7 @@ export default function SubscriptionDetail() {
                             return (
                               <div key={change.id} className="rounded-xl border border-border-base bg-bg-elevated p-3.5">
                                 <div className="flex items-center gap-2 mb-3">
-                                  <div className="w-7 h-7 rounded-lg bg-brand-500/10 flex items-center justify-center flex-shrink-0">
+                                  <div className="w-7 h-7 rounded-lg bg-brand-500/10 theme-icon-surface flex items-center justify-center flex-shrink-0">
                                     <Pencil size={13} className="text-brand-400" />
                                   </div>
                                   <div className="min-w-0">

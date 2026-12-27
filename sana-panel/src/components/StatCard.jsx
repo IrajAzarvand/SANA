@@ -19,7 +19,7 @@ export default function StatCard({ title, value, icon: Icon, color = 'brand', tr
         <div className="flex items-start justify-between mb-3">
           <span className="text-sm text-text-secondary">{title}</span>
           {Icon && (
-            <div className={`w-10 h-10 rounded-field ${c.bg} flex items-center justify-center`}>
+            <div className={`w-10 h-10 rounded-field ${c.bg} theme-icon-surface flex items-center justify-center`}>
               <Icon size={20} className={c.icon} />
             </div>
           )}

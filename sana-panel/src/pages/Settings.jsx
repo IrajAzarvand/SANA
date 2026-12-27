@@ -1004,7 +1004,7 @@ function SystemSection() {
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <div className="rounded-card border border-border-base bg-bg-base p-4">
               <div className="mb-3 flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-field bg-brand-500/10 text-brand-400"><GlobeIcon size={19} /></div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-field bg-brand-500/10 text-brand-400 theme-icon-surface"><GlobeIcon size={19} /></div>
                 <div>
                   <h3 className="text-sm font-semibold text-text-primary">ارائه‌دهنده پیش‌فرض نقشه</h3>
                   <p className="mt-1 text-xs text-text-muted">نقشه‌ای که هنگام بازکردن صفحه نقشه زنده نمایش داده می‌شود</p>
@@ -1026,7 +1026,7 @@ function SystemSection() {
 
             <div className="rounded-card border border-border-base bg-bg-base p-4">
               <div className="mb-3 flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-field bg-brand-500/10 text-brand-400"><ActivityIcon /></div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-field bg-brand-500/10 text-brand-400 theme-icon-surface"><ActivityIcon /></div>
                 <div>
                   <h3 className="text-sm font-semibold text-text-primary">بازه به‌روزرسانی خودکار</h3>
                   <p className="mt-1 text-xs text-text-muted">فاصله دریافت دوباره موقعیت دستگاه‌ها از API</p>
@@ -1083,15 +1083,15 @@ function SystemSection() {
       <Card title="وضعیت سرور و سرویس‌ها" subtitle="نمای کلی زیرساخت سامانه">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div className="flex items-center gap-3 rounded-field border border-border-base bg-bg-base p-4">
-            <div className="flex h-10 w-10 items-center justify-center rounded-field bg-success/10"><Server size={18} className="text-success" /></div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-field bg-success/10 theme-icon-surface"><Server size={18} className="text-success" /></div>
             <div><div className="text-xs text-text-muted">Ingestion Server</div><div className="text-sm font-medium text-text-primary">وضعیت از مانیتورینگ قابل بررسی است</div></div>
           </div>
           <div className="flex items-center gap-3 rounded-field border border-border-base bg-bg-base p-4">
-            <div className="flex h-10 w-10 items-center justify-center rounded-field bg-brand-500/10"><Database size={18} className="text-brand-400" /></div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-field bg-brand-500/10 theme-icon-surface"><Database size={18} className="text-brand-400" /></div>
             <div><div className="text-xs text-text-muted">Database</div><div className="text-sm font-medium text-text-primary">تنظیمات در PostgreSQL ذخیره می‌شود</div></div>
           </div>
           <div className="flex items-center gap-3 rounded-field border border-border-base bg-bg-base p-4">
-            <div className="flex h-10 w-10 items-center justify-center rounded-field bg-info/10"><GlobeIcon size={18} className="text-info" /></div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-field bg-info/10 theme-icon-surface"><GlobeIcon size={18} className="text-info" /></div>
             <div><div className="text-xs text-text-muted">نقشه پیش‌فرض</div><div className="text-sm font-medium text-text-primary">{settings.map_provider === MAP_PROVIDERS.NESHAN_LEAFLET ? 'نشان' : 'OpenStreetMap'}</div></div>
           </div>
         </div>

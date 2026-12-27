@@ -24,7 +24,7 @@ export default function Reports() {
   return (
     <div className="min-w-0 space-y-5">
       <header className="flex min-w-0 items-center gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-500">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-500 theme-icon-surface">
           <MapPinned size={21} />
         </div>
         <div className="min-w-0">
@@ -36,7 +36,7 @@ export default function Reports() {
       <section className="rounded-2xl border border-border-base bg-bg-elevated p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-500">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-500 theme-icon-surface">
               <Route size={19} />
             </div>
             <div className="min-w-0">

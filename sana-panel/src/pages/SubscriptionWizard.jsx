@@ -529,7 +529,7 @@ function Step1({ form, onRequestCustomerTypeChange }) {
             }`}
         >
           <div className="flex items-start gap-4">
-            <div className={`w-12 h-12 rounded-field flex items-center justify-center flex-shrink-0
+            <div className={`w-12 h-12 rounded-field flex items-center justify-center flex-shrink-0 theme-icon-surface
               ${form.customer_type === 'organization' ? 'bg-brand-500/20' : 'bg-bg-hover'}`}>
               <Building2 size={24} className={form.customer_type === 'organization' ? 'text-brand-400' : 'text-text-muted'} />
             </div>
@@ -552,7 +552,7 @@ function Step1({ form, onRequestCustomerTypeChange }) {
             }`}
         >
           <div className="flex items-start gap-4">
-            <div className={`w-12 h-12 rounded-field flex items-center justify-center flex-shrink-0
+            <div className={`w-12 h-12 rounded-field flex items-center justify-center flex-shrink-0 theme-icon-surface
               ${form.customer_type === 'personal' ? 'bg-info/20' : 'bg-bg-hover'}`}>
               <UserIcon size={24} className={form.customer_type === 'personal' ? 'text-info' : 'text-text-muted'} />
             </div>

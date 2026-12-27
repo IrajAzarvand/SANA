@@ -31,7 +31,7 @@ export default function ReportCard({ report, onPreview }) {
     <div className="bg-bg-elevated border border-border-base rounded-card p-5 hover:border-border-strong transition-all group">
 
       <div className="flex items-start justify-between mb-4">
-        <div className={`w-11 h-11 rounded-field ${c.bg} flex items-center justify-center`}>
+        <div className={`w-11 h-11 rounded-field ${c.bg} theme-icon-surface flex items-center justify-center`}>
           <Icon size={20} className={c.icon} />
         </div>
         <span className="text-[10px] text-text-muted bg-bg-base border border-border-base px-2 py-1 rounded-full">
