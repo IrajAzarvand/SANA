@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { authAPI } from '../api/services/auth';
 import { getAuthStorage, setAuthItem, saveAuthSession, clearAuthData } from '../api/client';
 
@@ -7,6 +7,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const themeUpdateInFlight = useRef(false);
 
   // بازیابی نشست از محل ذخیره‌سازی انتخاب‌شده هنگام ورود
   useEffect(() => {
@@ -68,7 +69,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const toggleTheme = useCallback(async () => {
-    if (!user) return;
+    if (!user || themeUpdateInFlight.current) return;
+    themeUpdateInFlight.current = true;
     const nextTheme = user.theme === 'light' ? 'dark' : 'light';
     const previousUser = user;
     const optimisticUser = { ...user, theme: nextTheme };
@@ -85,6 +87,8 @@ export function AuthProvider({ children }) {
       setAuthItem('sana_user', JSON.stringify(previousUser));
       document.documentElement.dataset.theme = previousUser.theme || 'dark';
       throw error;
+    } finally {
+      themeUpdateInFlight.current = false;
     }
   }, [user]);
 
