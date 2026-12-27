@@ -172,7 +172,7 @@ export default function BranchManagerDashboard({ stats, user, onRefresh }) {
             const Icon = item.icon;
             return (
               <Link key={item.to} to={item.to} className="group flex items-center gap-3 rounded-2xl border border-border-base bg-bg-elevated p-4 transition-colors hover:border-border-strong hover:bg-bg-hover">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-400"><Icon size={20} /></span>
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-400 theme-icon-surface"><Icon size={20} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold text-text-primary">{item.label}</span>
                   <span className="mt-1 block text-[11px] text-text-muted">{item.detail}</span>
