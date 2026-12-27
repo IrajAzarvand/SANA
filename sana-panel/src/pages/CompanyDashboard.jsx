@@ -246,7 +246,7 @@ export default function CompanyDashboard({ stats, onRefresh }) {
                   <button type="button" onClick={() => setExpandedBranch(isExpanded ? null : branch.id)} aria-expanded={isExpanded} className="w-full p-3 text-right transition-colors hover:bg-bg-hover sm:p-4">
                     <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
                       <div className="flex min-w-0 flex-1 items-center gap-3">
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-400"><Building2 size={20} /></span>
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-400 theme-icon-surface"><Building2 size={20} /></span>
                         <span className="min-w-0">
                           <span className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold text-text-primary">{branch.name}</span>
