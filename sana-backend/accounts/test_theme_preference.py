@@ -44,6 +44,6 @@ class UserThemePreferenceTests(APITestCase):
         response = self.client.patch(
             f'/api/users/{target.pk}/', {'theme': 'light'}, format='json'
         )
-        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.status_code, 403, response.data)
         target.refresh_from_db()
         self.assertEqual(target.theme, 'dark')
