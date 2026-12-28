@@ -309,16 +309,13 @@ export default function OpenFreeMapMapLibre({
   useEffect(() => {
     let cancelled = false;
     let map;
-    let NavigationControl;
-    let Popup;
-
     Promise.all([
       import('maplibre-gl'),
       import('maplibre-gl/dist/maplibre-gl.css'),
     ]).then(([maplibre]) => {
       if (cancelled || !containerRef.current) return;
-      NavigationControl = maplibre.NavigationControl;
-      Popup = maplibre.Popup;
+      const NavigationControl = maplibre.NavigationControl;
+      const Popup = maplibre.Popup;
       map = new maplibre.Map({
         container: containerRef.current,
         style: STYLE_URL,
