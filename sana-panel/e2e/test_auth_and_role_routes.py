@@ -188,6 +188,23 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 page.get_by_test_id("theme-toggle").get_attribute("aria-label"),
                 "فعال‌کردن تم تیره",
             )
+
+            for route in ("/panel/branches", "/panel/companies"):
+                page.goto(f"{BASE_URL}{route}", wait_until="domcontentloaded")
+                page.wait_for_function(
+                    "() => document.documentElement.dataset.theme === 'light'",
+                    timeout=10000,
+                )
+                icon_tiles = page.locator(".theme-icon-surface")
+                self.assertGreater(icon_tiles.count(), 0, f"No themed icon tiles found on {route}")
+                self.assertEqual(
+                    icon_tiles.first.evaluate(
+                        "(element) => getComputedStyle(element).backgroundColor"
+                    ),
+                    "rgba(0, 0, 0, 0)",
+                    f"Icon tile background did not adapt to light theme on {route}",
+                )
+
             self.assertEqual(page_errors, [])
         finally:
             context.close()
