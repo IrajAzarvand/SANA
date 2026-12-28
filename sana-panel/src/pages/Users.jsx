@@ -285,7 +285,7 @@ export default function Users() {
                     className="w-full flex items-center justify-between gap-3 p-1 hover:bg-bg-hover rounded-field transition-colors"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-field bg-brand-900/40 flex items-center justify-center">
+                      <div className="w-10 h-10 rounded-field bg-brand-900/40 theme-icon-surface flex items-center justify-center">
                         <Building2 size={18} className="text-brand-400" />
                       </div>
                       <div className="text-right">
