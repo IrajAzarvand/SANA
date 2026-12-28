@@ -6,6 +6,8 @@ import apiClient from '../api/client';
 import { formatJalaliDateTime } from '../utils/dateUtils';
 import { TRACCAR_ATTRIBUTE_LABELS as ATTRIBUTE_LABELS } from '../utils/traccarAttributes';
 import LiveDeviceMap from '../../../sana-map/src/LiveDeviceMap';
+import { useAuth } from '../context/AuthContext';
+import { resolveLiveMapProvider } from '../utils/liveMapProvider';
 import { mergeLiveMapPositions } from '../utils/liveMapPositions';
 import { MAP_PROVIDER, MAP_PROVIDERS } from '../../../sana-map/src/config';
 
@@ -53,6 +55,7 @@ function hasCoordinates(position) {
 }
 
 export default function Map() {
+  const { isSiteAdmin } = useAuth();
   const [positions, setPositions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -70,7 +73,7 @@ export default function Map() {
       .then(({ data }) => {
         if (!active) return;
         if ([MAP_PROVIDERS.LEAFLET_OSM, MAP_PROVIDERS.NESHAN_LEAFLET, MAP_PROVIDERS.OPENFREEMAP_LEAFLET].includes(data?.map_provider)) {
-          setMapProvider(data.map_provider);
+          setMapProvider(resolveLiveMapProvider(data.map_provider, isSiteAdmin));
         }
         const interval = Number(data?.map_refresh_interval_seconds);
         if (Number.isInteger(interval) && interval >= 5 && interval <= 300) {
@@ -79,7 +82,7 @@ export default function Map() {
       })
       .catch(() => {});
     return () => { active = false; };
-  }, []);
+  }, [isSiteAdmin]);
 
   useEffect(() => {
     // Neshan road matching is a paid/limited enrichment. An OpenStreetMap
