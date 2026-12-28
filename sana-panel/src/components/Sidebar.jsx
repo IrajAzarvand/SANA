@@ -246,7 +246,7 @@ export default function Sidebar({ isOpen, onClose }) {
         {isOrganization && (
           <div className={`shrink-0 border-t border-border-base p-3 ${isDesktopExpanded ? 'lg:p-3' : 'lg:p-1'}`}>
             <div title={isBranchManager ? user.branch?.name : "همه شعب"} className={`flex items-center gap-3 px-3 py-2.5 rounded-field bg-bg-base border border-border-base hover:border-border-strong transition-colors text-right ${isDesktopExpanded ? 'lg:justify-start' : 'lg:px-0 lg:justify-center'}`}>
-              <div className="w-8 h-8 rounded-field bg-brand-900 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-field bg-brand-900 theme-icon-surface flex items-center justify-center">
                 <Building2 size={16} className="text-brand-400" />
               </div>
               <div className={`flex-1 ${isDesktopExpanded ? 'lg:block' : 'lg:hidden'}`}>
