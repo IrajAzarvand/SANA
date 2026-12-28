@@ -291,6 +291,8 @@ export default function OpenFreeMapMapLibre({
   const animationFrameRef = useRef(null);
   const onSelectDeviceRef = useRef(onSelectDevice);
   const [loadError, setLoadError] = useState('');
+  const [mapReady, setMapReady] = useState(false);
+  const mapReadyRef = useRef(false);
   const [tilted, setTilted] = useState(true);
   const [retryToken, setRetryToken] = useState(0);
   const positionsRef = useRef(positions);
@@ -309,16 +311,55 @@ export default function OpenFreeMapMapLibre({
   useEffect(() => {
     let cancelled = false;
     let map;
-    Promise.all([
-      import('maplibre-gl'),
-      import('maplibre-gl/dist/maplibre-gl.css'),
-    ]).then(([maplibre]) => {
+    let styleLoadTimer;
+    const controller = new AbortController();
+    setLoadError('');
+    mapReadyRef.current = false;
+    setMapReady(false);
+
+    const resolveStyleResources = (style) => {
+      const resolve = (value) => (
+        typeof value === 'string' ? new URL(value, STYLE_URL).toString() : value
+      );
+      if (style.glyphs) style.glyphs = resolve(style.glyphs);
+      if (style.sprite) {
+        style.sprite = Array.isArray(style.sprite)
+          ? style.sprite.map((item) => ({ ...item, url: resolve(item.url) }))
+          : resolve(style.sprite);
+      }
+      Object.values(style.sources || {}).forEach((source) => {
+        if (source.url) source.url = resolve(source.url);
+        if (Array.isArray(source.tiles)) source.tiles = source.tiles.map(resolve);
+      });
+      return style;
+    };
+
+    const initializeMap = async () => {
+      const [maplibre] = await Promise.all([
+        import('maplibre-gl'),
+        import('maplibre-gl/dist/maplibre-gl.css'),
+      ]);
+
+      // Fetch and validate the style document separately. MapLibre's generic
+      // "error" event also reports individual glyph/tile failures; those are
+      // recoverable and must never be treated as a fatal map initialization.
+      const response = await fetch(STYLE_URL, {
+        signal: controller.signal,
+        credentials: 'omit',
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) {
+        throw new Error(`OpenFreeMap style request failed with HTTP ${response.status}`);
+      }
+      const styleDocument = resolveStyleResources(await response.json());
+      if (!styleDocument || styleDocument.version !== 8 || !Array.isArray(styleDocument.layers)) {
+        throw new Error('OpenFreeMap returned an invalid MapLibre style document');
+      }
       if (cancelled || !containerRef.current) return;
-      const NavigationControl = maplibre.NavigationControl;
-      const Popup = maplibre.Popup;
+
       map = new maplibre.Map({
         container: containerRef.current,
-        style: STYLE_URL,
+        style: styleDocument,
         center: DEFAULT_CENTER,
         zoom: DEFAULT_ZOOM,
         pitch: DEFAULT_PITCH,
@@ -331,99 +372,115 @@ export default function OpenFreeMapMapLibre({
         pitchWithRotate: true,
       });
       mapRef.current = map;
-      map.addControl(new NavigationControl({
+      map.addControl(new maplibre.NavigationControl({
         showCompass: true,
         showZoom: true,
         visualizePitch: true,
       }), 'top-left');
 
-      map.on('load', () => {
-        if (cancelled) return;
-        addMapLayers(map);
-        animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current);
-        map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
-        map.on('click', 'sana-device-cluster-circles', (event) => {
-          const feature = event.features?.[0];
-          if (!feature) return;
-          const clusterId = feature.properties.cluster_id;
-          map.getSource(DEVICE_SOURCE).getClusterExpansionZoom(clusterId, (error, zoom) => {
-            if (error || !Number.isFinite(zoom)) return;
-            map.easeTo({ center: feature.geometry.coordinates, zoom });
+      map.on('error', (event) => {
+        // Tile, sprite and glyph requests can fail independently while the
+        // style and camera remain usable. Keep diagnostics without blocking
+        // the whole map; the explicit style fetch above owns fatal errors.
+        if (event?.error) {
+          console.warn('OpenFreeMap resource request failed.', {
+            message: event.error.message,
+            status: event.error.status,
+            url: event.error.url,
+            sourceId: event.sourceId,
           });
-        });
-        map.on('click', 'sana-device-symbol', (event) => {
-          const feature = event.features?.[0];
-          if (!feature) return;
-          const position = currentPositionsRef.current.get(String(feature.properties.deviceId));
-          if (!position) return;
-          onSelectDeviceRef.current?.(position.device_id);
-          popupRef.current?.remove();
-          popupRef.current = new Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px' })
-            .setLngLat(feature.geometry.coordinates)
-            .setDOMContent(buildPopupContent(position))
-            .addTo(map);
-        });
-        map.on('click', (event) => {
-          const features = map.queryRenderedFeatures(event.point, {
-            layers: ['sana-device-cluster-circles', 'sana-device-symbol'],
-          });
-          if (!features.length) onSelectDeviceRef.current?.(null);
-        });
-        ['sana-device-cluster-circles', 'sana-device-symbol'].forEach((layer) => {
-          map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
-          map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
-        });
-        map.on('pitchend', () => setTilted(map.getPitch() > 15));
-        const followed = getFollowedPosition(positionsRef.current.filter(hasCoordinates), followPositionRef.current);
-        if (followed) {
-          map.easeTo({
-            center: [Number(followed.longitude), Number(followed.latitude)],
-            zoom: Math.max(map.getZoom(), 14),
-            pitch: DEFAULT_PITCH,
-            duration: 0,
-          });
-        } else {
-          const points = [
-            ...positionsRef.current.filter(hasCoordinates).map((position) => [Number(position.longitude), Number(position.latitude)]),
-            ...routeSegmentsRef.current.flatMap((segment) => (segment.coordinates || []).map(([lat, lng]) => [Number(lng), Number(lat)])),
-          ].filter(([lng, lat]) => Number.isFinite(lng) && Number.isFinite(lat));
-          if (points.length === 1) {
-            map.jumpTo({ center: points[0], zoom: 14, pitch: DEFAULT_PITCH });
-          } else if (points.length > 1) {
-            const bounds = points.reduce(
-              (value, point) => value.extend(point),
-              new maplibre.LngLatBounds(points[0], points[0]),
-            );
-            map.fitBounds(bounds, { padding: 48, maxZoom: 14, pitch: DEFAULT_PITCH, duration: 0 });
-          }
         }
-        setLoadError('');
       });
 
-      // MapLibre emits recoverable errors for individual glyph, sprite and tile
-      // requests. Those must not cover an otherwise usable map with a fatal overlay.
-      // Only a top-level style initialization failure (no source/tile context)
-      // should block the map and offer a retry.
-      map.on('error', (event) => {
-        if (
-          event?.error
-          && !map.isStyleLoaded()
-          && !event.sourceId
-          && !event.tile
-          && !event.coord
-        ) {
-          setLoadError('بارگذاری سبک اصلی نقشه OpenFreeMap ناموفق بود. اتصال اینترنت را بررسی و دوباره تلاش کنید.');
+      styleLoadTimer = window.setTimeout(() => {
+        if (!cancelled && !mapReadyRef.current) {
+          setLoadError('نقشه در زمان مقرر آماده نشد. اتصال اینترنت را بررسی و دوباره تلاش کنید.');
+        }
+      }, 20000);
+
+      map.once('style.load', () => {
+        if (cancelled) return;
+        try {
+          addMapLayers(map);
+          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current);
+          map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
+          map.on('click', 'sana-device-cluster-circles', (event) => {
+            const feature = event.features?.[0];
+            if (!feature) return;
+            const clusterId = feature.properties.cluster_id;
+            map.getSource(DEVICE_SOURCE).getClusterExpansionZoom(clusterId, (error, zoom) => {
+              if (error || !Number.isFinite(zoom)) return;
+              map.easeTo({ center: feature.geometry.coordinates, zoom });
+            });
+          });
+          map.on('click', 'sana-device-symbol', (event) => {
+            const feature = event.features?.[0];
+            if (!feature) return;
+            const position = currentPositionsRef.current.get(String(feature.properties.deviceId));
+            if (!position) return;
+            onSelectDeviceRef.current?.(position.device_id);
+            popupRef.current?.remove();
+            popupRef.current = new maplibre.Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px' })
+              .setLngLat(feature.geometry.coordinates)
+              .setDOMContent(buildPopupContent(position))
+              .addTo(map);
+          });
+          map.on('click', (event) => {
+            const features = map.queryRenderedFeatures(event.point, {
+              layers: ['sana-device-cluster-circles', 'sana-device-symbol'],
+            });
+            if (!features.length) onSelectDeviceRef.current?.(null);
+          });
+          ['sana-device-cluster-circles', 'sana-device-symbol'].forEach((layer) => {
+            map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
+            map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
+          });
+          map.on('pitchend', () => setTilted(map.getPitch() > 15));
+          const followed = getFollowedPosition(positionsRef.current.filter(hasCoordinates), followPositionRef.current);
+          if (followed) {
+            map.easeTo({
+              center: [Number(followed.longitude), Number(followed.latitude)],
+              zoom: Math.max(map.getZoom(), 14),
+              pitch: DEFAULT_PITCH,
+              duration: 0,
+            });
+          } else {
+            const points = [
+              ...positionsRef.current.filter(hasCoordinates).map((position) => [Number(position.longitude), Number(position.latitude)]),
+              ...routeSegmentsRef.current.flatMap((segment) => (segment.coordinates || []).map(([lat, lng]) => [Number(lng), Number(lat)])),
+            ].filter(([lng, lat]) => Number.isFinite(lng) && Number.isFinite(lat));
+            if (points.length === 1) {
+              map.jumpTo({ center: points[0], zoom: 14, pitch: DEFAULT_PITCH });
+            } else if (points.length > 1) {
+              const bounds = points.reduce(
+                (value, point) => value.extend(point),
+                new maplibre.LngLatBounds(points[0], points[0]),
+              );
+              map.fitBounds(bounds, { padding: 48, maxZoom: 14, pitch: DEFAULT_PITCH, duration: 0 });
+            }
+          }
+          window.clearTimeout(styleLoadTimer);
+          setLoadError('');
+          mapReadyRef.current = true;
+          setMapReady(true);
+        } catch (error) {
+          console.error('Failed to finish OpenFreeMap layer initialization.', error);
+          setLoadError('راه‌اندازی لایه‌های نقشه OpenFreeMap ناموفق بود.');
         }
       });
-    }).catch((error) => {
-      if (!cancelled) {
+    };
+
+    initializeMap().catch((error) => {
+      if (!cancelled && error?.name !== 'AbortError') {
         console.error('Failed to initialize the OpenFreeMap MapLibre map.', error);
-        setLoadError('راه‌اندازی نقشه OpenFreeMap ناموفق بود.');
+        setLoadError('بارگذاری سبک اصلی نقشه OpenFreeMap ناموفق بود. اتصال اینترنت را بررسی و دوباره تلاش کنید.');
       }
     });
 
     return () => {
       cancelled = true;
+      controller.abort();
+      if (styleLoadTimer) window.clearTimeout(styleLoadTimer);
       if (animationFrameRef.current !== null) cancelAnimationFrame(animationFrameRef.current);
       popupRef.current?.remove();
       popupRef.current = null;
@@ -476,7 +533,7 @@ export default function OpenFreeMapMapLibre({
   }, []);
 
   return (
-    <div className="relative h-full min-h-80 w-full overflow-hidden">
+    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"}>
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
       <div className="absolute bottom-20 right-3 z-20 flex flex-col gap-2">
         <button
@@ -495,7 +552,7 @@ export default function OpenFreeMapMapLibre({
         </button>
       </div>
       {loadError && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-bg-elevated/95 p-6 text-center">
+        <div data-testid="openfreemap-load-error" className="absolute inset-0 z-20 flex items-center justify-center bg-bg-elevated/95 p-6 text-center">
           <div className="max-w-lg">
             <div className="mb-2 text-sm font-semibold text-text-primary">نقشه در دسترس نیست</div>
             <p className="text-sm text-text-secondary">{loadError}</p>
