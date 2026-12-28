@@ -283,12 +283,30 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                 }""",
                 timeout=10000,
             )
-            page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenStreetMap")
+            # Mount OpenFreeMap before history is available. The map must fit
+            # its camera when the first GPS position arrives asynchronously.
+            page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenFreeMap")
+            page.locator(".maplibregl-canvas").wait_for(state="visible", timeout=15000)
+            page.locator('[data-map-ready="true"]').wait_for(state="visible", timeout=20000)
+            self.assertEqual(
+                page.locator('[data-map-ready="true"]').get_attribute("data-initial-camera-fitted"),
+                "false",
+                "An empty map must wait for its first usable GPS position before fitting",
+            )
 
             page.get_by_role("button", name="نمایش گزارش", exact=True).click()
             page.get_by_text("تحلیل تکمیلی مسیر", exact=True).wait_for(
                 state="visible", timeout=20000
             )
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-initial-camera-fitted') === 'true'",
+                timeout=10000,
+            )
+
+            # Switching to Leaflet must still preserve the two route segments
+            # separated by the invalid GPS fix.
+            page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenStreetMap")
+            page.locator(".leaflet-container").wait_for(state="visible", timeout=10000)
             page.wait_for_function(
                 "() => document.querySelectorAll('.leaflet-overlay-pane path').length === 2",
                 timeout=15000,
