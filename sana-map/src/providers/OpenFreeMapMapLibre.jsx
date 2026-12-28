@@ -329,9 +329,13 @@ export default function OpenFreeMapMapLibre({
     }, 20000);
 
     const resolveStyleResources = (style) => {
-      const resolve = (value) => (
-        typeof value === 'string' ? new URL(value, STYLE_URL).toString() : value
-      );
+      const resolve = (value) => {
+        if (typeof value !== 'string') return value;
+        // Keep absolute template URLs untouched: URL() percent-encodes braces
+        // used by MapLibre for {fontstack}, {range}, {z}, {x} and {y}.
+        if (/^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('//')) return value;
+        return new URL(value, STYLE_URL).toString();
+      };
       if (style.glyphs) style.glyphs = resolve(style.glyphs);
       if (style.sprite) {
         style.sprite = Array.isArray(style.sprite)
