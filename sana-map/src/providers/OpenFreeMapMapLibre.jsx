@@ -224,7 +224,7 @@ function buildPopupContent(position) {
   return root;
 }
 
-function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration) {
+function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition) {
   const source = map.getSource(DEVICE_SOURCE);
   if (!source) return;
 
@@ -242,6 +242,11 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
   if (!total || !previous.size) {
     currentPositionsRef.current = targets;
     source.setData(toDeviceCollection(valid));
+    const followed = getFollowedPosition(valid, followPosition);
+    if (followed) {
+      if (map.getZoom() < 14) map.setZoom(14);
+      map.setCenter([Number(followed.longitude), Number(followed.latitude)]);
+    }
     return;
   }
 
@@ -257,6 +262,11 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     });
     currentPositionsRef.current = new Map(framePositions.map((position) => [String(position.device_id), position]));
     source.setData(toDeviceCollection(framePositions));
+    const followed = getFollowedPosition(framePositions, followPosition);
+    if (followed) {
+      if (map.getZoom() < 14) map.setZoom(14);
+      map.setCenter([Number(followed.longitude), Number(followed.latitude)]);
+    }
     if (progress < 1) {
       frameRef.current = requestAnimationFrame(tick);
     } else {
@@ -333,7 +343,7 @@ export default function OpenFreeMapMapLibre({
       map.on('load', () => {
         if (cancelled) return;
         addMapLayers(map);
-        animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0);
+        animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current);
         map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
         map.on('click', 'sana-device-cluster-circles', (event) => {
           const feature = event.features?.[0];
@@ -420,7 +430,7 @@ export default function OpenFreeMapMapLibre({
   useEffect(() => {
     const map = mapRef.current;
     if (!map?.isStyleLoaded() || !map.getSource(DEVICE_SOURCE)) return;
-    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration);
+    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current);
   }, [positions, animationDuration]);
 
   useEffect(() => {
@@ -431,15 +441,15 @@ export default function OpenFreeMapMapLibre({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.isStyleLoaded()) return;
-    const followed = getFollowedPosition(positions.filter(hasCoordinates), followPosition);
+    const followed = getFollowedPosition([...currentPositionsRef.current.values()], followPosition);
     if (!followed) return;
     map.easeTo({
       center: [Number(followed.longitude), Number(followed.latitude)],
       zoom: Math.max(map.getZoom(), 14),
       pitch: DEFAULT_PITCH,
-      duration: 500,
+      duration: 300,
     });
-  }, [positions, followPosition]);
+  }, [followPosition]);
 
   const setCameraTilt = useCallback((nextTilted) => {
     setTilted(nextTilted);
