@@ -800,7 +800,9 @@ export default function SubscriptionDetail() {
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl font-bold text-text-primary">جزئیات قرارداد</h1>
               <Badge variant={st.variant}>{st.label}</Badge>
-              <Badge variant={isOrg ? 'brand' : 'info'}>{isOrg ? 'سازمانی' : 'شخصی'}</Badge>
+              <span className={isOrg ? 'subscriptions-customer-type-badge' : undefined}>
+                <Badge variant={isOrg ? 'brand' : 'info'}>{isOrg ? 'سازمانی' : 'شخصی'}</Badge>
+              </span>
             </div>
             <div className="flex items-center gap-2 mt-1 text-xs text-text-muted">
               <span className="font-mono">{toPersianDigits(subscription.contract_number)}</span>
@@ -896,7 +898,9 @@ export default function SubscriptionDetail() {
                 <p className="text-xs text-text-muted mt-1">{customerMeta || (isOrg ? 'اطلاعات سازمان' : 'حساب مشتری شخصی')}</p>
               </div>
             </div>
-            <Badge variant={isOrg ? 'brand' : 'info'}>{isOrg ? 'سازمان' : 'شخص'}</Badge>
+            <span className={isOrg ? 'subscriptions-customer-type-badge' : undefined}>
+              <Badge variant={isOrg ? 'brand' : 'info'}>{isOrg ? 'سازمان' : 'شخص'}</Badge>
+            </span>
           </div>
         </div>
 
