@@ -332,6 +332,7 @@ export default function OpenFreeMapMapLibre({
   const onSelectDeviceRef = useRef(onSelectDevice);
   const [loadError, setLoadError] = useState('');
   const [mapReady, setMapReady] = useState(false);
+  const [initialCameraFitted, setInitialCameraFitted] = useState(false);
   const mapReadyRef = useRef(false);
   const [hasBuildingExtrusions, setHasBuildingExtrusions] = useState(false);
   const [cameraPitch, setCameraPitch] = useState(DEFAULT_PITCH);
@@ -358,6 +359,7 @@ export default function OpenFreeMapMapLibre({
     setLoadError('');
     mapReadyRef.current = false;
     initialCameraFitRef.current = false;
+    setInitialCameraFitted(false);
     setMapReady(false);
     setHasBuildingExtrusions(false);
     setCameraPitch(DEFAULT_PITCH);
@@ -500,6 +502,7 @@ export default function OpenFreeMapMapLibre({
             routeSegmentsRef.current,
             followPositionRef.current,
           );
+          setInitialCameraFitted(initialCameraFitRef.current);
           window.clearTimeout(styleLoadTimer);
           setLoadError('');
           mapReadyRef.current = true;
@@ -561,6 +564,7 @@ export default function OpenFreeMapMapLibre({
       routeSegments,
       followPosition,
     );
+    if (initialCameraFitRef.current) setInitialCameraFitted(true);
   }, [positions, routeSegments, followPosition]);
 
   useEffect(() => {
@@ -596,7 +600,7 @@ export default function OpenFreeMapMapLibre({
   }, []);
 
   return (
-    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-camera-pitch={cameraPitch} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"}>
+    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"}>
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
       <div data-testid="openfreemap-camera-controls" className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button
