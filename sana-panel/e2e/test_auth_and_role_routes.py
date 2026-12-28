@@ -394,8 +394,30 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                         )
                         if role == "site_admin" and route_key == "devices":
                             self.exercise_device_archive_restore(page)
+                        if route_key == "tripReports":
+                            provider_selector = page.get_by_label("انتخاب ارائه‌دهنده نقشه")
+                            provider_selector.wait_for(state="visible", timeout=10000)
+                            provider_options = provider_selector.locator("option").all_text_contents()
+                            expected_providers = (
+                                ["OpenStreetMap", "نشان", "OpenFreeMap"]
+                                if role == "site_admin" else ["OpenStreetMap"]
+                            )
+                            self.assertEqual(
+                                provider_options,
+                                expected_providers,
+                                f"Unexpected playback map providers for {role}",
+                            )
                         if route_key == "settings":
                             self.exercise_profile_save(page)
+                            settings_nav = page.locator("nav").filter(has_text="پروفایل من")
+                            system_settings_button = settings_nav.get_by_role(
+                                "button", name="تنظیمات سامانه", exact=True
+                            )
+                            self.assertEqual(
+                                system_settings_button.count(),
+                                1 if role == "site_admin" else 0,
+                                f"System settings visibility mismatch for {role}",
+                            )
                             if role == "site_admin":
                                 self.exercise_system_settings(page)
                                 self.exercise_traccar_capture_toggle(page)
