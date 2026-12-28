@@ -186,6 +186,56 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             page.route("**/api/driver-vehicle-assignments/**", mock_report_api)
             page.route("https://**.tile.openstreetmap.org/**", lambda route: route.abort())
 
+            # Keep the MapLibre browser scenario deterministic and offline.
+            # The fixture deliberately includes a fill-extrusion layer like the
+            # Liberty style's 3D building layer.
+            mock_openfreemap_style = {
+                "version": 8,
+                "name": "SANA OpenFreeMap E2E",
+                "sources": {
+                    "buildings": {
+                        "type": "geojson",
+                        "data": {
+                            "type": "FeatureCollection",
+                            "features": [{
+                                "type": "Feature",
+                                "properties": {"height": 32, "base": 0},
+                                "geometry": {
+                                    "type": "Polygon",
+                                    "coordinates": [[
+                                        [51.000, 35.000], [51.001, 35.000],
+                                        [51.001, 35.001], [51.000, 35.001],
+                                        [51.000, 35.000],
+                                    ]],
+                                },
+                            }],
+                        },
+                    },
+                },
+                "layers": [
+                    {"id": "background", "type": "background", "paint": {"background-color": "#e5e7eb"}},
+                    {
+                        "id": "building-3d",
+                        "type": "fill-extrusion",
+                        "source": "buildings",
+                        "paint": {
+                            "fill-extrusion-color": "#d6d3d1",
+                            "fill-extrusion-height": ["get", "height"],
+                            "fill-extrusion-base": ["get", "base"],
+                            "fill-extrusion-opacity": 0.9,
+                        },
+                    },
+                ],
+            }
+            page.route(
+                "https://tiles.openfreemap.org/styles/liberty",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=json.dumps(mock_openfreemap_style),
+                ),
+            )
+
             page.goto(f"{BASE_URL}/panel/reports/trips", wait_until="domcontentloaded")
             device_search = page.get_by_role("combobox", name="دستگاه")
             device_search.wait_for(state="visible", timeout=15000)
@@ -231,6 +281,33 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             # The invalid fix divides the route into two visible polylines;
             # it must not be joined into one continuous line.
             self.assertEqual(page.locator(".leaflet-overlay-pane path").count(), 2)
+
+            # OpenFreeMap gets its own tilted MapLibre camera and extrusion style.
+            # Switching back to OpenStreetMap must unmount MapLibre and restore
+            # the unchanged Leaflet map implementation.
+            page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenFreeMap")
+            page.locator(".maplibregl-canvas").wait_for(state="visible", timeout=15000)
+            page.get_by_role("button", name="نمای عمودی", exact=True).wait_for(
+                state="visible", timeout=10000
+            )
+            page.get_by_role("button", name="نمای عمودی", exact=True).click()
+            page.get_by_role("button", name="نمای مایل سه‌بعدی", exact=True).wait_for(
+                state="visible", timeout=5000
+            )
+            page.get_by_role("button", name="نمای مایل سه‌بعدی", exact=True).click()
+            page.get_by_role("button", name="نمای عمودی", exact=True).wait_for(
+                state="visible", timeout=5000
+            )
+            page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenStreetMap")
+            page.locator(".leaflet-container").wait_for(state="visible", timeout=10000)
+            page.wait_for_function(
+                "() => document.querySelectorAll('.maplibregl-canvas').length === 0",
+                timeout=10000,
+            )
+            page.wait_for_function(
+                "() => document.querySelectorAll('.leaflet-overlay-pane path').length === 2",
+                timeout=10000,
+            )
 
             distance_card = page.get_by_text("مسافت برآوردی", exact=True).locator("xpath=..")
             distance_text = distance_card.inner_text()
