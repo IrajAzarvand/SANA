@@ -1,12 +1,13 @@
+import { lazy, Suspense } from 'react';
 import NeshanLeafletMap from './providers/NeshanLeafletMap';
 import OpenStreetMapLeafletMap from './providers/OpenStreetMapLeafletMap';
-import OpenFreeMapLeafletMap from './providers/OpenFreeMapLeafletMap';
+const OpenFreeMapMapLibre = lazy(() => import('./providers/OpenFreeMapMapLibre'));
 import { MAP_PROVIDER } from './config';
 
 const providers = {
   'leaflet-osm': OpenStreetMapLeafletMap,
   'neshan-leaflet': NeshanLeafletMap,
-  'openfreemap-leaflet': OpenFreeMapLeafletMap,
+  'openfreemap-leaflet': OpenFreeMapMapLibre,
 };
 
 /**
@@ -24,5 +25,13 @@ export default function LiveDeviceMap({ positions = [], onSelectDevice, provider
     );
   }
 
-  return <Provider positions={positions} onSelectDevice={onSelectDevice} followPosition={followPosition} animationDuration={animationDuration} routeSegments={routeSegments} />;
+  return (
+    <Suspense fallback={(
+      <div className="flex h-full min-h-80 items-center justify-center p-6 text-center text-sm text-text-muted">
+        در حال بارگذاری نقشه…
+      </div>
+    )}>
+      <Provider positions={positions} onSelectDevice={onSelectDevice} followPosition={followPosition} animationDuration={animationDuration} routeSegments={routeSegments} />
+    </Suspense>
+  );
 }
