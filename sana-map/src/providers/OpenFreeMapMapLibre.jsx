@@ -554,7 +554,7 @@ export default function OpenFreeMapMapLibre({
   return (
     <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-camera-pitch={cameraPitch} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"}>
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
-      <div className="absolute bottom-20 right-3 z-20 flex flex-col gap-2">
+      <div data-testid="openfreemap-camera-controls" className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button
           type="button"
           onClick={() => setCameraTilt(!tilted)}
