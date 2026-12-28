@@ -1093,7 +1093,7 @@ function SystemSection() {
           </div>
           <div className="flex items-center gap-3 rounded-field border border-border-base bg-bg-base p-4">
             <div className="flex h-10 w-10 items-center justify-center rounded-field bg-info/10 theme-icon-surface"><GlobeIcon size={18} className="text-info" /></div>
-            <div><div className="text-xs text-text-muted">نقشه پیش‌فرض</div><div className="text-sm font-medium text-text-primary">{settings.map_provider === MAP_PROVIDERS.NESHAN_LEAFLET ? 'نشان' : 'OpenStreetMap'}</div></div>
+            <div><div className="text-xs text-text-muted">نقشه پیش‌فرض</div><div className="text-sm font-medium text-text-primary">{settings.map_provider === MAP_PROVIDERS.OPENFREEMAP_LEAFLET ? 'OpenFreeMap' : settings.map_provider === MAP_PROVIDERS.NESHAN_LEAFLET ? 'نشان' : 'OpenStreetMap'}</div></div>
           </div>
         </div>
       </Card>
