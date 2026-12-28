@@ -243,7 +243,7 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             def mock_font_request(route):
                 font_requests.append(route.request.url)
                 route.fulfill(
-                    status=200,
+                    status=503,
                     content_type="application/x-protobuf",
                     headers={"Access-Control-Allow-Origin": "*"},
                     body=b"",
