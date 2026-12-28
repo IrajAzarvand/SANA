@@ -10,4 +10,5 @@ export const NESHAN_LEAFLET_CONFIG = {
 export const MAP_PROVIDERS = {
   LEAFLET_OSM: 'leaflet-osm',
   NESHAN_LEAFLET: 'neshan-leaflet',
+  OPENFREEMAP_LEAFLET: 'openfreemap-leaflet',
 };
