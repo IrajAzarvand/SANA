@@ -543,10 +543,12 @@ export default function OpenFreeMapMapLibre({
   }, []);
 
   const resetCamera = useCallback(() => {
-    setTilted(true);
+    // Reset means a true top-down view; the user can re-enable the 3D tilt
+    // explicitly with the adjacent camera toggle.
+    setTilted(false);
     mapRef.current?.easeTo({
       bearing: 0,
-      pitch: DEFAULT_PITCH,
+      pitch: 0,
       duration: 450,
     });
   }, []);
