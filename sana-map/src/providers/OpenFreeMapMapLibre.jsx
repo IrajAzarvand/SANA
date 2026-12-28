@@ -477,6 +477,7 @@ export default function OpenFreeMapMapLibre({
           setHasBuildingExtrusions(map.getStyle().layers.some((layer) => layer.type === 'fill-extrusion'));
           setMapReady(true);
         } catch (error) {
+          if (styleLoadTimer) window.clearTimeout(styleLoadTimer);
           console.error('Failed to finish OpenFreeMap layer initialization.', error);
           setLoadError('راه‌اندازی لایه‌های نقشه OpenFreeMap ناموفق بود.');
         }
@@ -484,6 +485,7 @@ export default function OpenFreeMapMapLibre({
     };
 
     initializeMap().catch((error) => {
+      if (styleLoadTimer) window.clearTimeout(styleLoadTimer);
       if (!cancelled && error?.name !== 'AbortError') {
         console.error('Failed to initialize the OpenFreeMap MapLibre map.', error);
         setLoadError('بارگذاری سبک اصلی نقشه OpenFreeMap ناموفق بود. اتصال اینترنت را بررسی و دوباره تلاش کنید.');
