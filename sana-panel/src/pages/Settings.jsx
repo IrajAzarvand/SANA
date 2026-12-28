@@ -48,7 +48,7 @@ export default function Settings() {
           {section === 'organization'   && <OrganizationSection />}
           {section === 'branches'       && <BranchesSection />}
           {section === 'notifications'  && <NotificationsSection />}
-          {section === 'system'         && <SystemSection />}
+          {section === 'system' && isSiteAdmin && <SystemSection />}
         </div>
 
       </div>
