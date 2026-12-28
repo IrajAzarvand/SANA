@@ -334,14 +334,19 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             )
             camera_toggle = page.get_by_role("button", name="نمای عمودی", exact=True)
             camera_toggle.wait_for(state="visible", timeout=10000)
-            camera_box = camera_toggle.bounding_box()
+            camera_box = page.get_by_test_id("openfreemap-camera-controls").bounding_box()
             map_box = page.locator(".maplibregl-canvas").bounding_box()
-            self.assertIsNotNone(camera_box, "OpenFreeMap camera control must have a visible position")
+            self.assertIsNotNone(camera_box, "OpenFreeMap camera controls must have a visible position")
             self.assertIsNotNone(map_box, "OpenFreeMap canvas must have a visible position")
             self.assertGreater(
                 camera_box["y"],
-                map_box["y"] + map_box["height"] / 2,
-                "Camera controls must stay below the report header overlay",
+                map_box["y"] + map_box["height"] * 0.25,
+                "Camera controls must stay clear of the report header overlay",
+            )
+            self.assertLess(
+                camera_box["y"] + camera_box["height"],
+                map_box["y"] + map_box["height"] * 0.75,
+                "Camera controls must stay clear of the playback controls",
             )
             camera_toggle.click()
             page.get_by_role("button", name="نمای مایل سه‌بعدی", exact=True).wait_for(
