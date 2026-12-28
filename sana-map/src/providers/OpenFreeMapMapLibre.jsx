@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import mapLibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_CENTER = [53.688, 32.4279];
@@ -354,6 +355,9 @@ export default function OpenFreeMapMapLibre({
         import('maplibre-gl'),
         import('maplibre-gl/dist/maplibre-gl.css'),
       ]);
+      // Match the explicit Vite worker asset configuration used by the former
+      // provider; without it production builds may fail to start MapLibre workers.
+      maplibre.setWorkerUrl(mapLibreWorkerUrl);
 
       // Fetch and validate the style document separately. MapLibre's generic
       // "error" event also reports individual glyph/tile failures; those are
