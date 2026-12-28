@@ -189,25 +189,50 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 "فعال‌کردن تم تیره",
             )
 
-            for route, expected_record in (
-                ("/panel/branches", "SANA E2E Branch"),
-                ("/panel/companies", "SANA E2E Organization"),
-            ):
+            # This scenario verifies presentation, not API list behavior. Supply
+            # deterministic list responses so the icon tiles render independently
+            # of pagination, database fixtures, or unrelated backend filtering.
+            page.route(
+                "**/api/branches/**",
+                lambda route: route.fulfill(json=[{
+                    "id": 91001,
+                    "organization": 91001,
+                    "organization_name": "SANA Theme Test Organization",
+                    "name": "SANA Theme Test Branch",
+                    "code": "SANA-THEME-BRANCH",
+                    "status": "active",
+                    "vehicles_count": 0,
+                    "devices_count": 0,
+                    "drivers_count": 0,
+                }]) if route.request.method == "GET" else route.continue_(),
+            )
+            page.route(
+                "**/api/organizations/**",
+                lambda route: route.fulfill(json=[{
+                    "id": 91001,
+                    "name": "SANA Theme Test Organization",
+                    "code": "SANA-THEME-ORG",
+                    "phone": "",
+                    "status": "active",
+                    "branches_count": 1,
+                    "vehicles_count": 0,
+                    "devices_count": 0,
+                    "drivers_count": 0,
+                }]) if route.request.method == "GET" else route.continue_(),
+            )
+
+            for route in ("/panel/branches", "/panel/companies"):
                 page.goto(f"{BASE_URL}{route}", wait_until="domcontentloaded")
                 page.wait_for_function(
                     "() => document.documentElement.dataset.theme === 'light'",
                     timeout=10000,
                 )
-                # The page shell loads before the API-backed list. Wait for its
-                # deterministic E2E fixture before inspecting the icon tile.
-                page.get_by_text(expected_record, exact=True).first.wait_for(
-                    state="visible",
-                    timeout=15000,
-                )
-                icon_tiles = page.locator(".theme-icon-surface")
-                self.assertGreater(icon_tiles.count(), 0, f"No themed icon tiles found on {route}")
+                # Mobile and desktop variants may both exist; inspect the
+                # currently visible real list-row tile.
+                icon_tile = page.locator(".theme-icon-surface:visible").first
+                icon_tile.wait_for(state="visible", timeout=10000)
                 self.assertEqual(
-                    icon_tiles.first.evaluate(
+                    icon_tile.evaluate(
                         "(element) => getComputedStyle(element).backgroundColor"
                     ),
                     "rgba(0, 0, 0, 0)",
