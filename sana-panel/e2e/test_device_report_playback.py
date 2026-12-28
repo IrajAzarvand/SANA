@@ -7,6 +7,7 @@ a production map provider.
 from datetime import datetime, timedelta, timezone
 import json
 import os
+import time
 import unittest
 from zoneinfo import ZoneInfo
 
@@ -309,11 +310,7 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             # OpenFreeMap gets its own tilted MapLibre camera and extrusion style.
             # Switching back to OpenStreetMap must unmount MapLibre and restore
             # the unchanged Leaflet map implementation.
-            with page.expect_request(
-                lambda request: "/fonts/" in request.url,
-                timeout=15000,
-            ):
-                page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenFreeMap")
+            page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenFreeMap")
             page.locator(".maplibregl-canvas").wait_for(state="visible", timeout=15000)
             # Wait for the style document to be parsed and SANA's interactive
             # layers to be installed; canvas creation alone is not map readiness.
@@ -328,6 +325,9 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                 "true",
                 "The loaded OpenFreeMap style must include 3D building extrusion layers",
             )
+            glyph_deadline = time.monotonic() + 10
+            while not font_requests and time.monotonic() < glyph_deadline:
+                page.wait_for_timeout(100)
             self.assertTrue(
                 font_requests,
                 "The fixture must exercise a real MapLibre glyph request before camera interaction",
