@@ -1,17 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { Marker, MapContainer, TileLayer, useMap, Polyline } from 'react-leaflet';
 import L from 'leaflet';
-import { maplibreGL } from '@maplibre/maplibre-gl-leaflet';
-import { setWorkerUrl } from 'maplibre-gl';
-import mapLibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { animateLeafletMarker, getFollowedPosition } from '../markerAnimation';
 import DeviceMarkersLayer from './DeviceMarkersLayer';
 import 'leaflet/dist/leaflet.css';
-import 'maplibre-gl/dist/maplibre-gl.css';
 
-setWorkerUrl(mapLibreWorkerUrl);
-
-const OPENFREEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 
 const DEFAULT_CENTER = [32.4279, 53.688];
 const DEFAULT_ZOOM = 5;
@@ -20,8 +13,23 @@ function OpenFreeMapLayer() {
   const map = useMap();
 
   useEffect(() => {
-    const layer = maplibreGL({ style: OPENFREEMAP_STYLE_URL }).addTo(map);
-    return () => layer.remove();
+    let disposed = false;
+    let layer;
+
+    import('./OpenFreeMapLayer')
+      .then(({ addOpenFreeMapLayer }) => {
+        if (!disposed) {
+          layer = addOpenFreeMapLayer(map);
+        }
+      })
+      .catch((error) => {
+        console.error('Failed to load the OpenFreeMap layer.', error);
+      });
+
+    return () => {
+      disposed = true;
+      layer?.remove();
+    };
   }, [map]);
 
   return null;
