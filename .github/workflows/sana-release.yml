@@ -78,9 +78,22 @@ jobs:
           version="${release_tag#v}"
           archive_name="sana-${release_tag}.tar.gz"
 
-          python3 - "$release_tag" "$version" "$archive_name" <<'PY'
-          import json, sys
-          tag, version, archive_name = sys.argv[1:]
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "source_commit=$source_commit" >> "$GITHUB_OUTPUT"
+          echo "archive_name=$archive_name" >> "$GITHUB_OUTPUT"
+          printf 'Release tag: %s\nSource commit: %s\n' "$release_tag" "$source_commit"
+
+      - name: Checkout exact tagged source commit
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ steps.metadata.outputs.source_commit }}
+          fetch-depth: 0
+
+      - name: Validate release manifest template from tagged source
+        run: |
+          set -Eeuo pipefail
+          python3 - <<'PY'
+          import json
           with open("release/manifest.json", encoding="utf-8") as stream:
               manifest = json.load(stream)
           product = manifest["product"]
@@ -100,11 +113,6 @@ jobs:
           if artifact.get("includes") != ["sana-backend", "sana-gps", "sana-map", "sana-panel"]:
               raise SystemExit("Unexpected release archive component declaration")
           PY
-
-          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
-          echo "source_commit=$source_commit" >> "$GITHUB_OUTPUT"
-          echo "archive_name=$archive_name" >> "$GITHUB_OUTPUT"
-          printf 'Release tag: %s\nSource commit: %s\n' "$release_tag" "$source_commit"
 
       - name: Build deterministic source archive from the exact commit
         env:
@@ -256,6 +264,22 @@ jobs:
           if release.get("draft") or release.get("prerelease"):
               raise SystemExit("Refusing to overwrite a draft or prerelease")
           PY
+            existing_dir="$(mktemp -d)"
+            gh release download "$RELEASE_TAG" --pattern manifest.json --dir "$existing_dir"
+            python3 - "$RELEASE_TAG" "$SOURCE_COMMIT" "$existing_dir/manifest.json" <<'PY'
+          import json, sys
+          tag, expected_commit, path = sys.argv[1:]
+          with open(path, encoding="utf-8") as stream:
+              existing_manifest = json.load(stream)
+          existing_product = existing_manifest.get("product", {})
+          if existing_product.get("release_tag") != tag:
+              raise SystemExit("Existing Release manifest tag does not match the selected tag")
+          if existing_product.get("source_commit") != expected_commit:
+              raise SystemExit(
+                  "Refusing to replace published assets: this Release already records a different source commit."
+              )
+          PY
+            rm -rf "$existing_dir"
             gh release upload "$RELEASE_TAG" \
               "dist/$ARCHIVE_NAME" dist/manifest.json dist/SHA256SUMS \
               --clobber
