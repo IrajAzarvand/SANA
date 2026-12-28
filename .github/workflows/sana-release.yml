@@ -86,7 +86,7 @@ jobs:
       - name: Checkout exact tagged source commit
         uses: actions/checkout@v4
         with:
-          ref: \${{ steps.metadata.outputs.source_commit }}
+          ref: ${{ steps.metadata.outputs.source_commit }}
           fetch-depth: 0
 
       - name: Validate release manifest template from tagged source
