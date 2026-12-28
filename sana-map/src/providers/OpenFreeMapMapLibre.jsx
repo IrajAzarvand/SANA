@@ -400,9 +400,19 @@ export default function OpenFreeMapMapLibre({
         setLoadError('');
       });
 
+      // MapLibre emits recoverable errors for individual glyph, sprite and tile
+      // requests. Those must not cover an otherwise usable map with a fatal overlay.
+      // Only a top-level style initialization failure (no source/tile context)
+      // should block the map and offer a retry.
       map.on('error', (event) => {
-        if (event?.error && !map.isStyleLoaded()) {
-          setLoadError('بارگذاری نقشه OpenFreeMap ناموفق بود. اتصال اینترنت را بررسی و دوباره تلاش کنید.');
+        if (
+          event?.error
+          && !map.isStyleLoaded()
+          && !event.sourceId
+          && !event.tile
+          && !event.coord
+        ) {
+          setLoadError('بارگذاری سبک اصلی نقشه OpenFreeMap ناموفق بود. اتصال اینترنت را بررسی و دوباره تلاش کنید.');
         }
       });
     }).catch((error) => {
