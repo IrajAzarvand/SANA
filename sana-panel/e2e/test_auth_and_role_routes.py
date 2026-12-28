@@ -250,6 +250,46 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 "Company user-count badge background did not adapt to light theme",
             )
 
+            # Keep the customer-type badge deterministic and verify both responsive layouts.
+            page.route(
+                "**/api/subscriptions/**",
+                lambda route: route.fulfill(json=[{
+                    "id": 91002,
+                    "contract_number": "SANA-THEME-CONTRACT",
+                    "customer_name": "SANA Theme Test Organization",
+                    "customer_type": "organization",
+                    "status": "active",
+                    "start_date": "2026-01-01",
+                    "end_date": "2027-01-01",
+                    "days_until_expiry": 4,
+                    "active_device_count": 0,
+                    "paid_payment_amount": 0,
+                    "future_payment_amount": 0,
+                }]) if route.request.method == "GET" else route.continue_(),
+            )
+            page.goto(f"{BASE_URL}/panel/subscriptions", wait_until="domcontentloaded")
+            customer_type_badge = page.locator(
+                ".subscriptions-customer-type-badge > span:visible"
+            ).first
+            customer_type_badge.wait_for(state="visible", timeout=10000)
+            self.assertEqual(
+                customer_type_badge.evaluate(
+                    "(element) => getComputedStyle(element).backgroundColor"
+                ),
+                "rgba(0, 0, 0, 0)",
+                "Organization customer-type badge background did not adapt to light theme",
+            )
+
+            page.set_viewport_size({"width": 390, "height": 844})
+            customer_type_badge.wait_for(state="visible", timeout=10000)
+            self.assertEqual(
+                customer_type_badge.evaluate(
+                    "(element) => getComputedStyle(element).backgroundColor"
+                ),
+                "rgba(0, 0, 0, 0)",
+                "Mobile organization customer-type badge background did not adapt to light theme",
+            )
+
             self.assertEqual(page_errors, [])
         finally:
             context.close()
