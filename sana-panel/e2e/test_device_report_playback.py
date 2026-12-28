@@ -233,6 +233,7 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                 lambda route: route.fulfill(
                     status=200,
                     content_type="application/x-protobuf",
+                    headers={"Access-Control-Allow-Origin": "*"},
                     body=b"",
                 ),
             )
@@ -241,6 +242,7 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                 lambda route: route.fulfill(
                     status=200,
                     content_type="application/json",
+                    headers={"Access-Control-Allow-Origin": "*"},
                     body=json.dumps(mock_openfreemap_style),
                 ),
             )
