@@ -16,6 +16,7 @@ class SiteSettings(models.Model):
     MAP_PROVIDER_CHOICES = [
         ('leaflet-osm', 'OpenStreetMap'),
         ('neshan-leaflet', 'نشان'),
+        ('openfreemap-leaflet', 'OpenFreeMap'),
     ]
 
     map_provider = models.CharField(
