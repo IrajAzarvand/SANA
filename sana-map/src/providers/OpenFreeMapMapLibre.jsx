@@ -164,6 +164,43 @@ function getFollowedPosition(positions, followPosition) {
   return positions.find((position) => String(position.device_id) === String(followPosition)) || null;
 }
 
+function fitInitialCamera(map, maplibre, positions, routeSegments, followPosition) {
+  const validPositions = positions.filter(hasCoordinates);
+  const followed = getFollowedPosition(validPositions, followPosition);
+  if (followed) {
+    map.jumpTo({
+      center: [Number(followed.longitude), Number(followed.latitude)],
+      zoom: Math.max(map.getZoom(), 14),
+      pitch: DEFAULT_PITCH,
+    });
+    return true;
+  }
+
+  // Match the Leaflet providers: when a route is available, fit the route
+  // itself; otherwise fit the available device positions.
+  const routePoints = followPosition ? [] : routeSegments.flatMap((segment) => (
+    (segment.coordinates || [])
+      .filter((point) => Array.isArray(point) && point.length >= 2)
+      .map(([latitude, longitude]) => [Number(longitude), Number(latitude)])
+      .filter(([longitude, latitude]) => Number.isFinite(longitude) && Number.isFinite(latitude))
+  ));
+  const points = routePoints.length
+    ? routePoints
+    : validPositions.map((position) => [Number(position.longitude), Number(position.latitude)]);
+  if (!points.length) return false;
+
+  if (points.length === 1) {
+    map.jumpTo({ center: points[0], zoom: 14, pitch: DEFAULT_PITCH });
+  } else {
+    const bounds = points.reduce(
+      (value, point) => value.extend(point),
+      new maplibre.LngLatBounds(points[0], points[0]),
+    );
+    map.fitBounds(bounds, { padding: 48, maxZoom: 14, pitch: DEFAULT_PITCH, duration: 0 });
+  }
+  return true;
+}
+
 function buildPopupContent(position) {
   const root = document.createElement('div');
   root.dir = 'rtl';
@@ -287,6 +324,8 @@ export default function OpenFreeMapMapLibre({
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
+  const maplibreRef = useRef(null);
+  const initialCameraFitRef = useRef(false);
   const popupRef = useRef(null);
   const currentPositionsRef = useRef(new Map());
   const animationFrameRef = useRef(null);
@@ -318,6 +357,7 @@ export default function OpenFreeMapMapLibre({
     const controller = new AbortController();
     setLoadError('');
     mapReadyRef.current = false;
+    initialCameraFitRef.current = false;
     setMapReady(false);
     setHasBuildingExtrusions(false);
     setCameraPitch(DEFAULT_PITCH);
@@ -358,6 +398,7 @@ export default function OpenFreeMapMapLibre({
       // Match the explicit Vite worker asset configuration used by the former
       // provider; without it production builds may fail to start MapLibre workers.
       maplibre.setWorkerUrl(mapLibreWorkerUrl);
+      maplibreRef.current = maplibre;
 
       // Fetch and validate the style document separately. MapLibre's generic
       // "error" event also reports individual glyph/tile failures; those are
@@ -452,29 +493,13 @@ export default function OpenFreeMapMapLibre({
             setCameraPitch(Math.round(map.getPitch()));
             setTilted(map.getPitch() > 15);
           });
-          const followed = getFollowedPosition(positionsRef.current.filter(hasCoordinates), followPositionRef.current);
-          if (followed) {
-            map.easeTo({
-              center: [Number(followed.longitude), Number(followed.latitude)],
-              zoom: Math.max(map.getZoom(), 14),
-              pitch: DEFAULT_PITCH,
-              duration: 0,
-            });
-          } else {
-            const points = [
-              ...positionsRef.current.filter(hasCoordinates).map((position) => [Number(position.longitude), Number(position.latitude)]),
-              ...routeSegmentsRef.current.flatMap((segment) => (segment.coordinates || []).map(([lat, lng]) => [Number(lng), Number(lat)])),
-            ].filter(([lng, lat]) => Number.isFinite(lng) && Number.isFinite(lat));
-            if (points.length === 1) {
-              map.jumpTo({ center: points[0], zoom: 14, pitch: DEFAULT_PITCH });
-            } else if (points.length > 1) {
-              const bounds = points.reduce(
-                (value, point) => value.extend(point),
-                new maplibre.LngLatBounds(points[0], points[0]),
-              );
-              map.fitBounds(bounds, { padding: 48, maxZoom: 14, pitch: DEFAULT_PITCH, duration: 0 });
-            }
-          }
+          initialCameraFitRef.current = fitInitialCamera(
+            map,
+            maplibre,
+            positionsRef.current,
+            routeSegmentsRef.current,
+            followPositionRef.current,
+          );
           window.clearTimeout(styleLoadTimer);
           setLoadError('');
           mapReadyRef.current = true;
@@ -505,6 +530,8 @@ export default function OpenFreeMapMapLibre({
       popupRef.current = null;
       map?.remove();
       mapRef.current = null;
+      maplibreRef.current = null;
+      initialCameraFitRef.current = false;
       currentPositionsRef.current.clear();
     };
   // Map creation is intentionally isolated from live position updates.
@@ -520,6 +547,21 @@ export default function OpenFreeMapMapLibre({
     const source = mapRef.current?.getSource(ROUTE_SOURCE);
     if (source) source.setData(toRouteCollection(routeSegments));
   }, [routeSegments]);
+
+  // Live maps can mount before their first GPS update arrives. Fit once when
+  // the first usable position or route becomes available after style loading.
+  useEffect(() => {
+    const map = mapRef.current;
+    const maplibre = maplibreRef.current;
+    if (!map || !maplibre || !map.isStyleLoaded() || initialCameraFitRef.current) return;
+    initialCameraFitRef.current = fitInitialCamera(
+      map,
+      maplibre,
+      positions,
+      routeSegments,
+      followPosition,
+    );
+  }, [positions, routeSegments, followPosition]);
 
   useEffect(() => {
     const map = mapRef.current;
