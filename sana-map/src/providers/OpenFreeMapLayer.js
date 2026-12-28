@@ -8,8 +8,8 @@ setWorkerUrl(mapLibreWorkerUrl);
 const OPENFREEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 
 /**
- * Legacy Leaflet bridge retained for the unchanged shared Leaflet module.
- * The active OpenFreeMap provider now uses the standalone MapLibre component.
+ * Attach the MapLibre vector-tile layer to the existing Leaflet map.
+ * This module is dynamically imported only when OpenFreeMap is selected.
  */
 export function addOpenFreeMapLayer(map) {
   return maplibreGL({ style: OPENFREEMAP_STYLE_URL }).addTo(map);
