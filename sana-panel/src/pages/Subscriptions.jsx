@@ -172,7 +172,7 @@ export default function Subscriptions() {
                     <ActionMenu items={getMenuItems(s)} />
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-border-base pt-3 text-xs">
-                    <div><div className="text-text-muted">نوع مشتری</div><div className="mt-1"><Badge variant={s.customer_type === 'organization' ? 'brand' : 'info'}>{s.customer_type === 'organization' ? 'سازمانی' : 'شخصی'}</Badge></div></div>
+                    <div><div className="text-text-muted">نوع مشتری</div><div className="mt-1"><span className={s.customer_type === 'organization' ? 'subscriptions-customer-type-badge' : undefined}><Badge variant={s.customer_type === 'organization' ? 'brand' : 'info'}>{s.customer_type === 'organization' ? 'سازمانی' : 'شخصی'}</Badge></span></div></div>
                     <div><div className="text-text-muted">وضعیت قرارداد</div><div className="mt-1"><Badge variant={st.variant}>{st.label}</Badge></div></div>
                     <div><div className="text-text-muted">شروع</div><div className="mt-1 font-mono text-text-primary">{toJalali(s.start_date)}</div></div>
                     <div><div className="text-text-muted">پایان</div><div className="mt-1 font-mono text-text-primary">{toJalali(s.end_date)}</div></div>
@@ -218,9 +218,11 @@ export default function Subscriptions() {
                       </td>
                       <td className="py-3 px-4 text-text-primary">{s.customer_name}</td>
                       <td className="py-3 px-4">
-                        <Badge variant={s.customer_type === 'organization' ? 'brand' : 'info'}>
-                          {s.customer_type === 'organization' ? 'سازمانی' : 'شخصی'}
-                        </Badge>
+                        <span className={s.customer_type === 'organization' ? 'subscriptions-customer-type-badge' : undefined}>
+                          <Badge variant={s.customer_type === 'organization' ? 'brand' : 'info'}>
+                            {s.customer_type === 'organization' ? 'سازمانی' : 'شخصی'}
+                          </Badge>
+                        </span>
                       </td>
                       <td className="py-3 px-4 text-text-secondary font-mono text-xs">{toJalali(s.start_date)}</td>
                       <td className="py-3 px-4 text-text-secondary font-mono text-xs">{toJalali(s.end_date)}</td>
