@@ -188,6 +188,57 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 page.get_by_test_id("theme-toggle").get_attribute("aria-label"),
                 "فعال‌کردن تم تیره",
             )
+
+            # This scenario verifies presentation, not API list behavior. Supply
+            # deterministic list responses so the icon tiles render independently
+            # of pagination, database fixtures, or unrelated backend filtering.
+            page.route(
+                "**/api/branches/**",
+                lambda route: route.fulfill(json=[{
+                    "id": 91001,
+                    "organization": 91001,
+                    "organization_name": "SANA Theme Test Organization",
+                    "name": "SANA Theme Test Branch",
+                    "code": "SANA-THEME-BRANCH",
+                    "status": "active",
+                    "vehicles_count": 0,
+                    "devices_count": 0,
+                    "drivers_count": 0,
+                }]) if route.request.method == "GET" else route.continue_(),
+            )
+            page.route(
+                "**/api/organizations/**",
+                lambda route: route.fulfill(json=[{
+                    "id": 91001,
+                    "name": "SANA Theme Test Organization",
+                    "code": "SANA-THEME-ORG",
+                    "phone": "",
+                    "status": "active",
+                    "branches_count": 1,
+                    "vehicles_count": 0,
+                    "devices_count": 0,
+                    "drivers_count": 0,
+                }]) if route.request.method == "GET" else route.continue_(),
+            )
+
+            for route in ("/panel/branches", "/panel/companies"):
+                page.goto(f"{BASE_URL}{route}", wait_until="domcontentloaded")
+                page.wait_for_function(
+                    "() => document.documentElement.dataset.theme === 'light'",
+                    timeout=10000,
+                )
+                # Mobile and desktop variants may both exist; inspect the
+                # currently visible real list-row tile.
+                icon_tile = page.locator(".theme-icon-surface:visible").first
+                icon_tile.wait_for(state="visible", timeout=10000)
+                self.assertEqual(
+                    icon_tile.evaluate(
+                        "(element) => getComputedStyle(element).backgroundColor"
+                    ),
+                    "rgba(0, 0, 0, 0)",
+                    f"Icon tile background did not adapt to light theme on {route}",
+                )
+
             self.assertEqual(page_errors, [])
         finally:
             context.close()

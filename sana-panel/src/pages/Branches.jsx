@@ -314,7 +314,7 @@ export default function Branches() {
               <article key={b.id} className="rounded-card border border-border-base bg-bg-base p-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-field bg-brand-900/40"><Building2 size={16} className="text-brand-400" /></div>
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-field bg-brand-900/40 theme-icon-surface"><Building2 size={16} className="text-brand-400" /></div>
                     <div className="min-w-0"><div className="font-medium text-text-primary break-words">{b.name}</div><div className="mt-1 font-mono text-xs text-text-muted">{b.code}</div></div>
                   </div>
                   <ActionMenu items={getMenuItems(b)} />
@@ -348,7 +348,7 @@ export default function Branches() {
                   <tr key={b.id} className="border-b border-border-base last:border-0 hover:bg-bg-hover transition-colors">
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-field bg-brand-900/40 flex items-center justify-center">
+                        <div className="w-9 h-9 rounded-field bg-brand-900/40 theme-icon-surface flex items-center justify-center">
                           <Building2 size={16} className="text-brand-400" />
                         </div>
                         <span className="font-medium text-text-primary">{b.name}</span>
