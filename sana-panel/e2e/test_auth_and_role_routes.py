@@ -189,11 +189,20 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 "فعال‌کردن تم تیره",
             )
 
-            for route in ("/panel/branches", "/panel/companies"):
+            for route, expected_record in (
+                ("/panel/branches", "SANA E2E Branch"),
+                ("/panel/companies", "SANA E2E Organization"),
+            ):
                 page.goto(f"{BASE_URL}{route}", wait_until="domcontentloaded")
                 page.wait_for_function(
                     "() => document.documentElement.dataset.theme === 'light'",
                     timeout=10000,
+                )
+                # The page shell loads before the API-backed list. Wait for its
+                # deterministic E2E fixture before inspecting the icon tile.
+                page.get_by_text(expected_record, exact=True).first.wait_for(
+                    state="visible",
+                    timeout=15000,
                 )
                 icon_tiles = page.locator(".theme-icon-surface")
                 self.assertGreater(icon_tiles.count(), 0, f"No themed icon tiles found on {route}")
