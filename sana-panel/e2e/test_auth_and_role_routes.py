@@ -239,6 +239,17 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                     f"Icon tile background did not adapt to light theme on {route}",
                 )
 
+            page.goto(f"{BASE_URL}/panel/users", wait_until="domcontentloaded")
+            company_count_badge = page.locator(".users-company-count-badge > span:visible").first
+            company_count_badge.wait_for(state="visible", timeout=10000)
+            self.assertEqual(
+                company_count_badge.evaluate(
+                    "(element) => getComputedStyle(element).backgroundColor"
+                ),
+                "rgba(0, 0, 0, 0)",
+                "Company user-count badge background did not adapt to light theme",
+            )
+
             self.assertEqual(page_errors, [])
         finally:
             context.close()
