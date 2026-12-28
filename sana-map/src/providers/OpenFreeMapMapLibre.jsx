@@ -263,9 +263,11 @@ export default function OpenFreeMapMapLibre({
   const positionsRef = useRef(positions);
   const routeSegmentsRef = useRef(routeSegments);
   const followPositionRef = useRef(followPosition);
-  positionsRef.current = positions;
-  routeSegmentsRef.current = routeSegments;
-  followPositionRef.current = followPosition;
+  useEffect(() => {
+    positionsRef.current = positions;
+    routeSegmentsRef.current = routeSegments;
+    followPositionRef.current = followPosition;
+  }, [positions, routeSegments, followPosition]);
 
   useEffect(() => {
     onSelectDeviceRef.current = onSelectDevice;
