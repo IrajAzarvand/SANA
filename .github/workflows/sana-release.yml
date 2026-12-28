@@ -264,9 +264,19 @@ jobs:
           if release.get("draft") or release.get("prerelease"):
               raise SystemExit("Refusing to overwrite a draft or prerelease")
           PY
-            existing_dir="$(mktemp -d)"
-            gh release download "$RELEASE_TAG" --pattern manifest.json --dir "$existing_dir"
-            python3 - "$RELEASE_TAG" "$SOURCE_COMMIT" "$existing_dir/manifest.json" <<'PY'
+            asset_state="$(python3 - "$release_json" <<'PY'
+          import json, sys
+          release = json.loads(sys.argv[1])
+          assets = release.get("assets", [])
+          manifest_present = any(asset.get("name") == "manifest.json" for asset in assets)
+          print("manifest" if manifest_present else ("empty" if not assets else "partial"))
+          PY
+          )"
+
+            if [[ "$asset_state" == "manifest" ]]; then
+              existing_dir="$(mktemp -d)"
+              gh release download "$RELEASE_TAG" --pattern manifest.json --dir "$existing_dir"
+              python3 - "$RELEASE_TAG" "$SOURCE_COMMIT" "$existing_dir/manifest.json" <<'PY'
           import json, sys
           tag, expected_commit, path = sys.argv[1:]
           with open(path, encoding="utf-8") as stream:
@@ -279,7 +289,14 @@ jobs:
                   "Refusing to replace published assets: this Release already records a different source commit."
               )
           PY
-            rm -rf "$existing_dir"
+              rm -rf "$existing_dir"
+            elif [[ "$asset_state" == "partial" ]]; then
+              echo "Existing Release has assets but no manifest.json; refusing unsafe replacement." >&2
+              exit 1
+            else
+              echo "Existing Release is empty; publishing the verified assets."
+            fi
+
             gh release upload "$RELEASE_TAG" \
               "dist/$ARCHIVE_NAME" dist/manifest.json dist/SHA256SUMS \
               --clobber
