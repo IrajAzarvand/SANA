@@ -11,11 +11,11 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: /^react\\/jsx-runtime$/,
+        find: /^react\/jsx-runtime$/,
         replacement: resolve(nodeModules, 'react/jsx-runtime.js'),
       },
       {
-        find: /^react\\/jsx-dev-runtime$/,
+        find: /^react\/jsx-dev-runtime$/,
         replacement: resolve(nodeModules, 'react/jsx-dev-runtime.js'),
       },
       {
@@ -27,14 +27,14 @@ export default defineConfig({
         replacement: resolve(nodeModules, 'react-leaflet/lib/index.js'),
       },
       {
-        find: /^@maplibre\\/maplibre-gl-leaflet$/,
+        find: /^@maplibre\/maplibre-gl-leaflet$/,
         replacement: resolve(
           nodeModules,
           '@maplibre/maplibre-gl-leaflet/dist/leaflet-maplibre-gl.mjs',
         ),
       },
       {
-        find: /^maplibre-gl\\/(.*)$/,
+        find: /^maplibre-gl\/(.*)$/,
         replacement: resolve(nodeModules, 'maplibre-gl/$1'),
       },
       {
@@ -42,7 +42,7 @@ export default defineConfig({
         replacement: resolve(nodeModules, 'maplibre-gl/dist/maplibre-gl.mjs'),
       },
       {
-        find: /^leaflet\\/(.*)$/,
+        find: /^leaflet\/(.*)$/,
         replacement: resolve(nodeModules, 'leaflet/$1'),
       },
       {
