@@ -69,7 +69,7 @@ export default function Map() {
     apiClient.get('/site-settings/')
       .then(({ data }) => {
         if (!active) return;
-        if ([MAP_PROVIDERS.LEAFLET_OSM, MAP_PROVIDERS.NESHAN_LEAFLET].includes(data?.map_provider)) {
+        if ([MAP_PROVIDERS.LEAFLET_OSM, MAP_PROVIDERS.NESHAN_LEAFLET, MAP_PROVIDERS.OPENFREEMAP_LEAFLET].includes(data?.map_provider)) {
           setMapProvider(data.map_provider);
         }
         const interval = Number(data?.map_refresh_interval_seconds);
