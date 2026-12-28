@@ -542,7 +542,7 @@ export default function OpenFreeMapMapLibre({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map?.isStyleLoaded() || !map.getSource(DEVICE_SOURCE)) return;
+    if (!mapReadyRef.current || !map?.getSource(DEVICE_SOURCE)) return;
     animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current);
   }, [positions, animationDuration]);
 
@@ -556,7 +556,7 @@ export default function OpenFreeMapMapLibre({
   useEffect(() => {
     const map = mapRef.current;
     const maplibre = maplibreRef.current;
-    if (!map || !maplibre || !map.isStyleLoaded() || initialCameraFitRef.current) return;
+    if (!map || !maplibre || !mapReadyRef.current || !map.getSource(DEVICE_SOURCE) || initialCameraFitRef.current) return;
     initialCameraFitRef.current = fitInitialCamera(
       map,
       maplibre,
@@ -569,7 +569,7 @@ export default function OpenFreeMapMapLibre({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !mapReadyRef.current) return;
     const followed = getFollowedPosition([...currentPositionsRef.current.values()], followPosition);
     if (!followed) return;
     map.easeTo({
