@@ -184,6 +184,29 @@ function buildPopupContent(position) {
     root.appendChild(row);
   });
 
+  const attributes = position.attributes && typeof position.attributes === 'object'
+    && !Array.isArray(position.attributes) ? position.attributes : {};
+  if (Object.keys(attributes).length) {
+    const heading = document.createElement('strong');
+    heading.textContent = 'Attributeهای Traccar';
+    heading.style.display = 'block';
+    heading.style.marginTop = '8px';
+    root.appendChild(heading);
+    Object.entries(attributes).forEach(([key, value]) => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #ddd;padding:2px 0';
+      const name = document.createElement('span');
+      name.textContent = key;
+      const content = document.createElement('strong');
+      content.style.overflowWrap = 'anywhere';
+      content.textContent = value === null || value === undefined || value === ''
+        ? 'فاقد اطلاعات'
+        : typeof value === 'object' ? JSON.stringify(value) : String(value);
+      row.append(name, content);
+      root.appendChild(row);
+    });
+  }
+
   if (position.gps_fix_status === 'stale' || position.gps_fix_status === 'invalid') {
     const note = document.createElement('div');
     note.style.color = '#B45309';
