@@ -259,6 +259,13 @@ export default function OpenFreeMapMapLibre({
   const onSelectDeviceRef = useRef(onSelectDevice);
   const [loadError, setLoadError] = useState('');
   const [tilted, setTilted] = useState(true);
+  const [retryToken, setRetryToken] = useState(0);
+  const positionsRef = useRef(positions);
+  const routeSegmentsRef = useRef(routeSegments);
+  const followPositionRef = useRef(followPosition);
+  positionsRef.current = positions;
+  routeSegmentsRef.current = routeSegments;
+  followPositionRef.current = followPosition;
 
   useEffect(() => {
     onSelectDeviceRef.current = onSelectDevice;
@@ -302,9 +309,41 @@ export default function OpenFreeMapMapLibre({
       map.on('load', () => {
         if (cancelled) return;
         addMapLayers(map);
-        animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, 0);
-        map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegments));
-        const followed = getFollowedPosition(positions.filter(hasCoordinates), followPosition);
+        animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0);
+        map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
+        map.on('click', 'sana-device-cluster-circles', (event) => {
+          const feature = event.features?.[0];
+          if (!feature) return;
+          const clusterId = feature.properties.cluster_id;
+          map.getSource(DEVICE_SOURCE).getClusterExpansionZoom(clusterId, (error, zoom) => {
+            if (error || !Number.isFinite(zoom)) return;
+            map.easeTo({ center: feature.geometry.coordinates, zoom });
+          });
+        });
+        map.on('click', 'sana-device-symbol', (event) => {
+          const feature = event.features?.[0];
+          if (!feature) return;
+          const position = currentPositionsRef.current.get(String(feature.properties.deviceId));
+          if (!position) return;
+          onSelectDeviceRef.current?.(position.device_id);
+          popupRef.current?.remove();
+          popupRef.current = new Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px' })
+            .setLngLat(feature.geometry.coordinates)
+            .setDOMContent(buildPopupContent(position))
+            .addTo(map);
+        });
+        map.on('click', (event) => {
+          const features = map.queryRenderedFeatures(event.point, {
+            layers: ['sana-device-cluster-circles', 'sana-device-symbol'],
+          });
+          if (!features.length) onSelectDeviceRef.current?.(null);
+        });
+        ['sana-device-cluster-circles', 'sana-device-symbol'].forEach((layer) => {
+          map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
+          map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
+        });
+        map.on('pitchend', () => setTilted(map.getPitch() > 15));
+        const followed = getFollowedPosition(positionsRef.current.filter(hasCoordinates), followPositionRef.current);
         if (followed) {
           map.easeTo({
             center: [Number(followed.longitude), Number(followed.latitude)],
@@ -314,8 +353,8 @@ export default function OpenFreeMapMapLibre({
           });
         } else {
           const points = [
-            ...positions.filter(hasCoordinates).map((position) => [Number(position.longitude), Number(position.latitude)]),
-            ...routeSegments.flatMap((segment) => (segment.coordinates || []).map(([lat, lng]) => [Number(lng), Number(lat)])),
+            ...positionsRef.current.filter(hasCoordinates).map((position) => [Number(position.longitude), Number(position.latitude)]),
+            ...routeSegmentsRef.current.flatMap((segment) => (segment.coordinates || []).map(([lat, lng]) => [Number(lng), Number(lat)])),
           ].filter(([lng, lat]) => Number.isFinite(lng) && Number.isFinite(lat));
           if (points.length === 1) {
             map.jumpTo({ center: points[0], zoom: 14, pitch: DEFAULT_PITCH });
@@ -330,38 +369,6 @@ export default function OpenFreeMapMapLibre({
         setLoadError('');
       });
 
-      map.on('click', 'sana-device-cluster-circles', (event) => {
-        const feature = event.features?.[0];
-        if (!feature) return;
-        const clusterId = feature.properties.cluster_id;
-        const source = map.getSource(DEVICE_SOURCE);
-        source.getClusterExpansionZoom(clusterId, (error, zoom) => {
-          if (error || !Number.isFinite(zoom)) return;
-          map.easeTo({ center: feature.geometry.coordinates, zoom });
-        });
-      });
-      map.on('click', 'sana-device-symbol', (event) => {
-        const feature = event.features?.[0];
-        if (!feature) return;
-        const position = currentPositionsRef.current.get(String(feature.properties.deviceId));
-        if (!position) return;
-        onSelectDeviceRef.current?.(position.device_id);
-        popupRef.current?.remove();
-        popupRef.current = new Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px' })
-          .setLngLat(feature.geometry.coordinates)
-          .setDOMContent(buildPopupContent(position))
-          .addTo(map);
-      });
-      map.on('click', (event) => {
-        const features = map.queryRenderedFeatures(event.point, {
-          layers: ['sana-device-cluster-circles', 'sana-device-symbol'],
-        });
-        if (!features.length) onSelectDeviceRef.current?.(null);
-      });
-      ['sana-device-cluster-circles', 'sana-device-symbol'].forEach((layer) => {
-        map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
-        map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
-      });
       map.on('error', (event) => {
         if (event?.error && !map.isStyleLoaded()) {
           setLoadError('بارگذاری نقشه OpenFreeMap ناموفق بود. اتصال اینترنت را بررسی و دوباره تلاش کنید.');
@@ -384,8 +391,7 @@ export default function OpenFreeMapMapLibre({
       currentPositionsRef.current.clear();
     };
   // Map creation is intentionally isolated from live position updates.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [retryToken]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -454,7 +460,7 @@ export default function OpenFreeMapMapLibre({
             <p className="text-sm text-text-secondary">{loadError}</p>
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => { setLoadError(''); setRetryToken((value) => value + 1); }}
               className="mt-4 rounded-lg border border-border-base bg-bg-base px-4 py-2 text-xs font-medium text-text-primary transition hover:bg-bg-elevated"
             >
               بارگذاری مجدد صفحه
