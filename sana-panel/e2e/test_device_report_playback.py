@@ -306,6 +306,11 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                 0,
                 "Recoverable glyph/tile failures must not block the OpenFreeMap camera",
             )
+            self.assertEqual(
+                page.locator('[data-map-ready="true"]').get_attribute("data-building-extrusions"),
+                "true",
+                "The loaded OpenFreeMap style must include 3D building extrusion layers",
+            )
             camera_toggle = page.get_by_role("button", name="نمای عمودی", exact=True)
             camera_toggle.wait_for(state="visible", timeout=10000)
             camera_box = camera_toggle.bounding_box()
@@ -321,9 +326,17 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             page.get_by_role("button", name="نمای مایل سه‌بعدی", exact=True).wait_for(
                 state="visible", timeout=5000
             )
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=\\\"true\\\"]')?.getAttribute('data-camera-pitch') === '0'",
+                timeout=5000,
+            )
             page.get_by_role("button", name="بازنشانی دوربین", exact=True).click()
             page.get_by_role("button", name="نمای عمودی", exact=True).wait_for(
                 state="visible", timeout=5000
+            )
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=\\\"true\\\"]')?.getAttribute('data-camera-pitch') === '55'",
+                timeout=5000,
             )
             page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenStreetMap")
             page.locator(".leaflet-container").wait_for(state="visible", timeout=10000)
