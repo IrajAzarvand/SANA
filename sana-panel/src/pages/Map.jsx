@@ -60,7 +60,7 @@ export default function Map() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
-  const [mapProvider, setMapProvider] = useState(MAP_PROVIDER);
+  const [mapProvider, setMapProvider] = useState(() => resolveLiveMapProvider(MAP_PROVIDER, isSiteAdmin));
   const [refreshIntervalSeconds, setRefreshIntervalSeconds] = useState(10);
   const [followedDeviceId, setFollowedDeviceId] = useState(null);
   const [search, setSearch] = useState('');
