@@ -292,7 +292,7 @@ export default function Users() {
                         <div className="font-medium text-text-primary">{company.name}</div>
                         <div className="text-[10px] text-text-muted">شرکت</div>
                       </div>
-                      <Badge variant="brand">{company.users.length} کاربر</Badge>
+                      <span className="users-company-count-badge"><Badge variant="brand">{company.users.length} کاربر</Badge></span>
                     </div>
                     <div className="p-1 text-text-muted">
                       {isExpanded ? <ChevronDown size={18} /> : <ChevronLeft size={18} />}
