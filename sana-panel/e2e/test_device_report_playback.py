@@ -228,7 +228,14 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                     },
                 ],
             }
-            page.route("https://tiles.openfreemap.org/fonts/**", lambda route: route.abort())
+            page.route(
+                "https://tiles.openfreemap.org/fonts/**",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/x-protobuf",
+                    body=b"",
+                ),
+            )
             page.route(
                 "https://tiles.openfreemap.org/styles/liberty",
                 lambda route: route.fulfill(
