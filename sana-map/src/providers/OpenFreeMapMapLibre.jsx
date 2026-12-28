@@ -293,6 +293,8 @@ export default function OpenFreeMapMapLibre({
   const [loadError, setLoadError] = useState('');
   const [mapReady, setMapReady] = useState(false);
   const mapReadyRef = useRef(false);
+  const [hasBuildingExtrusions, setHasBuildingExtrusions] = useState(false);
+  const [cameraPitch, setCameraPitch] = useState(DEFAULT_PITCH);
   const [tilted, setTilted] = useState(true);
   const [retryToken, setRetryToken] = useState(0);
   const positionsRef = useRef(positions);
@@ -435,7 +437,10 @@ export default function OpenFreeMapMapLibre({
             map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
             map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
           });
-          map.on('pitchend', () => setTilted(map.getPitch() > 15));
+          map.on('pitchend', () => {
+            setCameraPitch(Math.round(map.getPitch()));
+            setTilted(map.getPitch() > 15);
+          });
           const followed = getFollowedPosition(positionsRef.current.filter(hasCoordinates), followPositionRef.current);
           if (followed) {
             map.easeTo({
@@ -462,6 +467,7 @@ export default function OpenFreeMapMapLibre({
           window.clearTimeout(styleLoadTimer);
           setLoadError('');
           mapReadyRef.current = true;
+          setHasBuildingExtrusions(map.getStyle().layers.some((layer) => layer.type === 'fill-extrusion'));
           setMapReady(true);
         } catch (error) {
           console.error('Failed to finish OpenFreeMap layer initialization.', error);
@@ -533,7 +539,7 @@ export default function OpenFreeMapMapLibre({
   }, []);
 
   return (
-    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"}>
+    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-camera-pitch={cameraPitch} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"}>
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
       <div className="absolute bottom-20 right-3 z-20 flex flex-col gap-2">
         <button
