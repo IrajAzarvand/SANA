@@ -1,12 +1,12 @@
 import NeshanLeafletMap from './providers/NeshanLeafletMap';
 import OpenStreetMapLeafletMap from './providers/OpenStreetMapLeafletMap';
-import OpenFreeMapLeafletMap from './providers/OpenFreeMapLeafletMap';
+import OpenFreeMapMapLibre from './providers/OpenFreeMapMapLibre';
 import { MAP_PROVIDER } from './config';
 
 const providers = {
   'leaflet-osm': OpenStreetMapLeafletMap,
   'neshan-leaflet': NeshanLeafletMap,
-  'openfreemap-leaflet': OpenFreeMapLeafletMap,
+  'openfreemap-leaflet': OpenFreeMapMapLibre,
 };
 
 /**
