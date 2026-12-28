@@ -327,7 +327,7 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                 state="visible", timeout=5000
             )
             page.wait_for_function(
-                "() => document.querySelector('[data-map-ready=\\\"true\\\"]')?.getAttribute('data-camera-pitch') === '0'",
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-camera-pitch') === '0'",
                 timeout=5000,
             )
             page.get_by_role("button", name="بازنشانی دوربین", exact=True).click()
@@ -335,7 +335,7 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                 state="visible", timeout=5000
             )
             page.wait_for_function(
-                "() => document.querySelector('[data-map-ready=\\\"true\\\"]')?.getAttribute('data-camera-pitch') === '55'",
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-camera-pitch') === '55'",
                 timeout=5000,
             )
             page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenStreetMap")
