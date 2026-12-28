@@ -44,13 +44,13 @@ class SiteSettingsAPITests(TestCase):
         allowed = self.client.patch(
             '/api/site-settings/',
             {
-                'map_provider': 'neshan-leaflet',
+                'map_provider': 'openfreemap-leaflet',
                 'map_refresh_interval_seconds': 5,
             },
             format='json',
         )
         self.assertEqual(allowed.status_code, 200)
-        self.assertEqual(allowed.data['map_provider'], 'neshan-leaflet')
+        self.assertEqual(allowed.data['map_provider'], 'openfreemap-leaflet')
         self.assertEqual(allowed.data['map_refresh_interval_seconds'], 5)
 
     def test_site_settings_instance_and_queryset_delete_are_blocked(self):

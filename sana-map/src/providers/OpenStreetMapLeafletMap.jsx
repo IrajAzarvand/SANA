@@ -5,8 +5,35 @@ import { animateLeafletMarker, getFollowedPosition } from '../markerAnimation';
 import DeviceMarkersLayer from './DeviceMarkersLayer';
 import 'leaflet/dist/leaflet.css';
 
+
 const DEFAULT_CENTER = [32.4279, 53.688];
 const DEFAULT_ZOOM = 5;
+
+function OpenFreeMapLayer() {
+  const map = useMap();
+
+  useEffect(() => {
+    let disposed = false;
+    let layer;
+
+    import('./OpenFreeMapLayer')
+      .then(({ addOpenFreeMapLayer }) => {
+        if (!disposed) {
+          layer = addOpenFreeMapLayer(map);
+        }
+      })
+      .catch((error) => {
+        console.error('Failed to load the OpenFreeMap layer.', error);
+      });
+
+    return () => {
+      disposed = true;
+      layer?.remove();
+    };
+  }, [map]);
+
+  return null;
+}
 
 function markerColor(position) {
   if (position.status === 'offline') return '#64748B';
@@ -123,7 +150,7 @@ function FitInitialBounds({ positions, followPosition = false, routeSegments = [
   return null;
 }
 
-export default function OpenStreetMapLeafletMap({ positions = [], onSelectDevice, followPosition = false, animationDuration = 10000, routeSegments = [] }) {
+export default function OpenStreetMapLeafletMap({ positions = [], onSelectDevice, followPosition = false, animationDuration = 10000, routeSegments = [], baseLayer = 'osm' }) {
   const validPositions = positions.filter((item) => (
     item.has_position === true
     && item.latitude !== null && item.latitude !== undefined && item.latitude !== ''
@@ -159,11 +186,15 @@ export default function OpenStreetMapLeafletMap({ positions = [], onSelectDevice
         zoomControl
         style={{ height: '100%', width: '100%' }}
       >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          maxZoom={19}
-        />
+        {baseLayer === 'openfreemap' ? (
+          <OpenFreeMapLayer />
+        ) : (
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            maxZoom={19}
+          />
+        )}
         <ClearFollowOnMapClick onSelectDevice={onSelectDevice} />
         <FitInitialBounds positions={validPositions} followPosition={followPosition} routeSegments={routeSegments} />
         {routeSegments.map((segment, index) => segment.coordinates?.length >= 2 && (

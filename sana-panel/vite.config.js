@@ -27,6 +27,21 @@ export default defineConfig({
         replacement: resolve(nodeModules, 'react-leaflet/lib/index.js'),
       },
       {
+        find: /^@maplibre\/maplibre-gl-leaflet$/,
+        replacement: resolve(
+          nodeModules,
+          '@maplibre/maplibre-gl-leaflet/dist/leaflet-maplibre-gl.mjs',
+        ),
+      },
+      {
+        find: /^maplibre-gl\/(.*)$/,
+        replacement: resolve(nodeModules, 'maplibre-gl/$1'),
+      },
+      {
+        find: /^maplibre-gl$/,
+        replacement: resolve(nodeModules, 'maplibre-gl/dist/maplibre-gl.mjs'),
+      },
+      {
         find: /^leaflet\/(.*)$/,
         replacement: resolve(nodeModules, 'leaflet/$1'),
       },

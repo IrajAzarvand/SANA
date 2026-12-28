@@ -10,6 +10,7 @@ import JalaliDatePicker from './JalaliDatePicker';
 import LiveDeviceMap from '../../../sana-map/src/LiveDeviceMap';
 import { rememberReportHistoryCursor } from '../utils/reportHistoryPagination.js';
 import { MAP_PROVIDER, MAP_PROVIDERS } from '../../../sana-map/src/config';
+import { resolveLiveMapProvider } from '../utils/liveMapProvider';
 
 const dateTimeLocal = (value) => formatTehranDateTimeLocal(value);
 const datePart = (value) => value ? value.slice(0, 10) : '';
@@ -142,7 +143,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
   // Keep time drafts independently so choosing a time before its date does not discard it.
   const [fromTime, setFromTime] = useState('00:00');
   const [toTime, setToTime] = useState('23:59');
-  const [provider, setProvider] = useState(MAP_PROVIDER);
+  const [provider, setProvider] = useState(() => resolveLiveMapProvider(MAP_PROVIDER, isSiteAdmin));
   const [points, setPoints] = useState([]);
   const [routePoints, setRoutePoints] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -157,6 +158,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
   const dateSelectionTouchedRef = useRef(false);
   const historyRequestIdRef = useRef(0);
   const historyAbortControllerRef = useRef(null);
+  const activeProvider = resolveLiveMapProvider(provider, isSiteAdmin);
   const isPlaying = playing && pointIndex < points.length - 1;
   const progress = points.length > 1 ? (pointIndex / (points.length - 1)) * 100 : 0;
 
@@ -643,9 +645,10 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
             </button>
             <label className="flex items-center gap-1.5 rounded-lg border border-border-base bg-bg-base px-2 text-xs text-text-secondary">
               <span className="sr-only">نقشه</span>
-              <select aria-label="انتخاب ارائه‌دهنده نقشه" value={provider} onChange={(event) => setProvider(event.target.value)} className="max-w-[112px] bg-bg-base py-2 text-xs text-text-primary outline-none">
+              <select aria-label="انتخاب ارائه‌دهنده نقشه" value={activeProvider} onChange={(event) => setProvider(event.target.value)} className="max-w-[112px] bg-bg-base py-2 text-xs text-text-primary outline-none">
                 <option className="bg-bg-base text-text-primary" value={MAP_PROVIDERS.LEAFLET_OSM}>OpenStreetMap</option>
-                <option className="bg-bg-base text-text-primary" value={MAP_PROVIDERS.NESHAN_LEAFLET}>نشان</option>
+                {isSiteAdmin && <option className="bg-bg-base text-text-primary" value={MAP_PROVIDERS.NESHAN_LEAFLET}>نشان</option>}
+                {isSiteAdmin && <option className="bg-bg-base text-text-primary" value={MAP_PROVIDERS.OPENFREEMAP_LEAFLET}>OpenFreeMap</option>}
               </select>
             </label>
           </div>
@@ -659,7 +662,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
       {notice && <div className="flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-text-primary"><CircleAlert size={15} className="shrink-0" />{notice}</div>}
 
       <div className="relative isolate h-[min(76vh,820px)] min-h-[520px] overflow-hidden rounded-2xl border border-border-base bg-bg-base shadow-sm">
-        <LiveDeviceMap positions={mapPosition} provider={provider} followPosition animationDuration={Math.max(150, 900 / speed)} routeSegments={routeSegments} />
+        <LiveDeviceMap positions={mapPosition} provider={activeProvider} followPosition animationDuration={Math.max(150, 900 / speed)} routeSegments={routeSegments} />
 
         {!mapPosition.length && (
           <div className="pointer-events-none absolute inset-0 z-[900] flex items-center justify-center bg-bg-elevated/75 px-4 text-center text-sm text-text-muted">

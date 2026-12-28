@@ -781,7 +781,7 @@ DeviceViewSet دو endpoint مهم دارد:
 
 SiteSettings یک رکورد singleton با شناسه ثابت ۱ است و شامل:
 
-- map_provider: leaflet-osm یا neshan-leaflet.
+- map_provider: leaflet-osm، neshan-leaflet یا openfreemap-leaflet.
 - map_refresh_interval_seconds: بازه به‌روزرسانی نقشه، بین ۵ تا ۳۰۰ ثانیه و مقدار پیش‌فرض ۱۰.
 - updated_at.
 
