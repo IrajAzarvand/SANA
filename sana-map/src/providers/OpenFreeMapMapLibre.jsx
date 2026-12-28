@@ -557,19 +557,26 @@ export default function OpenFreeMapMapLibre({
       <div data-testid="openfreemap-camera-controls" className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button
           type="button"
+          disabled={!mapReady}
           onClick={() => setCameraTilt(!tilted)}
-          className="rounded-lg border border-white/30 bg-slate-900/85 px-3 py-2 text-xs font-medium text-white shadow-lg backdrop-blur transition hover:bg-slate-800"
+          className="rounded-lg border border-white/30 bg-slate-900/85 px-3 py-2 text-xs font-medium text-white shadow-lg backdrop-blur transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {tilted ? 'نمای عمودی' : 'نمای مایل سه‌بعدی'}
         </button>
         <button
           type="button"
+          disabled={!mapReady}
           onClick={resetCamera}
-          className="rounded-lg border border-white/30 bg-slate-900/85 px-3 py-2 text-xs font-medium text-white shadow-lg backdrop-blur transition hover:bg-slate-800"
+          className="rounded-lg border border-white/30 bg-slate-900/85 px-3 py-2 text-xs font-medium text-white shadow-lg backdrop-blur transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
         >
           بازنشانی دوربین
         </button>
       </div>
+      {!mapReady && !loadError && (
+        <div data-testid="openfreemap-loading" aria-live="polite" className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-bg-elevated/55 p-6 text-center text-sm text-text-secondary backdrop-blur-[1px]">
+          در حال بارگذاری نقشه سه‌بعدی…
+        </div>
+      )}
       {loadError && (
         <div data-testid="openfreemap-load-error" className="absolute inset-0 z-20 flex items-center justify-center bg-bg-elevated/95 p-6 text-center">
           <div className="max-w-lg">
@@ -580,7 +587,7 @@ export default function OpenFreeMapMapLibre({
               onClick={() => { setLoadError(''); setRetryToken((value) => value + 1); }}
               className="mt-4 rounded-lg border border-border-base bg-bg-base px-4 py-2 text-xs font-medium text-text-primary transition hover:bg-bg-elevated"
             >
-              بارگذاری مجدد صفحه
+              تلاش دوباره برای بارگذاری نقشه
             </button>
           </div>
         </div>
