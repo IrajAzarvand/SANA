@@ -135,7 +135,7 @@ function addMapLayers(map) {
     filter: ['has', 'point_count'],
     layout: {
       'text-field': ['to-string', ['get', 'point_count_abbreviated']],
-      'text-font': ['Open Sans Bold'],
+      'text-font': ['Noto Sans Bold'],
       'text-size': 13,
       'text-allow-overlap': true,
     },
@@ -297,7 +297,6 @@ export default function OpenFreeMapMapLibre({
         attributionControl: true,
         dragRotate: true,
         pitchWithRotate: true,
-        cooperativeGestures: true,
       });
       mapRef.current = map;
       map.addControl(new NavigationControl({
