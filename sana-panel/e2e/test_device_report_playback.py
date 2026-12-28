@@ -226,17 +226,30 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                             "fill-extrusion-opacity": 0.9,
                         },
                     },
+                    {
+                        "id": "building-label-e2e",
+                        "type": "symbol",
+                        "source": "buildings",
+                        "layout": {
+                            "text-field": "SANA 3D",
+                            "text-font": ["Noto Sans Bold"],
+                            "text-size": 12,
+                        },
+                    },
                 ],
             }
-            page.route(
-                "https://tiles.openfreemap.org/fonts/**",
-                lambda route: route.fulfill(
+            font_requests = []
+
+            def mock_font_request(route):
+                font_requests.append(route.request.url)
+                route.fulfill(
                     status=200,
                     content_type="application/x-protobuf",
                     headers={"Access-Control-Allow-Origin": "*"},
                     body=b"",
-                ),
-            )
+                )
+
+            page.route("https://tiles.openfreemap.org/fonts/**", mock_font_request)
             page.route(
                 "https://tiles.openfreemap.org/styles/liberty",
                 lambda route: route.fulfill(
@@ -310,6 +323,10 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                 page.locator('[data-map-ready="true"]').get_attribute("data-building-extrusions"),
                 "true",
                 "The loaded OpenFreeMap style must include 3D building extrusion layers",
+            )
+            self.assertTrue(
+                font_requests,
+                "The fixture must exercise a real MapLibre glyph request before camera interaction",
             )
             camera_toggle = page.get_by_role("button", name="نمای عمودی", exact=True)
             camera_toggle.wait_for(state="visible", timeout=10000)
