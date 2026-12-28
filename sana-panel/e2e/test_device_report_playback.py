@@ -192,6 +192,7 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             mock_openfreemap_style = {
                 "version": 8,
                 "name": "SANA OpenFreeMap E2E",
+                "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
                 "sources": {
                     "buildings": {
                         "type": "geojson",
@@ -227,6 +228,7 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                     },
                 ],
             }
+            page.route("https://tiles.openfreemap.org/fonts/**", lambda route: route.abort())
             page.route(
                 "https://tiles.openfreemap.org/styles/liberty",
                 lambda route: route.fulfill(
