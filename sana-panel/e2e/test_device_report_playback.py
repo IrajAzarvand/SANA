@@ -356,12 +356,21 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                 "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-camera-pitch') === '0'",
                 timeout=5000,
             )
-            page.get_by_role("button", name="بازنشانی دوربین", exact=True).click()
+            # Re-enable the 3D tilt, then verify reset returns to a true top-down view.
+            page.get_by_role("button", name="نمای مایل سه‌بعدی", exact=True).click()
             page.get_by_role("button", name="نمای عمودی", exact=True).wait_for(
                 state="visible", timeout=5000
             )
             page.wait_for_function(
                 "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-camera-pitch') === '55'",
+                timeout=5000,
+            )
+            page.get_by_role("button", name="بازنشانی دوربین", exact=True).click()
+            page.get_by_role("button", name="نمای مایل سه‌بعدی", exact=True).wait_for(
+                state="visible", timeout=5000
+            )
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-camera-pitch') === '0'",
                 timeout=5000,
             )
             page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenStreetMap")
