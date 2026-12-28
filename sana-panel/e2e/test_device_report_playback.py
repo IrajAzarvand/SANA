@@ -289,14 +289,22 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             # the unchanged Leaflet map implementation.
             page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenFreeMap")
             page.locator(".maplibregl-canvas").wait_for(state="visible", timeout=15000)
-            page.get_by_role("button", name="نمای عمودی", exact=True).wait_for(
-                state="visible", timeout=10000
+            camera_toggle = page.get_by_role("button", name="نمای عمودی", exact=True)
+            camera_toggle.wait_for(state="visible", timeout=10000)
+            camera_box = camera_toggle.bounding_box()
+            map_box = page.locator(".maplibregl-canvas").bounding_box()
+            self.assertIsNotNone(camera_box, "OpenFreeMap camera control must have a visible position")
+            self.assertIsNotNone(map_box, "OpenFreeMap canvas must have a visible position")
+            self.assertGreater(
+                camera_box["y"],
+                map_box["y"] + map_box["height"] / 2,
+                "Camera controls must stay below the report header overlay",
             )
-            page.get_by_role("button", name="نمای عمودی", exact=True).click()
+            camera_toggle.click()
             page.get_by_role("button", name="نمای مایل سه‌بعدی", exact=True).wait_for(
                 state="visible", timeout=5000
             )
-            page.get_by_role("button", name="نمای مایل سه‌بعدی", exact=True).click()
+            page.get_by_role("button", name="بازنشانی دوربین", exact=True).click()
             page.get_by_role("button", name="نمای عمودی", exact=True).wait_for(
                 state="visible", timeout=5000
             )
