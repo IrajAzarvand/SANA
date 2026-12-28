@@ -1020,6 +1020,7 @@ function SystemSection() {
               >
                 <option value={MAP_PROVIDERS.LEAFLET_OSM}>OpenStreetMap</option>
                 <option value={MAP_PROVIDERS.NESHAN_LEAFLET}>نشان</option>
+                <option value={MAP_PROVIDERS.OPENFREEMAP_LEAFLET}>OpenFreeMap</option>
               </select>
               <p className="mt-2 text-xs leading-6 text-text-muted">این گزینه پیش‌فرض مشترک سایت را تعیین می‌کند. انتخاب موقت داخل صفحه نقشه، تا بارگذاری مجدد همان صفحه اعمال می‌شود.</p>
             </div>
