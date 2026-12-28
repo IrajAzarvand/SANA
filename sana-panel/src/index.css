@@ -264,3 +264,8 @@ img, svg, video, canvas {
 html[data-theme="light"] .theme-icon-surface {
   background-color: transparent !important;
 }
+
+/* Company user-count badges use a transparent surface in the light theme. */
+html[data-theme="light"] .users-company-count-badge > span {
+  background-color: transparent !important;
+}
