@@ -269,3 +269,7 @@ html[data-theme="light"] .theme-icon-surface {
 html[data-theme="light"] .users-company-count-badge > span {
   background-color: transparent !important;
 }
+/* Organization customer-type badges use a transparent surface in the light theme. */
+html[data-theme="light"] .subscriptions-customer-type-badge > span {
+  background-color: transparent !important;
+}
