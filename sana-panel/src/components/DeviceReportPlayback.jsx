@@ -646,6 +646,7 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
               <select aria-label="انتخاب ارائه‌دهنده نقشه" value={provider} onChange={(event) => setProvider(event.target.value)} className="max-w-[112px] bg-bg-base py-2 text-xs text-text-primary outline-none">
                 <option className="bg-bg-base text-text-primary" value={MAP_PROVIDERS.LEAFLET_OSM}>OpenStreetMap</option>
                 <option className="bg-bg-base text-text-primary" value={MAP_PROVIDERS.NESHAN_LEAFLET}>نشان</option>
+                {isSiteAdmin && <option className="bg-bg-base text-text-primary" value={MAP_PROVIDERS.OPENFREEMAP_LEAFLET}>OpenFreeMap</option>}
               </select>
             </label>
           </div>
