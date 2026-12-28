@@ -318,6 +318,15 @@ export default function OpenFreeMapMapLibre({
     setLoadError('');
     mapReadyRef.current = false;
     setMapReady(false);
+    setHasBuildingExtrusions(false);
+    setCameraPitch(DEFAULT_PITCH);
+    setTilted(true);
+    styleLoadTimer = window.setTimeout(() => {
+      if (!cancelled && !mapReadyRef.current) {
+        controller.abort();
+        setLoadError('نقشه در زمان مقرر آماده نشد. اتصال اینترنت را بررسی و دوباره تلاش کنید.');
+      }
+    }, 20000);
 
     const resolveStyleResources = (style) => {
       const resolve = (value) => (
@@ -393,12 +402,6 @@ export default function OpenFreeMapMapLibre({
           });
         }
       });
-
-      styleLoadTimer = window.setTimeout(() => {
-        if (!cancelled && !mapReadyRef.current) {
-          setLoadError('نقشه در زمان مقرر آماده نشد. اتصال اینترنت را بررسی و دوباره تلاش کنید.');
-        }
-      }, 20000);
 
       map.once('style.load', () => {
         if (cancelled) return;
