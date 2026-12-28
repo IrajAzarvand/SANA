@@ -316,11 +316,6 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             # layers to be installed; canvas creation alone is not map readiness.
             page.locator('[data-map-ready="true"]').wait_for(state="visible", timeout=20000)
             self.assertEqual(
-                page.get_by_test_id("openfreemap-load-error").count(),
-                0,
-                "Recoverable glyph/tile failures must not block the OpenFreeMap camera",
-            )
-            self.assertEqual(
                 page.locator('[data-map-ready="true"]').get_attribute("data-building-extrusions"),
                 "true",
                 "The loaded OpenFreeMap style must include 3D building extrusion layers",
@@ -331,6 +326,11 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             self.assertTrue(
                 font_requests,
                 "The fixture must exercise a real MapLibre glyph request before camera interaction",
+            )
+            self.assertEqual(
+                page.get_by_test_id("openfreemap-load-error").count(),
+                0,
+                "A failed glyph request must not block the OpenFreeMap camera",
             )
             camera_toggle = page.get_by_role("button", name="نمای عمودی", exact=True)
             camera_toggle.wait_for(state="visible", timeout=10000)
