@@ -200,16 +200,6 @@ jobs:
           cat /tmp/sana-django-e2e.log
           exit 1
 
-      - name: Download self-hosted OpenFreeMap vehicle model
-        run: |
-          mkdir -p sana-map/src/providers
-          curl --fail --location --silent --show-error --retry 3 --connect-timeout 20 --max-time 180 \
-            https://cdn.mint.gg/owned-artifacts/a60a5a2cef62fb81063937cdadca51d8dce06bd6f2336c466f22bbfd9282a922 \
-            -o sana-map/src/providers/realistic-modern-car.glb
-          test "$(stat -c '%s' sana-panel/public/models/realistic-modern-car.glb)" = "1881256"
-          test "$(head -c 4 sana-panel/public/models/realistic-modern-car.glb)" = "glTF"
-          test "$(od -An -tu4 -j4 -N4 sana-panel/public/models/realistic-modern-car.glb | tr -d ' ')" = "2"
-
       - name: Build frontend against the isolated Django API
         working-directory: sana-panel
         run: npm run build
