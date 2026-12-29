@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import mapLibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import { closeCounterClockwiseRing } from './vehicleModelGeometry.js';
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_CENTER = [53.688, 32.4279];
@@ -61,72 +62,78 @@ function toRouteCollection(routeSegments) {
   };
 }
 
-function createVehicleImage(haloColor) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 96;
-  canvas.height = 96;
-  const ctx = canvas.getContext('2d');
-  ctx.translate(48, 48);
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 30, 43, 0, 0, Math.PI * 2);
-  ctx.strokeStyle = haloColor;
-  ctx.lineWidth = 3.5;
-  ctx.stroke();
-  ctx.save();
-  ctx.shadowColor = 'rgba(15,23,42,.42)';
-  ctx.shadowBlur = 9;
-  ctx.shadowOffsetY = 5;
-  ctx.beginPath();
-  ctx.ellipse(0, 1, 21, 39, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#fff';
-  ctx.fill();
-  ctx.restore();
-  ctx.fillStyle = '#202832';
-  [[-19,-25],[19,-25],[-19,25],[19,25]].forEach(([x,y]) => {
-    ctx.beginPath(); ctx.roundRect(x-3.5,y-8,7,16,3); ctx.fill();
+const DEVICE_MODEL_SOURCE = 'sana-device-models';
+
+function vehicleModelFeature(position, component, shape, base, height, color, zoom) {
+  const latitude = Number(position.latitude);
+  const longitude = Number(position.longitude);
+  const heading = (Number(position.heading) || 0) * Math.PI / 180;
+  const cosHeading = Math.cos(heading);
+  const sinHeading = Math.sin(heading);
+  const longitudeScale = 111320 * Math.max(0.01, Math.cos(latitude * Math.PI / 180));
+  const metersPerPixel = 156543.03392 * Math.max(0.01, Math.cos(latitude * Math.PI / 180)) / (2 ** zoom);
+  const modelScale = (32 * metersPerPixel) / 4.4;
+  const ring = closeCounterClockwiseRing(shape.map(([x, y]) => {
+    const east = x * modelScale * cosHeading + y * modelScale * sinHeading;
+    const north = -x * modelScale * sinHeading + y * modelScale * cosHeading;
+    return [longitude + east / longitudeScale, latitude + north / 111320];
+  }));
+  return {
+    type: 'Feature',
+    id: `${position.device_id}-${component}`,
+    properties: {
+      deviceId: String(position.device_id),
+      component,
+      status: ['moving', 'stopped', 'offline'].includes(position.status) ? position.status : 'unknown',
+      base: base * modelScale,
+      height: height * modelScale,
+      color,
+    },
+    geometry: { type: 'Polygon', coordinates: [ring] },
+  };
+}
+
+function toVehicleModelCollection(positions, zoom = 14) {
+  const models = [];
+  const shapes = [
+    ['body', [[0,2.2],[0.58,2.08],[0.78,1.62],[0.88,0.95],[0.88,-1.35],[0.72,-1.95],[0,-2.2],[-0.72,-1.95],[-0.88,-1.35],[-0.88,0.95],[-0.78,1.62],[-0.58,2.08]], 0.12, 1.05, '#aeb8c2'],
+    ['hood', [[-0.66,1.22],[0.66,1.22],[0.58,1.92],[0,2.08],[-0.58,1.92]], 1.05, 1.22, '#dce2e7'],
+    ['trunk', [[-0.62,-1.45],[0.62,-1.45],[0.56,-1.9],[0,-2.08],[-0.56,-1.9]], 1.05, 1.2, '#c5cdd4'],
+    ['roof', [[-0.55,0.08],[0.55,0.08],[0.55,-0.52],[-0.55,-0.52]], 1.05, 1.65, '#e1e6ea'],
+    ['glass', [[-0.53,0.82],[0.53,0.82],[0.48,0.18],[0,0.08],[-0.48,0.18]], 1.05, 1.2, '#172b3d'],
+    ['glass', [[-0.48,-0.62],[0.48,-0.62],[0.52,-1.18],[0,-1.35],[-0.52,-1.18]], 1.05, 1.2, '#172b3d'],
+    ['tire', [[-0.94,1.05],[-0.76,1.05],[-0.76,1.62],[-0.94,1.62]], 0.08, 0.62, '#202a34'],
+    ['tire', [[0.76,1.05],[0.94,1.05],[0.94,1.62],[0.76,1.62]], 0.08, 0.62, '#202a34'],
+    ['tire', [[-0.94,-1.55],[-0.76,-1.55],[-0.76,-0.98],[-0.94,-0.98]], 0.08, 0.62, '#202a34'],
+    ['tire', [[0.76,-1.55],[0.94,-1.55],[0.94,-0.98],[0.76,-0.98]], 0.08, 0.62, '#202a34'],
+    ['light', [[-0.55,1.91],[-0.26,1.91],[-0.28,2.04],[-0.52,2.04]], 1.05, 1.16, '#fff4d6'],
+    ['light', [[0.26,1.91],[0.55,1.91],[0.52,2.04],[0.28,2.04]], 1.05, 1.16, '#fff4d6'],
+    ['light', [[-0.55,-1.91],[-0.25,-1.91],[-0.28,-2.03],[-0.52,-2.03]], 1.05, 1.16, '#c83b42'],
+    ['light', [[0.25,-1.91],[0.55,-1.91],[0.52,-2.03],[0.28,-2.03]], 1.05, 1.16, '#c83b42'],
+  ];
+  positions.filter(hasCoordinates).forEach((position) => {
+    models.push(vehicleModelFeature(position, 'shadow', shapes[0][1], 0, 0.02, '#0f172a', zoom));
+    shapes.forEach(([component, shape, base, height, color], index) => {
+      models.push(vehicleModelFeature(position, component === 'body' ? 'body' : `${component}-${index}`, shape, base, height, color, zoom));
+    });
+    const halo = [[0,2.34],[0.7,2.18],[0.96,1.65],[1.04,0.9],[1.04,-1.45],[0.78,-2.1],[0,-2.36],[-0.78,-2.1],[-1.04,-1.45],[-1.04,0.9],[-0.96,1.65],[-0.7,2.18]];
+    const haloColor = ({ moving: '#14B8A6', stopped: '#F59E0B', offline: '#64748B', unknown: '#94A3B8' })[position.status] || '#94A3B8';
+    models.push(vehicleModelFeature(position, 'halo', halo, 0.02, 0.03, haloColor, zoom));
   });
-  const body = ctx.createLinearGradient(-22,0,22,0);
-  body.addColorStop(0,'#64717e'); body.addColorStop(.13,'#d7dde2');
-  body.addColorStop(.48,'#fff'); body.addColorStop(.78,'#c6cdd3'); body.addColorStop(1,'#687582');
-  ctx.beginPath();
-  ctx.moveTo(0,-40); ctx.bezierCurveTo(12,-39,17,-31,19,-19);
-  ctx.lineTo(21,20); ctx.bezierCurveTo(20,33,12,40,0,41);
-  ctx.bezierCurveTo(-12,40,-20,33,-21,20); ctx.lineTo(-19,-19);
-  ctx.bezierCurveTo(-17,-31,-12,-39,0,-40); ctx.closePath();
-  ctx.fillStyle=body; ctx.fill(); ctx.lineWidth=1.6; ctx.strokeStyle='#52606d'; ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-12,-29); ctx.quadraticCurveTo(0,-35,12,-29);
-  ctx.lineTo(15,-17); ctx.quadraticCurveTo(0,-13,-15,-17); ctx.closePath();
-  ctx.fillStyle='#e8edf1'; ctx.fill();
-  ctx.fillStyle='#f8fafc'; ctx.fillRect(-14,-34,5,3); ctx.fillRect(9,-34,5,3);
-  ctx.fillStyle='#c83b42'; ctx.fillRect(-14,33,6,3); ctx.fillRect(8,33,6,3);
-  const glass=ctx.createLinearGradient(-14,-12,14,17);
-  glass.addColorStop(0,'#172b3d'); glass.addColorStop(.5,'#263f52'); glass.addColorStop(1,'#101c29');
-  ctx.beginPath(); ctx.moveTo(-14,-13); ctx.quadraticCurveTo(-12,-24,0,-25);
-  ctx.quadraticCurveTo(12,-24,14,-13); ctx.lineTo(12,5);
-  ctx.quadraticCurveTo(0,10,-12,5); ctx.closePath(); ctx.fillStyle=glass; ctx.fill();
-  ctx.strokeStyle='rgba(255,255,255,.65)'; ctx.lineWidth=1; ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-12,9); ctx.quadraticCurveTo(0,6,12,9);
-  ctx.lineTo(11,22); ctx.quadraticCurveTo(0,27,-11,22); ctx.closePath();
-  ctx.fillStyle='#203648'; ctx.fill(); ctx.stroke();
-  ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=1.4;
-  ctx.beginPath(); ctx.moveTo(-15,-8); ctx.lineTo(-16,18); ctx.moveTo(15,-8); ctx.lineTo(16,18); ctx.stroke();
-  ctx.fillStyle='#9aa6b1'; ctx.fillRect(-22,-13,4,7); ctx.fillRect(18,-13,4,7);
-  return ctx.getImageData(0,0,96,96);
+  return { type: 'FeatureCollection', features: models };
 }
 
 function addMapLayers(map) {
-  const vehicleHalos = { moving: '#14B8A6', stopped: '#F59E0B', offline: '#64748B', unknown: '#94A3B8' };
-  Object.entries(vehicleHalos).forEach(([status, color]) => {
-    const name = `sana-device-vehicle-${status}`;
-    if (!map.hasImage(name)) map.addImage(name, createVehicleImage(color), { pixelRatio: 2 });
-  });
-
   map.addSource(DEVICE_SOURCE, {
     type: 'geojson',
     data: { type: 'FeatureCollection', features: [] },
     cluster: true,
     clusterRadius: 52,
     clusterMaxZoom: 10,
+  });
+  map.addSource(DEVICE_MODEL_SOURCE, {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: [] },
   });
   map.addSource(ROUTE_SOURCE, {
     type: 'geojson',
@@ -171,19 +178,76 @@ function addMapLayers(map) {
     paint: { 'text-color': '#ffffff' },
   });
   map.addLayer({
-    id: 'sana-device-symbol',
-    type: 'symbol',
-    source: DEVICE_SOURCE,
-    filter: ['!', ['has', 'point_count']],
-    layout: {
-      'icon-image': ['concat', 'sana-device-vehicle-', ['get', 'status']],
-      'icon-size': 0.72,
-      'icon-rotate': ['get', 'heading'],
-      'icon-rotation-alignment': 'map',
-      'icon-pitch-alignment': 'map',
-      'icon-allow-overlap': true,
-      'icon-ignore-placement': true,
+    id: 'sana-device-vehicle-shadow',
+    type: 'fill',
+    source: DEVICE_MODEL_SOURCE,
+    filter: ['==', ['get', 'component'], 'shadow'],
+    paint: {
+      'fill-color': '#0f172a',
+      'fill-opacity': 0.24,
+      'fill-translate': [0, 4],
+      'fill-translate-anchor': 'viewport',
+      'fill-antialias': true,
     },
+    minzoom: 10,
+  });
+  map.addLayer({
+    id: 'sana-device-vehicle-shadow-soft-edge',
+    type: 'line',
+    source: DEVICE_MODEL_SOURCE,
+    filter: ['==', ['get', 'component'], 'shadow'],
+    paint: {
+      'line-color': '#0f172a',
+      'line-width': 4,
+      'line-opacity': 0.18,
+      'line-blur': 3,
+      'line-translate': [0, 4],
+      'line-translate-anchor': 'viewport',
+    },
+    minzoom: 10,
+  });
+  map.addLayer({
+    id: 'sana-device-vehicle-halo',
+    type: 'line',
+    source: DEVICE_MODEL_SOURCE,
+    filter: ['==', ['get', 'component'], 'halo'],
+    paint: { 'line-color': ['get', 'color'], 'line-width': 2.5, 'line-opacity': 0.95, 'line-blur': 0.4 },
+    minzoom: 10,
+  });
+  const addVehicleExtrusionLayer = (id, filter, verticalGradient = true) => map.addLayer({
+    id,
+    type: 'fill-extrusion',
+    source: DEVICE_MODEL_SOURCE,
+    filter,
+    paint: {
+      'fill-extrusion-color': ['get', 'color'],
+      'fill-extrusion-base': ['get', 'base'],
+      'fill-extrusion-height': ['get', 'height'],
+      'fill-extrusion-vertical-gradient': verticalGradient,
+    },
+    minzoom: 10,
+  });
+  addVehicleExtrusionLayer('sana-device-vehicle-3d-tires',
+    ['match', ['get', 'component'], ['tire-6','tire-7','tire-8','tire-9'], true, false]);
+  addVehicleExtrusionLayer('sana-device-vehicle-3d-body', ['==', ['get', 'component'], 'body']);
+  addVehicleExtrusionLayer('sana-device-vehicle-3d-panels',
+    ['match', ['get', 'component'], ['hood-1','trunk-2','roof-3'], true, false]);
+  addVehicleExtrusionLayer('sana-device-vehicle-3d-glass', ['match', ['get', 'component'], ['glass-4','glass-5'], true, false], false);
+  addVehicleExtrusionLayer('sana-device-vehicle-3d-details',
+    ['match', ['get', 'component'], ['light-10','light-11','light-12','light-13'], true, false], false);
+  // A nearly transparent footprint keeps the whole raised car clickable,
+  // including its roof, glass and wheels, without relying on the old symbol layer.
+  map.addLayer({
+    id: 'sana-device-vehicle-hit-area',
+    type: 'fill',
+    source: DEVICE_MODEL_SOURCE,
+    filter: ['==', ['get', 'component'], 'body'],
+    paint: {
+      'fill-color': '#ffffff',
+      'fill-opacity': 0.01,
+      'fill-antialias': true,
+    },
+    minzoom: 10,
   });
 }
 
@@ -293,7 +357,8 @@ function buildPopupContent(position) {
 
 function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef) {
   const source = map.getSource(DEVICE_SOURCE);
-  if (!source) return;
+  const modelSource = map.getSource(DEVICE_MODEL_SOURCE);
+  if (!source || !modelSource) return;
 
   if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
   const valid = positions.filter(hasCoordinates);
@@ -309,6 +374,7 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
   if (!total || !previous.size) {
     currentPositionsRef.current = targets;
     source.setData(toDeviceCollection(valid));
+    modelSource.setData(toVehicleModelCollection(valid, map.getZoom()));
     const followed = getFollowedPosition(valid, followPosition);
     if (followed && !followSuspendedRef?.current) {
       if (map.getZoom() < 14) map.setZoom(14);
@@ -317,6 +383,7 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     return;
   }
 
+  let lastModelUpdateAt = 0;
   const tick = (now) => {
     const progress = Math.min(1, (now - startedAt) / total);
     const framePositions = valid.map((target) => {
@@ -329,6 +396,10 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     });
     currentPositionsRef.current = new Map(framePositions.map((position) => [String(position.device_id), position]));
     source.setData(toDeviceCollection(framePositions));
+    if (now - lastModelUpdateAt >= 100 || progress >= 1) {
+      modelSource.setData(toVehicleModelCollection(framePositions, map.getZoom()));
+      lastModelUpdateAt = now;
+    }
     const followed = getFollowedPosition(framePositions, latestFollowPositionRef?.current ?? followPosition);
     if (followed && !followSuspendedRef?.current) {
       if (map.getZoom() < 14) map.setZoom(14);
@@ -364,6 +435,7 @@ export default function OpenFreeMapMapLibre({
   const [initialCameraFitted, setInitialCameraFitted] = useState(false);
   const mapReadyRef = useRef(false);
   const [hasBuildingExtrusions, setHasBuildingExtrusions] = useState(false);
+  const [hasVehicleModel, setHasVehicleModel] = useState(false);
   const [cameraPitch, setCameraPitch] = useState(DEFAULT_PITCH);
   const [tilted, setTilted] = useState(true);
   const [retryToken, setRetryToken] = useState(0);
@@ -394,6 +466,7 @@ export default function OpenFreeMapMapLibre({
     setInitialCameraFitted(false);
     setMapReady(false);
     setHasBuildingExtrusions(false);
+    setHasVehicleModel(false);
     setCameraPitch(DEFAULT_PITCH);
     setTilted(true);
     styleLoadTimer = window.setTimeout(() => {
@@ -490,6 +563,7 @@ export default function OpenFreeMapMapLibre({
         if (cancelled) return;
         try {
           addMapLayers(map);
+          setHasVehicleModel(true);
           animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef);
           map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
 
@@ -548,7 +622,7 @@ export default function OpenFreeMapMapLibre({
               map.easeTo({ center: feature.geometry.coordinates, zoom });
             });
           });
-          map.on('click', 'sana-device-symbol', (event) => {
+          map.on('click', 'sana-device-vehicle-hit-area', (event) => {
             const feature = event.features?.[0];
             if (!feature) return;
             const position = currentPositionsRef.current.get(String(feature.properties.deviceId));
@@ -556,19 +630,28 @@ export default function OpenFreeMapMapLibre({
             onSelectDeviceRef.current?.(position.device_id);
             popupRef.current?.remove();
             popupRef.current = new maplibre.Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px' })
-              .setLngLat(feature.geometry.coordinates)
+              .setLngLat([Number(position.longitude), Number(position.latitude)])
               .setDOMContent(buildPopupContent(position))
               .addTo(map);
           });
           map.on('click', (event) => {
             const features = map.queryRenderedFeatures(event.point, {
-              layers: ['sana-device-cluster-circles', 'sana-device-symbol'],
+              layers: ['sana-device-cluster-circles', 'sana-device-vehicle-hit-area'],
             });
             if (!features.length) onSelectDeviceRef.current?.(null);
           });
-          ['sana-device-cluster-circles', 'sana-device-symbol'].forEach((layer) => {
+          ['sana-device-cluster-circles', 'sana-device-vehicle-hit-area'].forEach((layer) => {
             map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
             map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
+          });
+          map.on('zoomend', () => {
+            const modelSource = map.getSource(DEVICE_MODEL_SOURCE);
+            if (modelSource) {
+              modelSource.setData(toVehicleModelCollection(
+                [...currentPositionsRef.current.values()],
+                map.getZoom(),
+              ));
+            }
           });
           map.on('pitchend', () => {
             setCameraPitch(Math.round(map.getPitch()));
@@ -682,7 +765,7 @@ export default function OpenFreeMapMapLibre({
   }, []);
 
   return (
-    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-follow-suspended={followSuspended ? "true" : "false"}>
+    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-vehicle-model={hasVehicleModel ? "extruded" : "loading"} data-vehicle-model-count={positions.filter(hasCoordinates).length} data-follow-suspended={followSuspended ? "true" : "false"}>
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
       <div data-testid="openfreemap-camera-controls" className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button

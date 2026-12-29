@@ -2173,9 +2173,31 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page.goto(f"{BASE_URL}/panel/map", wait_until="domcontentloaded")
             canvas = page.locator(".maplibregl-canvas")
             canvas.wait_for(state="visible", timeout=20000)
-            page.locator('[data-map-ready="true"]').wait_for(state="visible", timeout=20000)
+            map_root = page.locator('[data-map-ready="true"]')
+            map_root.wait_for(state="visible", timeout=20000)
+            self.assertEqual(
+                map_root.get_attribute("data-vehicle-model"),
+                "extruded",
+                "The live OpenFreeMap vehicle marker must use the 3D extrusion renderer",
+            )
             page.get_by_test_id("live-map-device-row").click()
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model-count') === '1'",
+                timeout=5000,
+            )
             page.wait_for_timeout(400)
+            canvas_bounds = canvas.bounding_box()
+            self.assertIsNotNone(canvas_bounds)
+            page.mouse.click(
+                canvas_bounds["x"] + canvas_bounds["width"] / 2,
+                canvas_bounds["y"] + canvas_bounds["height"] / 2,
+            )
+            popup = page.locator(".maplibregl-popup-content")
+            popup.wait_for(state="visible", timeout=5000)
+            popup_text = popup.inner_text().translate(
+                str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+            )
+            self.assertIn("E2E-LIVE-MAP-VEHICLE", popup_text)
 
             def drag_map():
                 bounds = canvas.bounding_box()
@@ -2288,7 +2310,17 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page.goto(f"{BASE_URL}/panel/map", wait_until="domcontentloaded")
             canvas = page.locator(".maplibregl-canvas")
             canvas.wait_for(state="visible", timeout=20000)
-            page.locator('[data-map-ready="true"]').wait_for(state="visible", timeout=20000)
+            map_root = page.locator('[data-map-ready="true"]')
+            map_root.wait_for(state="visible", timeout=20000)
+            self.assertEqual(
+                map_root.get_attribute("data-vehicle-model"),
+                "extruded",
+                "The mobile live map must use the same 3D vehicle model",
+            )
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model-count') === '1'",
+                timeout=5000,
+            )
             # On narrow mobile layouts the device list can be outside the
             # viewport; selecting a vehicle is not required to test the
             # map's manual touch-pan gesture or follow-suspension handler.
