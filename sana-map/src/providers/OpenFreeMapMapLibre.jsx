@@ -125,7 +125,8 @@ function addMapLayers(map) {
       'circle-stroke-color': '#64748b',
       'circle-stroke-width': 1.5,
     },
-    maxzoom: 10,
+    // Keep a visible fallback until the asynchronous GLB has actually loaded.
+    maxzoom: 20,
   });
   map.addLayer({
     id: 'sana-device-vehicle-hit-area',
@@ -456,7 +457,12 @@ export default function OpenFreeMapMapLibre({
           addMapLayers(map);
           const vehicleLayer = createVehicle3DLayer(maplibre);
           vehicleLayer.onModelLoaded = () => {
-            if (!cancelled && mapRef.current === map) setHasVehicleModel(true);
+            if (cancelled || mapRef.current !== map) return;
+            // The fallback dot must not disappear until the 3D model is ready.
+            if (map.getLayer('sana-device-low-zoom-fallback')) {
+              map.setLayerZoomRange('sana-device-low-zoom-fallback', 0, 10);
+            }
+            setHasVehicleModel(true);
           };
           vehicleLayer.onModelError = (error) => {
             console.error('Failed to load the self-hosted OpenFreeMap vehicle model.', error);
