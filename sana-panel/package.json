@@ -22,7 +22,8 @@
     "react-router-dom": "^7.18.3",
     "recharts": "^3.10.1",
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
-    "maplibre-gl": "^6.23.1"
+    "maplibre-gl": "^6.23.1",
+    "three": "^0.170.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
