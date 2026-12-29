@@ -71,8 +71,9 @@ function vehicleModelFeature(position, component, shape, base, height, color) {
   const sinHeading = Math.sin(heading);
   const longitudeScale = 111320 * Math.max(0.01, Math.cos(latitude * Math.PI / 180));
   const ring = shape.map(([x, y]) => {
-    const east = x * cosHeading + y * sinHeading;
-    const north = -x * sinHeading + y * cosHeading;
+    const modelScale = 1.8;
+    const east = x * modelScale * cosHeading + y * modelScale * sinHeading;
+    const north = -x * modelScale * sinHeading + y * modelScale * cosHeading;
     return [longitude + east / longitudeScale, latitude + north / 111320];
   });
   ring.push(ring[0]);
@@ -109,7 +110,7 @@ function toVehicleModelCollection(positions) {
   ];
   positions.filter(hasCoordinates).forEach((position) => {
     shapes.forEach(([component, shape, base, height, color], index) => {
-      models.push(vehicleModelFeature(position, `${component}-${index}`, shape, base, height, color));
+      models.push(vehicleModelFeature(position, component === 'body' ? 'body' : `${component}-${index}`, shape, base * 1.5, height * 1.5, color));
     });
     const halo = [[0,2.34],[0.7,2.18],[0.96,1.65],[1.04,0.9],[1.04,-1.45],[0.78,-2.1],[0,-2.36],[-0.78,-2.1],[-1.04,-1.45],[-1.04,0.9],[-0.96,1.65],[-0.7,2.18]];
     const haloColor = ({ moving: '#14B8A6', stopped: '#F59E0B', offline: '#64748B', unknown: '#94A3B8' })[position.status] || '#94A3B8';
@@ -198,7 +199,7 @@ function addMapLayers(map) {
   addVehicleExtrusionLayer('sana-device-vehicle-3d-body', ['==', ['get', 'component'], 'body']);
   addVehicleExtrusionLayer('sana-device-vehicle-3d-panels',
     ['match', ['get', 'component'], ['hood-1','trunk-2','roof-3'], true, false]);
-  addVehicleExtrusionLayer('sana-device-vehicle-3d-glass', ['==', ['get', 'component'], 'glass'], false);
+  addVehicleExtrusionLayer('sana-device-vehicle-3d-glass', ['match', ['get', 'component'], ['glass-4','glass-5'], true, false], false);
   addVehicleExtrusionLayer('sana-device-vehicle-3d-details',
     ['match', ['get', 'component'], ['light-10','light-11','light-12','light-13'], true, false], false);
 }
