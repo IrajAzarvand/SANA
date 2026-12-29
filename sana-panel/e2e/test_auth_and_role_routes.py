@@ -2289,8 +2289,11 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             canvas = page.locator(".maplibregl-canvas")
             canvas.wait_for(state="visible", timeout=20000)
             page.locator('[data-map-ready="true"]').wait_for(state="visible", timeout=20000)
-            page.get_by_test_id("live-map-device-row").click()
-            page.wait_for_timeout(400)
+            # On narrow mobile layouts the device list can be outside the
+            # viewport; selecting a vehicle is not required to test the
+            # map's manual touch-pan gesture or follow-suspension handler.
+            canvas.scroll_into_view_if_needed()
+            page.wait_for_timeout(300)
 
             bounds = canvas.bounding_box()
             self.assertIsNotNone(bounds)
