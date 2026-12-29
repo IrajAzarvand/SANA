@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import { interpolateHeading } from './vehicle3DMath.js';
-
 export { interpolateHeading } from './vehicle3DMath.js';
 
 const STATUS_COLORS = {
