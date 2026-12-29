@@ -236,19 +236,29 @@ export function createVehicle3DLayer(maplibre) {
           [Number(position.longitude), Number(position.latitude)],
           0,
         );
+        let relativeX = point.x - mapCenter.x;
+        if (relativeX > 0.5) relativeX -= 1;
+        if (relativeX < -0.5) relativeX += 1;
         const heading = ((Number(position.heading) || 0) * Math.PI / 180);
-        return { point, heading, cosHeading: Math.cos(heading), sinHeading: Math.sin(heading) };
+        return {
+          x: relativeX,
+          y: point.y - mapCenter.y,
+          z: point.z - mapCenter.z,
+          heading,
+          cosHeading: Math.cos(heading),
+          sinHeading: Math.sin(heading),
+        };
       });
 
       parts.forEach((mesh) => {
         const { key, position: offset = [0, 0, 0] } = mesh.userData;
         mesh.count = positions.length;
         positions.forEach((position, index) => {
-          const { point, heading, cosHeading, sinHeading } = transforms[index];
+          const { x, y, z, heading, cosHeading, sinHeading } = transforms[index];
           dummy.position.set(
-            point.x - mapCenter.x,
-            point.y - mapCenter.y,
-            point.z - mapCenter.z + offset[2] * scale,
+            x,
+            y,
+            z + offset[2] * scale,
           );
           dummy.rotation.set(0, 0, Math.PI + heading);
           dummy.scale.set(scale, scale, scale);
