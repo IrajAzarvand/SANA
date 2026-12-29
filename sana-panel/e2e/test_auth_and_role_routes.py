@@ -2329,10 +2329,14 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             canvas.wait_for(state="visible", timeout=20000)
             map_root = page.locator('[data-map-ready="true"]')
             map_root.wait_for(state="visible", timeout=20000)
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model') === 'realistic-modern-car-glb'",
+                timeout=10000,
+            )
             self.assertEqual(
                 map_root.get_attribute("data-vehicle-model"),
-                "white-sedan-sprite",
-                "The mobile live map must use the same instanced Three.js vehicle model",
+                "realistic-modern-car-glb",
+                "The mobile live map must load the same self-hosted GLB vehicle model",
             )
             page.wait_for_function(
                 "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model-count') === '1'",
