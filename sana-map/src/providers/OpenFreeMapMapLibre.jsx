@@ -317,6 +317,7 @@ export default function OpenFreeMapMapLibre({
   const followPositionRef = useRef(followPosition);
   const followSuspendedRef = useRef(false);
   const resumeFollowTimerRef = useRef(null);
+  const manualZoomInProgressRef = useRef(false);
   const [followSuspended, setFollowSuspended] = useState(false);
   useEffect(() => {
     positionsRef.current = positions;
@@ -482,6 +483,20 @@ export default function OpenFreeMapMapLibre({
               }, 950);
             }, 10000);
           };
+          const handleManualZoomStart = (event) => {
+            if (!event?.originalEvent) return;
+            manualZoomInProgressRef.current = true;
+            handleManualDragStart();
+          };
+          const handleManualZoomEnd = () => {
+            setCameraZoom(Number(map.getZoom().toFixed(2)));
+            if (manualZoomInProgressRef.current) {
+              manualZoomInProgressRef.current = false;
+              handleManualDragEnd();
+            }
+          };
+          map.on('zoomstart', handleManualZoomStart);
+          map.on('zoomend', handleManualZoomEnd);
           map.on('dragstart', handleManualDragStart);
           map.on('drag', () => {
             const container = containerRef.current?.parentElement;
@@ -522,7 +537,6 @@ export default function OpenFreeMapMapLibre({
             map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
             map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
           });
-          map.on('zoomend', () => setCameraZoom(Number(map.getZoom().toFixed(2))));
           map.on('pitchend', () => {
             setCameraPitch(Math.round(map.getPitch()));
             setTilted(map.getPitch() > 15);
@@ -535,6 +549,7 @@ export default function OpenFreeMapMapLibre({
             followPositionRef.current,
           );
           setInitialCameraFitted(initialCameraFitRef.current);
+          setCameraZoom(Number(map.getZoom().toFixed(2)));
           window.clearTimeout(styleLoadTimer);
           setLoadError('');
           mapReadyRef.current = true;
@@ -564,6 +579,7 @@ export default function OpenFreeMapMapLibre({
       if (resumeFollowTimerRef.current !== null) window.clearTimeout(resumeFollowTimerRef.current);
       resumeFollowTimerRef.current = null;
       followSuspendedRef.current = false;
+      manualZoomInProgressRef.current = false;
       popupRef.current?.remove();
       popupRef.current = null;
       map?.remove();
