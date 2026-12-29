@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import mapLibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import { closeCounterClockwiseRing } from './vehicleModelGeometry.js';
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_CENTER = [53.688, 32.4279];
@@ -72,13 +73,11 @@ function vehicleModelFeature(position, component, shape, base, height, color, zo
   const longitudeScale = 111320 * Math.max(0.01, Math.cos(latitude * Math.PI / 180));
   const metersPerPixel = 156543.03392 * Math.max(0.01, Math.cos(latitude * Math.PI / 180)) / (2 ** zoom);
   const modelScale = (32 * metersPerPixel) / 4.4;
-  const ring = shape.map(([x, y]) => {
+  const ring = closeCounterClockwiseRing(shape.map(([x, y]) => {
     const east = x * modelScale * cosHeading + y * modelScale * sinHeading;
     const north = -x * modelScale * sinHeading + y * modelScale * cosHeading;
     return [longitude + east / longitudeScale, latitude + north / 111320];
-  });
-  ring.reverse();
-  ring.push(ring[0]);
+  }));
   return {
     type: 'Feature',
     id: `${position.device_id}-${component}`,
