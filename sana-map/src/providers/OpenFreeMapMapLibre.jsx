@@ -120,13 +120,8 @@ function addMapLayers(map) {
     filter: ['!', ['has', 'point_count']],
     paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 3, 10, 6],
-      'circle-color': [
-        'match', ['get', 'status'],
-        'moving', '#14b8a6',
-        'stopped', '#f59e0b',
-        'offline', '#64748b',
-        '#94a3b8',
-      ],
+      // Keep every individual vehicle marker white regardless of status.
+      'circle-color': '#ffffff',
       'circle-stroke-color': '#ffffff',
       'circle-stroke-width': 1.5,
     },
