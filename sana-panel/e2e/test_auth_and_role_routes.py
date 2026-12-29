@@ -2173,7 +2173,13 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page.goto(f"{BASE_URL}/panel/map", wait_until="domcontentloaded")
             canvas = page.locator(".maplibregl-canvas")
             canvas.wait_for(state="visible", timeout=20000)
-            page.locator('[data-map-ready="true"]').wait_for(state="visible", timeout=20000)
+            map_root = page.locator('[data-map-ready="true"]')
+            map_root.wait_for(state="visible", timeout=20000)
+            self.assertEqual(
+                map_root.get_attribute("data-vehicle-model"),
+                "extruded",
+                "The live OpenFreeMap vehicle marker must use the 3D extrusion renderer",
+            )
             page.get_by_test_id("live-map-device-row").click()
             page.wait_for_timeout(400)
 
@@ -2288,7 +2294,13 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             page.goto(f"{BASE_URL}/panel/map", wait_until="domcontentloaded")
             canvas = page.locator(".maplibregl-canvas")
             canvas.wait_for(state="visible", timeout=20000)
-            page.locator('[data-map-ready="true"]').wait_for(state="visible", timeout=20000)
+            map_root = page.locator('[data-map-ready="true"]')
+            map_root.wait_for(state="visible", timeout=20000)
+            self.assertEqual(
+                map_root.get_attribute("data-vehicle-model"),
+                "extruded",
+                "The mobile live map must use the same 3D vehicle model",
+            )
             # On narrow mobile layouts the device list can be outside the
             # viewport; selecting a vehicle is not required to test the
             # map's manual touch-pan gesture or follow-suspension handler.
