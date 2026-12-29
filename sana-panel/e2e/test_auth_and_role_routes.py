@@ -2228,5 +2228,121 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             context.close()
 
 
+    def test_openfreemap_live_map_continuous_touch_pan(self):
+        # Exercise the same MapLibre gesture path on a touch-only mobile
+        # viewport, rather than relying on desktop mouse emulation.
+        context = self.browser.new_context(
+            viewport={"width": 390, "height": 844},
+            screen={"width": 390, "height": 844},
+            device_scale_factor=2,
+            is_mobile=True,
+            has_touch=True,
+        )
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        try:
+            self.login(page, "e2e-site-admin")
+            page.route(
+                "**/api/site-settings/",
+                lambda route: route.fulfill(json={
+                    "map_provider": "openfreemap-leaflet",
+                    "map_refresh_interval_seconds": 300,
+                }),
+            )
+            page.route(
+                "**/api/devices/map-positions/",
+                lambda route: route.fulfill(json=[{
+                    "device_id": 98766,
+                    "imei": "E2E-MOBILE-LIVE-MAP-VEHICLE",
+                    "vehicle_plate": "88ب888",
+                    "latitude": 35.0,
+                    "longitude": 51.0,
+                    "has_position": True,
+                    "position_is_current": True,
+                    "status": "moving",
+                    "connection_status": "online",
+                    "heading": 90,
+                    "speed": 32.0,
+                    "attributes": {},
+                }]),
+            )
+            page.route(
+                "https://tiles.openfreemap.org/styles/liberty",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    headers={"Access-Control-Allow-Origin": "*"},
+                    json={
+                        "version": 8,
+                        "name": "SANA mobile touch drag test",
+                        "sources": {},
+                        "layers": [{
+                            "id": "background",
+                            "type": "background",
+                            "paint": {"background-color": "#e5e7eb"},
+                        }],
+                    },
+                ),
+            )
+            page.goto(f"{BASE_URL}/panel/map", wait_until="domcontentloaded")
+            canvas = page.locator(".maplibregl-canvas")
+            canvas.wait_for(state="visible", timeout=20000)
+            page.locator('[data-map-ready="true"]').wait_for(state="visible", timeout=20000)
+            page.get_by_test_id("live-map-device-row").click()
+            page.wait_for_timeout(400)
+
+            bounds = canvas.bounding_box()
+            self.assertIsNotNone(bounds)
+            start_x = bounds["x"] + bounds["width"] * 0.52
+            start_y = bounds["y"] + bounds["height"] * 0.55
+            map_container = page.locator('[data-map-ready="true"]')
+            moves_before = int(map_container.get_attribute("data-manual-drag-moves") or 0)
+            cdp = context.new_cdp_session(page)
+            cdp.send("Input.dispatchTouchEvent", {
+                "type": "touchStart",
+                "touchPoints": [{"x": start_x, "y": start_y, "id": 1}],
+            })
+            try:
+                # Keep one finger down while moving through multiple touch
+                # updates, matching a real continuous pan on phones/tablets.
+                for step in range(1, 9):
+                    cdp.send("Input.dispatchTouchEvent", {
+                        "type": "touchMove",
+                        "touchPoints": [{
+                            "x": start_x + step * 14,
+                            "y": start_y + step * 6,
+                            "id": 1,
+                        }],
+                    })
+                    page.wait_for_timeout(35)
+                page.wait_for_function(
+                    "() => Number(document.querySelector('[data-map-ready=true]')"
+                    "?.getAttribute('data-manual-drag-moves') || 0) >= "
+                    + str(moves_before + 4),
+                    timeout=3000,
+                )
+                moves_after = int(map_container.get_attribute("data-manual-drag-moves") or 0)
+                self.assertGreaterEqual(
+                    moves_after - moves_before,
+                    4,
+                    "The map must continue emitting drag events during a held touch gesture",
+                )
+                self.assertEqual(
+                    map_container.get_attribute("data-follow-suspended"),
+                    "true",
+                    "A touch pan must suspend automatic camera follow",
+                )
+            finally:
+                cdp.send("Input.dispatchTouchEvent", {
+                    "type": "touchEnd",
+                    "touchPoints": [],
+                })
+                cdp.detach()
+            self.assertEqual(page_errors, [])
+        finally:
+            context.close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
