@@ -77,6 +77,7 @@ function vehicleModelFeature(position, component, shape, base, height, color, zo
     const north = -x * modelScale * sinHeading + y * modelScale * cosHeading;
     return [longitude + east / longitudeScale, latitude + north / 111320];
   });
+  ring.reverse();
   ring.push(ring[0]);
   return {
     type: 'Feature',
