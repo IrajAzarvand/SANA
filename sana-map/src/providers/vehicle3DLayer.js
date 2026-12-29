@@ -69,6 +69,7 @@ export function createVehicle3DLayer(maplibre) {
   let positions = [];
   let modelLoaded = false;
   let removed = false;
+  let lastRenderStatus = '';
 
   const layer = {
     id: 'sana-live-vehicle-3d',
@@ -143,6 +144,7 @@ export function createVehicle3DLayer(maplibre) {
       const zoom = map.getZoom();
       if (zoom < 10) {
         vehicleMeshes.forEach((mesh) => { mesh.count = 0; });
+        layer.onRenderStatus?.({ instanceCount: 0, rendered: false });
         return;
       }
 
@@ -202,6 +204,13 @@ export function createVehicle3DLayer(maplibre) {
       const canvas = map.getCanvas();
       renderer.setViewport(0, 0, canvas.width, canvas.height);
       renderer.render(scene, camera);
+      const instanceCount = vehicleMeshes.reduce((total, mesh) => total + mesh.count, 0);
+      const rendered = instanceCount > 0 && renderer.info.render.calls > 0;
+      const renderStatus = `${instanceCount}:${rendered}`;
+      if (renderStatus !== lastRenderStatus) {
+        lastRenderStatus = renderStatus;
+        layer.onRenderStatus?.({ instanceCount, rendered });
+      }
     },
 
     onRemove() {
