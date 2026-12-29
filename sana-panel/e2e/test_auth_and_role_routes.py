@@ -2175,10 +2175,14 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             canvas.wait_for(state="visible", timeout=20000)
             map_root = page.locator('[data-map-ready="true"]')
             map_root.wait_for(state="visible", timeout=20000)
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model') === 'realistic-modern-car-glb'",
+                timeout=10000,
+            )
             self.assertEqual(
                 map_root.get_attribute("data-vehicle-model"),
-                "white-sedan-sprite",
-                "The live OpenFreeMap vehicle marker must use the instanced Three.js renderer",
+                "realistic-modern-car-glb",
+                "The live OpenFreeMap vehicle marker must load the self-hosted GLB model",
             )
             page.get_by_test_id("live-map-device-row").click()
             page.wait_for_function(
