@@ -2387,6 +2387,70 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                     "touchPoints": [],
                 })
                 cdp.detach()
+            # A two-finger pinch must zoom freely while live follow is active.
+            zoom_cdp = context.new_cdp_session(page)
+            center_x = bounds["x"] + bounds["width"] / 2
+            center_y = bounds["y"] + bounds["height"] / 2
+            zoom_cdp.send("Input.dispatchTouchEvent", {
+                "type": "touchStart",
+                "touchPoints": [
+                    {"x": center_x - 60, "y": center_y, "id": 1},
+                    {"x": center_x + 60, "y": center_y, "id": 2},
+                ],
+            })
+            try:
+                for step in range(1, 7):
+                    spread = 60 - step * 7
+                    zoom_cdp.send("Input.dispatchTouchEvent", {
+                        "type": "touchMove",
+                        "touchPoints": [
+                            {"x": center_x - spread, "y": center_y, "id": 1},
+                            {"x": center_x + spread, "y": center_y, "id": 2},
+                        ],
+                    })
+                    page.wait_for_timeout(35)
+            finally:
+                zoom_cdp.send("Input.dispatchTouchEvent", {
+                    "type": "touchEnd",
+                    "touchPoints": [],
+                })
+                zoom_cdp.detach()
+            page.wait_for_function(
+                "() => Number(document.querySelector('[data-map-ready=true]')?.getAttribute('data-camera-zoom')) < 14",
+                timeout=4000,
+            )
+            mobile_zoomed_out = float(map_container.get_attribute("data-camera-zoom"))
+
+            zoom_in_cdp = context.new_cdp_session(page)
+            zoom_in_cdp.send("Input.dispatchTouchEvent", {
+                "type": "touchStart",
+                "touchPoints": [
+                    {"x": center_x - 18, "y": center_y, "id": 1},
+                    {"x": center_x + 18, "y": center_y, "id": 2},
+                ],
+            })
+            try:
+                for step in range(1, 7):
+                    spread = 18 + step * 7
+                    zoom_in_cdp.send("Input.dispatchTouchEvent", {
+                        "type": "touchMove",
+                        "touchPoints": [
+                            {"x": center_x - spread, "y": center_y, "id": 1},
+                            {"x": center_x + spread, "y": center_y, "id": 2},
+                        ],
+                    })
+                    page.wait_for_timeout(35)
+            finally:
+                zoom_in_cdp.send("Input.dispatchTouchEvent", {
+                    "type": "touchEnd",
+                    "touchPoints": [],
+                })
+                zoom_in_cdp.detach()
+            page.wait_for_function(
+                "() => Number(document.querySelector('[data-map-ready=true]')?.getAttribute('data-camera-zoom')) > "
+                + str(mobile_zoomed_out),
+                timeout=4000,
+            )
             self.assertEqual(page_errors, [])
         finally:
             context.close()
