@@ -205,7 +205,7 @@ function addMapLayers(map) {
       'line-translate': [0, 4],
       'line-translate-anchor': 'viewport',
     },
-    minzoom: 11,
+    minzoom: 10,
   });
   map.addLayer({
     id: 'sana-device-vehicle-halo',
@@ -213,7 +213,7 @@ function addMapLayers(map) {
     source: DEVICE_MODEL_SOURCE,
     filter: ['==', ['get', 'component'], 'halo'],
     paint: { 'line-color': ['get', 'color'], 'line-width': 2.5, 'line-opacity': 0.95, 'line-blur': 0.4 },
-    minzoom: 11,
+    minzoom: 10,
   });
   const addVehicleExtrusionLayer = (id, filter, verticalGradient = true) => map.addLayer({
     id,
@@ -226,7 +226,7 @@ function addMapLayers(map) {
       'fill-extrusion-height': ['get', 'height'],
       'fill-extrusion-vertical-gradient': verticalGradient,
     },
-    minzoom: 11,
+    minzoom: 10,
   });
   addVehicleExtrusionLayer('sana-device-vehicle-3d-tires',
     ['match', ['get', 'component'], ['tire-6','tire-7','tire-8','tire-9'], true, false]);
