@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   getNextInstanceCapacity,
   getVehicleSpriteRotation,
+  getVehicleSpriteWidth,
   interpolateHeading,
 } from '../../../sana-map/src/providers/vehicle3DMath.js';
 
@@ -35,4 +36,10 @@ test('white sedan sprite nose aligns to north, east, south and west GPS headings
 test('white sedan sprite rotation normalizes out-of-range GPS headings', () => {
   assert.ok(Math.abs(getVehicleSpriteRotation(360) - getVehicleSpriteRotation(0)) < 1e-12);
   assert.ok(Math.abs(getVehicleSpriteRotation(-90) - getVehicleSpriteRotation(270)) < 1e-12);
+});
+
+test('white sedan sprite preserves the source artwork aspect ratio', () => {
+  const width = getVehicleSpriteWidth(4.36, 160, 55);
+  assert.ok(Math.abs(width - 1.49875) < 1e-12);
+  assert.ok(Math.abs((4.36 / width) - (160 / 55)) < 1e-12);
 });
