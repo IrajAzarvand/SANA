@@ -35,7 +35,7 @@ export function createVehicle3DLayer(maplibre) {
     onAdd(mapInstance, gl) {
       map = mapInstance;
       camera = new THREE.Camera();
-      texture = new THREE.TextureLoader().load(sedanMarkerUrl);
+      texture = new THREE.TextureLoader().load(sedanMarkerUrl, () => map?.triggerRepaint());
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 8;
       texture.generateMipmaps = true;
