@@ -32,6 +32,15 @@ function loftGeometry(rings, segments = 32) {
       }
     }
   });
+  const firstCenter = vertices.length / 3;
+  vertices.push(0, rings[0][0], rings[0][2]);
+  const lastRingOffset = (rings.length - 1) * (segments + 1);
+  const lastCenter = vertices.length / 3;
+  vertices.push(0, rings[rings.length - 1][0], rings[rings.length - 1][2]);
+  for (let step = 0; step < segments; step += 1) {
+    indices.push(firstCenter, step, step + 1);
+    indices.push(lastCenter, lastRingOffset + step + 1, lastRingOffset + step);
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   geometry.setIndex(indices);
