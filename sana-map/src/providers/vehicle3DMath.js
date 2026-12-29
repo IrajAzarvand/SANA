@@ -12,3 +12,10 @@ export function getNextInstanceCapacity(currentCapacity, requiredCount) {
   while (capacity < required) capacity *= 2;
   return capacity;
 }
+
+// The generated sedan artwork points diagonally down-right. Rotate that
+// artwork so GPS heading zero (north) aligns with the map's north axis.
+export function getVehicleSpriteRotation(heading) {
+  const radians = ((Number(heading) || 0) * Math.PI) / 180;
+  return Math.PI + radians - 0.9;
+}
