@@ -3,3 +3,6 @@ gps dev notes.md
 sana-backend/venv_broken_backup/
 /.vscode/
 sana-backend/venv_broken_20261210/
+
+# Downloaded, immutable CC0 vehicle asset (fetched by the frontend build).
+sana-map/src/providers/realistic-modern-car.glb

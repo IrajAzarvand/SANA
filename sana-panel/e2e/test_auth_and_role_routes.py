@@ -2125,7 +2125,13 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         context = self.browser.new_context()
         page = context.new_page()
         page_errors = []
+        model_asset_requests = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.on(
+            "request",
+            lambda request: model_asset_requests.append(request.url)
+            if request.url.endswith(".glb") else None,
+        )
         try:
             self.login(page, "e2e-site-admin")
             page.route(
@@ -2175,10 +2181,19 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             canvas.wait_for(state="visible", timeout=20000)
             map_root = page.locator('[data-map-ready="true"]')
             map_root.wait_for(state="visible", timeout=20000)
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model') === 'realistic-modern-car-glb'",
+                timeout=10000,
+            )
             self.assertEqual(
                 map_root.get_attribute("data-vehicle-model"),
-                "white-sedan-sprite",
-                "The live OpenFreeMap vehicle marker must use the instanced Three.js renderer",
+                "realistic-modern-car-glb",
+                "The live OpenFreeMap vehicle marker must load the self-hosted GLB model",
+            )
+            self.assertEqual(len(model_asset_requests), 1)
+            self.assertTrue(
+                model_asset_requests[0].startswith(f"{BASE_URL}/assets/"),
+                "The 3D vehicle model must be served from SANA's own frontend origin",
             )
             page.get_by_test_id("live-map-device-row").click()
             page.wait_for_function(
@@ -2275,7 +2290,13 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         )
         page = context.new_page()
         page_errors = []
+        model_asset_requests = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.on(
+            "request",
+            lambda request: model_asset_requests.append(request.url)
+            if request.url.endswith(".glb") else None,
+        )
         try:
             self.login(page, "e2e-site-admin")
             page.route(
@@ -2325,10 +2346,19 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             canvas.wait_for(state="visible", timeout=20000)
             map_root = page.locator('[data-map-ready="true"]')
             map_root.wait_for(state="visible", timeout=20000)
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model') === 'realistic-modern-car-glb'",
+                timeout=10000,
+            )
             self.assertEqual(
                 map_root.get_attribute("data-vehicle-model"),
-                "white-sedan-sprite",
-                "The mobile live map must use the same instanced Three.js vehicle model",
+                "realistic-modern-car-glb",
+                "The mobile live map must load the same self-hosted GLB vehicle model",
+            )
+            self.assertEqual(len(model_asset_requests), 1)
+            self.assertTrue(
+                model_asset_requests[0].startswith(f"{BASE_URL}/assets/"),
+                "The mobile 3D vehicle model must be served from SANA's own frontend origin",
             )
             page.wait_for_function(
                 "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model-count') === '1'",

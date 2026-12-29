@@ -1,32 +1,75 @@
 import * as THREE from 'three';
-import sedanMarkerUrl from './white-sedan.webp';
-import { getNextInstanceCapacity, getVehicleSpriteRotation, getVehicleSpriteWidth } from './vehicle3DMath.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import vehicleModelUrl from './realistic-modern-car.glb?url';
+import { getNextInstanceCapacity } from './vehicle3DMath.js';
 
-const VEHICLE_LENGTH = 4.36;
-// The supplied transparent sedan artwork is 160×55; preserve its native 2.91:1 ratio.
-const VEHICLE_WIDTH = getVehicleSpriteWidth(VEHICLE_LENGTH, 160, 55);
+const VEHICLE_MODEL_URL = vehicleModelUrl;
+const MODEL_LENGTH_METERS = 1.9;
+const TARGET_VEHICLE_LENGTH_METERS = 4.4;
+const INITIAL_INSTANCE_CAPACITY = 32;
+const WORLD_UP = new THREE.Vector3(0, 0, 1);
+const MODEL_UP_ALIGNMENT = new THREE.Quaternion().setFromEuler(
+  new THREE.Euler(Math.PI / 2, 0, 0),
+);
+const HEADING_QUATERNION = new THREE.Quaternion();
+const dummy = new THREE.Object3D();
 
-function createVehiclePart(texture) {
-  const geometry = new THREE.PlaneGeometry(VEHICLE_LENGTH, VEHICLE_WIDTH);
-  const material = new THREE.MeshBasicMaterial({
-    map: texture,
-    transparent: true,
-    alphaTest: 0.015,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    toneMapped: false,
+function createInstancedVehicle(scene) {
+  scene.updateMatrixWorld(true);
+  const sourceMeshes = [];
+  scene.traverse((object) => {
+    if (object.isMesh && object.geometry && object.material) {
+      sourceMeshes.push(object);
+    }
   });
-  return { geometry, material };
+  if (!sourceMeshes.length) {
+    throw new Error('The local vehicle GLB contains no renderable mesh.');
+  }
+
+  const modelBounds = new THREE.Box3().setFromObject(scene);
+  if (modelBounds.isEmpty()) {
+    throw new Error('The local vehicle GLB has empty geometry bounds.');
+  }
+  const center = modelBounds.getCenter(new THREE.Vector3());
+  const modelBottom = modelBounds.min.y;
+
+  // The selected GLB is authored Y-up with its long axis along Z. Its nose
+  // points along +Z; rotating +90° around X makes that point north (-Mercator Y)
+  // and maps the model's Y-up axis to the map's altitude (+Z) axis.
+  const geometryBySource = sourceMeshes.map((source) => {
+    const geometry = source.geometry.clone();
+    geometry.applyMatrix4(source.matrixWorld);
+    geometry.translate(-center.x, -modelBottom, -center.z);
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    const material = Array.isArray(source.material)
+      ? source.material[0]
+      : source.material;
+    return { geometry, material };
+  });
+
+  return geometryBySource.map(({ geometry, material }) => {
+    const instanced = new THREE.InstancedMesh(
+      geometry,
+      material,
+      INITIAL_INSTANCE_CAPACITY,
+    );
+    instanced.count = 0;
+    instanced.frustumCulled = false;
+    instanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    return instanced;
+  });
 }
 
 export function createVehicle3DLayer(maplibre) {
   let map = null;
   let renderer = null;
   let camera = null;
-  let mesh = null;
+  let scene = null;
+  let vehicleMeshes = [];
   let positions = [];
-  let texture = null;
-  const dummy = new THREE.Object3D();
+  let modelLoaded = false;
+  let removed = false;
 
   const layer = {
     id: 'sana-live-vehicle-3d',
@@ -36,23 +79,11 @@ export function createVehicle3DLayer(maplibre) {
     onAdd(mapInstance, gl) {
       map = mapInstance;
       camera = new THREE.Camera();
-      texture = new THREE.TextureLoader().load(sedanMarkerUrl, () => {
-        map?.triggerRepaint();
-        layer.onTextureLoaded?.();
-      });
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.anisotropy = 8;
-      texture.generateMipmaps = true;
-      texture.minFilter = THREE.LinearMipmapLinearFilter;
-      texture.magFilter = THREE.LinearFilter;
-      const part = createVehiclePart(texture);
-      mesh = new THREE.InstancedMesh(part.geometry, part.material, 32);
-      mesh.count = 0;
-      mesh.frustumCulled = false;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      const scene = new THREE.Scene();
-      scene.add(mesh);
-      layer.scene = scene;
+      scene = new THREE.Scene();
+      scene.add(new THREE.AmbientLight(0xffffff, 2.0));
+      const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+      keyLight.position.set(-3, -4, 8);
+      scene.add(keyLight);
 
       renderer = new THREE.WebGLRenderer({
         canvas: map.getCanvas(),
@@ -62,6 +93,27 @@ export function createVehicle3DLayer(maplibre) {
       renderer.autoClear = false;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.NoToneMapping;
+
+      const loader = new GLTFLoader();
+      loader.load(
+        VEHICLE_MODEL_URL,
+        (gltf) => {
+          if (removed || !map) return;
+          try {
+            vehicleMeshes = createInstancedVehicle(gltf.scene);
+            vehicleMeshes.forEach((mesh) => scene.add(mesh));
+            modelLoaded = true;
+            layer.onModelLoaded?.();
+            map.triggerRepaint();
+          } catch (error) {
+            layer.onModelError?.(error);
+          }
+        },
+        undefined,
+        (error) => {
+          if (!removed) layer.onModelError?.(error);
+        },
+      );
     },
 
     setPositions(nextPositions) {
@@ -73,7 +125,7 @@ export function createVehicle3DLayer(maplibre) {
     },
 
     render(_gl, args) {
-      if (!renderer || !camera || !map || !mesh) return;
+      if (!renderer || !camera || !map || !modelLoaded || !vehicleMeshes.length) return;
       const mapCenter = maplibre.MercatorCoordinate.fromLngLat(map.getCenter(), 0);
       const projection = args.defaultProjectionData.mainMatrix;
       camera.projectionMatrix.fromArray(projection);
@@ -91,12 +143,10 @@ export function createVehicle3DLayer(maplibre) {
 
       const zoom = map.getZoom();
       if (zoom < 10) {
-        mesh.count = 0;
+        vehicleMeshes.forEach((mesh) => { mesh.count = 0; });
         return;
       }
 
-      const worldUnitsPerPixel = 1 / (512 * (2 ** zoom));
-      const scale = (42 * worldUnitsPerPixel) / VEHICLE_LENGTH;
       const transforms = positions.map((position) => {
         const point = maplibre.MercatorCoordinate.fromLngLat(
           [Number(position.longitude), Number(position.latitude)],
@@ -105,57 +155,68 @@ export function createVehicle3DLayer(maplibre) {
         let relativeX = point.x - mapCenter.x;
         if (relativeX > 0.5) relativeX -= 1;
         if (relativeX < -0.5) relativeX += 1;
+        const heading = ((Number(position.heading) || 0) % 360 + 360) % 360;
+        HEADING_QUATERNION.setFromAxisAngle(WORLD_UP, (heading * Math.PI) / 180);
         return {
           x: relativeX,
           y: point.y - mapCenter.y,
           z: point.z - mapCenter.z,
-          rotation: getVehicleSpriteRotation(position.heading),
+          scale: (TARGET_VEHICLE_LENGTH_METERS / MODEL_LENGTH_METERS)
+            * point.meterInMercatorCoordinateUnits(),
+          rotation: HEADING_QUATERNION.clone().multiply(MODEL_UP_ALIGNMENT),
         };
       });
 
-      if (positions.length > mesh.instanceMatrix.count) {
-        const replacement = new THREE.InstancedMesh(
-          mesh.geometry,
-          mesh.material,
-          getNextInstanceCapacity(mesh.instanceMatrix.count, positions.length),
-        );
-        replacement.count = 0;
-        replacement.frustumCulled = false;
-        replacement.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        layer.scene.remove(mesh);
-        mesh.dispose();
-        layer.scene.add(replacement);
-        mesh = replacement;
-      }
-
-      mesh.count = positions.length;
-      transforms.forEach(({ x, y, z, rotation }, index) => {
-        dummy.position.set(x, y, z + scale * 0.035);
-        dummy.rotation.set(0, 0, rotation);
-        dummy.scale.set(scale, scale, scale);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(index, dummy.matrix);
+      vehicleMeshes.forEach((mesh) => {
+        if (positions.length > mesh.instanceMatrix.count) {
+          const replacement = new THREE.InstancedMesh(
+            mesh.geometry,
+            mesh.material,
+            getNextInstanceCapacity(mesh.instanceMatrix.count, positions.length),
+          );
+          replacement.count = 0;
+          replacement.frustumCulled = false;
+          replacement.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          scene.remove(mesh);
+          mesh.dispose();
+          scene.add(replacement);
+          vehicleMeshes[vehicleMeshes.indexOf(mesh)] = replacement;
+        }
       });
-      mesh.instanceMatrix.needsUpdate = true;
+
+      vehicleMeshes.forEach((mesh) => {
+        mesh.count = positions.length;
+        transforms.forEach(({ x, y, z, scale, rotation }, index) => {
+          dummy.position.set(x, y, z + scale * 0.025);
+          dummy.quaternion.copy(rotation);
+          dummy.scale.setScalar(scale);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(index, dummy.matrix);
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+      });
 
       renderer.resetState();
       const canvas = map.getCanvas();
       renderer.setViewport(0, 0, canvas.width, canvas.height);
-      renderer.render(layer.scene, camera);
+      renderer.render(scene, camera);
     },
 
     onRemove() {
-      mesh?.geometry.dispose();
-      mesh?.material.dispose();
-      texture?.dispose();
-      mesh = null;
-      layer.scene = null;
+      removed = true;
+      vehicleMeshes.forEach((mesh) => {
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+        mesh.dispose();
+      });
+      vehicleMeshes = [];
+      scene = null;
       renderer?.dispose();
       renderer = null;
       camera = null;
       map = null;
       positions = [];
-      texture = null;
+      modelLoaded = false;
     },
   };
 

@@ -27,6 +27,10 @@ export default defineConfig({
         replacement: resolve(nodeModules, 'three/build/three.module.js'),
       },
       {
+        find: /^three\/addons\/(.*)$/,
+        replacement: resolve(nodeModules, 'three/examples/jsm/$1'),
+      },
+      {
         find: /^react-leaflet$/,
         replacement: resolve(nodeModules, 'react-leaflet/lib/index.js'),
       },
