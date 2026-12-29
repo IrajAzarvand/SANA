@@ -416,31 +416,6 @@ echo "Preparing frontend environment..."
 cp "$REPO_ROOT/sana-panel/.env" "$FRONTEND_DIR/.env"
 cp "$REPO_ROOT/sana-panel/.env.production" "$FRONTEND_DIR/.env.production"
 
-echo "Preparing the self-hosted OpenFreeMap vehicle model..."
-MODEL_DIR="$RELEASE_DIR/sana-map/src/providers"
-MODEL_FILE="$MODEL_DIR/realistic-modern-car.glb"
-MODEL_URL="https://cdn.mint.gg/owned-artifacts/a60a5a2cef62fb81063937cdadca51d8dce06bd6f2336c466f22bbfd9282a922"
-mkdir -p "$MODEL_DIR"
-if [[ ! -f "$MODEL_FILE" ]] || [[ "$(stat -c '%s' "$MODEL_FILE")" != "1881256" ]]; then
-    MODEL_TMP="$MODEL_FILE.part"
-    rm -f "$MODEL_TMP"
-    curl --fail --location --silent --show-error \
-        --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 180 \
-        "$MODEL_URL" -o "$MODEL_TMP" ||
-        fail "Could not download the approved Realistic Modern Car GLB from its CC0 source."
-    [[ "$(stat -c '%s' "$MODEL_TMP")" == "1881256" ]] ||
-        fail "Downloaded vehicle model has an unexpected size; refusing to publish it."
-    [[ "$(head -c 4 "$MODEL_TMP")" == "glTF" ]] ||
-        fail "Downloaded vehicle model is not a valid binary glTF file."
-    [[ "$(od -An -tu4 -j4 -N4 "$MODEL_TMP" | tr -d ' ')" == "2" ]] ||
-        fail "Downloaded vehicle model is not glTF 2.0."
-    mv "$MODEL_TMP" "$MODEL_FILE"
-fi
-[[ "$(head -c 4 "$MODEL_FILE")" == "glTF" ]] ||
-    fail "The self-hosted vehicle model is corrupt or has an invalid GLB header."
-[[ "$(od -An -tu4 -j4 -N4 "$MODEL_FILE" | tr -d ' ')" == "2" ]] ||
-    fail "The self-hosted vehicle model is not glTF 2.0."
-
 echo "Installing frontend dependencies..."
 (
     cd "$FRONTEND_DIR"
