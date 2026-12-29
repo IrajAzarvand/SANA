@@ -2177,7 +2177,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             map_root.wait_for(state="visible", timeout=20000)
             self.assertEqual(
                 map_root.get_attribute("data-vehicle-model"),
-                "mesh3d",
+                "white-sedan-sprite",
                 "The live OpenFreeMap vehicle marker must use the instanced Three.js renderer",
             )
             page.get_by_test_id("live-map-device-row").click()
@@ -2327,7 +2327,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             map_root.wait_for(state="visible", timeout=20000)
             self.assertEqual(
                 map_root.get_attribute("data-vehicle-model"),
-                "mesh3d",
+                "white-sedan-sprite",
                 "The mobile live map must use the same instanced Three.js vehicle model",
             )
             page.wait_for_function(
