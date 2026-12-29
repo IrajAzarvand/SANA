@@ -2194,7 +2194,10 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             )
             popup = page.locator(".maplibregl-popup-content")
             popup.wait_for(state="visible", timeout=5000)
-            self.assertIn("E2E-LIVE-MAP-VEHICLE", popup.inner_text())
+            popup_text = popup.inner_text().translate(
+                str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+            )
+            self.assertIn("E2E-LIVE-MAP-VEHICLE", popup_text)
 
             def drag_map():
                 bounds = canvas.bounding_box()
