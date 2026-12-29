@@ -190,7 +190,7 @@ function addMapLayers(map) {
       'fill-translate-anchor': 'viewport',
       'fill-antialias': true,
     },
-    minzoom: 11,
+    minzoom: 10,
   });
   map.addLayer({
     id: 'sana-device-vehicle-shadow-soft-edge',
@@ -236,6 +236,20 @@ function addMapLayers(map) {
   addVehicleExtrusionLayer('sana-device-vehicle-3d-glass', ['match', ['get', 'component'], ['glass-4','glass-5'], true, false], false);
   addVehicleExtrusionLayer('sana-device-vehicle-3d-details',
     ['match', ['get', 'component'], ['light-10','light-11','light-12','light-13'], true, false], false);
+  // A nearly transparent footprint keeps the whole raised car clickable,
+  // including its roof, glass and wheels, without relying on the old symbol layer.
+  map.addLayer({
+    id: 'sana-device-vehicle-hit-area',
+    type: 'fill',
+    source: DEVICE_MODEL_SOURCE,
+    filter: ['==', ['get', 'component'], 'body'],
+    paint: {
+      'fill-color': '#ffffff',
+      'fill-opacity': 0.01,
+      'fill-antialias': true,
+    },
+    minzoom: 10,
+  });
 }
 
 function getFollowedPosition(positions, followPosition) {
@@ -609,7 +623,7 @@ export default function OpenFreeMapMapLibre({
               map.easeTo({ center: feature.geometry.coordinates, zoom });
             });
           });
-          map.on('click', 'sana-device-symbol', (event) => {
+          map.on('click', 'sana-device-vehicle-hit-area', (event) => {
             const feature = event.features?.[0];
             if (!feature) return;
             const position = currentPositionsRef.current.get(String(feature.properties.deviceId));
@@ -617,17 +631,17 @@ export default function OpenFreeMapMapLibre({
             onSelectDeviceRef.current?.(position.device_id);
             popupRef.current?.remove();
             popupRef.current = new maplibre.Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px' })
-              .setLngLat(feature.geometry.coordinates)
+              .setLngLat([Number(position.longitude), Number(position.latitude)])
               .setDOMContent(buildPopupContent(position))
               .addTo(map);
           });
           map.on('click', (event) => {
             const features = map.queryRenderedFeatures(event.point, {
-              layers: ['sana-device-cluster-circles', 'sana-device-symbol'],
+              layers: ['sana-device-cluster-circles', 'sana-device-vehicle-hit-area'],
             });
             if (!features.length) onSelectDeviceRef.current?.(null);
           });
-          ['sana-device-cluster-circles', 'sana-device-symbol'].forEach((layer) => {
+          ['sana-device-cluster-circles', 'sana-device-vehicle-hit-area'].forEach((layer) => {
             map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
             map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
           });
@@ -752,7 +766,7 @@ export default function OpenFreeMapMapLibre({
   }, []);
 
   return (
-    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-vehicle-model={hasVehicleModel ? "extruded" : "loading"} data-follow-suspended={followSuspended ? "true" : "false"}>
+    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-vehicle-model={hasVehicleModel ? "extruded" : "loading"} data-vehicle-model-count={positions.filter(hasCoordinates).length} data-follow-suspended={followSuspended ? "true" : "false"}>
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
       <div data-testid="openfreemap-camera-controls" className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button
