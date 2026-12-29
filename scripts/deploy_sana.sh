@@ -417,7 +417,7 @@ cp "$REPO_ROOT/sana-panel/.env" "$FRONTEND_DIR/.env"
 cp "$REPO_ROOT/sana-panel/.env.production" "$FRONTEND_DIR/.env.production"
 
 echo "Preparing the self-hosted OpenFreeMap vehicle model..."
-MODEL_DIR="$FRONTEND_DIR/public/models"
+MODEL_DIR="$RELEASE_DIR/sana-map/src/providers"
 MODEL_FILE="$MODEL_DIR/realistic-modern-car.glb"
 MODEL_URL="https://cdn.mint.gg/owned-artifacts/a60a5a2cef62fb81063937cdadca51d8dce06bd6f2336c466f22bbfd9282a922"
 mkdir -p "$MODEL_DIR"
