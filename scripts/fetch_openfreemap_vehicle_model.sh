@@ -5,6 +5,7 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 MODEL_FILE="$ROOT_DIR/sana-map/src/providers/realistic-modern-car.glb"
 MODEL_URL="https://cdn.mint.gg/owned-artifacts/a60a5a2cef62fb81063937cdadca51d8dce06bd6f2336c466f22bbfd9282a922"
 EXPECTED_SIZE=1881256
+EXPECTED_SHA256=f9ff19ad40c8a066aa0575dc37795ea4697f9d066098d2f56a6afaedd918542a
 
 validate_model() {
     local file="$1"
@@ -13,6 +14,7 @@ validate_model() {
     [[ "$(head -c 4 "$file")" == "glTF" ]] || return 1
     [[ "$(od -An -tu4 -j4 -N4 "$file" | tr -d ' ')" == "2" ]] || return 1
     [[ "$(od -An -tu4 -j8 -N4 "$file" | tr -d ' ')" == "$EXPECTED_SIZE" ]] || return 1
+    [[ "$(sha256sum "$file" | cut -d ' ' -f1)" == "$EXPECTED_SHA256" ]] || return 1
 }
 
 if validate_model "$MODEL_FILE"; then
