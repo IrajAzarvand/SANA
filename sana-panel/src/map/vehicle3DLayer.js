@@ -168,8 +168,6 @@ export function createVehicle3DLayer(maplibre) {
   let positions = [];
   const dummy = new THREE.Object3D();
   const statusColor = new THREE.Color();
-  const mapProjectionMatrix = new THREE.Matrix4();
-  const centerTranslationMatrix = new THREE.Matrix4();
 
   const layer = {
     id: 'sana-live-vehicle-3d',
@@ -220,9 +218,18 @@ export function createVehicle3DLayer(maplibre) {
     render(_gl, args) {
       if (!renderer || !camera || !map) return;
       const mapCenter = maplibre.MercatorCoordinate.fromLngLat(map.getCenter(), 0);
-      mapProjectionMatrix.fromArray(args.defaultProjectionData.mainMatrix);
-      centerTranslationMatrix.makeTranslation(mapCenter.x, mapCenter.y, mapCenter.z);
-      camera.projectionMatrix.copy(mapProjectionMatrix).multiply(centerTranslationMatrix);
+      const projection = args.defaultProjectionData.mainMatrix;
+      camera.projectionMatrix.fromArray(projection);
+      const matrix = camera.projectionMatrix.elements;
+      // Compose the local world origin in JS double precision before Float32 upload.
+      matrix[12] = projection[0] * mapCenter.x + projection[4] * mapCenter.y
+        + projection[8] * mapCenter.z + projection[12];
+      matrix[13] = projection[1] * mapCenter.x + projection[5] * mapCenter.y
+        + projection[9] * mapCenter.z + projection[13];
+      matrix[14] = projection[2] * mapCenter.x + projection[6] * mapCenter.y
+        + projection[10] * mapCenter.z + projection[14];
+      matrix[15] = projection[3] * mapCenter.x + projection[7] * mapCenter.y
+        + projection[11] * mapCenter.z + projection[15];
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       const zoom = map.getZoom();
       if (zoom < 10) {
