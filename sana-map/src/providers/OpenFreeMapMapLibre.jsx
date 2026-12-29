@@ -455,9 +455,11 @@ export default function OpenFreeMapMapLibre({
         try {
           addMapLayers(map);
           const vehicleLayer = createVehicle3DLayer(maplibre);
+          vehicleLayer.onTextureLoaded = () => {
+            if (!cancelled && mapRef.current === map) setHasVehicleModel(true);
+          };
           vehicleLayerRef.current = vehicleLayer;
           map.addLayer(vehicleLayer);
-          setHasVehicleModel(true);
           animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef);
           map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
 
