@@ -144,7 +144,10 @@ export function createVehicle3DLayer(maplibre) {
       const zoom = map.getZoom();
       if (zoom < 10) {
         vehicleMeshes.forEach((mesh) => { mesh.count = 0; });
-        layer.onRenderStatus?.({ instanceCount: 0, rendered: false });
+        if (lastRenderStatus !== '0:false') {
+          lastRenderStatus = '0:false';
+          layer.onRenderStatus?.({ instanceCount: 0, rendered: false });
+        }
         return;
       }
 
