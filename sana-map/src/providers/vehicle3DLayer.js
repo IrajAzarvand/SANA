@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { interpolateHeading } from './vehicle3DMath.js';
+
+export { interpolateHeading } from './vehicle3DMath.js';
 
 const STATUS_COLORS = {
   moving: '#14b8a6',
@@ -7,12 +10,6 @@ const STATUS_COLORS = {
   unknown: '#94a3b8',
 };
 
-export function interpolateHeading(from, to, progress) {
-  const start = ((Number(from) || 0) % 360 + 360) % 360;
-  const end = ((Number(to) || 0) % 360 + 360) % 360;
-  const delta = ((end - start + 540) % 360) - 180;
-  return (start + delta * Math.max(0, Math.min(1, progress)) + 360) % 360;
-}
 
 function loftGeometry(rings, segments = 32) {
   const vertices = [];
