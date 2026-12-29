@@ -25,7 +25,7 @@ test('3D vehicle instance capacity grows geometrically beyond the initial alloca
 });
 
 test('white sedan sprite nose aligns to north, east, south and west GPS headings', () => {
-  const expected = [-45, 45, 135, 225];
+  const expected = [315, 45, 135, 225];
   [0, 90, 180, 270].forEach((heading, index) => {
     const actualDegrees = (getVehicleSpriteRotation(heading) * 180 / Math.PI + 360) % 360;
     assert.ok(Math.abs(actualDegrees - expected[index]) < 1e-10);
