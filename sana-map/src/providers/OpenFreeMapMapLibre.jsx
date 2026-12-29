@@ -503,7 +503,6 @@ export default function OpenFreeMapMapLibre({
             clearFollowResumeTimer();
             followSuspendedRef.current = true;
             setFollowSuspended(true);
-            map.stop();
           };
           const handleManualDragEnd = () => {
             clearFollowResumeTimer();
