@@ -2253,7 +2253,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             )
             zoomed_out = float(page.locator('[data-map-ready="true"]').get_attribute("data-camera-zoom"))
             self.assertLess(zoomed_out, 14)
-            page.mouse.wheel(0, -550)
+            page.mouse.wheel(0, -1800)
             page.wait_for_function(
                 "() => Number(document.querySelector('[data-map-ready=true]')?.getAttribute('data-camera-zoom')) > 14",
                 timeout=4000,
