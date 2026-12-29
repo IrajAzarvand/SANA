@@ -2121,5 +2121,98 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             context.close()
 
 
+    def test_openfreemap_live_map_manual_pan_resumes_after_last_drag(self):
+        context = self.browser.new_context()
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        try:
+            self.login(page, "e2e-site-admin")
+            page.route(
+                "**/api/site-settings/",
+                lambda route: route.fulfill(json={
+                    "map_provider": "openfreemap-leaflet",
+                    "map_refresh_interval_seconds": 300,
+                }),
+            )
+            page.route(
+                "**/api/devices/map-positions/",
+                lambda route: route.fulfill(json=[{
+                    "device_id": 98765,
+                    "imei": "E2E-LIVE-MAP-VEHICLE",
+                    "vehicle_plate": "77الف777",
+                    "latitude": 35.0,
+                    "longitude": 51.0,
+                    "has_position": True,
+                    "position_is_current": True,
+                    "status": "moving",
+                    "connection_status": "online",
+                    "heading": 90,
+                    "speed": 32.0,
+                    "attributes": {},
+                }]),
+            )
+            page.route(
+                "https://tiles.openfreemap.org/styles/liberty",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    headers={"Access-Control-Allow-Origin": "*"},
+                    json={
+                        "version": 8,
+                        "name": "SANA live-map drag test",
+                        "sources": {},
+                        "layers": [{
+                            "id": "background",
+                            "type": "background",
+                            "paint": {"background-color": "#e5e7eb"},
+                        }],
+                    },
+                ),
+            )
+            page.goto(f"{BASE_URL}/panel/map", wait_until="domcontentloaded")
+            canvas = page.locator(".maplibregl-canvas")
+            canvas.wait_for(state="visible", timeout=20000)
+            page.locator('[data-map-ready="true"]').wait_for(state="visible", timeout=20000)
+            page.get_by_test_id("live-map-device-row").click()
+            page.wait_for_timeout(400)
+
+            def drag_map():
+                bounds = canvas.bounding_box()
+                self.assertIsNotNone(bounds)
+                start_x = bounds["x"] + bounds["width"] * 0.52
+                start_y = bounds["y"] + bounds["height"] * 0.55
+                page.mouse.move(start_x, start_y)
+                page.mouse.down()
+                page.mouse.move(start_x + 90, start_y + 35, steps=6)
+                page.mouse.up()
+
+            drag_map()
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-follow-suspended') === 'true'",
+                timeout=3000,
+            )
+            # A second manual pan restarts the full ten-second idle window.
+            page.wait_for_timeout(2000)
+            drag_map()
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-follow-suspended') === 'true'",
+                timeout=3000,
+            )
+            page.wait_for_timeout(8000)
+            self.assertEqual(
+                page.locator('[data-map-ready="true"]').get_attribute("data-follow-suspended"),
+                "true",
+                "The follow timer must restart after the most recent drag ends",
+            )
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-follow-suspended') === 'false'",
+                timeout=4000,
+            )
+            self.assertEqual(page_errors, [])
+        finally:
+            context.close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
