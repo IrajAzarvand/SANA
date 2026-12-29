@@ -34,3 +34,4 @@ validate_model "$MODEL_TMP" ||
 mv -f "$MODEL_TMP" "$MODEL_FILE"
 trap - EXIT
 echo "The local OpenFreeMap vehicle model is ready."
+echo "Vehicle model SHA-256: $(sha256sum "$MODEL_FILE" | cut -d ' ' -f1)"
