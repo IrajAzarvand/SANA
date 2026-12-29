@@ -24,10 +24,15 @@ test('3D vehicle instance capacity grows geometrically beyond the initial alloca
   assert.equal(getNextInstanceCapacity(2048, 5000), 8192);
 });
 
-test('white sedan sprite rotation follows north, east, south and west GPS headings', () => {
-  const north = getVehicleSpriteRotation(0);
-  assert.ok(Math.abs(north - (Math.PI - 0.9)) < 1e-12);
-  assert.ok(Math.abs(getVehicleSpriteRotation(90) - north - Math.PI / 2) < 1e-12);
-  assert.ok(Math.abs(getVehicleSpriteRotation(180) - north - Math.PI) < 1e-12);
-  assert.ok(Math.abs(getVehicleSpriteRotation(270) - north - (Math.PI * 1.5)) < 1e-12);
+test('white sedan sprite nose aligns to north, east, south and west GPS headings', () => {
+  const expected = [-45, 45, 135, 225];
+  [0, 90, 180, 270].forEach((heading, index) => {
+    const actualDegrees = (getVehicleSpriteRotation(heading) * 180 / Math.PI + 360) % 360;
+    assert.ok(Math.abs(actualDegrees - expected[index]) < 1e-10);
+  });
+});
+
+test('white sedan sprite rotation normalizes out-of-range GPS headings', () => {
+  assert.ok(Math.abs(getVehicleSpriteRotation(360) - getVehicleSpriteRotation(0)) < 1e-12);
+  assert.ok(Math.abs(getVehicleSpriteRotation(-90) - getVehicleSpriteRotation(270)) < 1e-12);
 });
