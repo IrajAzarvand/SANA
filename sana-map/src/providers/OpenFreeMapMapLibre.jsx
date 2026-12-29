@@ -61,36 +61,64 @@ function toRouteCollection(routeSegments) {
   };
 }
 
-function createArrowImage(color) {
+function createVehicleImage(haloColor) {
   const canvas = document.createElement('canvas');
-  canvas.width = 32;
-  canvas.height = 32;
-  const context = canvas.getContext('2d');
-  context.translate(16, 16);
-  context.beginPath();
-  context.moveTo(0, -14);
-  context.lineTo(10, 12);
-  context.lineTo(0, 7);
-  context.lineTo(-10, 12);
-  context.closePath();
-  context.fillStyle = color;
-  context.fill();
-  context.lineWidth = 2;
-  context.strokeStyle = '#ffffff';
-  context.stroke();
-  return context.getImageData(0, 0, 32, 32);
+  canvas.width = 96;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(48, 48);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 30, 43, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = haloColor;
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+  ctx.save();
+  ctx.shadowColor = 'rgba(15,23,42,.42)';
+  ctx.shadowBlur = 9;
+  ctx.shadowOffsetY = 5;
+  ctx.beginPath();
+  ctx.ellipse(0, 1, 21, 39, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#202832';
+  [[-19,-25],[19,-25],[-19,25],[19,25]].forEach(([x,y]) => {
+    ctx.beginPath(); ctx.roundRect(x-3.5,y-8,7,16,3); ctx.fill();
+  });
+  const body = ctx.createLinearGradient(-22,0,22,0);
+  body.addColorStop(0,'#64717e'); body.addColorStop(.13,'#d7dde2');
+  body.addColorStop(.48,'#fff'); body.addColorStop(.78,'#c6cdd3'); body.addColorStop(1,'#687582');
+  ctx.beginPath();
+  ctx.moveTo(0,-40); ctx.bezierCurveTo(12,-39,17,-31,19,-19);
+  ctx.lineTo(21,20); ctx.bezierCurveTo(20,33,12,40,0,41);
+  ctx.bezierCurveTo(-12,40,-20,33,-21,20); ctx.lineTo(-19,-19);
+  ctx.bezierCurveTo(-17,-31,-12,-39,0,-40); ctx.closePath();
+  ctx.fillStyle=body; ctx.fill(); ctx.lineWidth=1.6; ctx.strokeStyle='#52606d'; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-12,-29); ctx.quadraticCurveTo(0,-35,12,-29);
+  ctx.lineTo(15,-17); ctx.quadraticCurveTo(0,-13,-15,-17); ctx.closePath();
+  ctx.fillStyle='#e8edf1'; ctx.fill();
+  ctx.fillStyle='#f8fafc'; ctx.fillRect(-14,-34,5,3); ctx.fillRect(9,-34,5,3);
+  ctx.fillStyle='#c83b42'; ctx.fillRect(-14,33,6,3); ctx.fillRect(8,33,6,3);
+  const glass=ctx.createLinearGradient(-14,-12,14,17);
+  glass.addColorStop(0,'#172b3d'); glass.addColorStop(.5,'#263f52'); glass.addColorStop(1,'#101c29');
+  ctx.beginPath(); ctx.moveTo(-14,-13); ctx.quadraticCurveTo(-12,-24,0,-25);
+  ctx.quadraticCurveTo(12,-24,14,-13); ctx.lineTo(12,5);
+  ctx.quadraticCurveTo(0,10,-12,5); ctx.closePath(); ctx.fillStyle=glass; ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.65)'; ctx.lineWidth=1; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-12,9); ctx.quadraticCurveTo(0,6,12,9);
+  ctx.lineTo(11,22); ctx.quadraticCurveTo(0,27,-11,22); ctx.closePath();
+  ctx.fillStyle='#203648'; ctx.fill(); ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=1.4;
+  ctx.beginPath(); ctx.moveTo(-15,-8); ctx.lineTo(-16,18); ctx.moveTo(15,-8); ctx.lineTo(16,18); ctx.stroke();
+  ctx.fillStyle='#9aa6b1'; ctx.fillRect(-22,-13,4,7); ctx.fillRect(18,-13,4,7);
+  return ctx.getImageData(0,0,96,96);
 }
 
 function addMapLayers(map) {
-  const arrows = {
-    moving: '#14B8A6',
-    stopped: '#F59E0B',
-    offline: '#64748B',
-    unknown: '#94A3B8',
-  };
-  Object.entries(arrows).forEach(([status, color]) => {
-    const name = `sana-device-arrow-${status}`;
-    if (!map.hasImage(name)) map.addImage(name, createArrowImage(color));
+  const vehicleHalos = { moving: '#14B8A6', stopped: '#F59E0B', offline: '#64748B', unknown: '#94A3B8' };
+  Object.entries(vehicleHalos).forEach(([status, color]) => {
+    const name = `sana-device-vehicle-${status}`;
+    if (!map.hasImage(name)) map.addImage(name, createVehicleImage(color), { pixelRatio: 2 });
   });
 
   map.addSource(DEVICE_SOURCE, {
@@ -148,10 +176,11 @@ function addMapLayers(map) {
     source: DEVICE_SOURCE,
     filter: ['!', ['has', 'point_count']],
     layout: {
-      'icon-image': ['concat', 'sana-device-arrow-', ['get', 'status']],
-      'icon-size': 1,
+      'icon-image': ['concat', 'sana-device-vehicle-', ['get', 'status']],
+      'icon-size': 0.72,
       'icon-rotate': ['get', 'heading'],
       'icon-rotation-alignment': 'map',
+      'icon-pitch-alignment': 'map',
       'icon-allow-overlap': true,
       'icon-ignore-placement': true,
     },
@@ -262,7 +291,7 @@ function buildPopupContent(position) {
   return root;
 }
 
-function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition) {
+function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef) {
   const source = map.getSource(DEVICE_SOURCE);
   if (!source) return;
 
@@ -281,7 +310,7 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     currentPositionsRef.current = targets;
     source.setData(toDeviceCollection(valid));
     const followed = getFollowedPosition(valid, followPosition);
-    if (followed) {
+    if (followed && !followSuspendedRef?.current) {
       if (map.getZoom() < 14) map.setZoom(14);
       map.setCenter([Number(followed.longitude), Number(followed.latitude)]);
     }
@@ -300,8 +329,8 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     });
     currentPositionsRef.current = new Map(framePositions.map((position) => [String(position.device_id), position]));
     source.setData(toDeviceCollection(framePositions));
-    const followed = getFollowedPosition(framePositions, followPosition);
-    if (followed) {
+    const followed = getFollowedPosition(framePositions, latestFollowPositionRef?.current ?? followPosition);
+    if (followed && !followSuspendedRef?.current) {
       if (map.getZoom() < 14) map.setZoom(14);
       map.setCenter([Number(followed.longitude), Number(followed.latitude)]);
     }
@@ -341,6 +370,9 @@ export default function OpenFreeMapMapLibre({
   const positionsRef = useRef(positions);
   const routeSegmentsRef = useRef(routeSegments);
   const followPositionRef = useRef(followPosition);
+  const followSuspendedRef = useRef(false);
+  const resumeFollowTimerRef = useRef(null);
+  const [followSuspended, setFollowSuspended] = useState(false);
   useEffect(() => {
     positionsRef.current = positions;
     routeSegmentsRef.current = routeSegments;
@@ -458,8 +490,49 @@ export default function OpenFreeMapMapLibre({
         if (cancelled) return;
         try {
           addMapLayers(map);
-          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current);
+          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef);
           map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
+
+          const clearFollowResumeTimer = () => {
+            if (resumeFollowTimerRef.current !== null) {
+              window.clearTimeout(resumeFollowTimerRef.current);
+              resumeFollowTimerRef.current = null;
+            }
+          };
+          const handleManualDragStart = () => {
+            clearFollowResumeTimer();
+            followSuspendedRef.current = true;
+            setFollowSuspended(true);
+            map.stop();
+          };
+          const handleManualDragEnd = () => {
+            clearFollowResumeTimer();
+            resumeFollowTimerRef.current = window.setTimeout(() => {
+              resumeFollowTimerRef.current = null;
+              const followed = getFollowedPosition([...currentPositionsRef.current.values()], followPositionRef.current);
+              if (!followed || mapRef.current !== map || map.getCanvas().isConnected === false) {
+                followSuspendedRef.current = false;
+                setFollowSuspended(false);
+                return;
+              }
+              // Keep frame-by-frame camera following suspended while the
+              // smooth return animation owns the camera, then resume live follow.
+              map.easeTo({
+                center: [Number(followed.longitude), Number(followed.latitude)],
+                zoom: Math.max(map.getZoom(), 14),
+                pitch: DEFAULT_PITCH,
+                duration: 900,
+              });
+              resumeFollowTimerRef.current = window.setTimeout(() => {
+                resumeFollowTimerRef.current = null;
+                if (mapRef.current !== map) return;
+                followSuspendedRef.current = false;
+                setFollowSuspended(false);
+              }, 950);
+            }, 10000);
+          };
+          map.on('dragstart', handleManualDragStart);
+          map.on('dragend', handleManualDragEnd);
           map.on('click', 'sana-device-cluster-circles', (event) => {
             const feature = event.features?.[0];
             if (!feature) return;
@@ -529,6 +602,9 @@ export default function OpenFreeMapMapLibre({
       controller.abort();
       if (styleLoadTimer) window.clearTimeout(styleLoadTimer);
       if (animationFrameRef.current !== null) cancelAnimationFrame(animationFrameRef.current);
+      if (resumeFollowTimerRef.current !== null) window.clearTimeout(resumeFollowTimerRef.current);
+      resumeFollowTimerRef.current = null;
+      followSuspendedRef.current = false;
       popupRef.current?.remove();
       popupRef.current = null;
       map?.remove();
@@ -543,7 +619,7 @@ export default function OpenFreeMapMapLibre({
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReadyRef.current || !map?.getSource(DEVICE_SOURCE)) return;
-    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current);
+    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, followPositionRef);
   }, [positions, animationDuration]);
 
   useEffect(() => {
@@ -569,7 +645,7 @@ export default function OpenFreeMapMapLibre({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReadyRef.current) return;
+    if (!map || !mapReadyRef.current || followSuspendedRef.current) return;
     const followed = getFollowedPosition([...currentPositionsRef.current.values()], followPosition);
     if (!followed) return;
     map.easeTo({
@@ -600,7 +676,7 @@ export default function OpenFreeMapMapLibre({
   }, []);
 
   return (
-    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"}>
+    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-follow-suspended={followSuspended ? "true" : "false"}>
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
       <div data-testid="openfreemap-camera-controls" className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button
