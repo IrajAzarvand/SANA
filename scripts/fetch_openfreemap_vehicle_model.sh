@@ -12,6 +12,7 @@ validate_model() {
     [[ "$(stat -c '%s' "$file")" == "$EXPECTED_SIZE" ]] || return 1
     [[ "$(head -c 4 "$file")" == "glTF" ]] || return 1
     [[ "$(od -An -tu4 -j4 -N4 "$file" | tr -d ' ')" == "2" ]] || return 1
+    [[ "$(od -An -tu4 -j8 -N4 "$file" | tr -d ' ')" == "$EXPECTED_SIZE" ]] || return 1
 }
 
 if validate_model "$MODEL_FILE"; then
