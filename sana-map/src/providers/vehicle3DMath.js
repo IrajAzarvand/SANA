@@ -13,9 +13,13 @@ export function getNextInstanceCapacity(currentCapacity, requiredCount) {
   return capacity;
 }
 
-// The generated sedan artwork points diagonally down-right. Rotate that
-// artwork so GPS heading zero (north) aligns with the map's north axis.
+// The sedan artwork's nose points down-right in image coordinates (45°
+// clockwise from its long axis). In the map's Mercator plane, +X is east
+// and -Y is north. GPS headings are clockwise from north, so subtract the
+// artwork's 45° source angle and rotate in map space. MapLibre's projection
+// then applies camera bearing/pitch consistently; do not add camera bearing
+// here or the marker would be rotated twice when the map itself rotates.
 export function getVehicleSpriteRotation(heading) {
-  const radians = ((Number(heading) || 0) * Math.PI) / 180;
-  return Math.PI + radians - 0.9;
+  const normalizedHeading = ((Number(heading) || 0) % 360 + 360) % 360;
+  return ((normalizedHeading - 45) * Math.PI) / 180;
 }
