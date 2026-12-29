@@ -509,16 +509,26 @@ export default function OpenFreeMapMapLibre({
             clearFollowResumeTimer();
             resumeFollowTimerRef.current = window.setTimeout(() => {
               resumeFollowTimerRef.current = null;
-              followSuspendedRef.current = false;
-              setFollowSuspended(false);
               const followed = getFollowedPosition([...currentPositionsRef.current.values()], followPositionRef.current);
-              if (!followed || mapRef.current !== map || map.getCanvas().isConnected === false) return;
+              if (!followed || mapRef.current !== map || map.getCanvas().isConnected === false) {
+                followSuspendedRef.current = false;
+                setFollowSuspended(false);
+                return;
+              }
+              // Keep frame-by-frame camera following suspended while the
+              // smooth return animation owns the camera, then resume live follow.
               map.easeTo({
                 center: [Number(followed.longitude), Number(followed.latitude)],
                 zoom: Math.max(map.getZoom(), 14),
                 pitch: DEFAULT_PITCH,
                 duration: 900,
               });
+              resumeFollowTimerRef.current = window.setTimeout(() => {
+                resumeFollowTimerRef.current = null;
+                if (mapRef.current !== map) return;
+                followSuspendedRef.current = false;
+                setFollowSuspended(false);
+              }, 950);
             }, 10000);
           };
           map.on('dragstart', handleManualDragStart);
