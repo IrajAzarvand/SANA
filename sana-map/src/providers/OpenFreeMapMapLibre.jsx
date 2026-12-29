@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import mapLibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { closeCounterClockwiseRing } from './vehicleModelGeometry.js';
+import { createVehicle3DLayer } from './vehicle3DLayer.js';
+import { interpolateHeading } from './vehicle3DMath.js';
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_CENTER = [53.688, 32.4279];
@@ -62,67 +63,6 @@ function toRouteCollection(routeSegments) {
   };
 }
 
-const DEVICE_MODEL_SOURCE = 'sana-device-models';
-
-function vehicleModelFeature(position, component, shape, base, height, color, zoom) {
-  const latitude = Number(position.latitude);
-  const longitude = Number(position.longitude);
-  const heading = (Number(position.heading) || 0) * Math.PI / 180;
-  const cosHeading = Math.cos(heading);
-  const sinHeading = Math.sin(heading);
-  const longitudeScale = 111320 * Math.max(0.01, Math.cos(latitude * Math.PI / 180));
-  const metersPerPixel = 156543.03392 * Math.max(0.01, Math.cos(latitude * Math.PI / 180)) / (2 ** zoom);
-  const modelScale = (32 * metersPerPixel) / 4.4;
-  const ring = closeCounterClockwiseRing(shape.map(([x, y]) => {
-    const east = x * modelScale * cosHeading + y * modelScale * sinHeading;
-    const north = -x * modelScale * sinHeading + y * modelScale * cosHeading;
-    return [longitude + east / longitudeScale, latitude + north / 111320];
-  }));
-  return {
-    type: 'Feature',
-    id: `${position.device_id}-${component}`,
-    properties: {
-      deviceId: String(position.device_id),
-      component,
-      status: ['moving', 'stopped', 'offline'].includes(position.status) ? position.status : 'unknown',
-      base: base * modelScale,
-      height: height * modelScale,
-      color,
-    },
-    geometry: { type: 'Polygon', coordinates: [ring] },
-  };
-}
-
-function toVehicleModelCollection(positions, zoom = 14) {
-  const models = [];
-  const shapes = [
-    ['body', [[0,2.2],[0.58,2.08],[0.78,1.62],[0.88,0.95],[0.88,-1.35],[0.72,-1.95],[0,-2.2],[-0.72,-1.95],[-0.88,-1.35],[-0.88,0.95],[-0.78,1.62],[-0.58,2.08]], 0.12, 1.05, '#aeb8c2'],
-    ['hood', [[-0.66,1.22],[0.66,1.22],[0.58,1.92],[0,2.08],[-0.58,1.92]], 1.05, 1.22, '#dce2e7'],
-    ['trunk', [[-0.62,-1.45],[0.62,-1.45],[0.56,-1.9],[0,-2.08],[-0.56,-1.9]], 1.05, 1.2, '#c5cdd4'],
-    ['roof', [[-0.55,0.08],[0.55,0.08],[0.55,-0.52],[-0.55,-0.52]], 1.05, 1.65, '#e1e6ea'],
-    ['glass', [[-0.53,0.82],[0.53,0.82],[0.48,0.18],[0,0.08],[-0.48,0.18]], 1.05, 1.2, '#172b3d'],
-    ['glass', [[-0.48,-0.62],[0.48,-0.62],[0.52,-1.18],[0,-1.35],[-0.52,-1.18]], 1.05, 1.2, '#172b3d'],
-    ['tire', [[-0.94,1.05],[-0.76,1.05],[-0.76,1.62],[-0.94,1.62]], 0.08, 0.62, '#202a34'],
-    ['tire', [[0.76,1.05],[0.94,1.05],[0.94,1.62],[0.76,1.62]], 0.08, 0.62, '#202a34'],
-    ['tire', [[-0.94,-1.55],[-0.76,-1.55],[-0.76,-0.98],[-0.94,-0.98]], 0.08, 0.62, '#202a34'],
-    ['tire', [[0.76,-1.55],[0.94,-1.55],[0.94,-0.98],[0.76,-0.98]], 0.08, 0.62, '#202a34'],
-    ['light', [[-0.55,1.91],[-0.26,1.91],[-0.28,2.04],[-0.52,2.04]], 1.05, 1.16, '#fff4d6'],
-    ['light', [[0.26,1.91],[0.55,1.91],[0.52,2.04],[0.28,2.04]], 1.05, 1.16, '#fff4d6'],
-    ['light', [[-0.55,-1.91],[-0.25,-1.91],[-0.28,-2.03],[-0.52,-2.03]], 1.05, 1.16, '#c83b42'],
-    ['light', [[0.25,-1.91],[0.55,-1.91],[0.52,-2.03],[0.28,-2.03]], 1.05, 1.16, '#c83b42'],
-  ];
-  positions.filter(hasCoordinates).forEach((position) => {
-    models.push(vehicleModelFeature(position, 'shadow', shapes[0][1], 0, 0.02, '#0f172a', zoom));
-    shapes.forEach(([component, shape, base, height, color], index) => {
-      models.push(vehicleModelFeature(position, component === 'body' ? 'body' : `${component}-${index}`, shape, base, height, color, zoom));
-    });
-    const halo = [[0,2.34],[0.7,2.18],[0.96,1.65],[1.04,0.9],[1.04,-1.45],[0.78,-2.1],[0,-2.36],[-0.78,-2.1],[-1.04,-1.45],[-1.04,0.9],[-0.96,1.65],[-0.7,2.18]];
-    const haloColor = ({ moving: '#14B8A6', stopped: '#F59E0B', offline: '#64748B', unknown: '#94A3B8' })[position.status] || '#94A3B8';
-    models.push(vehicleModelFeature(position, 'halo', halo, 0.02, 0.03, haloColor, zoom));
-  });
-  return { type: 'FeatureCollection', features: models };
-}
-
 function addMapLayers(map) {
   map.addSource(DEVICE_SOURCE, {
     type: 'geojson',
@@ -130,10 +70,6 @@ function addMapLayers(map) {
     cluster: true,
     clusterRadius: 52,
     clusterMaxZoom: 10,
-  });
-  map.addSource(DEVICE_MODEL_SOURCE, {
-    type: 'geojson',
-    data: { type: 'FeatureCollection', features: [] },
   });
   map.addSource(ROUTE_SOURCE, {
     type: 'geojson',
@@ -178,74 +114,34 @@ function addMapLayers(map) {
     paint: { 'text-color': '#ffffff' },
   });
   map.addLayer({
-    id: 'sana-device-vehicle-shadow',
-    type: 'fill',
-    source: DEVICE_MODEL_SOURCE,
-    filter: ['==', ['get', 'component'], 'shadow'],
+    id: 'sana-device-low-zoom-fallback',
+    type: 'circle',
+    source: DEVICE_SOURCE,
+    filter: ['!', ['has', 'point_count']],
     paint: {
-      'fill-color': '#0f172a',
-      'fill-opacity': 0.24,
-      'fill-translate': [0, 4],
-      'fill-translate-anchor': 'viewport',
-      'fill-antialias': true,
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 3, 10, 6],
+      'circle-color': [
+        'match', ['get', 'status'],
+        'moving', '#14b8a6',
+        'stopped', '#f59e0b',
+        'offline', '#64748b',
+        '#94a3b8',
+      ],
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 1.5,
     },
-    minzoom: 10,
+    maxzoom: 10,
   });
-  map.addLayer({
-    id: 'sana-device-vehicle-shadow-soft-edge',
-    type: 'line',
-    source: DEVICE_MODEL_SOURCE,
-    filter: ['==', ['get', 'component'], 'shadow'],
-    paint: {
-      'line-color': '#0f172a',
-      'line-width': 4,
-      'line-opacity': 0.18,
-      'line-blur': 3,
-      'line-translate': [0, 4],
-      'line-translate-anchor': 'viewport',
-    },
-    minzoom: 10,
-  });
-  map.addLayer({
-    id: 'sana-device-vehicle-halo',
-    type: 'line',
-    source: DEVICE_MODEL_SOURCE,
-    filter: ['==', ['get', 'component'], 'halo'],
-    paint: { 'line-color': ['get', 'color'], 'line-width': 2.5, 'line-opacity': 0.95, 'line-blur': 0.4 },
-    minzoom: 10,
-  });
-  const addVehicleExtrusionLayer = (id, filter, verticalGradient = true) => map.addLayer({
-    id,
-    type: 'fill-extrusion',
-    source: DEVICE_MODEL_SOURCE,
-    filter,
-    paint: {
-      'fill-extrusion-color': ['get', 'color'],
-      'fill-extrusion-base': ['get', 'base'],
-      'fill-extrusion-height': ['get', 'height'],
-      'fill-extrusion-vertical-gradient': verticalGradient,
-    },
-    minzoom: 10,
-  });
-  addVehicleExtrusionLayer('sana-device-vehicle-3d-tires',
-    ['match', ['get', 'component'], ['tire-6','tire-7','tire-8','tire-9'], true, false]);
-  addVehicleExtrusionLayer('sana-device-vehicle-3d-body', ['==', ['get', 'component'], 'body']);
-  addVehicleExtrusionLayer('sana-device-vehicle-3d-panels',
-    ['match', ['get', 'component'], ['hood-1','trunk-2','roof-3'], true, false]);
-  addVehicleExtrusionLayer('sana-device-vehicle-3d-glass', ['match', ['get', 'component'], ['glass-4','glass-5'], true, false], false);
-  addVehicleExtrusionLayer('sana-device-vehicle-3d-details',
-    ['match', ['get', 'component'], ['light-10','light-11','light-12','light-13'], true, false], false);
-  // A nearly transparent footprint keeps the whole raised car clickable,
-  // including its roof, glass and wheels, without relying on the old symbol layer.
   map.addLayer({
     id: 'sana-device-vehicle-hit-area',
-    type: 'fill',
-    source: DEVICE_MODEL_SOURCE,
-    filter: ['==', ['get', 'component'], 'body'],
+    type: 'circle',
+    source: DEVICE_SOURCE,
+    filter: ['!', ['has', 'point_count']],
     paint: {
-      'fill-color': '#ffffff',
-      'fill-opacity': 0.01,
-      'fill-antialias': true,
+      'circle-radius': 22,
+      'circle-color': '#ffffff',
+      'circle-opacity': 0.01,
+      'circle-stroke-opacity': 0,
     },
     minzoom: 10,
   });
@@ -355,10 +251,10 @@ function buildPopupContent(position) {
   return root;
 }
 
-function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef) {
+function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef, vehicleLayerRef) {
   const source = map.getSource(DEVICE_SOURCE);
-  const modelSource = map.getSource(DEVICE_MODEL_SOURCE);
-  if (!source || !modelSource) return;
+  const vehicleLayer = vehicleLayerRef?.current;
+  if (!source || !vehicleLayer) return;
 
   if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
   const valid = positions.filter(hasCoordinates);
@@ -374,16 +270,14 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
   if (!total || !previous.size) {
     currentPositionsRef.current = targets;
     source.setData(toDeviceCollection(valid));
-    modelSource.setData(toVehicleModelCollection(valid, map.getZoom()));
+    vehicleLayer.setPositions(valid);
     const followed = getFollowedPosition(valid, followPosition);
     if (followed && !followSuspendedRef?.current) {
-      if (map.getZoom() < 14) map.setZoom(14);
       map.setCenter([Number(followed.longitude), Number(followed.latitude)]);
     }
     return;
   }
 
-  let lastModelUpdateAt = 0;
   const tick = (now) => {
     const progress = Math.min(1, (now - startedAt) / total);
     const framePositions = valid.map((target) => {
@@ -392,17 +286,14 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
         ...target,
         latitude: Number(start.latitude) + (Number(target.latitude) - Number(start.latitude)) * progress,
         longitude: Number(start.longitude) + (Number(target.longitude) - Number(start.longitude)) * progress,
+        heading: interpolateHeading(start.heading, target.heading, progress),
       };
     });
     currentPositionsRef.current = new Map(framePositions.map((position) => [String(position.device_id), position]));
     source.setData(toDeviceCollection(framePositions));
-    if (now - lastModelUpdateAt >= 100 || progress >= 1) {
-      modelSource.setData(toVehicleModelCollection(framePositions, map.getZoom()));
-      lastModelUpdateAt = now;
-    }
+    vehicleLayer.setPositions(framePositions);
     const followed = getFollowedPosition(framePositions, latestFollowPositionRef?.current ?? followPosition);
     if (followed && !followSuspendedRef?.current) {
-      if (map.getZoom() < 14) map.setZoom(14);
       map.setCenter([Number(followed.longitude), Number(followed.latitude)]);
     }
     if (progress < 1) {
@@ -425,6 +316,7 @@ export default function OpenFreeMapMapLibre({
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const maplibreRef = useRef(null);
+  const vehicleLayerRef = useRef(null);
   const initialCameraFitRef = useRef(false);
   const popupRef = useRef(null);
   const currentPositionsRef = useRef(new Map());
@@ -437,6 +329,7 @@ export default function OpenFreeMapMapLibre({
   const [hasBuildingExtrusions, setHasBuildingExtrusions] = useState(false);
   const [hasVehicleModel, setHasVehicleModel] = useState(false);
   const [cameraPitch, setCameraPitch] = useState(DEFAULT_PITCH);
+  const [cameraZoom, setCameraZoom] = useState(DEFAULT_ZOOM);
   const [tilted, setTilted] = useState(true);
   const [retryToken, setRetryToken] = useState(0);
   const positionsRef = useRef(positions);
@@ -444,6 +337,7 @@ export default function OpenFreeMapMapLibre({
   const followPositionRef = useRef(followPosition);
   const followSuspendedRef = useRef(false);
   const resumeFollowTimerRef = useRef(null);
+  const manualZoomInProgressRef = useRef(false);
   const [followSuspended, setFollowSuspended] = useState(false);
   useEffect(() => {
     positionsRef.current = positions;
@@ -468,6 +362,7 @@ export default function OpenFreeMapMapLibre({
     setHasBuildingExtrusions(false);
     setHasVehicleModel(false);
     setCameraPitch(DEFAULT_PITCH);
+    setCameraZoom(DEFAULT_ZOOM);
     setTilted(true);
     styleLoadTimer = window.setTimeout(() => {
       if (!cancelled && !mapReadyRef.current) {
@@ -531,6 +426,7 @@ export default function OpenFreeMapMapLibre({
         zoom: DEFAULT_ZOOM,
         pitch: DEFAULT_PITCH,
         bearing: 0,
+        canvasContextAttributes: { antialias: true },
         minPitch: 0,
         maxPitch: 75,
         maxZoom: 20,
@@ -563,8 +459,11 @@ export default function OpenFreeMapMapLibre({
         if (cancelled) return;
         try {
           addMapLayers(map);
+          const vehicleLayer = createVehicle3DLayer(maplibre);
+          vehicleLayerRef.current = vehicleLayer;
+          map.addLayer(vehicleLayer);
           setHasVehicleModel(true);
-          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef);
+          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef);
           map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
 
           const clearFollowResumeTimer = () => {
@@ -592,7 +491,7 @@ export default function OpenFreeMapMapLibre({
               // smooth return animation owns the camera, then resume live follow.
               map.easeTo({
                 center: [Number(followed.longitude), Number(followed.latitude)],
-                zoom: Math.max(map.getZoom(), 14),
+                zoom: map.getZoom(),
                 pitch: DEFAULT_PITCH,
                 duration: 900,
               });
@@ -604,6 +503,20 @@ export default function OpenFreeMapMapLibre({
               }, 950);
             }, 10000);
           };
+          const handleManualZoomStart = () => {
+            if (!initialCameraFitRef.current) return;
+            manualZoomInProgressRef.current = true;
+            handleManualDragStart();
+          };
+          const handleManualZoomEnd = () => {
+            setCameraZoom(Number(map.getZoom().toFixed(2)));
+            if (manualZoomInProgressRef.current) {
+              manualZoomInProgressRef.current = false;
+              handleManualDragEnd();
+            }
+          };
+          map.on('zoomstart', handleManualZoomStart);
+          map.on('zoomend', handleManualZoomEnd);
           map.on('dragstart', handleManualDragStart);
           map.on('drag', () => {
             const container = containerRef.current?.parentElement;
@@ -622,7 +535,7 @@ export default function OpenFreeMapMapLibre({
               map.easeTo({ center: feature.geometry.coordinates, zoom });
             });
           });
-          map.on('click', 'sana-device-vehicle-hit-area', (event) => {
+          const handleVehicleClick = (event) => {
             const feature = event.features?.[0];
             if (!feature) return;
             const position = currentPositionsRef.current.get(String(feature.properties.deviceId));
@@ -633,25 +546,18 @@ export default function OpenFreeMapMapLibre({
               .setLngLat([Number(position.longitude), Number(position.latitude)])
               .setDOMContent(buildPopupContent(position))
               .addTo(map);
-          });
+          };
+          map.on('click', 'sana-device-vehicle-hit-area', handleVehicleClick);
+          map.on('click', 'sana-device-low-zoom-fallback', handleVehicleClick);
           map.on('click', (event) => {
             const features = map.queryRenderedFeatures(event.point, {
-              layers: ['sana-device-cluster-circles', 'sana-device-vehicle-hit-area'],
+              layers: ['sana-device-cluster-circles', 'sana-device-vehicle-hit-area', 'sana-device-low-zoom-fallback'],
             });
             if (!features.length) onSelectDeviceRef.current?.(null);
           });
-          ['sana-device-cluster-circles', 'sana-device-vehicle-hit-area'].forEach((layer) => {
+          ['sana-device-cluster-circles', 'sana-device-vehicle-hit-area', 'sana-device-low-zoom-fallback'].forEach((layer) => {
             map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
             map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
-          });
-          map.on('zoomend', () => {
-            const modelSource = map.getSource(DEVICE_MODEL_SOURCE);
-            if (modelSource) {
-              modelSource.setData(toVehicleModelCollection(
-                [...currentPositionsRef.current.values()],
-                map.getZoom(),
-              ));
-            }
           });
           map.on('pitchend', () => {
             setCameraPitch(Math.round(map.getPitch()));
@@ -665,6 +571,7 @@ export default function OpenFreeMapMapLibre({
             followPositionRef.current,
           );
           setInitialCameraFitted(initialCameraFitRef.current);
+          setCameraZoom(Number(map.getZoom().toFixed(2)));
           window.clearTimeout(styleLoadTimer);
           setLoadError('');
           mapReadyRef.current = true;
@@ -694,9 +601,11 @@ export default function OpenFreeMapMapLibre({
       if (resumeFollowTimerRef.current !== null) window.clearTimeout(resumeFollowTimerRef.current);
       resumeFollowTimerRef.current = null;
       followSuspendedRef.current = false;
+      manualZoomInProgressRef.current = false;
       popupRef.current?.remove();
       popupRef.current = null;
       map?.remove();
+      vehicleLayerRef.current = null;
       mapRef.current = null;
       maplibreRef.current = null;
       initialCameraFitRef.current = false;
@@ -708,7 +617,7 @@ export default function OpenFreeMapMapLibre({
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReadyRef.current || !map?.getSource(DEVICE_SOURCE)) return;
-    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, followPositionRef);
+    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef);
   }, [positions, animationDuration]);
 
   useEffect(() => {
@@ -739,7 +648,7 @@ export default function OpenFreeMapMapLibre({
     if (!followed) return;
     map.easeTo({
       center: [Number(followed.longitude), Number(followed.latitude)],
-      zoom: Math.max(map.getZoom(), 14),
+      zoom: map.getZoom(),
       pitch: DEFAULT_PITCH,
       duration: 300,
     });
@@ -765,7 +674,7 @@ export default function OpenFreeMapMapLibre({
   }, []);
 
   return (
-    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-vehicle-model={hasVehicleModel ? "extruded" : "loading"} data-vehicle-model-count={positions.filter(hasCoordinates).length} data-follow-suspended={followSuspended ? "true" : "false"}>
+    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-camera-zoom={cameraZoom} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-vehicle-model={hasVehicleModel ? "mesh3d" : "loading"} data-vehicle-model-count={positions.filter(hasCoordinates).length} data-follow-suspended={followSuspended ? "true" : "false"}>
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
       <div data-testid="openfreemap-camera-controls" className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button
