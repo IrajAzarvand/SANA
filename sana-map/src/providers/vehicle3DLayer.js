@@ -10,7 +10,6 @@ const STATUS_COLORS = {
   unknown: '#94a3b8',
 };
 
-
 function loftGeometry(rings, segments = 32) {
   const vertices = [];
   const indices = [];
@@ -67,25 +66,40 @@ function makeWindowGeometry() {
 
 function createParts() {
   const silver = new THREE.MeshPhysicalMaterial({
-    color: '#bfc8d0', metalness: 0.82, roughness: 0.24, side: THREE.DoubleSide,
-    clearcoat: 0.95, clearcoatRoughness: 0.16,
+    color: '#bfc8d0', metalness: 0.38, roughness: 0.27, side: THREE.DoubleSide,
+    clearcoat: 0.95, clearcoatRoughness: 0.14,
   });
   const brightSilver = new THREE.MeshPhysicalMaterial({
-    color: '#e5ebef', metalness: 0.72, roughness: 0.2, clearcoat: 1, side: THREE.DoubleSide,
+    color: '#e5ebef', metalness: 0.28, roughness: 0.22, clearcoat: 1, side: THREE.DoubleSide,
   });
   const glass = new THREE.MeshPhysicalMaterial({
-    color: '#142b3c', metalness: 0.28, roughness: 0.12,
+    color: '#142b3c', metalness: 0.12, roughness: 0.16,
     clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide,
   });
   const tire = new THREE.MeshStandardMaterial({ color: '#171d24', roughness: 0.82 });
-  const rim = new THREE.MeshStandardMaterial({ color: '#aeb8c2', metalness: 0.9, roughness: 0.22 });
+  const rim = new THREE.MeshStandardMaterial({ color: '#aeb8c2', metalness: 0.58, roughness: 0.24 });
   const headlamp = new THREE.MeshStandardMaterial({
     color: '#fff3d4', emissive: '#b5a477', emissiveIntensity: 0.35, metalness: 0.2,
   });
   const tailLamp = new THREE.MeshStandardMaterial({
     color: '#c62936', emissive: '#8f111b', emissiveIntensity: 0.35,
   });
-  const shadow = new THREE.MeshBasicMaterial({ color: '#0b1420', transparent: true, opacity: 0.25, depthWrite: false });
+  const shadowCanvas = document.createElement('canvas');
+  shadowCanvas.width = 128;
+  shadowCanvas.height = 128;
+  const shadowContext = shadowCanvas.getContext('2d');
+  const shadowGradient = shadowContext.createRadialGradient(64, 64, 5, 64, 64, 64);
+  shadowGradient.addColorStop(0, 'rgba(9,15,24,0.38)');
+  shadowGradient.addColorStop(0.55, 'rgba(9,15,24,0.16)');
+  shadowGradient.addColorStop(1, 'rgba(9,15,24,0)');
+  shadowContext.fillStyle = shadowGradient;
+  shadowContext.fillRect(0, 0, 128, 128);
+  const shadowTexture = new THREE.CanvasTexture(shadowCanvas);
+  shadowTexture.colorSpace = THREE.SRGBColorSpace;
+  const shadow = new THREE.MeshBasicMaterial({
+    map: shadowTexture, transparent: true, opacity: 0.9, depthWrite: false,
+    side: THREE.DoubleSide,
+  });
   const halo = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.95, depthWrite: false });
 
   const body = loftGeometry([
@@ -110,7 +124,6 @@ function createParts() {
   roofShape.quadraticCurveTo(0.43, -0.9, 0.34, -0.9);
   roofShape.closePath();
   const roof = new THREE.ShapeGeometry(roofShape, 12);
-  roof.rotateX(0);
   roof.translate(0, -0.05, 1.435);
 
   const wheels = new THREE.CylinderGeometry(0.36, 0.36, 0.23, 28, 1);
@@ -256,11 +269,13 @@ export function createVehicle3DLayer(maplibre) {
     },
 
     onRemove() {
-      parts.forEach((mesh) => {
-        mesh.geometry.dispose();
-        mesh.material.dispose();
+      new Set(parts.map((mesh) => mesh.geometry)).forEach((geometry) => geometry.dispose());
+      new Set(parts.map((mesh) => mesh.material)).forEach((material) => {
+        material.map?.dispose();
+        material.dispose();
       });
       parts = [];
+      layer.scene = null;
       renderer?.dispose();
       renderer = null;
       camera = null;
