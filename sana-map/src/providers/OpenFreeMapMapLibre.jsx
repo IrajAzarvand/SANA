@@ -110,6 +110,7 @@ function toVehicleModelCollection(positions, zoom = 14) {
     ['light', [[0.25,-1.91],[0.55,-1.91],[0.52,-2.03],[0.28,-2.03]], 1.05, 1.16, '#c83b42'],
   ];
   positions.filter(hasCoordinates).forEach((position) => {
+    models.push(vehicleModelFeature(position, 'shadow', shapes[0][1], 0, 0.02, '#0f172a', zoom));
     shapes.forEach(([component, shape, base, height, color], index) => {
       models.push(vehicleModelFeature(position, component === 'body' ? 'body' : `${component}-${index}`, shape, base, height, color, zoom));
     });
@@ -173,6 +174,35 @@ function addMapLayers(map) {
       'text-allow-overlap': true,
     },
     paint: { 'text-color': '#ffffff' },
+  });
+  map.addLayer({
+    id: 'sana-device-vehicle-shadow',
+    type: 'fill',
+    source: DEVICE_MODEL_SOURCE,
+    filter: ['==', ['get', 'component'], 'shadow'],
+    paint: {
+      'fill-color': '#0f172a',
+      'fill-opacity': 0.24,
+      'fill-translate': [0, 4],
+      'fill-translate-anchor': 'viewport',
+      'fill-antialias': true,
+    },
+    minzoom: 11,
+  });
+  map.addLayer({
+    id: 'sana-device-vehicle-shadow-soft-edge',
+    type: 'line',
+    source: DEVICE_MODEL_SOURCE,
+    filter: ['==', ['get', 'component'], 'shadow'],
+    paint: {
+      'line-color': '#0f172a',
+      'line-width': 4,
+      'line-opacity': 0.18,
+      'line-blur': 3,
+      'line-translate': [0, 4],
+      'line-translate-anchor': 'viewport',
+    },
+    minzoom: 11,
   });
   map.addLayer({
     id: 'sana-device-vehicle-halo',
