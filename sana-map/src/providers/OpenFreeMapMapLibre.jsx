@@ -458,6 +458,9 @@ export default function OpenFreeMapMapLibre({
           vehicleLayer.onModelLoaded = () => {
             if (!cancelled && mapRef.current === map) setHasVehicleModel(true);
           };
+          vehicleLayer.onModelError = (error) => {
+            console.error('Failed to load the self-hosted OpenFreeMap vehicle model.', error);
+          };
           vehicleLayerRef.current = vehicleLayer;
           map.addLayer(vehicleLayer);
           animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef);
