@@ -291,7 +291,7 @@ function buildPopupContent(position) {
   return root;
 }
 
-function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition, followSuspendedRef) {
+function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef) {
   const source = map.getSource(DEVICE_SOURCE);
   if (!source) return;
 
@@ -329,7 +329,7 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     });
     currentPositionsRef.current = new Map(framePositions.map((position) => [String(position.device_id), position]));
     source.setData(toDeviceCollection(framePositions));
-    const followed = getFollowedPosition(framePositions, followPosition);
+    const followed = getFollowedPosition(framePositions, latestFollowPositionRef?.current ?? followPosition);
     if (followed && !followSuspendedRef?.current) {
       if (map.getZoom() < 14) map.setZoom(14);
       map.setCenter([Number(followed.longitude), Number(followed.latitude)]);
@@ -490,7 +490,7 @@ export default function OpenFreeMapMapLibre({
         if (cancelled) return;
         try {
           addMapLayers(map);
-          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef);
+          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef);
           map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
 
           const clearFollowResumeTimer = () => {
@@ -619,7 +619,7 @@ export default function OpenFreeMapMapLibre({
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReadyRef.current || !map?.getSource(DEVICE_SOURCE)) return;
-    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef);
+    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, followPositionRef);
   }, [positions, animationDuration]);
 
   useEffect(() => {
