@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import sedanMarkerUrl from './white-sedan.webp';
-import { getNextInstanceCapacity, getVehicleSpriteRotation } from './vehicle3DMath.js';
+import { getNextInstanceCapacity, getVehicleSpriteRotation, getVehicleSpriteWidth } from './vehicle3DMath.js';
 
 const VEHICLE_LENGTH = 4.36;
-const VEHICLE_WIDTH = 3.03;
+// The supplied transparent sedan artwork is 160×55; preserve its native 2.91:1 ratio.
+const VEHICLE_WIDTH = getVehicleSpriteWidth(VEHICLE_LENGTH, 160, 55);
 
 function createVehiclePart(texture) {
   const geometry = new THREE.PlaneGeometry(VEHICLE_LENGTH, VEHICLE_WIDTH);
