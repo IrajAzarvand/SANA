@@ -5,6 +5,16 @@ export function interpolateHeading(from, to, progress) {
   return (start + delta * Math.max(0, Math.min(1, progress)) + 360) % 360;
 }
 
+export function getVehicleSpriteWidth(length, imageWidth, imageHeight) {
+  const validLength = Math.max(0, Number(length) || 0);
+  const validWidth = Number(imageWidth);
+  const validHeight = Number(imageHeight);
+  if (!Number.isFinite(validWidth) || !Number.isFinite(validHeight) || validWidth <= 0 || validHeight <= 0) {
+    return 0;
+  }
+  return validLength * (validHeight / validWidth);
+}
+
 export function getNextInstanceCapacity(currentCapacity, requiredCount) {
   const current = Math.max(1, Math.floor(Number(currentCapacity) || 1));
   const required = Math.max(0, Math.ceil(Number(requiredCount) || 0));
