@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import mapLibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { createVehicle3DLayer, interpolateHeading } from '../../../sana-panel/src/map/vehicle3DLayer.js';
+import { createVehicle3DLayer } from './vehicle3DLayer.js';
+import { interpolateHeading } from './vehicle3DMath.js';
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_CENTER = [53.688, 32.4279];
