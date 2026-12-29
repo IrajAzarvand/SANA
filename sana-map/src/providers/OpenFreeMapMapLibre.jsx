@@ -455,7 +455,7 @@ export default function OpenFreeMapMapLibre({
         try {
           addMapLayers(map);
           const vehicleLayer = createVehicle3DLayer(maplibre);
-          vehicleLayer.onTextureLoaded = () => {
+          vehicleLayer.onModelLoaded = () => {
             if (!cancelled && mapRef.current === map) setHasVehicleModel(true);
           };
           vehicleLayerRef.current = vehicleLayer;
@@ -671,7 +671,7 @@ export default function OpenFreeMapMapLibre({
   }, []);
 
   return (
-    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-camera-zoom={cameraZoom} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-vehicle-model={hasVehicleModel ? "white-sedan-sprite" : "loading"} data-vehicle-model-count={positions.filter(hasCoordinates).length} data-follow-suspended={followSuspended ? "true" : "false"}>
+    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-camera-zoom={cameraZoom} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-vehicle-model={hasVehicleModel ? "realistic-modern-car-glb" : "loading"} data-vehicle-model-count={positions.filter(hasCoordinates).length} data-follow-suspended={followSuspended ? "true" : "false"}>
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
       <div data-testid="openfreemap-camera-controls" className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button
