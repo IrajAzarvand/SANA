@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import vehicleModelUrl from './realistic-modern-car.glb?url';
 import { getNextInstanceCapacity } from './vehicle3DMath.js';
 
-const VEHICLE_MODEL_URL = '/models/realistic-modern-car.glb';
+const VEHICLE_MODEL_URL = vehicleModelUrl;
 const MODEL_LENGTH_METERS = 1.9;
 const TARGET_VEHICLE_LENGTH_METERS = 4.4;
 const INITIAL_INSTANCE_CAPACITY = 32;
