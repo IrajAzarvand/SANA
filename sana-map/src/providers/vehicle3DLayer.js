@@ -249,6 +249,8 @@ export function createVehicle3DLayer(maplibre) {
       });
 
       renderer.resetState();
+      const canvas = map.getCanvas();
+      renderer.setViewport(0, 0, canvas.width, canvas.height);
       renderer.render(layer.scene, camera);
     },
 
