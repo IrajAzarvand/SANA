@@ -531,6 +531,13 @@ export default function OpenFreeMapMapLibre({
             }, 10000);
           };
           map.on('dragstart', handleManualDragStart);
+          map.on('drag', () => {
+            const container = containerRef.current?.parentElement;
+            if (container) {
+              const dragMoves = Number(container.dataset.manualDragMoves || 0) + 1;
+              container.dataset.manualDragMoves = String(dragMoves);
+            }
+          });
           map.on('dragend', handleManualDragEnd);
           map.on('click', 'sana-device-cluster-circles', (event) => {
             const feature = event.features?.[0];
