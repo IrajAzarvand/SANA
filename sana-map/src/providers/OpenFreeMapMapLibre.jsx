@@ -125,7 +125,8 @@ function addMapLayers(map) {
       'circle-stroke-color': '#64748b',
       'circle-stroke-width': 1.5,
     },
-    maxzoom: 10,
+    // Keep a visible fallback until the asynchronous GLB has actually loaded.
+    maxzoom: 20,
   });
   map.addLayer({
     id: 'sana-device-vehicle-hit-area',
@@ -456,10 +457,26 @@ export default function OpenFreeMapMapLibre({
           addMapLayers(map);
           const vehicleLayer = createVehicle3DLayer(maplibre);
           vehicleLayer.onModelLoaded = () => {
-            if (!cancelled && mapRef.current === map) setHasVehicleModel(true);
+            if (cancelled || mapRef.current !== map) return;
+            const mapElement = containerRef.current?.parentElement;
+            if (mapElement) mapElement.dataset.vehicleModelLoaded = 'true';
+            // The fallback dot must not disappear until the 3D model is ready.
+            if (map.getLayer('sana-device-low-zoom-fallback')) {
+              map.setLayerZoomRange('sana-device-low-zoom-fallback', 0, 10);
+            }
+            setHasVehicleModel(true);
           };
           vehicleLayer.onModelError = (error) => {
+            if (cancelled || mapRef.current !== map) return;
+            const mapElement = containerRef.current?.parentElement;
+            if (mapElement) mapElement.dataset.vehicleModelError = 'true';
             console.error('Failed to load the self-hosted OpenFreeMap vehicle model.', error);
+          };
+          vehicleLayer.onRenderStatus = ({ instanceCount, rendered }) => {
+            const mapElement = containerRef.current?.parentElement;
+            if (!mapElement) return;
+            mapElement.dataset.vehicleModelInstanceCount = String(instanceCount);
+            mapElement.dataset.vehicleModelRendered = rendered ? 'true' : 'false';
           };
           vehicleLayerRef.current = vehicleLayer;
           map.addLayer(vehicleLayer);
@@ -674,7 +691,7 @@ export default function OpenFreeMapMapLibre({
   }, []);
 
   return (
-    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-camera-zoom={cameraZoom} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-vehicle-model={hasVehicleModel ? "realistic-modern-car-glb" : "loading"} data-vehicle-model-count={positions.filter(hasCoordinates).length} data-follow-suspended={followSuspended ? "true" : "false"}>
+    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-camera-zoom={cameraZoom} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-vehicle-model={hasVehicleModel ? "realistic-modern-car-glb" : "loading"} data-vehicle-model-count={positions.filter(hasCoordinates).length} data-vehicle-model-instance-count="0" data-vehicle-model-rendered="false" data-follow-suspended={followSuspended ? "true" : "false"}>
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
       <div data-testid="openfreemap-camera-controls" className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button

@@ -15,6 +15,25 @@ export function getVehicleSpriteWidth(length, imageWidth, imageHeight) {
   return validLength * (validHeight / validWidth);
 }
 
+// Keep the 3D model legible like a map marker instead of shrinking it to its
+// real-world meter size. MapLibre's Mercator world is 512 * 2^zoom pixels wide.
+export function getVehicleModelScale(zoom, modelLength = 1.9, targetPixelLength = 40) {
+  const numericZoom = Number(zoom);
+  const numericLength = Number(modelLength);
+  const numericTarget = Number(targetPixelLength);
+  if (
+    !Number.isFinite(numericZoom)
+    || !Number.isFinite(numericLength)
+    || !Number.isFinite(numericTarget)
+    || numericLength <= 0
+    || numericTarget <= 0
+  ) {
+    return 0;
+  }
+  const safeZoom = Math.max(0, Math.min(24, numericZoom));
+  return numericTarget / ((512 * (2 ** safeZoom)) * numericLength);
+}
+
 export function getNextInstanceCapacity(currentCapacity, requiredCount) {
   const current = Math.max(1, Math.floor(Number(currentCapacity) || 1));
   const required = Math.max(0, Math.ceil(Number(requiredCount) || 0));

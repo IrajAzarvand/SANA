@@ -50,7 +50,13 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
         context = self.browser.new_context(accept_downloads=True)
         page = context.new_page()
         history_requests = []
+        vehicle_model_responses = []
         try:
+            page.on(
+                "response",
+                lambda response: vehicle_model_responses.append(response)
+                if response.url.split("?", 1)[0].endswith(".glb") else None,
+            )
             self.login(page)
 
             # Use a real authenticated session and the real report component.
@@ -288,6 +294,17 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenFreeMap")
             page.locator(".maplibregl-canvas").wait_for(state="visible", timeout=15000)
             page.locator('[data-map-ready="true"]').wait_for(state="visible", timeout=20000)
+            page.locator('[data-vehicle-model="realistic-modern-car-glb"]').wait_for(
+                state="attached", timeout=20000
+            )
+            self.assertTrue(
+                any(response.status == 200 for response in vehicle_model_responses),
+                "The approved GLB must load successfully from the SANA frontend origin",
+            )
+            self.assertTrue(
+                all(response.url.startswith(BASE_URL + "/") for response in vehicle_model_responses),
+                "The GLB must be served by SANA itself, not the third-party model CDN",
+            )
             self.assertEqual(
                 page.locator('[data-map-ready="true"]').get_attribute("data-initial-camera-fitted"),
                 "false",
@@ -301,6 +318,29 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             page.wait_for_function(
                 "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-initial-camera-fitted') === 'true'",
                 timeout=10000,
+            )
+            page.wait_for_function(
+                """() => {
+                    const map = document.querySelector('[data-map-ready=true]');
+                    return map
+                        && Number(map.getAttribute('data-camera-zoom')) >= 10
+                        && Number(map.getAttribute('data-vehicle-model-instance-count')) > 0
+                        && map.getAttribute('data-vehicle-model-rendered') === 'true'
+                        && map.getAttribute('data-vehicle-model') === 'realistic-modern-car-glb';
+                }""",
+                timeout=15000,
+            )
+
+            map_element = page.locator('[data-map-ready="true"]')
+            self.assertGreater(
+                int(map_element.get_attribute("data-vehicle-model-instance-count")),
+                0,
+                "The Three.js InstancedMesh must contain at least one actual vehicle instance",
+            )
+            self.assertEqual(
+                map_element.get_attribute("data-vehicle-model-rendered"),
+                "true",
+                "The Three.js renderer must issue a draw call for the vehicle model",
             )
 
             # Switching to Leaflet must still preserve the two route segments

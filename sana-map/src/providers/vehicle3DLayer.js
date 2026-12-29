@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import vehicleModelUrl from './realistic-modern-car.glb?url';
-import { getNextInstanceCapacity } from './vehicle3DMath.js';
+import { getNextInstanceCapacity, getVehicleModelScale } from './vehicle3DMath.js';
 
 const VEHICLE_MODEL_URL = vehicleModelUrl;
 const MODEL_LENGTH_METERS = 1.9;
-const TARGET_VEHICLE_LENGTH_METERS = 4.4;
 const INITIAL_INSTANCE_CAPACITY = 32;
 const WORLD_UP = new THREE.Vector3(0, 0, 1);
 const MODEL_UP_ALIGNMENT = new THREE.Quaternion().setFromEuler(
@@ -70,6 +69,7 @@ export function createVehicle3DLayer(maplibre) {
   let positions = [];
   let modelLoaded = false;
   let removed = false;
+  let lastRenderStatus = '';
 
   const layer = {
     id: 'sana-live-vehicle-3d',
@@ -144,9 +144,17 @@ export function createVehicle3DLayer(maplibre) {
       const zoom = map.getZoom();
       if (zoom < 10) {
         vehicleMeshes.forEach((mesh) => { mesh.count = 0; });
+        if (lastRenderStatus !== '0:false') {
+          lastRenderStatus = '0:false';
+          layer.onRenderStatus?.({ instanceCount: 0, rendered: false });
+        }
         return;
       }
 
+      // Keep the car at a legible marker size in screen pixels. Converting its
+      // physical 4.4m length directly to Mercator units made it sub-pixel at
+      // the zoom levels where the fallback circle disappears.
+      const modelScale = getVehicleModelScale(zoom, MODEL_LENGTH_METERS, 40);
       const transforms = positions.map((position) => {
         const point = maplibre.MercatorCoordinate.fromLngLat(
           [Number(position.longitude), Number(position.latitude)],
@@ -161,8 +169,7 @@ export function createVehicle3DLayer(maplibre) {
           x: relativeX,
           y: point.y - mapCenter.y,
           z: point.z - mapCenter.z,
-          scale: (TARGET_VEHICLE_LENGTH_METERS / MODEL_LENGTH_METERS)
-            * point.meterInMercatorCoordinateUnits(),
+          scale: modelScale,
           rotation: HEADING_QUATERNION.clone().multiply(MODEL_UP_ALIGNMENT),
         };
       });
@@ -200,6 +207,13 @@ export function createVehicle3DLayer(maplibre) {
       const canvas = map.getCanvas();
       renderer.setViewport(0, 0, canvas.width, canvas.height);
       renderer.render(scene, camera);
+      const instanceCount = vehicleMeshes.reduce((total, mesh) => total + mesh.count, 0);
+      const rendered = instanceCount > 0 && renderer.info.render.calls > 0;
+      const renderStatus = `${instanceCount}:${rendered}`;
+      if (renderStatus !== lastRenderStatus) {
+        lastRenderStatus = renderStatus;
+        layer.onRenderStatus?.({ instanceCount, rendered });
+      }
     },
 
     onRemove() {
