@@ -120,14 +120,9 @@ function addMapLayers(map) {
     filter: ['!', ['has', 'point_count']],
     paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 3, 10, 6],
-      'circle-color': [
-        'match', ['get', 'status'],
-        'moving', '#14b8a6',
-        'stopped', '#f59e0b',
-        'offline', '#64748b',
-        '#94a3b8',
-      ],
-      'circle-stroke-color': '#ffffff',
+      // Keep every individual vehicle marker white regardless of status.
+      'circle-color': '#ffffff',
+      'circle-stroke-color': '#64748b',
       'circle-stroke-width': 1.5,
     },
     maxzoom: 10,
@@ -460,9 +455,11 @@ export default function OpenFreeMapMapLibre({
         try {
           addMapLayers(map);
           const vehicleLayer = createVehicle3DLayer(maplibre);
+          vehicleLayer.onTextureLoaded = () => {
+            if (!cancelled && mapRef.current === map) setHasVehicleModel(true);
+          };
           vehicleLayerRef.current = vehicleLayer;
           map.addLayer(vehicleLayer);
-          setHasVehicleModel(true);
           animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef);
           map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
 
@@ -674,7 +671,7 @@ export default function OpenFreeMapMapLibre({
   }, []);
 
   return (
-    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-camera-zoom={cameraZoom} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-vehicle-model={hasVehicleModel ? "mesh3d" : "loading"} data-vehicle-model-count={positions.filter(hasCoordinates).length} data-follow-suspended={followSuspended ? "true" : "false"}>
+    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-camera-zoom={cameraZoom} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-vehicle-model={hasVehicleModel ? "white-sedan-sprite" : "loading"} data-vehicle-model-count={positions.filter(hasCoordinates).length} data-follow-suspended={followSuspended ? "true" : "false"}>
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
       <div data-testid="openfreemap-camera-controls" className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button
