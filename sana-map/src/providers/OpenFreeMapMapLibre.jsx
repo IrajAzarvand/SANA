@@ -483,8 +483,8 @@ export default function OpenFreeMapMapLibre({
               }, 950);
             }, 10000);
           };
-          const handleManualZoomStart = (event) => {
-            if (!event?.originalEvent) return;
+          const handleManualZoomStart = () => {
+            if (!initialCameraFitRef.current) return;
             manualZoomInProgressRef.current = true;
             handleManualDragStart();
           };
