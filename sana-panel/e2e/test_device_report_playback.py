@@ -324,10 +324,23 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                     const map = document.querySelector('[data-map-ready=true]');
                     return map
                         && Number(map.getAttribute('data-camera-zoom')) >= 10
-                        && Number(map.getAttribute('data-vehicle-model-count')) > 0
+                        && Number(map.getAttribute('data-vehicle-model-instance-count')) > 0
+                        && map.getAttribute('data-vehicle-model-rendered') === 'true'
                         && map.getAttribute('data-vehicle-model') === 'realistic-modern-car-glb';
                 }""",
                 timeout=15000,
+            )
+
+            map_element = page.locator('[data-map-ready="true"]')
+            self.assertGreater(
+                int(map_element.get_attribute("data-vehicle-model-instance-count")),
+                0,
+                "The Three.js InstancedMesh must contain at least one actual vehicle instance",
+            )
+            self.assertEqual(
+                map_element.get_attribute("data-vehicle-model-rendered"),
+                "true",
+                "The Three.js renderer must issue a draw call for the vehicle model",
             )
 
             # Switching to Leaflet must still preserve the two route segments
