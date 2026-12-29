@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import vehicleModelUrl from './realistic-modern-car.glb?url';
 import { getNextInstanceCapacity } from './vehicle3DMath.js';
 
