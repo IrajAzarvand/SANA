@@ -70,9 +70,9 @@ function vehicleModelFeature(position, component, shape, base, height, color, zo
   const cosHeading = Math.cos(heading);
   const sinHeading = Math.sin(heading);
   const longitudeScale = 111320 * Math.max(0.01, Math.cos(latitude * Math.PI / 180));
+  const metersPerPixel = 156543.03392 * Math.max(0.01, Math.cos(latitude * Math.PI / 180)) / (2 ** zoom);
+  const modelScale = (32 * metersPerPixel) / 4.4;
   const ring = shape.map(([x, y]) => {
-    const metersPerPixel = 156543.03392 * Math.max(0.01, Math.cos(latitude * Math.PI / 180)) / (2 ** zoom);
-    const modelScale = (32 * metersPerPixel) / 4.4;
     const east = x * modelScale * cosHeading + y * modelScale * sinHeading;
     const north = -x * modelScale * sinHeading + y * modelScale * cosHeading;
     return [longitude + east / longitudeScale, latitude + north / 111320];
@@ -85,7 +85,9 @@ function vehicleModelFeature(position, component, shape, base, height, color, zo
       deviceId: String(position.device_id),
       component,
       status: ['moving', 'stopped', 'offline'].includes(position.status) ? position.status : 'unknown',
-      base, height, color,
+      base: base * modelScale,
+      height: height * modelScale,
+      color,
     },
     geometry: { type: 'Polygon', coordinates: [ring] },
   };
