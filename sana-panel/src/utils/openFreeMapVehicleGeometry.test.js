@@ -32,7 +32,7 @@ test('vehicle polygon helper preserves already closed counter-clockwise rings', 
 
 test('3D vehicle heading interpolation takes the shortest path across north', () => {
   assert.ok(Math.abs(interpolateHeading(350, 10, 0.5)) < 1e-9);
-  assert.ok(Math.abs(interpolateHeading(10, 350, 0.5) - 360) < 1e-9);
+  assert.equal(interpolateHeading(10, 350, 0.5), 0);
 });
 
 test('3D vehicle heading interpolation clamps progress and normalizes angles', () => {
