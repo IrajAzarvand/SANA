@@ -2182,9 +2182,23 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 self.assertIsNotNone(bounds)
                 start_x = bounds["x"] + bounds["width"] * 0.52
                 start_y = bounds["y"] + bounds["height"] * 0.55
+                map_container = page.locator('[data-map-ready="true"]')
+                moves_before = int(map_container.get_attribute("data-manual-drag-moves") or 0)
                 page.mouse.move(start_x, start_y)
                 page.mouse.down()
-                page.mouse.move(start_x + 90, start_y + 35, steps=6)
+                page.mouse.move(start_x + 20, start_y + 8, steps=2)
+                page.wait_for_timeout(100)
+                # Keep the mouse button held while several further pointer
+                # movements arrive; stopping the MapLibre gesture on dragstart
+                # would prevent these drag events from being emitted.
+                page.mouse.move(start_x + 110, start_y + 45, steps=8)
+                page.wait_for_timeout(100)
+                moves_after = int(map_container.get_attribute("data-manual-drag-moves") or 0)
+                self.assertGreaterEqual(
+                    moves_after - moves_before,
+                    4,
+                    "The map must continue emitting drag events while the mouse is held",
+                )
                 page.mouse.up()
 
             drag_map()
