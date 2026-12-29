@@ -222,6 +222,10 @@ export function createVehicle3DLayer(maplibre) {
       camera.projectionMatrix.fromArray(args.defaultProjectionData.mainMatrix);
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       const zoom = map.getZoom();
+      if (zoom < 10) {
+        parts.forEach((mesh) => { mesh.count = 0; });
+        return;
+      }
       const worldUnitsPerPixel = 1 / (512 * (2 ** zoom));
       const scale = (42 * worldUnitsPerPixel) / 4.36;
       const transforms = positions.map((position) => {
