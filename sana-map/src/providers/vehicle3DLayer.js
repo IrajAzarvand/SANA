@@ -214,16 +214,20 @@ export function createVehicle3DLayer(maplibre) {
       const zoom = map.getZoom();
       const worldUnitsPerPixel = 1 / (512 * (2 ** zoom));
       const scale = (42 * worldUnitsPerPixel) / 4.36;
+      const transforms = positions.map((position) => {
+        const point = maplibre.MercatorCoordinate.fromLngLat(
+          [Number(position.longitude), Number(position.latitude)],
+          0,
+        );
+        const heading = ((Number(position.heading) || 0) * Math.PI / 180);
+        return { point, heading, cosHeading: Math.cos(heading), sinHeading: Math.sin(heading) };
+      });
 
       parts.forEach((mesh) => {
         const { key, position: offset = [0, 0, 0] } = mesh.userData;
         mesh.count = positions.length;
         positions.forEach((position, index) => {
-          const point = maplibre.MercatorCoordinate.fromLngLat(
-            [Number(position.longitude), Number(position.latitude)],
-            0,
-          );
-          const heading = ((Number(position.heading) || 0) * Math.PI / 180);
+          const { point, heading, cosHeading, sinHeading } = transforms[index];
           dummy.position.set(
             point.x,
             point.y,
@@ -232,10 +236,10 @@ export function createVehicle3DLayer(maplibre) {
           dummy.rotation.set(0, 0, Math.PI + heading);
           dummy.scale.set(scale, scale, scale);
           if (key !== 'shadow' && key !== 'status-halo') {
-            dummy.position.x += (-offset[0] * scale) * Math.cos(heading)
-              + (offset[1] * scale) * Math.sin(heading);
-            dummy.position.y += (-offset[0] * scale) * Math.sin(heading)
-              - (offset[1] * scale) * Math.cos(heading);
+            dummy.position.x += (-offset[0] * scale) * cosHeading
+              + (offset[1] * scale) * sinHeading;
+            dummy.position.y += (-offset[0] * scale) * sinHeading
+              - (offset[1] * scale) * cosHeading;
           }
           dummy.updateMatrix();
           mesh.setMatrixAt(index, dummy.matrix);
