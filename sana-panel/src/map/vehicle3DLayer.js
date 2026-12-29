@@ -168,6 +168,8 @@ export function createVehicle3DLayer(maplibre) {
   let positions = [];
   const dummy = new THREE.Object3D();
   const statusColor = new THREE.Color();
+  const mapProjectionMatrix = new THREE.Matrix4();
+  const centerTranslationMatrix = new THREE.Matrix4();
 
   const layer = {
     id: 'sana-live-vehicle-3d',
@@ -217,7 +219,10 @@ export function createVehicle3DLayer(maplibre) {
 
     render(_gl, args) {
       if (!renderer || !camera || !map) return;
-      camera.projectionMatrix.fromArray(args.defaultProjectionData.mainMatrix);
+      const mapCenter = maplibre.MercatorCoordinate.fromLngLat(map.getCenter(), 0);
+      mapProjectionMatrix.fromArray(args.defaultProjectionData.mainMatrix);
+      centerTranslationMatrix.makeTranslation(mapCenter.x, mapCenter.y, mapCenter.z);
+      camera.projectionMatrix.copy(mapProjectionMatrix).multiply(centerTranslationMatrix);
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       const zoom = map.getZoom();
       if (zoom < 10) {
@@ -241,9 +246,9 @@ export function createVehicle3DLayer(maplibre) {
         positions.forEach((position, index) => {
           const { point, heading, cosHeading, sinHeading } = transforms[index];
           dummy.position.set(
-            point.x,
-            point.y,
-            point.z + offset[2] * scale,
+            point.x - mapCenter.x,
+            point.y - mapCenter.y,
+            point.z - mapCenter.z + offset[2] * scale,
           );
           dummy.rotation.set(0, 0, Math.PI + heading);
           dummy.scale.set(scale, scale, scale);
