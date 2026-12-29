@@ -336,6 +336,7 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     return;
   }
 
+  let lastModelUpdateAt = 0;
   const tick = (now) => {
     const progress = Math.min(1, (now - startedAt) / total);
     const framePositions = valid.map((target) => {
@@ -348,7 +349,10 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     });
     currentPositionsRef.current = new Map(framePositions.map((position) => [String(position.device_id), position]));
     source.setData(toDeviceCollection(framePositions));
-    modelSource.setData(toVehicleModelCollection(framePositions));
+    if (now - lastModelUpdateAt >= 100 || progress >= 1) {
+      modelSource.setData(toVehicleModelCollection(framePositions));
+      lastModelUpdateAt = now;
+    }
     const followed = getFollowedPosition(framePositions, latestFollowPositionRef?.current ?? followPosition);
     if (followed && !followSuspendedRef?.current) {
       if (map.getZoom() < 14) map.setZoom(14);
