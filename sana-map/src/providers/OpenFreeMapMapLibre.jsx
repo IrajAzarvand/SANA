@@ -467,6 +467,7 @@ export default function OpenFreeMapMapLibre({
             setHasVehicleModel(true);
           };
           vehicleLayer.onModelError = (error) => {
+            if (cancelled || mapRef.current !== map) return;
             const mapElement = containerRef.current?.parentElement;
             if (mapElement) mapElement.dataset.vehicleModelError = 'true';
             console.error('Failed to load the self-hosted OpenFreeMap vehicle model.', error);
