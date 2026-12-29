@@ -113,6 +113,25 @@ function addMapLayers(map) {
     paint: { 'text-color': '#ffffff' },
   });
   map.addLayer({
+    id: 'sana-device-low-zoom-fallback',
+    type: 'circle',
+    source: DEVICE_SOURCE,
+    filter: ['!', ['has', 'point_count']],
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 3, 10, 6],
+      'circle-color': [
+        'match', ['get', 'status'],
+        'moving', '#14b8a6',
+        'stopped', '#f59e0b',
+        'offline', '#64748b',
+        '#94a3b8',
+      ],
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 1.5,
+    },
+    maxzoom: 10,
+  });
+  map.addLayer({
     id: 'sana-device-vehicle-hit-area',
     type: 'circle',
     source: DEVICE_SOURCE,
@@ -515,7 +534,7 @@ export default function OpenFreeMapMapLibre({
               map.easeTo({ center: feature.geometry.coordinates, zoom });
             });
           });
-          map.on('click', 'sana-device-vehicle-hit-area', (event) => {
+          const handleVehicleClick = (event) => {
             const feature = event.features?.[0];
             if (!feature) return;
             const position = currentPositionsRef.current.get(String(feature.properties.deviceId));
@@ -526,14 +545,16 @@ export default function OpenFreeMapMapLibre({
               .setLngLat([Number(position.longitude), Number(position.latitude)])
               .setDOMContent(buildPopupContent(position))
               .addTo(map);
-          });
+          };
+          map.on('click', 'sana-device-vehicle-hit-area', handleVehicleClick);
+          map.on('click', 'sana-device-low-zoom-fallback', handleVehicleClick);
           map.on('click', (event) => {
             const features = map.queryRenderedFeatures(event.point, {
-              layers: ['sana-device-cluster-circles', 'sana-device-vehicle-hit-area'],
+              layers: ['sana-device-cluster-circles', 'sana-device-vehicle-hit-area', 'sana-device-low-zoom-fallback'],
             });
             if (!features.length) onSelectDeviceRef.current?.(null);
           });
-          ['sana-device-cluster-circles', 'sana-device-vehicle-hit-area'].forEach((layer) => {
+          ['sana-device-cluster-circles', 'sana-device-vehicle-hit-area', 'sana-device-low-zoom-fallback'].forEach((layer) => {
             map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
             map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
           });
