@@ -2180,12 +2180,11 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 "extruded",
                 "The live OpenFreeMap vehicle marker must use the 3D extrusion renderer",
             )
-            self.assertEqual(
-                map_root.get_attribute("data-vehicle-model-count"),
-                "1",
-                "The live 3D model source must receive the current GPS vehicle",
-            )
             page.get_by_test_id("live-map-device-row").click()
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model-count') === '1'",
+                timeout=5000,
+            )
             page.wait_for_timeout(400)
             canvas_bounds = canvas.bounding_box()
             self.assertIsNotNone(canvas_bounds)
@@ -2315,10 +2314,9 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 "extruded",
                 "The mobile live map must use the same 3D vehicle model",
             )
-            self.assertEqual(
-                map_root.get_attribute("data-vehicle-model-count"),
-                "1",
-                "The mobile live map must receive the current GPS vehicle model",
+            page.wait_for_function(
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model-count') === '1'",
+                timeout=5000,
             )
             # On narrow mobile layouts the device list can be outside the
             # viewport; selecting a vehicle is not required to test the
