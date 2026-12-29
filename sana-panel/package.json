@@ -8,7 +8,9 @@
     "build": "vite build",
     "lint": "eslint .",
     "test": "node --test src/utils/*.test.js",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "predev": "bash ../scripts/fetch_openfreemap_vehicle_model.sh",
+    "prebuild": "bash ../scripts/fetch_openfreemap_vehicle_model.sh"
   },
   "dependencies": {
     "axios": "^1.20.0",
