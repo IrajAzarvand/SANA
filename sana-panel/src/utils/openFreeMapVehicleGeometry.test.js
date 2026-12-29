@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { closeCounterClockwiseRing } from '../../../sana-map/src/providers/vehicleModelGeometry.js';
+import { interpolateHeading } from '../../../sana-map/src/providers/vehicle3DLayer.js';
 
 function signedArea(ring) {
   let twiceArea = 0;
@@ -27,4 +28,15 @@ test('vehicle polygon helper closes and normalizes clockwise and counter-clockwi
 test('vehicle polygon helper preserves already closed counter-clockwise rings', () => {
   const source = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]];
   assert.deepEqual(closeCounterClockwiseRing(source), source);
+});
+
+test('3D vehicle heading interpolation takes the shortest path across north', () => {
+  assert.ok(Math.abs(interpolateHeading(350, 10, 0.5)) < 1e-9);
+  assert.ok(Math.abs(interpolateHeading(10, 350, 0.5) - 360) < 1e-9);
+});
+
+test('3D vehicle heading interpolation clamps progress and normalizes angles', () => {
+  assert.equal(interpolateHeading(725, -10, 0), 5);
+  assert.equal(interpolateHeading(725, -10, 1), 350);
+  assert.equal(interpolateHeading(0, 180, 0.5), 270);
 });
