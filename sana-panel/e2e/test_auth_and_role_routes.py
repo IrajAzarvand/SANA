@@ -2177,8 +2177,8 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             map_root.wait_for(state="visible", timeout=20000)
             self.assertEqual(
                 map_root.get_attribute("data-vehicle-model"),
-                "extruded",
-                "The live OpenFreeMap vehicle marker must use the 3D extrusion renderer",
+                "mesh3d",
+                "The live OpenFreeMap vehicle marker must use the instanced Three.js renderer",
             )
             page.get_by_test_id("live-map-device-row").click()
             page.wait_for_function(
@@ -2243,6 +2243,19 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             )
             page.wait_for_function(
                 "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-follow-suspended') === 'false'",
+                timeout=4000,
+            )
+            # Live GPS follow must not clamp a user's manual zoom back to 14.
+            page.mouse.wheel(0, 1100)
+            page.wait_for_function(
+                "() => Number(document.querySelector('[data-map-ready=true]')?.getAttribute('data-camera-zoom')) < 14",
+                timeout=4000,
+            )
+            zoomed_out = float(page.locator('[data-map-ready="true"]').get_attribute("data-camera-zoom"))
+            self.assertLess(zoomed_out, 14)
+            page.mouse.wheel(0, -550)
+            page.wait_for_function(
+                "() => Number(document.querySelector('[data-map-ready=true]')?.getAttribute('data-camera-zoom')) > 14",
                 timeout=4000,
             )
             self.assertEqual(page_errors, [])
@@ -2314,8 +2327,8 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             map_root.wait_for(state="visible", timeout=20000)
             self.assertEqual(
                 map_root.get_attribute("data-vehicle-model"),
-                "extruded",
-                "The mobile live map must use the same 3D vehicle model",
+                "mesh3d",
+                "The mobile live map must use the same instanced Three.js vehicle model",
             )
             page.wait_for_function(
                 "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model-count') === '1'",
