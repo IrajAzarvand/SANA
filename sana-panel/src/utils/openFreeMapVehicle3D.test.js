@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { interpolateHeading } from '../../../sana-map/src/providers/vehicle3DLayer.js';
+import { interpolateHeading } from '../../../sana-map/src/providers/vehicle3DMath.js';
 
 test('3D vehicle heading interpolation takes the shortest path across north', () => {
   assert.equal(interpolateHeading(350, 10, 0.5), 0);
