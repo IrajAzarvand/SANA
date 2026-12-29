@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   getNextInstanceCapacity,
+  getVehicleModelScale,
   getVehicleSpriteRotation,
   getVehicleSpriteWidth,
   interpolateHeading,
@@ -23,6 +24,20 @@ test('3D vehicle instance capacity grows geometrically beyond the initial alloca
   assert.equal(getNextInstanceCapacity(32, 33), 64);
   assert.equal(getNextInstanceCapacity(1000, 1001), 2000);
   assert.equal(getNextInstanceCapacity(2048, 5000), 8192);
+});
+
+test('3D vehicle model remains legible at the same screen size across zoom levels', () => {
+  [10, 12, 14, 16, 18, 20].forEach((zoom) => {
+    const scale = getVehicleModelScale(zoom, 1.9, 40);
+    const renderedLength = scale * 1.9 * 512 * (2 ** zoom);
+    assert.ok(Math.abs(renderedLength - 40) < 1e-10);
+  });
+});
+
+test('3D vehicle model scale rejects invalid dimensions and targets', () => {
+  assert.equal(getVehicleModelScale(14, 0, 40), 0);
+  assert.equal(getVehicleModelScale(14, 1.9, 0), 0);
+  assert.equal(getVehicleModelScale(Number.NaN, 1.9, 40), 0);
 });
 
 test('white sedan sprite nose aligns to north, east, south and west GPS headings', () => {
