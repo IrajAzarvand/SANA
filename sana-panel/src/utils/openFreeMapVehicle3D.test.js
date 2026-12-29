@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getNextInstanceCapacity, interpolateHeading } from '../../../sana-map/src/providers/vehicle3DMath.js';
+import {
+  getNextInstanceCapacity,
+  getVehicleSpriteRotation,
+  interpolateHeading,
+} from '../../../sana-map/src/providers/vehicle3DMath.js';
 
 test('3D vehicle heading interpolation takes the shortest path across north', () => {
   assert.equal(interpolateHeading(350, 10, 0.5), 0);
@@ -18,4 +22,12 @@ test('3D vehicle instance capacity grows geometrically beyond the initial alloca
   assert.equal(getNextInstanceCapacity(32, 33), 64);
   assert.equal(getNextInstanceCapacity(1000, 1001), 2000);
   assert.equal(getNextInstanceCapacity(2048, 5000), 8192);
+});
+
+test('white sedan sprite rotation follows north, east, south and west GPS headings', () => {
+  const north = getVehicleSpriteRotation(0);
+  assert.ok(Math.abs(north - (Math.PI - 0.9)) < 1e-12);
+  assert.ok(Math.abs(getVehicleSpriteRotation(90) - north - Math.PI / 2) < 1e-12);
+  assert.ok(Math.abs(getVehicleSpriteRotation(180) - north - Math.PI) < 1e-12);
+  assert.ok(Math.abs(getVehicleSpriteRotation(270) - north - (Math.PI * 1.5)) < 1e-12);
 });
