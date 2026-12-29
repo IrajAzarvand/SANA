@@ -61,15 +61,15 @@ function makeWindowGeometry() {
 
 function createParts() {
   const silver = new THREE.MeshPhysicalMaterial({
-    color: '#bfc8d0', metalness: 0.82, roughness: 0.24,
+    color: '#bfc8d0', metalness: 0.82, roughness: 0.24, side: THREE.DoubleSide,
     clearcoat: 0.95, clearcoatRoughness: 0.16,
   });
   const brightSilver = new THREE.MeshPhysicalMaterial({
-    color: '#e5ebef', metalness: 0.72, roughness: 0.2, clearcoat: 1,
+    color: '#e5ebef', metalness: 0.72, roughness: 0.2, clearcoat: 1, side: THREE.DoubleSide,
   });
   const glass = new THREE.MeshPhysicalMaterial({
     color: '#142b3c', metalness: 0.28, roughness: 0.12,
-    clearcoat: 1, clearcoatRoughness: 0.08,
+    clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide,
   });
   const tire = new THREE.MeshStandardMaterial({ color: '#171d24', roughness: 0.82 });
   const rim = new THREE.MeshStandardMaterial({ color: '#aeb8c2', metalness: 0.9, roughness: 0.22 });
@@ -223,9 +223,9 @@ export function createVehicle3DLayer(maplibre) {
           dummy.rotation.set(0, 0, Math.PI + heading);
           dummy.scale.set(scale, scale, scale);
           if (key !== 'shadow' && key !== 'status-halo') {
-            dummy.position.x += (offset[0] * scale) * Math.cos(heading)
+            dummy.position.x += (-offset[0] * scale) * Math.cos(heading)
               + (offset[1] * scale) * Math.sin(heading);
-            dummy.position.y += (offset[0] * scale) * Math.sin(heading)
+            dummy.position.y += (-offset[0] * scale) * Math.sin(heading)
               - (offset[1] * scale) * Math.cos(heading);
           }
           dummy.updateMatrix();
