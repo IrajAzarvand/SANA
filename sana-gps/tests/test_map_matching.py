@@ -74,7 +74,7 @@ class MapMatchingTests(unittest.TestCase):
         sql = connection.execute.call_args.args[0]
         self.assertIn("unnest(watcher.device_ids)", sql)
         self.assertIn("device.is_archived = FALSE", sql)
-        self.assertIn("latest_assignment", sql)
+        self.assertIn("organizations_subscriptiondevice AS assignment", sql)
         self.assertIn("map_matching_enabled = TRUE", sql)
         self.assertIn("subscription.customer_type = 'organization'", sql)
         self.assertIn("subscription.customer_type = 'personal'", sql)
