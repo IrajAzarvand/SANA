@@ -14,7 +14,7 @@ from accounts.models import User
 from fleet.customer_access import authorized_devices_for_user
 from fleet.models import Device, DeviceCustomerAccessPeriod
 from fleet.views import DeviceViewSet
-from organizations.models import Organization, Subscription, SubscriptionDevice
+from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
 
 # Exercise the real GPS worker SQL against the Django test database, not only
 # mocked cursor responses. Keep the sibling GPS package import isolated here.
