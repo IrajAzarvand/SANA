@@ -2131,7 +2131,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
             'unrestricted': bool(request.user.is_site_admin),
         })
 
-    @action(detail=False, methods=['post'], url_path='map-matching-activity', throttle_classes=[ScopedRateThrottle], throttle_scope='personal_map_activity'])
+    @action(detail=False, methods=['post'], url_path='map-matching-activity', throttle_classes=[ScopedRateThrottle], throttle_scope='personal_map_activity')
     @transaction.atomic
     def map_matching_activity(self, request):
         """Heartbeat for a visible map; the GPS worker expires abandoned sessions."""
