@@ -4,13 +4,16 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
+from types import SimpleNamespace
 
 from accounts.models import User
+from accounts.serializers import UserSerializer
 from fleet.customer_access import map_matching_authorized_devices_for_user
 from fleet.models import Device
 from fleet.views import DeviceViewSet
 from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
 from organizations.views import OrganizationViewSet
+from organizations.serializers import OrganizationListSerializer
 from accounts.views import UserViewSet
 
 
@@ -152,6 +155,34 @@ class MapMatchingCustomerPermissionEndpointTests(TestCase):
             {'post': 'map_matching_permission'}
         )(request, pk=self.personal_user.pk)
         self.assertEqual(response.status_code, 403)
+
+    def test_permission_flags_are_visible_only_to_site_admins(self):
+        main_user = User.objects.create_user(
+            username='map-permission-visibility-main',
+            password='test-password',
+            account_type='organization',
+            role='main_user',
+            organization=self.organization,
+        )
+        admin_request = SimpleNamespace(user=self.site_admin)
+        customer_request = SimpleNamespace(user=main_user)
+
+        self.assertIn(
+            'map_matching_enabled',
+            UserSerializer(self.personal_user, context={'request': admin_request}).data,
+        )
+        self.assertNotIn(
+            'map_matching_enabled',
+            UserSerializer(self.personal_user, context={'request': customer_request}).data,
+        )
+        self.assertIn(
+            'map_matching_enabled',
+            OrganizationListSerializer(self.organization, context={'request': admin_request}).data,
+        )
+        self.assertNotIn(
+            'map_matching_enabled',
+            OrganizationListSerializer(self.organization, context={'request': customer_request}).data,
+        )
 
     def test_permission_value_must_be_boolean(self):
         request = self.factory.post(
