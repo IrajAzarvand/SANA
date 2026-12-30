@@ -103,6 +103,53 @@ class MapMatchingWatcherAccessTests(TestCase):
         self.assertEqual(authorized_scope.call_args.args[0].pk, user.pk)
         self.assertIn('DELETE FROM gps.map_matching_watchers', cursor.execute.call_args.args[0])
 
+    def test_personal_customer_without_explicit_permission_cannot_start_matching(self):
+        user = User.objects.create_user(
+            username='map-watcher-permission-disabled',
+            password='test-password',
+            account_type='personal',
+            role='personal_user',
+        )
+        today = timezone.localdate()
+        device = Device.objects.create(
+            imei='860000000009984',
+            owner_user=user,
+            current_holder_user=user,
+        )
+        contract = Subscription.objects.create(
+            contract_number='MAP-WATCHER-PERMISSION-DISABLED',
+            customer_type='personal',
+            user=user,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=contract,
+            device=device,
+            start_date=contract.start_date,
+            end_date=contract.end_date,
+        )
+        request = APIRequestFactory().post(
+            '/api/devices/map-matching-activity/',
+            {'session_id': 'permission-disabled-session', 'active': True},
+            format='json',
+        )
+        force_authenticate(request, user=user)
+
+        cursor = MagicMock()
+        cursor_context = MagicMock()
+        cursor_context.__enter__.return_value = cursor
+        cursor_context.__exit__.return_value = False
+
+        with patch('fleet.views.connection', new=MagicMock(cursor=MagicMock(return_value=cursor_context))):
+            response = DeviceViewSet.as_view(
+                {'post': 'map_matching_activity'}
+            )(request)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('DELETE FROM gps.map_matching_watchers', cursor.execute.call_args.args[0])
+
     def test_user_can_stop_own_watcher_after_access_has_been_revoked(self):
         user = User.objects.create_user(
             username='map-watcher-stop-revoked',
