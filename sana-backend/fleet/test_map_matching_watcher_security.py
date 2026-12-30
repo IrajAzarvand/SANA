@@ -1,21 +1,20 @@
-from datetime import timedelta
 from contextlib import contextmanager
+from datetime import timedelta
 from pathlib import Path
 import sys
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
 from django.db import connection as django_connection, transaction
-from django.db import connection as django_connection
+from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import User
-from fleet.models import Device, DeviceCustomerAccessPeriod
-from organizations.models import Organization, Subscription, SubscriptionDevice
 from fleet.customer_access import authorized_devices_for_user
+from fleet.models import Device, DeviceCustomerAccessPeriod
 from fleet.views import DeviceViewSet
+from organizations.models import Organization, Subscription, SubscriptionDevice
 
 # Exercise the real GPS worker SQL against the Django test database, not only
 # mocked cursor responses. Keep the sibling GPS package import isolated here.
