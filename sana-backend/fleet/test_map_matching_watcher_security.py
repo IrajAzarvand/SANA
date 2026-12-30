@@ -174,17 +174,26 @@ class MapMatchingWorkerSqlAuthorizationTests(TestCase):
             end_date=today + timedelta(days=30),
             status='active',
         )
-        SubscriptionDevice.objects.create(
+        assigned_at = timezone.now() - timedelta(hours=1)
+        assignment = SubscriptionDevice.objects.create(
             subscription=self.subscription,
             device=self.device,
             start_date=self.subscription.start_date,
             end_date=self.subscription.end_date,
+        )
+        # Django TestCase holds an outer transaction, so PostgreSQL
+        # CURRENT_TIMESTAMP is earlier than timezone.now() in setUp().
+        # Backdate these technical events so the worker's <= CURRENT_TIMESTAMP
+        # filters observe the same active assignment/access period as production.
+        SubscriptionDevice.objects.filter(pk=assignment.pk).update(
+            assigned_at=assigned_at,
         )
         self.access_period = DeviceCustomerAccessPeriod.objects.create(
             device=self.device,
             organization=self.organization_b,
             subscription=self.subscription,
             branch=self.branch_b,
+            started_at=assigned_at,
         )
         self.session_id = 'worker-sql-authorization-session'
         self.pool = _DjangoConnectionPool()
