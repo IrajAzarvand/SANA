@@ -91,7 +91,7 @@ class MapMatchingWatcherAccessTests(TestCase):
         cursor_context.__exit__.return_value = False
 
         with (
-            patch('fleet.views.authorized_devices_for_user', return_value=Device.objects.none()) as authorized_scope,
+            patch('fleet.views.map_matching_authorized_devices_for_user', return_value=Device.objects.none()) as authorized_scope,
             patch('fleet.views.connection', new=MagicMock(cursor=MagicMock(return_value=cursor_context))),
         ):
             response = DeviceViewSet.as_view(
