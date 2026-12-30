@@ -168,6 +168,31 @@ export default function Users() {
       });
     }
 
+    if (isSiteAdmin && user.role === 'main_user' && user.organization && !user.archived_at) {
+      const organization = (organizations || []).find(
+        (item) => String(item.id) === String(user.organization),
+      );
+      if (organization && organization.status !== 'archived' && typeof organization.map_matching_enabled === 'boolean') {
+        items.push({
+          label: organization.map_matching_enabled ? 'غیرفعال‌سازی تطبیق نقشه' : 'فعال‌سازی تطبیق نقشه',
+          icon: MapPinned,
+          onClick: async () => {
+            const enabled = !organization.map_matching_enabled;
+            const prompt = enabled
+              ? 'تطبیق نقشه برای تمام کاربران این شرکت و شعب آن فعال شود؟'
+              : 'تطبیق نقشه برای تمام کاربران این شرکت و شعب آن غیرفعال شود؟ نشست‌های فعال نقشه این شرکت نیز متوقف می‌شوند.';
+            if (!window.confirm(prompt)) return;
+            try {
+              await organizationsAPI.setMapMatchingPermission(organization.id, enabled);
+              await Promise.all([refetchOrganizations(), refetchUsers()]);
+            } catch (error) {
+              window.alert(error?.response?.data?.detail || 'تغییر مجوز تطبیق نقشه انجام نشد.');
+            }
+          },
+        });
+      }
+    }
+
     if (isSiteAdmin || isMainUser) {
       if (!user.archived_at) {
         items.push({
