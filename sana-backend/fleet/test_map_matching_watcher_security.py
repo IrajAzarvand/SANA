@@ -214,6 +214,17 @@ class MapMatchingWorkerSqlAuthorizationTests(TestCase):
             )
 
     def test_worker_requires_current_tenant_and_branch_access_period(self):
+        self.branch_manager_b.refresh_from_db()
+        self.branch_b.refresh_from_db()
+        self.access_period.refresh_from_db()
+        self.assertEqual(self.branch_manager_b.role, 'branch_manager')
+        self.assertEqual(self.branch_manager_b.organization_id, self.organization_b.pk)
+        self.assertEqual(self.branch_manager_b.branch_id, self.branch_b.pk)
+        self.assertEqual(self.branch_b.status, 'active')
+        self.assertEqual(self.access_period.organization_id, self.organization_b.pk)
+        self.assertEqual(self.access_period.subscription_id, self.subscription.pk)
+        self.assertEqual(self.access_period.branch_id, self.branch_b.pk)
+
         self.set_watcher(self.branch_manager_a)
         self.assertEqual(active_map_matching_device_ids(self.pool), set())
 
