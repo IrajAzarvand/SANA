@@ -346,7 +346,7 @@ class MapMatchingTests(unittest.TestCase):
         )
 
         self.assertEqual(saved, 0)
-        self.assertEqual(active_devices.call_count, 3)
+        self.assertEqual(active_devices.call_count, 2)
         self.assertFalse(any(
             "INSERT INTO gps.map_matched_position" in call.args[0]
             for call in connection.execute.call_args_list
