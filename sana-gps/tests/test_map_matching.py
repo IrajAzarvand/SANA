@@ -79,6 +79,7 @@ class MapMatchingTests(unittest.TestCase):
         self.assertIn("subscription.customer_type = 'organization'", sql)
         self.assertIn("subscription.customer_type = 'personal'", sql)
         self.assertIn("assignment.unassigned_at IS NULL", sql)
+        self.assertIn("AT TIME ZONE 'Asia/Tehran'", sql)
 
     def test_map_matching_fails_closed_without_authorized_device_ids(self):
         pool = MagicMock()
