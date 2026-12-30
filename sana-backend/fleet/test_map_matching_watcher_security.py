@@ -19,6 +19,7 @@ class MapMatchingWatcherOwnershipTests(TestCase):
             password='test-password',
             account_type='personal',
             role='personal_user',
+            map_matching_enabled=True,
         )
         today = timezone.localdate()
         device = Device.objects.create(
@@ -135,6 +136,7 @@ class MapMatchingWatcherAccessTests(TestCase):
             password='test-password',
             account_type='personal',
             role='personal_user',
+            map_matching_enabled=True,
         )
         today = timezone.localdate()
         device = Device.objects.create(
