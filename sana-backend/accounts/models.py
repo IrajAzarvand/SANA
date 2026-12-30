@@ -152,6 +152,11 @@ class User(AbstractBaseUser, PermissionsMixin):
         default='dark',
         verbose_name='قالب ظاهری',
     )
+    map_matching_enabled = models.BooleanField(
+        default=False,
+        verbose_name='دسترسی به تطبیق نقشه',
+        help_text='این مجوز فقط توسط مدیر کل سایت قابل تغییر است.',
+    )
 
     # ارتباط با سازمان و شعبه (اختیاری - برای کاربران سازمانی)
     organization = models.ForeignKey(
