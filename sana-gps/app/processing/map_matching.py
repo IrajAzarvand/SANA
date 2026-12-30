@@ -81,13 +81,50 @@ def active_map_matching_device_ids(pool: DatabaseConnectionPool) -> set[int]:
                 WHERE expires_at <= CURRENT_TIMESTAMP
                 RETURNING session_id
             )
+            WITH latest_assignment AS (
+                SELECT DISTINCT ON (assignment.device_id)
+                    assignment.device_id,
+                    assignment.subscription_id,
+                    assignment.start_date,
+                    assignment.end_date,
+                    assignment.unassigned_at
+                FROM public.organizations_subscriptiondevice AS assignment
+                WHERE assignment.assigned_at <= CURRENT_TIMESTAMP
+                ORDER BY assignment.device_id, assignment.assigned_at DESC, assignment.id DESC
+            )
             SELECT DISTINCT authorized.device_id
             FROM gps.map_matching_watchers AS watcher
             CROSS JOIN LATERAL unnest(watcher.device_ids) AS authorized(device_id)
             INNER JOIN public.fleet_device AS device
                 ON device.id = authorized.device_id
+            INNER JOIN latest_assignment AS assignment
+                ON assignment.device_id = device.id
+            INNER JOIN public.organizations_subscription AS subscription
+                ON subscription.id = assignment.subscription_id
+            LEFT JOIN public.organizations_organization AS organization
+                ON organization.id = subscription.organization_id
+            LEFT JOIN public.accounts_user AS personal_user
+                ON personal_user.id = subscription.user_id
             WHERE watcher.expires_at > CURRENT_TIMESTAMP
               AND device.is_archived = FALSE
+              AND assignment.unassigned_at IS NULL
+              AND assignment.start_date <= CURRENT_DATE
+              AND assignment.end_date >= CURRENT_DATE
+              AND subscription.status = 'active'
+              AND subscription.start_date <= CURRENT_DATE
+              AND subscription.end_date >= CURRENT_DATE
+              AND (
+                    (
+                        subscription.customer_type = 'organization'
+                        AND organization.status = 'active'
+                        AND organization.map_matching_enabled = TRUE
+                    )
+                    OR
+                    (
+                        subscription.customer_type = 'personal'
+                        AND personal_user.map_matching_enabled = TRUE
+                    )
+              )
             """
         ).fetchall()
     return {int(row[0]) for row in rows if row and row[0] is not None}
