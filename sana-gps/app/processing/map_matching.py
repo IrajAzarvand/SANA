@@ -179,28 +179,15 @@ def active_map_matching_device_ids(
 
 
 def _lock_and_validate_map_matching_device(connection, device_id: int) -> bool:
-    """Serialize persistence with customer permission revocation and device reassignment.
+    """Serialize persistence with customer permission revocation and reassignment.
 
-    The device row is locked first, matching SubscriptionDevice's assignment-write
-    lock order. The current customer's row is then locked, matching the site-admin
-    permission endpoint. The final watcher/owner/permission check and inserts run
-    in the same transaction, so revocation either wins before this check or waits
-    until this transaction commits.
+    Lock order follows the backend's contract mutation path: current customer
+    first, then device. Re-read the owner after acquiring the device lock so a
+    concurrent transfer to another customer fails closed rather than persisting
+    under a stale tenant lock. The final watcher check and inserts share this
+    transaction with both locks.
     """
-    device = connection.execute(
-        """
-        SELECT id
-        FROM public.fleet_device
-        WHERE id = %s AND is_archived = FALSE
-        FOR UPDATE
-        """,
-        (device_id,),
-    ).fetchone()
-    if not device:
-        return False
-
-    current_owner = connection.execute(
-        """
+    owner_query = """
         SELECT subscription.customer_type,
                subscription.organization_id,
                subscription.user_id
@@ -211,9 +198,8 @@ def _lock_and_validate_map_matching_device(connection, device_id: int) -> bool:
           AND assignment.assigned_at <= CURRENT_TIMESTAMP
         ORDER BY assignment.assigned_at DESC, assignment.id DESC
         LIMIT 1
-        """,
-        (device_id,),
-    ).fetchone()
+    """
+    current_owner = connection.execute(owner_query, (device_id,)).fetchone()
     if not current_owner:
         return False
 
@@ -241,6 +227,24 @@ def _lock_and_validate_map_matching_device(connection, device_id: int) -> bool:
     else:
         return False
     if not customer:
+        return False
+
+    device = connection.execute(
+        """
+        SELECT id
+        FROM public.fleet_device
+        WHERE id = %s AND is_archived = FALSE
+        FOR UPDATE
+        """,
+        (device_id,),
+    ).fetchone()
+    if not device:
+        return False
+
+    # SubscriptionDevice writes lock the device row. Re-read after acquiring
+    # that lock and refuse this batch if the current tenant changed meanwhile.
+    locked_owner = connection.execute(owner_query, (device_id,)).fetchone()
+    if locked_owner != current_owner:
         return False
 
     authorized_watcher = connection.execute(
