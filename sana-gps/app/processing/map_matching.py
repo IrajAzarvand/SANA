@@ -89,6 +89,17 @@ def active_map_matching_device_ids(
                 WHERE expires_at <= CURRENT_TIMESTAMP
                 RETURNING session_id
             ),
+            latest_assignment AS (
+                SELECT DISTINCT ON (assignment.device_id)
+                    assignment.device_id,
+                    assignment.subscription_id,
+                    assignment.start_date,
+                    assignment.end_date,
+                    assignment.unassigned_at
+                FROM public.organizations_subscriptiondevice AS assignment
+                WHERE assignment.assigned_at <= CURRENT_TIMESTAMP
+                ORDER BY assignment.device_id, assignment.assigned_at DESC, assignment.id DESC
+            ),
             current_context AS (
                 SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Tehran')::date AS today
             )
@@ -98,12 +109,8 @@ def active_map_matching_device_ids(
             CROSS JOIN LATERAL unnest(watcher.device_ids) AS authorized(device_id)
             INNER JOIN public.fleet_device AS device
                 ON device.id = authorized.device_id
-            INNER JOIN public.organizations_subscriptiondevice AS assignment
+            INNER JOIN latest_assignment AS assignment
                 ON assignment.device_id = device.id
-               AND assignment.unassigned_at IS NULL
-               AND assignment.assigned_at <= CURRENT_TIMESTAMP
-               AND assignment.start_date <= current_context.today
-               AND assignment.end_date >= current_context.today
             INNER JOIN public.organizations_subscription AS subscription
                 ON subscription.id = assignment.subscription_id
             LEFT JOIN public.organizations_organization AS organization
@@ -113,6 +120,9 @@ def active_map_matching_device_ids(
             WHERE watcher.expires_at > CURRENT_TIMESTAMP
               AND device.is_archived = FALSE
               {device_filter}
+              AND assignment.unassigned_at IS NULL
+              AND assignment.start_date <= current_context.today
+              AND assignment.end_date >= current_context.today
               AND subscription.status = 'active'
               AND subscription.start_date <= current_context.today
               AND subscription.end_date >= current_context.today
