@@ -47,6 +47,7 @@ export default function Companies() {
     phone: '', email: '', address: '', website: '', status: 'active',
   });
   const [saving, setSaving] = useState(false);
+  const [mapMatchingSaving, setMapMatchingSaving] = useState(false);
   const [branchFormOpen, setBranchFormOpen] = useState(false);
   const [branchSaving, setBranchSaving] = useState(false);
   const [branchForm, setBranchForm] = useState({
@@ -247,6 +248,26 @@ export default function Companies() {
     Object.keys(organizationSectionLoaders).forEach((section) => {
       loadOrganizationSection(org, section, requestId);
     });
+  };
+
+  const handleToggleOrganizationMapMatching = async () => {
+    if (!isSiteAdmin || !detailOrganization || mapMatchingSaving) return;
+    const enabled = !detailOrganization.map_matching_enabled;
+    const prompt = enabled
+      ? 'تطبیق نقشه برای تمام کاربران این شرکت و شعب آن فعال شود؟'
+      : 'تطبیق نقشه برای تمام کاربران این شرکت و شعب آن غیرفعال شود؟ نشست‌های فعال نقشه این شرکت نیز متوقف می‌شوند.';
+    if (!window.confirm(prompt)) return;
+
+    setMapMatchingSaving(true);
+    try {
+      const result = await organizationsAPI.setMapMatchingPermission(detailOrganization.id, enabled);
+      setDetailOrganization((current) => current ? { ...current, ...result } : current);
+      await refetch();
+    } catch (error) {
+      window.alert(error?.response?.data?.detail || 'تغییر مجوز تطبیق نقشه انجام نشد.');
+    } finally {
+      setMapMatchingSaving(false);
+    }
   };
 
   const handleCreateBranch = async (event) => {
@@ -527,6 +548,29 @@ export default function Companies() {
                   </>
                 )}
               </div>
+            )}
+            {isSiteAdmin && (
+              <section className="rounded-lg border border-border-base p-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h4 className="font-medium text-text-primary">مجوز تطبیق نقشه</h4>
+                    <p className="mt-1 text-xs text-text-muted">
+                      این مجوز برای مدیر شرکت و تمام مدیران شعب آن مشترک است. با غیرفعال‌سازی، نشست‌های فعال نقشه شرکت متوقف می‌شوند؛ سوابق قبلی حفظ می‌شوند.
+                    </p>
+                    <p className="mt-2 text-xs text-text-secondary">
+                      وضعیت فعلی: {detailOrganization.map_matching_enabled ? 'فعال' : 'غیرفعال'}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant={detailOrganization.map_matching_enabled ? 'danger' : 'secondary'}
+                    disabled={mapMatchingSaving || detailOrganization.status === 'archived'}
+                    onClick={handleToggleOrganizationMapMatching}
+                  >
+                    {mapMatchingSaving ? 'در حال ذخیره...' : detailOrganization.map_matching_enabled ? 'غیرفعال‌سازی' : 'فعال‌سازی'}
+                  </Button>
+                </div>
+              </section>
             )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
