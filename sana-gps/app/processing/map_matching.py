@@ -91,9 +91,13 @@ def active_map_matching_device_ids(pool: DatabaseConnectionPool) -> set[int]:
                 FROM public.organizations_subscriptiondevice AS assignment
                 WHERE assignment.assigned_at <= CURRENT_TIMESTAMP
                 ORDER BY assignment.device_id, assignment.assigned_at DESC, assignment.id DESC
+            ),
+            current_context AS (
+                SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Tehran')::date AS today
             )
             SELECT DISTINCT authorized.device_id
             FROM gps.map_matching_watchers AS watcher
+            CROSS JOIN current_context
             CROSS JOIN LATERAL unnest(watcher.device_ids) AS authorized(device_id)
             INNER JOIN public.fleet_device AS device
                 ON device.id = authorized.device_id
@@ -108,11 +112,11 @@ def active_map_matching_device_ids(pool: DatabaseConnectionPool) -> set[int]:
             WHERE watcher.expires_at > CURRENT_TIMESTAMP
               AND device.is_archived = FALSE
               AND assignment.unassigned_at IS NULL
-              AND assignment.start_date <= CURRENT_DATE
-              AND assignment.end_date >= CURRENT_DATE
+              AND assignment.start_date <= current_context.today
+              AND assignment.end_date >= current_context.today
               AND subscription.status = 'active'
-              AND subscription.start_date <= CURRENT_DATE
-              AND subscription.end_date >= CURRENT_DATE
+              AND subscription.start_date <= current_context.today
+              AND subscription.end_date >= current_context.today
               AND (
                     (
                         subscription.customer_type = 'organization'
