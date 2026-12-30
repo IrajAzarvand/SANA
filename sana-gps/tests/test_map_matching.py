@@ -81,6 +81,23 @@ class MapMatchingTests(unittest.TestCase):
         self.assertIn("assignment.unassigned_at IS NULL", sql)
         self.assertIn("AT TIME ZONE 'Asia/Tehran'", sql)
 
+    def test_active_map_viewer_query_can_recheck_one_device(self):
+        pool = MagicMock()
+        connection = pool.connection.return_value.__enter__.return_value
+        connection.execute.return_value.fetchall.return_value = [(9,)]
+
+        result = active_map_matching_device_ids(pool, device_ids={9})
+
+        self.assertEqual(result, {9})
+        sql, params = connection.execute.call_args.args
+        self.assertIn("device.id = ANY(%s)", sql)
+        self.assertEqual(params, ([9],))
+
+    def test_active_map_viewer_query_returns_empty_without_query_for_empty_device_filter(self):
+        pool = MagicMock()
+        self.assertEqual(active_map_matching_device_ids(pool, device_ids=set()), set())
+        pool.connection.assert_not_called()
+
     def test_map_matching_fails_closed_without_authorized_device_ids(self):
         pool = MagicMock()
         client = MagicMock()
@@ -130,7 +147,9 @@ class MapMatchingTests(unittest.TestCase):
 
         def execute(sql, params=()):
             cursor = MagicMock()
-            if "SELECT id, imei FROM public.fleet_device" in sql:
+            if "FROM gps.map_matching_watchers AS watcher" in sql:
+                cursor.fetchall.return_value = [(9,)]
+            elif "SELECT id, imei FROM public.fleet_device" in sql:
                 cursor.fetchall.return_value = [(9, imei)]
             elif "SELECT traccar_position_id FROM gps.map_matched_position" in sql:
                 cursor.fetchall.return_value = []
@@ -191,7 +210,9 @@ class MapMatchingTests(unittest.TestCase):
 
         def execute(sql, params=()):
             cursor = MagicMock()
-            if "SELECT id, imei FROM public.fleet_device" in sql:
+            if "FROM gps.map_matching_watchers AS watcher" in sql:
+                cursor.fetchall.return_value = [(9,)]
+            elif "SELECT id, imei FROM public.fleet_device" in sql:
                 cursor.fetchall.return_value = [(9, imei)]
             elif "SELECT traccar_position_id FROM gps.map_matched_position" in sql:
                 cursor.fetchall.return_value = []
