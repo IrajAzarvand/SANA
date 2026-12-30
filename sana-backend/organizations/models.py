@@ -60,6 +60,11 @@ class Organization(ArchiveOnlyModel):
     logo = models.ImageField(upload_to='organizations/logos/', null=True, blank=True, verbose_name='لوگو')
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active', verbose_name='وضعیت')
+    map_matching_enabled = models.BooleanField(
+        default=False,
+        verbose_name='دسترسی به تطبیق نقشه',
+        help_text='این مجوز برای تمام کاربران شرکت و شعب آن مشترک است.',
+    )
     archived_at = models.DateTimeField(null=True, blank=True, verbose_name='زمان بایگانی')
     archived_from_status = models.CharField(max_length=20, blank=True, verbose_name='وضعیت پیش از بایگانی')
     archived_by = models.ForeignKey(

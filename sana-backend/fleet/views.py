@@ -37,7 +37,7 @@ from .serializers import (
 from organizations.models import SubscriptionDevice, Branch, Organization
 from accounts.permissions import IsSiteAdmin, IsMainUserOrSiteAdmin
 from .traccar_api import TraccarAPIError, traccar_current_positions, traccar_device_by_unique_id, traccar_device_positions, traccar_device_events, traccar_devices
-from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user, branch_manager_organization_id
+from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user, map_matching_authorized_devices_for_user, branch_manager_organization_id
 
 
 MAX_DATABASE_ID = (2 ** 63) - 1
@@ -2132,6 +2132,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
         })
 
     @action(detail=False, methods=['post'], url_path='map-matching-activity', throttle_classes=[ScopedRateThrottle], throttle_scope='personal_map_activity')
+    @transaction.atomic
     def map_matching_activity(self, request):
         """Heartbeat for a visible map; the GPS worker expires abandoned sessions."""
         session_id = request.data.get('session_id')
@@ -2142,8 +2143,28 @@ class DeviceViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'مقدار active باید بولی باشد.'}, status=400)
         authorized_device_ids = []
         if active:
+            authorized_user = request.user
+            # Serialize customer heartbeats with the site-admin permission
+            # endpoint. Otherwise a heartbeat that checked the old enabled
+            # value could recreate a watcher immediately after revocation.
+            if getattr(request.user, 'is_personal_user', False):
+                authorized_user = type(request.user).objects.select_for_update().get(
+                    pk=request.user.pk
+                )
+            elif getattr(request.user, 'is_main_user', False):
+                if request.user.organization_id:
+                    Organization.objects.select_for_update().filter(
+                        pk=request.user.organization_id
+                    ).first()
+            elif getattr(request.user, 'is_branch_manager', False):
+                organization_id = branch_manager_organization_id(request.user)
+                if organization_id:
+                    Organization.objects.select_for_update().filter(
+                        pk=organization_id
+                    ).first()
+
             authorized_device_ids = sorted(set(
-                authorized_devices_for_user(request.user)
+                map_matching_authorized_devices_for_user(authorized_user)
                 .filter(is_archived=False)
                 .values_list('pk', flat=True)
             ))

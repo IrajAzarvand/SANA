@@ -1,6 +1,7 @@
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.views import APIView
 from rest_framework.throttling import ScopedRateThrottle
@@ -10,7 +11,7 @@ from drf_spectacular.utils import extend_schema
 
 from django.utils import timezone
 from django.http import Http404
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Exists, OuterRef, Q, Sum, Value, DecimalField
 from django.db.models.functions import Coalesce
 from datetime import datetime, timedelta
@@ -26,7 +27,7 @@ from .serializers import (
     CustomTokenObtainPairSerializer,
     ContractAwareTokenVerifySerializer,
 )
-from .permissions import IsSiteAdminOrReadOnly, IsMainUserOrSiteAdmin
+from .permissions import IsSiteAdmin, IsSiteAdminOrReadOnly, IsMainUserOrSiteAdmin
 from .user_assignment import validate_branch_manager_slot
 
 from organizations.models import (
@@ -159,6 +160,8 @@ class UserViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated, IsSiteAdminOrReadOnly]
 
     def get_permissions(self):
+        if getattr(self, 'action', None) == 'map_matching_permission':
+            return [IsAuthenticated(), IsSiteAdmin()]
         if getattr(self, 'action', None) in ['create', 'update', 'partial_update', 'destroy', 'archive', 'restore']:
             return [IsAuthenticated(), IsMainUserOrSiteAdmin()]
 
@@ -450,6 +453,42 @@ class UserViewSet(viewsets.ModelViewSet):
             user=user, revoked_at__isnull=True
         ).update(revoked_at=now)
         return user
+
+    @action(detail=True, methods=['post'], url_path='map-matching-permission')
+    @transaction.atomic
+    def map_matching_permission(self, request, pk=None):
+        """Set an individual personal customer's Map Matching permission."""
+        enabled = request.data.get('enabled')
+        if not isinstance(enabled, bool):
+            raise ValidationError({'enabled': 'مقدار enabled باید بولی باشد.'})
+
+        target = User.objects.select_for_update().get(pk=self.get_object().pk)
+        if not target.is_personal_user:
+            return Response(
+                {'detail': 'این مجوز فقط برای مشتریان شخصی قابل تنظیم است.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if target.archived_at is not None:
+            return Response(
+                {'detail': 'برای کاربر بایگانی‌شده امکان تغییر مجوز وجود ندارد.'},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        if target.map_matching_enabled != enabled:
+            target.map_matching_enabled = enabled
+            target.save(update_fields=['map_matching_enabled', 'updated_at'])
+
+        if not enabled:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "DELETE FROM gps.map_matching_watchers WHERE user_id = %s",
+                    [target.pk],
+                )
+
+        return Response({
+            'id': target.pk,
+            'map_matching_enabled': target.map_matching_enabled,
+        })
 
     @action(detail=True, methods=['post'])
     def archive(self, request, pk=None):

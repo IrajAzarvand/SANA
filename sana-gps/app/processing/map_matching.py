@@ -71,26 +71,321 @@ def _request_matched_points(
     return matched
 
 
-def active_map_matching_device_ids(pool: DatabaseConnectionPool) -> set[int]:
-    """Return only non-archived SANA device IDs authorized by live map sessions."""
+def active_map_matching_device_ids(
+    pool: DatabaseConnectionPool,
+    device_ids: set[int] | list[int] | tuple[int, ...] | None = None,
+) -> set[int]:
+    """Return devices authorized by live sessions and their current customer opt-in."""
+    requested_ids = None
+    if device_ids is not None:
+        requested_ids = sorted({int(value) for value in device_ids if int(value) > 0})
+        if not requested_ids:
+            return set()
+    device_filter = "AND device.id = ANY(%s)" if requested_ids is not None else ""
     with pool.connection() as connection:
-        rows = connection.execute(
-            """
+        query = f"""
             WITH expired AS (
                 DELETE FROM gps.map_matching_watchers
-                WHERE expires_at <= CURRENT_TIMESTAMP
+                WHERE expires_at <= statement_timestamp()
                 RETURNING session_id
+            ),
+            latest_assignment AS (
+                SELECT DISTINCT ON (assignment.device_id)
+                    assignment.device_id,
+                    assignment.subscription_id,
+                    assignment.start_date,
+                    assignment.end_date,
+                    assignment.unassigned_at
+                FROM public.organizations_subscriptiondevice AS assignment
+                WHERE assignment.assigned_at <= statement_timestamp()
+                ORDER BY assignment.device_id, assignment.assigned_at DESC, assignment.id DESC
+            ),
+            current_context AS (
+                SELECT (statement_timestamp() AT TIME ZONE 'Asia/Tehran')::date AS today
             )
             SELECT DISTINCT authorized.device_id
             FROM gps.map_matching_watchers AS watcher
+            INNER JOIN public.accounts_user AS watcher_user
+                ON watcher_user.id = watcher.user_id
+            LEFT JOIN public.organizations_branch AS watcher_branch
+                ON watcher_branch.id = watcher_user.branch_id
+            CROSS JOIN current_context
             CROSS JOIN LATERAL unnest(watcher.device_ids) AS authorized(device_id)
             INNER JOIN public.fleet_device AS device
                 ON device.id = authorized.device_id
-            WHERE watcher.expires_at > CURRENT_TIMESTAMP
+            INNER JOIN latest_assignment AS assignment
+                ON assignment.device_id = device.id
+            INNER JOIN public.organizations_subscription AS subscription
+                ON subscription.id = assignment.subscription_id
+            LEFT JOIN LATERAL (
+                SELECT period.organization_id,
+                       period.user_id,
+                       period.subscription_id,
+                       period.branch_id,
+                       period.ended_at
+                FROM public.fleet_devicecustomeraccessperiod AS period
+                WHERE period.device_id = device.id
+                  AND period.started_at <= statement_timestamp()
+                ORDER BY period.started_at DESC, period.id DESC
+                LIMIT 1
+            ) AS access_period ON TRUE
+            LEFT JOIN public.organizations_organization AS organization
+                ON organization.id = subscription.organization_id
+            LEFT JOIN public.accounts_user AS personal_user
+                ON personal_user.id = subscription.user_id
+            WHERE watcher.expires_at > statement_timestamp()
+              AND watcher_user.is_active = TRUE
+              AND watcher_user.archived_at IS NULL
+              AND (
+                    watcher_user.role = 'site_admin'
+                    OR (
+                        subscription.customer_type = 'personal'
+                        AND watcher_user.role = 'personal_user'
+                        AND subscription.user_id = watcher_user.id
+                    )
+                    OR (
+                        subscription.customer_type = 'organization'
+                        AND watcher_user.role = 'main_user'
+                        AND watcher_user.organization_id = subscription.organization_id
+                        AND access_period.organization_id = subscription.organization_id
+                        AND access_period.subscription_id = subscription.id
+                        AND (
+                            access_period.ended_at IS NULL
+                            OR access_period.ended_at >= statement_timestamp()
+                        )
+                    )
+                    OR (
+                        subscription.customer_type = 'organization'
+                        AND watcher_user.role = 'branch_manager'
+                        AND watcher_branch.organization_id = subscription.organization_id
+                        AND watcher_branch.status = 'active'
+                        AND (
+                            watcher_user.organization_id IS NULL
+                            OR watcher_user.organization_id = subscription.organization_id
+                        )
+                        AND access_period.organization_id = subscription.organization_id
+                        AND access_period.subscription_id = subscription.id
+                        AND access_period.branch_id = watcher_user.branch_id
+                        AND (
+                            access_period.ended_at IS NULL
+                            OR access_period.ended_at >= statement_timestamp()
+                        )
+                    )
+              )
               AND device.is_archived = FALSE
-            """
-        ).fetchall()
+              {device_filter}
+              AND assignment.unassigned_at IS NULL
+              AND assignment.start_date <= current_context.today
+              AND assignment.end_date >= current_context.today
+              AND subscription.status = 'active'
+              AND subscription.start_date <= current_context.today
+              AND subscription.end_date >= current_context.today
+              AND (
+                    (
+                        subscription.customer_type = 'organization'
+                        AND organization.status = 'active'
+                        AND organization.map_matching_enabled = TRUE
+                    )
+                    OR
+                    (
+                        subscription.customer_type = 'personal'
+                        AND personal_user.map_matching_enabled = TRUE
+                        AND personal_user.is_active = TRUE
+                        AND personal_user.archived_at IS NULL
+                    )
+              )
+        """
+        rows = (
+            connection.execute(query, (requested_ids,)).fetchall()
+            if requested_ids is not None
+            else connection.execute(query).fetchall()
+        )
     return {int(row[0]) for row in rows if row and row[0] is not None}
+
+
+def _lock_and_validate_map_matching_device(connection, device_id: int) -> bool:
+    """Serialize persistence with customer permission revocation and reassignment.
+
+    Lock order follows the backend's contract mutation path: current customer
+    first, then device. Re-read the owner after acquiring the device lock so a
+    concurrent transfer to another customer fails closed rather than persisting
+    under a stale tenant lock. The final watcher check and inserts share this
+    transaction with both locks.
+    """
+    owner_query = """
+        SELECT subscription.customer_type,
+               subscription.organization_id,
+               subscription.user_id
+        FROM public.organizations_subscriptiondevice AS assignment
+        INNER JOIN public.organizations_subscription AS subscription
+            ON subscription.id = assignment.subscription_id
+        WHERE assignment.device_id = %s
+          AND assignment.assigned_at <= statement_timestamp()
+        ORDER BY assignment.assigned_at DESC, assignment.id DESC
+        LIMIT 1
+    """
+    current_owner = connection.execute(owner_query, (device_id,)).fetchone()
+    if not current_owner:
+        return False
+
+    customer_type, organization_id, personal_user_id = current_owner
+    if customer_type == "organization" and organization_id is not None:
+        customer = connection.execute(
+            """
+            SELECT id
+            FROM public.organizations_organization
+            WHERE id = %s
+            FOR UPDATE
+            """,
+            (organization_id,),
+        ).fetchone()
+    elif customer_type == "personal" and personal_user_id is not None:
+        customer = connection.execute(
+            """
+            SELECT id
+            FROM public.accounts_user
+            WHERE id = %s
+            FOR UPDATE
+            """,
+            (personal_user_id,),
+        ).fetchone()
+    else:
+        return False
+    if not customer:
+        return False
+
+    device = connection.execute(
+        """
+        SELECT id
+        FROM public.fleet_device
+        WHERE id = %s AND is_archived = FALSE
+        FOR UPDATE
+        """,
+        (device_id,),
+    ).fetchone()
+    if not device:
+        return False
+
+    # SubscriptionDevice writes lock the device row. Re-read after acquiring
+    # that lock and refuse this batch if the current tenant changed meanwhile.
+    locked_owner = connection.execute(owner_query, (device_id,)).fetchone()
+    if locked_owner != current_owner:
+        return False
+
+    authorized_watcher = connection.execute(
+        """
+        WITH latest_assignment AS (
+            SELECT DISTINCT ON (assignment.device_id)
+                assignment.device_id,
+                assignment.subscription_id,
+                assignment.start_date,
+                assignment.end_date,
+                assignment.unassigned_at
+            FROM public.organizations_subscriptiondevice AS assignment
+            WHERE assignment.assigned_at <= statement_timestamp()
+            ORDER BY assignment.device_id, assignment.assigned_at DESC, assignment.id DESC
+        ),
+        current_context AS (
+            SELECT (statement_timestamp() AT TIME ZONE 'Asia/Tehran')::date AS today
+        )
+        SELECT watcher.session_id
+        FROM gps.map_matching_watchers AS watcher
+        INNER JOIN public.accounts_user AS watcher_user
+            ON watcher_user.id = watcher.user_id
+        LEFT JOIN public.organizations_branch AS watcher_branch
+            ON watcher_branch.id = watcher_user.branch_id
+        CROSS JOIN current_context
+        CROSS JOIN LATERAL unnest(watcher.device_ids) AS authorized(device_id)
+        INNER JOIN public.fleet_device AS device
+            ON device.id = authorized.device_id
+        INNER JOIN latest_assignment AS assignment
+            ON assignment.device_id = device.id
+        INNER JOIN public.organizations_subscription AS subscription
+            ON subscription.id = assignment.subscription_id
+        LEFT JOIN LATERAL (
+            SELECT period.organization_id,
+                   period.user_id,
+                   period.subscription_id,
+                   period.branch_id,
+                   period.ended_at
+            FROM public.fleet_devicecustomeraccessperiod AS period
+            WHERE period.device_id = device.id
+              AND period.started_at <= statement_timestamp()
+            ORDER BY period.started_at DESC, period.id DESC
+            LIMIT 1
+        ) AS access_period ON TRUE
+        LEFT JOIN public.organizations_organization AS organization
+            ON organization.id = subscription.organization_id
+        LEFT JOIN public.accounts_user AS personal_user
+            ON personal_user.id = subscription.user_id
+        WHERE authorized.device_id = %s
+          AND watcher.expires_at > statement_timestamp()
+          AND watcher_user.is_active = TRUE
+          AND watcher_user.archived_at IS NULL
+          AND (
+                watcher_user.role = 'site_admin'
+                OR (
+                    subscription.customer_type = 'personal'
+                    AND watcher_user.role = 'personal_user'
+                    AND subscription.user_id = watcher_user.id
+                )
+                OR (
+                    subscription.customer_type = 'organization'
+                    AND watcher_user.role = 'main_user'
+                    AND watcher_user.organization_id = subscription.organization_id
+                    AND access_period.organization_id = subscription.organization_id
+                    AND access_period.subscription_id = subscription.id
+                    AND (
+                        access_period.ended_at IS NULL
+                        OR access_period.ended_at >= statement_timestamp()
+                    )
+                )
+                OR (
+                    subscription.customer_type = 'organization'
+                    AND watcher_user.role = 'branch_manager'
+                    AND watcher_branch.organization_id = subscription.organization_id
+                    AND watcher_branch.status = 'active'
+                    AND (
+                        watcher_user.organization_id IS NULL
+                        OR watcher_user.organization_id = subscription.organization_id
+                    )
+                    AND access_period.organization_id = subscription.organization_id
+                    AND access_period.subscription_id = subscription.id
+                    AND access_period.branch_id = watcher_user.branch_id
+                    AND (
+                        access_period.ended_at IS NULL
+                        OR access_period.ended_at >= statement_timestamp()
+                    )
+                )
+          )
+          AND device.is_archived = FALSE
+          AND assignment.unassigned_at IS NULL
+          AND assignment.start_date <= current_context.today
+          AND assignment.end_date >= current_context.today
+          AND subscription.status = 'active'
+          AND subscription.start_date <= current_context.today
+          AND subscription.end_date >= current_context.today
+          AND (
+                (
+                    subscription.customer_type = 'organization'
+                    AND organization.status = 'active'
+                    AND organization.map_matching_enabled = TRUE
+                )
+                OR
+                (
+                    subscription.customer_type = 'personal'
+                    AND personal_user.map_matching_enabled = TRUE
+                    AND personal_user.is_active = TRUE
+                    AND personal_user.archived_at IS NULL
+                )
+          )
+        ORDER BY watcher.updated_at DESC, watcher.session_id
+        LIMIT 1
+        FOR UPDATE OF watcher
+        """,
+        (device_id,),
+    ).fetchone()
+    return bool(authorized_watcher)
 
 
 def _parse_position_time(position: dict) -> datetime | None:
@@ -118,6 +413,11 @@ def process_pending_map_matches(
 ) -> int:
     """Fetch only currently authorized devices and persist Neshan's snapped coordinates."""
     allowed_ids = sorted({int(value) for value in (device_ids or []) if int(value) > 0})
+    if not allowed_ids:
+        return 0
+    # Re-check at processing time; a watcher or customer permission may have
+    # been revoked after the worker's polling query selected these IDs.
+    allowed_ids = sorted(active_map_matching_device_ids(pool, device_ids=allowed_ids))
     if not allowed_ids:
         return 0
     with pool.connection() as connection:
@@ -221,6 +521,10 @@ def process_pending_map_matches(
             chunk_points = [
                 (point[0], point[2], point[3]) for point in chunk_metadata
             ]
+            if sana_device_id not in active_map_matching_device_ids(
+                pool, device_ids={sana_device_id}
+            ):
+                break
             try:
                 matches = _request_matched_points(api_key, chunk_points)
             except Exception:
@@ -230,6 +534,14 @@ def process_pending_map_matches(
             if matches:
                 with pool.connection() as connection:
                     with connection.transaction():
+                        # Lock and re-check the device's current customer and a
+                        # matching live watcher after the external request. The
+                        # customer row lock serializes this with permission
+                        # revocation; the device lock serializes reassignment.
+                        if not _lock_and_validate_map_matching_device(
+                            connection, sana_device_id
+                        ):
+                            break
                         for index, (latitude, longitude) in matches.items():
                             position_id, device_time, _, _ = chunk_metadata[index]
                             if position_id in matched_ids:
@@ -241,7 +553,7 @@ def process_pending_map_matches(
                                      matched_latitude, matched_longitude, matched_geom, match_provider, matched_at)
                                 VALUES (%s, %s, %s, %s, %s, %s,
                                         ST_SetSRID(ST_MakePoint(%s::double precision, %s::double precision), 4326),
-                                        'neshan', CURRENT_TIMESTAMP)
+                                        'neshan', statement_timestamp())
                                 ON CONFLICT (traccar_position_id) DO NOTHING
                                 """,
                                 (position_id, traccar_device_id, sana_device_id, device_time,

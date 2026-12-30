@@ -51,16 +51,18 @@ class UserSerializer(serializers.ModelSerializer):
             'id', 'username', 'email', 'mobile',
             'first_name', 'last_name', 'full_name', 'national_id',
             'address',
-            'account_type', 'role', 'default_landing_page', 'theme',
+            'account_type', 'role', 'default_landing_page', 'theme', 'map_matching_enabled',
             'organization', 'organization_name', 'organization_data',
             'branch', 'branch_name',
             'is_active', 'archived_at', 'archived_by', 'date_joined',
         ]
-        read_only_fields = ['id', 'date_joined', 'archived_at', 'archived_by']
+        read_only_fields = ['id', 'date_joined', 'archived_at', 'archived_by', 'map_matching_enabled']
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
         request = self.context.get('request')
+        if not getattr(getattr(request, 'user', None), 'is_site_admin', False):
+            data.pop('map_matching_enabled', None)
         if request and getattr(request.user, 'is_branch_manager', False):
             # A branch manager may see their own branch, but not parent-organization identifiers.
             data['organization'] = None

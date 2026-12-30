@@ -22,6 +22,9 @@ today = timezone.localdate()
 organization = Organization.objects.create(
     name="SANA E2E Organization",
     code="SANA-E2E-ORG",
+    # This fixture is used by the E2E watcher lifecycle scenario. New
+    # customers otherwise remain opted out by default.
+    map_matching_enabled=True,
 )
 branch = Branch.objects.create(
     organization=organization,

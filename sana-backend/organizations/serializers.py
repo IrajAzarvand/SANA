@@ -37,6 +37,9 @@ class OrganizationStatusCompatibilityMixin:
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
+        request = self.context.get('request')
+        if not getattr(getattr(request, 'user', None), 'is_site_admin', False):
+            data.pop('map_matching_enabled', None)
         if data.get('status') == 'inactive':
             data['status'] = 'suspended'
         return data
@@ -62,11 +65,11 @@ class OrganizationSerializer(OrganizationStatusCompatibilityMixin, serializers.M
             'id', 'name', 'code',
             'registration_number', 'economy_code',
             'phone', 'email', 'address', 'website', 'logo',
-            'status', 'archived_at', 'archived_by', 'archived_from_status',
+            'status', 'map_matching_enabled', 'archived_at', 'archived_by', 'archived_from_status',
             'branches_count', 'vehicles_count', 'devices_count', 'users_count', 'subscriptions_count', 'drivers_count', 'vehicle_types_count',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'archived_at', 'archived_by', 'archived_from_status', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'map_matching_enabled', 'archived_at', 'archived_by', 'archived_from_status', 'created_at', 'updated_at']
 
 
 class SubscriptionOrganizationCustomerChangeSerializer(serializers.ModelSerializer):
@@ -128,7 +131,7 @@ class OrganizationListSerializer(OrganizationStatusCompatibilityMixin, serialize
     class Meta:
         model = Organization
         fields = [
-            'id', 'name', 'code', 'phone', 'status',
+            'id', 'name', 'code', 'phone', 'status', 'map_matching_enabled',
             'branches_count', 'vehicles_count', 'devices_count', 'users_count', 'subscriptions_count', 'drivers_count', 'vehicle_types_count',
             'created_at',
         ]

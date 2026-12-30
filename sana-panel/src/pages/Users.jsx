@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback } from 'react';
-import { Search, Plus, Users as UsersIcon, Pencil, UserX, ChevronDown, ChevronLeft, Building2 } from 'lucide-react';
+import { Search, Plus, Users as UsersIcon, Pencil, UserX, ChevronDown, ChevronLeft, Building2, MapPinned } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import Card from '../components/Card';
 import Badge from '../components/Badge';
@@ -147,6 +147,26 @@ export default function Users() {
 
   const getUserMenu = (user) => {
     const items = [];
+
+    if (isSiteAdmin && user.role === 'personal_user' && !user.archived_at) {
+      items.push({
+        label: user.map_matching_enabled ? 'غیرفعال‌سازی تطبیق نقشه' : 'فعال‌سازی تطبیق نقشه',
+        icon: MapPinned,
+        onClick: async () => {
+          const enabled = !user.map_matching_enabled;
+          const prompt = enabled
+            ? 'تطبیق نقشه برای این مشتری شخصی فعال شود؟'
+            : 'تطبیق نقشه برای این مشتری شخصی غیرفعال شود؟ نشست فعال نقشه او نیز متوقف می‌شود.';
+          if (!window.confirm(prompt)) return;
+          try {
+            await usersAPI.setMapMatchingPermission(user.id, enabled);
+            await refetchUsers();
+          } catch (error) {
+            window.alert(error?.response?.data?.detail || 'تغییر مجوز تطبیق نقشه انجام نشد.');
+          }
+        },
+      });
+    }
 
     if (isSiteAdmin || isMainUser) {
       if (!user.archived_at) {

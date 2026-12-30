@@ -1,5 +1,5 @@
 from django.utils import timezone
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Exists, OuterRef, Q, Prefetch
 from datetime import timedelta
 import json
@@ -124,7 +124,7 @@ def _organization_audit_snapshot(instance):
     if isinstance(instance, Organization):
         fields = (
             'name', 'code', 'registration_number', 'economy_code',
-            'phone', 'email', 'address', 'website', 'status',
+            'phone', 'email', 'address', 'website', 'status', 'map_matching_enabled',
         )
         return {field: getattr(instance, field) for field in fields}
     fields = ('organization_id', 'name', 'code', 'phone', 'address', 'status')
@@ -324,7 +324,7 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         return Organization.objects.none()
 
     def get_permissions(self):
-        if self.action in ['create', 'destroy', 'restore', 'archive']:
+        if self.action in ['create', 'destroy', 'restore', 'archive', 'map_matching_permission']:
             return [IsSiteAdmin()]
         if self.action in ['update', 'partial_update']:
             return [CanManageOrganizationSettings()]
@@ -403,6 +403,56 @@ class OrganizationViewSet(viewsets.ModelViewSet):
             old_values=old_values, reason=_audit_reason(request),
         )
         return Response(self.get_serializer(organization).data)
+
+    @action(detail=True, methods=['post'], url_path='map-matching-permission')
+    @transaction.atomic
+    def map_matching_permission(self, request, pk=None):
+        """Set the organization-wide Map Matching permission (site-admin only)."""
+        enabled = request.data.get('enabled')
+        if not isinstance(enabled, bool):
+            raise serializers.ValidationError({'enabled': 'مقدار enabled باید بولی باشد.'})
+
+        organization = Organization.objects.select_for_update().get(pk=self.get_object().pk)
+        if organization.status == 'archived':
+            return Response(
+                {'detail': 'برای شرکت بایگانی‌شده امکان تغییر مجوز وجود ندارد.'},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        old_values = _organization_audit_snapshot(organization)
+        if organization.map_matching_enabled != enabled:
+            organization.map_matching_enabled = enabled
+            organization.save(update_fields=['map_matching_enabled', 'updated_at'])
+            _record_organization_audit(
+                organization, 'updated', request.user,
+                old_values=old_values,
+                reason='تغییر مجوز تطبیق نقشه',
+            )
+
+        if not enabled:
+            # Remove live-map watcher sessions owned by this tenant's users.
+            # The worker independently enforces the flag, including mixed
+            # site-admin sessions that may contain devices from many tenants.
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    DELETE FROM gps.map_matching_watchers
+                    WHERE user_id IN (
+                        SELECT account.id
+                        FROM accounts_user AS account
+                        LEFT JOIN organizations_branch AS branch
+                            ON branch.id = account.branch_id
+                        WHERE account.organization_id = %s
+                           OR branch.organization_id = %s
+                    )
+                    """,
+                    [organization.pk, organization.pk],
+                )
+
+        return Response({
+            'id': organization.pk,
+            'map_matching_enabled': organization.map_matching_enabled,
+        })
 
     @action(detail=True, methods=['get'])
     def history(self, request, pk=None):

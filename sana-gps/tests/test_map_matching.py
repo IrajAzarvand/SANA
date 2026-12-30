@@ -6,6 +6,7 @@ from app.processing.map_matching import (
     _request_matched_points,
     _valid_coordinate,
     active_map_matching_device_ids,
+    _lock_and_validate_map_matching_device,
     process_pending_map_matches,
     _parse_position_time,
 )
@@ -74,6 +75,147 @@ class MapMatchingTests(unittest.TestCase):
         sql = connection.execute.call_args.args[0]
         self.assertIn("unnest(watcher.device_ids)", sql)
         self.assertIn("device.is_archived = FALSE", sql)
+        self.assertIn("latest_assignment AS", sql)
+        self.assertIn("DISTINCT ON (assignment.device_id)", sql)
+        self.assertIn("ORDER BY assignment.device_id, assignment.assigned_at DESC, assignment.id DESC", sql)
+        self.assertIn("assignment.unassigned_at IS NULL", sql)
+        self.assertIn("map_matching_enabled = TRUE", sql)
+        self.assertIn("subscription.customer_type = 'organization'", sql)
+        self.assertIn("subscription.customer_type = 'personal'", sql)
+        self.assertIn("assignment.unassigned_at IS NULL", sql)
+        self.assertIn("AT TIME ZONE 'Asia/Tehran'", sql)
+        self.assertIn("INNER JOIN public.accounts_user AS watcher_user", sql)
+        self.assertIn("LEFT JOIN public.organizations_branch AS watcher_branch", sql)
+        self.assertIn("watcher_user.role = 'site_admin'", sql)
+        self.assertIn("watcher_user.role = 'personal_user'", sql)
+        self.assertIn("subscription.user_id = watcher_user.id", sql)
+        self.assertIn("watcher_user.role = 'main_user'", sql)
+        self.assertIn("watcher_user.role = 'branch_manager'", sql)
+        self.assertIn("watcher_branch.organization_id = subscription.organization_id", sql)
+        self.assertIn("watcher_branch.status = 'active'", sql)
+        self.assertIn("LEFT JOIN LATERAL", sql)
+        self.assertIn("public.fleet_devicecustomeraccessperiod", sql)
+        self.assertIn("ORDER BY period.started_at DESC, period.id DESC", sql)
+        self.assertIn("access_period.subscription_id = subscription.id", sql)
+        self.assertIn("access_period.branch_id = watcher_user.branch_id", sql)
+        self.assertIn("access_period.ended_at IS NULL", sql)
+
+    def test_current_customer_and_watcher_owner_must_match_before_processing(self):
+        pool = MagicMock()
+        connection = pool.connection.return_value.__enter__.return_value
+        connection.execute.return_value.fetchall.return_value = [(9,)]
+
+        active_map_matching_device_ids(pool)
+
+        sql = connection.execute.call_args.args[0]
+        # A stale session from a previous tenant must not authorize a reassigned
+        # device merely because its new customer has enabled Map Matching.
+        self.assertIn("watcher_user.role = 'main_user'", sql)
+        self.assertIn("watcher_user.organization_id = subscription.organization_id", sql)
+        self.assertIn("watcher_user.role = 'branch_manager'", sql)
+        self.assertIn("subscription.user_id = watcher_user.id", sql)
+        self.assertIn("watcher_user.is_active = TRUE", sql)
+        self.assertIn("watcher_user.archived_at IS NULL", sql)
+        self.assertIn("access_period.branch_id = watcher_user.branch_id", sql)
+        self.assertIn("access_period.organization_id = subscription.organization_id", sql)
+
+    def test_atomic_persistence_locks_device_customer_and_live_watcher(self):
+        connection = MagicMock()
+
+        def execute(sql, params=()):
+            cursor = MagicMock()
+            if "SELECT subscription.customer_type" in sql:
+                cursor.fetchone.return_value = ("organization", 44, None)
+            elif "FROM public.organizations_organization" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (44,)
+            elif "FROM public.fleet_device" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (9,)
+            elif "FOR UPDATE OF watcher" in sql:
+                cursor.fetchone.return_value = ("session-44",)
+            return cursor
+
+        connection.execute.side_effect = execute
+
+        self.assertTrue(_lock_and_validate_map_matching_device(connection, 9))
+
+        statements = [call.args[0] for call in connection.execute.call_args_list]
+        self.assertIn("SELECT subscription.customer_type", statements[0])
+        self.assertIn("FOR UPDATE", statements[1])
+        self.assertIn("FROM public.fleet_device", statements[2])
+        self.assertIn("FOR UPDATE", statements[2])
+        self.assertIn("SELECT subscription.customer_type", statements[3])
+        self.assertIn("FOR UPDATE OF watcher", statements[4])
+        self.assertIn("watcher_user.role = 'main_user'", statements[4])
+        self.assertIn("watcher_user.role = 'branch_manager'", statements[4])
+        self.assertIn("subscription.user_id = watcher_user.id", statements[4])
+        self.assertIn("organization.map_matching_enabled = TRUE", statements[4])
+        self.assertIn("access_period.branch_id = watcher_user.branch_id", statements[4])
+        self.assertIn("access_period.subscription_id = subscription.id", statements[4])
+        self.assertLess(
+            statements.index(next(sql for sql in statements if "organizations_organization" in sql)),
+            statements.index(next(sql for sql in statements if "FROM public.fleet_device" in sql and "FOR UPDATE" in sql)),
+        )
+
+    def test_atomic_persistence_fails_closed_when_revocation_wins_race(self):
+        connection = MagicMock()
+
+        def execute(sql, params=()):
+            cursor = MagicMock()
+            if "FOR UPDATE OF watcher" in sql:
+                # The organization permission was disabled or the watcher was
+                # removed before this transaction acquired the required locks.
+                cursor.fetchone.return_value = None
+            elif "SELECT subscription.customer_type" in sql:
+                cursor.fetchone.return_value = ("organization", 44, None)
+            elif "FROM public.organizations_organization" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (44,)
+            elif "FROM public.fleet_device" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (9,)
+            return cursor
+
+        connection.execute.side_effect = execute
+        self.assertFalse(_lock_and_validate_map_matching_device(connection, 9))
+
+    def test_atomic_persistence_fails_closed_when_device_owner_changes_before_device_lock(self):
+        connection = MagicMock()
+        owner_rows = iter([
+            ("organization", 44, None),
+            ("organization", 45, None),
+        ])
+
+        def execute(sql, params=()):
+            cursor = MagicMock()
+            if "SELECT subscription.customer_type" in sql:
+                cursor.fetchone.return_value = next(owner_rows)
+            elif "FROM public.organizations_organization" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (44,)
+            elif "FROM public.fleet_device" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (9,)
+            return cursor
+
+        connection.execute.side_effect = execute
+        self.assertFalse(_lock_and_validate_map_matching_device(connection, 9))
+        self.assertFalse(any(
+            "FOR UPDATE OF watcher" in call.args[0]
+            for call in connection.execute.call_args_list
+        ))
+
+    def test_active_map_viewer_query_can_recheck_one_device(self):
+        pool = MagicMock()
+        connection = pool.connection.return_value.__enter__.return_value
+        connection.execute.return_value.fetchall.return_value = [(9,)]
+
+        result = active_map_matching_device_ids(pool, device_ids={9})
+
+        self.assertEqual(result, {9})
+        sql, params = connection.execute.call_args.args
+        self.assertIn("device.id = ANY(%s)", sql)
+        self.assertEqual(params, ([9],))
+
+    def test_active_map_viewer_query_returns_empty_without_query_for_empty_device_filter(self):
+        pool = MagicMock()
+        self.assertEqual(active_map_matching_device_ids(pool, device_ids=set()), set())
+        pool.connection.assert_not_called()
 
     def test_map_matching_fails_closed_without_authorized_device_ids(self):
         pool = MagicMock()
@@ -124,10 +266,20 @@ class MapMatchingTests(unittest.TestCase):
 
         def execute(sql, params=()):
             cursor = MagicMock()
-            if "SELECT id, imei FROM public.fleet_device" in sql:
+            if "FOR UPDATE OF watcher" in sql:
+                cursor.fetchone.return_value = ("session-9",)
+            elif "FROM public.fleet_device" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (9,)
+            elif "SELECT subscription.customer_type" in sql:
+                cursor.fetchone.return_value = ("organization", 2, None)
+            elif "FROM public.organizations_organization" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (2,)
+            elif "SELECT id, imei FROM public.fleet_device" in sql:
                 cursor.fetchall.return_value = [(9, imei)]
             elif "SELECT traccar_position_id FROM gps.map_matched_position" in sql:
                 cursor.fetchall.return_value = []
+            elif "FROM gps.map_matching_watchers AS watcher" in sql:
+                cursor.fetchall.return_value = [(9,)]
             else:
                 cursor.fetchall.return_value = []
             return cursor
@@ -175,6 +327,73 @@ class MapMatchingTests(unittest.TestCase):
         assert not any("gps.location_history" in sql for sql in statements)
         assert not any("gps.current_state" in sql for sql in statements)
 
+    @patch("app.processing.map_matching.active_map_matching_device_ids")
+    @patch("app.processing.map_matching._request_matched_points")
+    def test_permission_revocation_during_external_request_prevents_persistence(
+        self, request_matches, active_devices
+    ):
+        imei = "352016703005870"
+        pool = MagicMock()
+        connection = pool.connection.return_value.__enter__.return_value
+
+        def execute(sql, params=()):
+            cursor = MagicMock()
+            if "FOR UPDATE OF watcher" in sql:
+                cursor.fetchone.return_value = None
+            elif "FROM public.fleet_device" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (9,)
+            elif "SELECT subscription.customer_type" in sql:
+                cursor.fetchone.return_value = ("organization", 44, None)
+            elif "FROM public.organizations_organization" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (44,)
+            elif "SELECT id, imei FROM public.fleet_device" in sql:
+                cursor.fetchall.return_value = [(9, imei)]
+            elif "SELECT traccar_position_id FROM gps.map_matched_position" in sql:
+                cursor.fetchall.return_value = []
+            elif "FROM gps.map_matching_watchers AS watcher" in sql:
+                cursor.fetchall.return_value = [(9,)]
+            else:
+                cursor.fetchall.return_value = []
+            return cursor
+
+        connection.execute.side_effect = execute
+        connection.transaction.return_value.__enter__.return_value = None
+
+        client = MagicMock()
+        client.list_devices.return_value = [{"id": 42, "uniqueId": imei}]
+        client.list_positions.return_value = [
+            {
+                "id": 200,
+                "fixTime": "2026-10-21T07:00:00.000Z",
+                "latitude": 35.7000,
+                "longitude": 51.4000,
+                "valid": True,
+            },
+            {
+                "id": 201,
+                "fixTime": "2026-10-21T07:00:10.000Z",
+                "latitude": 35.7010,
+                "longitude": 51.4010,
+                "valid": True,
+            },
+        ]
+        request_matches.return_value = {
+            0: (35.7001, 51.4001),
+            1: (35.7011, 51.4011),
+        }
+        active_devices.side_effect = [{9}, {9}]
+
+        saved = process_pending_map_matches(
+            pool, "test-neshan-key", client, device_ids={9}
+        )
+
+        self.assertEqual(saved, 0)
+        self.assertEqual(active_devices.call_count, 2)
+        self.assertFalse(any(
+            "INSERT INTO gps.map_matched_position" in call.args[0]
+            for call in connection.execute.call_args_list
+        ))
+
     @patch("app.processing.map_matching._request_matched_points")
     def test_processes_more_than_one_hundred_recent_points_in_overlapping_chunks(self, request_matches):
         from datetime import datetime, timedelta, timezone
@@ -185,10 +404,20 @@ class MapMatchingTests(unittest.TestCase):
 
         def execute(sql, params=()):
             cursor = MagicMock()
-            if "SELECT id, imei FROM public.fleet_device" in sql:
+            if "FOR UPDATE OF watcher" in sql:
+                cursor.fetchone.return_value = ("session-9",)
+            elif "FROM public.fleet_device" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (9,)
+            elif "SELECT subscription.customer_type" in sql:
+                cursor.fetchone.return_value = ("organization", 2, None)
+            elif "FROM public.organizations_organization" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (2,)
+            elif "SELECT id, imei FROM public.fleet_device" in sql:
                 cursor.fetchall.return_value = [(9, imei)]
             elif "SELECT traccar_position_id FROM gps.map_matched_position" in sql:
                 cursor.fetchall.return_value = []
+            elif "FROM gps.map_matching_watchers AS watcher" in sql:
+                cursor.fetchall.return_value = [(9,)]
             else:
                 cursor.fetchall.return_value = []
             return cursor

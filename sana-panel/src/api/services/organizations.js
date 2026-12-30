@@ -40,6 +40,11 @@ export const organizationsAPI = {
     const response = await apiClient.get(`/organizations/${id}/history/`, { params: { page } });
     return response.data;
   },
+
+  setMapMatchingPermission: async (id, enabled) => {
+    const response = await apiClient.post(`/organizations/${id}/map-matching-permission/`, { enabled });
+    return response.data;
+  },
 };
 
 export const branchesAPI = {
