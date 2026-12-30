@@ -179,6 +179,7 @@ def map_matching_authorized_devices_for_user(user, *, now=None):
     every eligible user in that organization, including branch managers.
     """
     from organizations.models import Organization
+    from .models import Device
 
     if not user or not getattr(user, 'is_authenticated', False):
         return Device.objects.none()
