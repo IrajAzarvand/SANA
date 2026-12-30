@@ -137,6 +137,10 @@ class MapMatchingTests(unittest.TestCase):
         self.assertIn("FOR UPDATE", statements[2])
         self.assertIn("SELECT subscription.customer_type", statements[3])
         self.assertIn("FOR UPDATE OF watcher", statements[4])
+        self.assertIn("watcher_user.role = 'main_user'", statements[4])
+        self.assertIn("watcher_user.role = 'branch_manager'", statements[4])
+        self.assertIn("subscription.user_id = watcher_user.id", statements[4])
+        self.assertIn("organization.map_matching_enabled = TRUE", statements[4])
         self.assertLess(
             statements.index(next(sql for sql in statements if "organizations_organization" in sql)),
             statements.index(next(sql for sql in statements if "FROM public.fleet_device" in sql and "FOR UPDATE" in sql)),
