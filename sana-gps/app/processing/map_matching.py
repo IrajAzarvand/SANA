@@ -71,11 +71,19 @@ def _request_matched_points(
     return matched
 
 
-def active_map_matching_device_ids(pool: DatabaseConnectionPool) -> set[int]:
-    """Return only non-archived SANA device IDs authorized by live map sessions."""
+def active_map_matching_device_ids(
+    pool: DatabaseConnectionPool,
+    device_ids: set[int] | list[int] | tuple[int, ...] | None = None,
+) -> set[int]:
+    """Return devices authorized by live sessions and their current customer opt-in."""
+    requested_ids = None
+    if device_ids is not None:
+        requested_ids = sorted({int(value) for value in device_ids if int(value) > 0})
+        if not requested_ids:
+            return set()
+    device_filter = "AND device.id = ANY(%s)" if requested_ids is not None else ""
     with pool.connection() as connection:
-        rows = connection.execute(
-            """
+        query = f"""
             WITH expired AS (
                 DELETE FROM gps.map_matching_watchers
                 WHERE expires_at <= CURRENT_TIMESTAMP
@@ -111,6 +119,7 @@ def active_map_matching_device_ids(pool: DatabaseConnectionPool) -> set[int]:
                 ON personal_user.id = subscription.user_id
             WHERE watcher.expires_at > CURRENT_TIMESTAMP
               AND device.is_archived = FALSE
+              {device_filter}
               AND assignment.unassigned_at IS NULL
               AND assignment.start_date <= current_context.today
               AND assignment.end_date >= current_context.today
@@ -131,8 +140,12 @@ def active_map_matching_device_ids(pool: DatabaseConnectionPool) -> set[int]:
                         AND personal_user.archived_at IS NULL
                     )
               )
-            """
-        ).fetchall()
+        """
+        rows = (
+            connection.execute(query, (requested_ids,)).fetchall()
+            if requested_ids is not None
+            else connection.execute(query).fetchall()
+        )
     return {int(row[0]) for row in rows if row and row[0] is not None}
 
 
@@ -163,6 +176,11 @@ def process_pending_map_matches(
     allowed_ids = sorted({int(value) for value in (device_ids or []) if int(value) > 0})
     if not allowed_ids:
         return 0
+    # Re-check at processing time; a watcher or customer permission may have
+    # been revoked after the worker's polling query selected these IDs.
+    allowed_ids = sorted(active_map_matching_device_ids(pool, device_ids=allowed_ids))
+    if not allowed_ids:
+        return 0
     with pool.connection() as connection:
         devices = connection.execute(
             """
@@ -188,6 +206,10 @@ def process_pending_map_matches(
     saved = 0
 
     for sana_device_id, imei in devices:
+        if sana_device_id not in active_map_matching_device_ids(
+            pool, device_ids={sana_device_id}
+        ):
+            continue
         traccar_device_id = by_unique_id.get(str(imei).strip())
         if traccar_device_id is None:
             continue
@@ -264,10 +286,20 @@ def process_pending_map_matches(
             chunk_points = [
                 (point[0], point[2], point[3]) for point in chunk_metadata
             ]
+            if sana_device_id not in active_map_matching_device_ids(
+                pool, device_ids={sana_device_id}
+            ):
+                break
             try:
                 matches = _request_matched_points(api_key, chunk_points)
             except Exception:
                 _LOGGER.exception("Neshan map matching failed for SANA device_id=%s", sana_device_id)
+                break
+
+            # Permission may be revoked while the external request is in flight.
+            if sana_device_id not in active_map_matching_device_ids(
+                pool, device_ids={sana_device_id}
+            ):
                 break
 
             if matches:
