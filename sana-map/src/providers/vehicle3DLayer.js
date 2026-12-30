@@ -10,6 +10,13 @@ const WORLD_UP = new THREE.Vector3(0, 0, 1);
 const MODEL_UP_ALIGNMENT = new THREE.Quaternion().setFromEuler(
   new THREE.Euler(Math.PI / 2, 0, 0),
 );
+// The downloaded GLB's body is vertically inverted relative to its declared
+// Y-up convention. Roll around its longitudinal Z axis before map alignment:
+// this flips roof/underbody while preserving the +Z nose and GPS heading.
+const MODEL_ROOF_ALIGNMENT = new THREE.Quaternion().setFromAxisAngle(
+  new THREE.Vector3(0, 0, 1),
+  Math.PI,
+);
 const HEADING_QUATERNION = new THREE.Quaternion();
 const dummy = new THREE.Object3D();
 
@@ -30,11 +37,14 @@ function createInstancedVehicle(scene) {
     throw new Error('The local vehicle GLB has empty geometry bounds.');
   }
   const center = modelBounds.getCenter(new THREE.Vector3());
-  const modelBottom = modelBounds.min.y;
+  // In this asset the roof is on the lower-Y side and the underbody is on
+  // the higher-Y side; after the local 180° roll, max-Y becomes ground-facing.
+  const modelBottom = modelBounds.max.y;
 
-  // The selected GLB is authored Y-up with its long axis along Z. Its nose
-  // points along +Z; rotating +90° around X makes that point north (-Mercator Y)
-  // and maps the model's Y-up axis to the map's altitude (+Z) axis.
+  // The GLB's long axis and nose are along +Z. Its vertical orientation is
+  // inverted in the actual mesh, so MODEL_ROOF_ALIGNMENT flips the roof upward
+  // without changing the nose direction. MODEL_UP_ALIGNMENT then maps local
+  // +Y to map altitude +Z and the +Z nose to north (-Mercator Y).
   const geometryBySource = sourceMeshes.map((source) => {
     const geometry = source.geometry.clone();
     geometry.applyMatrix4(source.matrixWorld);
@@ -170,7 +180,9 @@ export function createVehicle3DLayer(maplibre) {
           y: point.y - mapCenter.y,
           z: point.z - mapCenter.z,
           scale: modelScale,
-          rotation: HEADING_QUATERNION.clone().multiply(MODEL_UP_ALIGNMENT),
+          rotation: HEADING_QUATERNION.clone()
+            .multiply(MODEL_UP_ALIGNMENT)
+            .multiply(MODEL_ROOF_ALIGNMENT),
         };
       });
 
