@@ -254,6 +254,11 @@ class MapMatchingWorkerSqlAuthorizationTests(TestCase):
             )
 
         self.set_watcher(self.main_user_b)
+        self.assertEqual(
+            active_map_matching_device_ids(self.pool),
+            {self.device.pk},
+            'The preflight query should allow the organization main user across branches.',
+        )
         with transaction.atomic():
             self.assertTrue(
                 _lock_and_validate_map_matching_device(
