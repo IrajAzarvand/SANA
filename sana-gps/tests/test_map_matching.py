@@ -93,6 +93,11 @@ class MapMatchingTests(unittest.TestCase):
         self.assertIn("watcher_user.role = 'branch_manager'", sql)
         self.assertIn("watcher_branch.organization_id = subscription.organization_id", sql)
         self.assertIn("watcher_branch.status = 'active'", sql)
+        self.assertIn("latest_access_period AS", sql)
+        self.assertIn("public.fleet_devicecustomeraccessperiod", sql)
+        self.assertIn("access_period.subscription_id = subscription.id", sql)
+        self.assertIn("access_period.branch_id = watcher_user.branch_id", sql)
+        self.assertIn("access_period.ended_at IS NULL", sql)
 
     def test_current_customer_and_watcher_owner_must_match_before_processing(self):
         pool = MagicMock()
@@ -110,6 +115,8 @@ class MapMatchingTests(unittest.TestCase):
         self.assertIn("subscription.user_id = watcher_user.id", sql)
         self.assertIn("watcher_user.is_active = TRUE", sql)
         self.assertIn("watcher_user.archived_at IS NULL", sql)
+        self.assertIn("access_period.branch_id = watcher_user.branch_id", sql)
+        self.assertIn("access_period.organization_id = subscription.organization_id", sql)
 
     def test_atomic_persistence_locks_device_customer_and_live_watcher(self):
         connection = MagicMock()
@@ -141,6 +148,8 @@ class MapMatchingTests(unittest.TestCase):
         self.assertIn("watcher_user.role = 'branch_manager'", statements[4])
         self.assertIn("subscription.user_id = watcher_user.id", statements[4])
         self.assertIn("organization.map_matching_enabled = TRUE", statements[4])
+        self.assertIn("access_period.branch_id = watcher_user.branch_id", statements[4])
+        self.assertIn("access_period.subscription_id = subscription.id", statements[4])
         self.assertLess(
             statements.index(next(sql for sql in statements if "organizations_organization" in sql)),
             statements.index(next(sql for sql in statements if "FROM public.fleet_device" in sql and "FOR UPDATE" in sql)),
