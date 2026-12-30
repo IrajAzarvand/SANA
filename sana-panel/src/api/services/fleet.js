@@ -231,6 +231,10 @@ export const usersAPI = {
     const response = await apiClient.post(`/users/${id}/restore/`);
     return response.data;
   },
+  setMapMatchingPermission: async (id, enabled) => {
+    const response = await apiClient.post(`/users/${id}/map-matching-permission/`, { enabled });
+    return response.data;
+  },
 };
 
 
