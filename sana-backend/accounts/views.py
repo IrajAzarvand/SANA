@@ -26,7 +26,7 @@ from .serializers import (
     CustomTokenObtainPairSerializer,
     ContractAwareTokenVerifySerializer,
 )
-from .permissions import IsSiteAdminOrReadOnly, IsMainUserOrSiteAdmin
+from .permissions import IsSiteAdmin, IsSiteAdminOrReadOnly, IsMainUserOrSiteAdmin
 from .user_assignment import validate_branch_manager_slot
 
 from organizations.models import (
@@ -159,7 +159,9 @@ class UserViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated, IsSiteAdminOrReadOnly]
 
     def get_permissions(self):
-        if getattr(self, 'action', None) in ['create', 'update', 'partial_update', 'destroy', 'archive', 'restore', 'map_matching_permission']:
+        if getattr(self, 'action', None) == 'map_matching_permission':
+            return [IsAuthenticated(), IsSiteAdmin()]
+        if getattr(self, 'action', None) in ['create', 'update', 'partial_update', 'destroy', 'archive', 'restore']:
             return [IsAuthenticated(), IsMainUserOrSiteAdmin()]
 
         # The self-profile endpoint is safe for every authenticated role;
