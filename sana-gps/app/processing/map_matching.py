@@ -100,6 +100,18 @@ def active_map_matching_device_ids(
                 WHERE assignment.assigned_at <= CURRENT_TIMESTAMP
                 ORDER BY assignment.device_id, assignment.assigned_at DESC, assignment.id DESC
             ),
+            latest_access_period AS (
+                SELECT DISTINCT ON (period.device_id)
+                    period.device_id,
+                    period.organization_id,
+                    period.user_id,
+                    period.subscription_id,
+                    period.branch_id,
+                    period.ended_at
+                FROM public.fleet_devicecustomeraccessperiod AS period
+                WHERE period.started_at <= CURRENT_TIMESTAMP
+                ORDER BY period.device_id, period.started_at DESC, period.id DESC
+            ),
             current_context AS (
                 SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Tehran')::date AS today
             )
@@ -117,6 +129,8 @@ def active_map_matching_device_ids(
                 ON assignment.device_id = device.id
             INNER JOIN public.organizations_subscription AS subscription
                 ON subscription.id = assignment.subscription_id
+            LEFT JOIN latest_access_period AS access_period
+                ON access_period.device_id = device.id
             LEFT JOIN public.organizations_organization AS organization
                 ON organization.id = subscription.organization_id
             LEFT JOIN public.accounts_user AS personal_user
@@ -135,6 +149,12 @@ def active_map_matching_device_ids(
                         subscription.customer_type = 'organization'
                         AND watcher_user.role = 'main_user'
                         AND watcher_user.organization_id = subscription.organization_id
+                        AND access_period.organization_id = subscription.organization_id
+                        AND access_period.subscription_id = subscription.id
+                        AND (
+                            access_period.ended_at IS NULL
+                            OR access_period.ended_at >= CURRENT_TIMESTAMP
+                        )
                     )
                     OR (
                         subscription.customer_type = 'organization'
@@ -144,6 +164,13 @@ def active_map_matching_device_ids(
                         AND (
                             watcher_user.organization_id IS NULL
                             OR watcher_user.organization_id = subscription.organization_id
+                        )
+                        AND access_period.organization_id = subscription.organization_id
+                        AND access_period.subscription_id = subscription.id
+                        AND access_period.branch_id = watcher_user.branch_id
+                        AND (
+                            access_period.ended_at IS NULL
+                            OR access_period.ended_at >= CURRENT_TIMESTAMP
                         )
                     )
               )
@@ -260,6 +287,18 @@ def _lock_and_validate_map_matching_device(connection, device_id: int) -> bool:
             WHERE assignment.assigned_at <= CURRENT_TIMESTAMP
             ORDER BY assignment.device_id, assignment.assigned_at DESC, assignment.id DESC
         ),
+        latest_access_period AS (
+            SELECT DISTINCT ON (period.device_id)
+                period.device_id,
+                period.organization_id,
+                period.user_id,
+                period.subscription_id,
+                period.branch_id,
+                period.ended_at
+            FROM public.fleet_devicecustomeraccessperiod AS period
+            WHERE period.started_at <= CURRENT_TIMESTAMP
+            ORDER BY period.device_id, period.started_at DESC, period.id DESC
+        ),
         current_context AS (
             SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Tehran')::date AS today
         )
@@ -277,6 +316,8 @@ def _lock_and_validate_map_matching_device(connection, device_id: int) -> bool:
             ON assignment.device_id = device.id
         INNER JOIN public.organizations_subscription AS subscription
             ON subscription.id = assignment.subscription_id
+        LEFT JOIN latest_access_period AS access_period
+            ON access_period.device_id = device.id
         LEFT JOIN public.organizations_organization AS organization
             ON organization.id = subscription.organization_id
         LEFT JOIN public.accounts_user AS personal_user
@@ -296,6 +337,12 @@ def _lock_and_validate_map_matching_device(connection, device_id: int) -> bool:
                     subscription.customer_type = 'organization'
                     AND watcher_user.role = 'main_user'
                     AND watcher_user.organization_id = subscription.organization_id
+                    AND access_period.organization_id = subscription.organization_id
+                    AND access_period.subscription_id = subscription.id
+                    AND (
+                        access_period.ended_at IS NULL
+                        OR access_period.ended_at >= CURRENT_TIMESTAMP
+                    )
                 )
                 OR (
                     subscription.customer_type = 'organization'
@@ -305,6 +352,13 @@ def _lock_and_validate_map_matching_device(connection, device_id: int) -> bool:
                     AND (
                         watcher_user.organization_id IS NULL
                         OR watcher_user.organization_id = subscription.organization_id
+                    )
+                    AND access_period.organization_id = subscription.organization_id
+                    AND access_period.subscription_id = subscription.id
+                    AND access_period.branch_id = watcher_user.branch_id
+                    AND (
+                        access_period.ended_at IS NULL
+                        OR access_period.ended_at >= CURRENT_TIMESTAMP
                     )
                 )
           )
