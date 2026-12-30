@@ -123,6 +123,8 @@ def active_map_matching_device_ids(pool: DatabaseConnectionPool) -> set[int]:
                     (
                         subscription.customer_type = 'personal'
                         AND personal_user.map_matching_enabled = TRUE
+                        AND personal_user.is_active = TRUE
+                        AND personal_user.archived_at IS NULL
                     )
               )
             """
