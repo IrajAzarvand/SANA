@@ -61,6 +61,8 @@ class UserSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         request = self.context.get('request')
+        if request and not getattr(request.user, 'is_site_admin', False):
+            data.pop('map_matching_enabled', None)
         if request and getattr(request.user, 'is_branch_manager', False):
             # A branch manager may see their own branch, but not parent-organization identifiers.
             data['organization'] = None
