@@ -1,17 +1,40 @@
 from datetime import timedelta
+from contextlib import contextmanager
+from pathlib import Path
+import sys
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
+from django.db import connection as django_connection, transaction
 from django.db import connection as django_connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import User
-from fleet.models import Device
+from fleet.models import Device, DeviceCustomerAccessPeriod
 from organizations.models import Organization, Subscription, SubscriptionDevice
 from fleet.customer_access import authorized_devices_for_user
 from fleet.views import DeviceViewSet
+
+# Exercise the real GPS worker SQL against the Django test database, not only
+# mocked cursor responses. Keep the sibling GPS package import isolated here.
+GPS_ROOT = Path(__file__).resolve().parents[2] / 'sana-gps'
+if str(GPS_ROOT) not in sys.path:
+    sys.path.insert(0, str(GPS_ROOT))
+from app.processing.map_matching import (  # noqa: E402
+    active_map_matching_device_ids,
+    _lock_and_validate_map_matching_device,
+)
+
+
+class _DjangoConnectionPool:
+    @contextmanager
+    def connection(self):
+        django_connection.ensure_connection()
+        yield django_connection.connection
+
+
 
 
 class MapMatchingWatcherOwnershipTests(TestCase):
@@ -69,6 +92,186 @@ class MapMatchingWatcherOwnershipTests(TestCase):
             sql,
         )
         self.assertNotIn('SET user_id = EXCLUDED.user_id', sql)
+
+
+class MapMatchingWorkerSqlAuthorizationTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        with django_connection.cursor() as cursor:
+            cursor.execute('CREATE SCHEMA IF NOT EXISTS gps')
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS gps.map_matching_watchers (
+                    session_id VARCHAR(100) PRIMARY KEY,
+                    user_id BIGINT NOT NULL,
+                    device_ids BIGINT[] NOT NULL,
+                    expires_at TIMESTAMPTZ NOT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL
+                )
+                """
+            )
+
+    def setUp(self):
+        today = timezone.localdate()
+        self.organization_a = Organization.objects.create(
+            name='Worker SQL Organization A',
+            code='WORKER-SQL-ORG-A',
+            map_matching_enabled=True,
+        )
+        self.organization_b = Organization.objects.create(
+            name='Worker SQL Organization B',
+            code='WORKER-SQL-ORG-B',
+            map_matching_enabled=True,
+        )
+        self.branch_a = Branch.objects.create(
+            organization=self.organization_a,
+            name='Worker SQL Branch A',
+            code='WORKER-SQL-BR-A',
+        )
+        self.branch_b = Branch.objects.create(
+            organization=self.organization_b,
+            name='Worker SQL Branch B',
+            code='WORKER-SQL-BR-B',
+        )
+        self.branch_b2 = Branch.objects.create(
+            organization=self.organization_b,
+            name='Worker SQL Branch B2',
+            code='WORKER-SQL-BR-B2',
+        )
+        self.branch_manager_a = User.objects.create_user(
+            username='worker-sql-branch-a',
+            password='test-password',
+            account_type='organization',
+            role='branch_manager',
+            organization=self.organization_a,
+            branch=self.branch_a,
+        )
+        self.branch_manager_b = User.objects.create_user(
+            username='worker-sql-branch-b',
+            password='test-password',
+            account_type='organization',
+            role='branch_manager',
+            organization=self.organization_b,
+            branch=self.branch_b,
+        )
+        self.main_user_b = User.objects.create_user(
+            username='worker-sql-main-b',
+            password='test-password',
+            account_type='organization',
+            role='main_user',
+            organization=self.organization_b,
+        )
+        self.device = Device.objects.create(
+            imei='860000000009989',
+            organization=self.organization_b,
+            branch=self.branch_b,
+        )
+        self.subscription = Subscription.objects.create(
+            contract_number='WORKER-SQL-CONTRACT-B',
+            customer_type='organization',
+            organization=self.organization_b,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+            status='active',
+        )
+        SubscriptionDevice.objects.create(
+            subscription=self.subscription,
+            device=self.device,
+            start_date=self.subscription.start_date,
+            end_date=self.subscription.end_date,
+        )
+        self.access_period = DeviceCustomerAccessPeriod.objects.create(
+            device=self.device,
+            organization=self.organization_b,
+            subscription=self.subscription,
+            branch=self.branch_b,
+        )
+        self.session_id = 'worker-sql-authorization-session'
+        self.pool = _DjangoConnectionPool()
+        with django_connection.cursor() as cursor:
+            cursor.execute(
+                """
+                DELETE FROM gps.map_matching_watchers
+                WHERE session_id = %s
+                """,
+                [self.session_id],
+            )
+
+    def set_watcher(self, user):
+        with django_connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO gps.map_matching_watchers
+                    (session_id, user_id, device_ids, expires_at, updated_at)
+                VALUES (%s, %s, %s::bigint[], CURRENT_TIMESTAMP + INTERVAL '45 seconds', CURRENT_TIMESTAMP)
+                ON CONFLICT (session_id) DO UPDATE
+                SET user_id = EXCLUDED.user_id,
+                    device_ids = EXCLUDED.device_ids,
+                    expires_at = EXCLUDED.expires_at,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                [self.session_id, user.pk, [self.device.pk]],
+            )
+
+    def test_worker_requires_current_tenant_and_branch_access_period(self):
+        self.set_watcher(self.branch_manager_a)
+        self.assertEqual(active_map_matching_device_ids(self.pool), set())
+
+        self.set_watcher(self.branch_manager_b)
+        self.assertEqual(
+            active_map_matching_device_ids(self.pool),
+            {self.device.pk},
+        )
+
+        DeviceCustomerAccessPeriod.objects.filter(pk=self.access_period.pk).update(
+            branch=self.branch_b2,
+        )
+        self.assertEqual(
+            active_map_matching_device_ids(self.pool),
+            set(),
+            'A branch manager must not process a device assigned to another branch.',
+        )
+
+        self.set_watcher(self.main_user_b)
+        self.assertEqual(
+            active_map_matching_device_ids(self.pool),
+            {self.device.pk},
+            'The main user inherits the organization-wide device scope.',
+        )
+
+    def test_final_persistence_check_revalidates_branch_and_customer_permission(self):
+        self.set_watcher(self.branch_manager_b)
+        DeviceCustomerAccessPeriod.objects.filter(pk=self.access_period.pk).update(
+            branch=self.branch_b2,
+        )
+        django_connection.ensure_connection()
+        with transaction.atomic():
+            self.assertFalse(
+                _lock_and_validate_map_matching_device(
+                    django_connection.connection,
+                    self.device.pk,
+                )
+            )
+
+        self.set_watcher(self.main_user_b)
+        with transaction.atomic():
+            self.assertTrue(
+                _lock_and_validate_map_matching_device(
+                    django_connection.connection,
+                    self.device.pk,
+                )
+            )
+
+        self.organization_b.map_matching_enabled = False
+        self.organization_b.save(update_fields=['map_matching_enabled'])
+        with transaction.atomic():
+            self.assertFalse(
+                _lock_and_validate_map_matching_device(
+                    django_connection.connection,
+                    self.device.pk,
+                )
+            )
 
 
 class MapMatchingWatcherAccessTests(TestCase):
