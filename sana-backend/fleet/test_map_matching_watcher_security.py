@@ -2,12 +2,14 @@ from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
+from django.db import connection as django_connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import User
 from fleet.models import Device
-from organizations.models import Subscription, SubscriptionDevice
+from organizations.models import Organization, Subscription, SubscriptionDevice
 from fleet.customer_access import authorized_devices_for_user
 from fleet.views import DeviceViewSet
 
@@ -70,6 +72,47 @@ class MapMatchingWatcherOwnershipTests(TestCase):
 
 
 class MapMatchingWatcherAccessTests(TestCase):
+    def test_customer_heartbeat_locks_tenant_before_authorizing_devices(self):
+        organization = Organization.objects.create(
+            name='Map Watcher Lock Organization',
+            code='MAP-WATCHER-LOCK-ORG',
+            map_matching_enabled=True,
+        )
+        user = User.objects.create_user(
+            username='map-watcher-lock-main',
+            password='test-password',
+            account_type='organization',
+            role='main_user',
+            organization=organization,
+        )
+        request = APIRequestFactory().post(
+            '/api/devices/map-matching-activity/',
+            {'session_id': 'tenant-lock-session', 'active': True},
+            format='json',
+        )
+        force_authenticate(request, user=user)
+
+        cursor = MagicMock()
+        cursor_context = MagicMock()
+        cursor_context.__enter__.return_value = cursor
+        cursor_context.__exit__.return_value = False
+
+        with CaptureQueriesContext(django_connection) as captured:
+            with (
+                patch('fleet.views.map_matching_authorized_devices_for_user', return_value=Device.objects.none()),
+                patch('fleet.views.connection', new=MagicMock(cursor=MagicMock(return_value=cursor_context))),
+            ):
+                response = DeviceViewSet.as_view(
+                    {'post': 'map_matching_activity'}
+                )(request)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(any(
+            'FOR UPDATE' in query['sql'].upper()
+            and 'ORGANIZATIONS_ORGANIZATION' in query['sql'].upper()
+            for query in captured
+        ))
+
     def test_user_without_authorized_devices_cannot_start_global_matching(self):
         user = User.objects.create_user(
             username='map-watcher-no-device',
