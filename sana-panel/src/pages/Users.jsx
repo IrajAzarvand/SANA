@@ -76,22 +76,18 @@ export default function Users() {
 
     const orgUsers = users.filter((u) => u.account_type === 'organization');
     const map = new Map();
-    const branchById = new Map((branches || []).map((branch) => [String(branch.id), branch]));
-    const organizationById = new Map((organizations || []).map((organization) => [String(organization.id), organization]));
+    const branchById = new Map((branches || []).map((branch) => [branch.id, branch]));
 
     orgUsers.forEach((u) => {
       // Older branch-manager accounts may have a null organization_id while
       // their branch still provides an authoritative organization link.
-      const branch = branchById.get(String(u.branch));
+      const branch = branchById.get(u.branch);
       const orgId = u.organization || branch?.organization || `legacy-branch-${u.branch || u.id}`;
-      const organization = organizationById.get(String(orgId));
-      const orgName = u.organization_name || branch?.organization_name || organization?.name || 'بدون سازمان';
+      const orgName = u.organization_name || branch?.organization_name || 'بدون سازمان';
       if (!map.has(orgId)) {
         map.set(orgId, {
           id: orgId,
           name: orgName,
-          map_matching_enabled: organization?.map_matching_enabled,
-          organization_status: organization?.status,
           users: [],
         });
       }
@@ -99,7 +95,7 @@ export default function Users() {
     });
 
     return Array.from(map.values());
-  }, [users, branches, organizations]);
+  }, [users, branches]);
 
   // حساب‌های مدیریتی سایت (فقط برای مدیر سایت)
   const adminUsers = useMemo(() => {
