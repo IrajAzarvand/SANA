@@ -3,12 +3,12 @@ from django.db import migrations, models
 
 def enable_existing_personal_customers(apps, schema_editor):
     User = apps.get_model('accounts', 'User')
-    User.objects.filter(role='personal_user').update(map_matching_enabled=True)
+    User.objects.using(schema_editor.connection.alias).filter(role='personal_user').update(map_matching_enabled=True)
 
 
 def disable_existing_personal_customers(apps, schema_editor):
     User = apps.get_model('accounts', 'User')
-    User.objects.filter(role='personal_user').update(map_matching_enabled=False)
+    User.objects.using(schema_editor.connection.alias).filter(role='personal_user').update(map_matching_enabled=False)
 
 
 class Migration(migrations.Migration):
