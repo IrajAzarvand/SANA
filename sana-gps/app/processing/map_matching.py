@@ -80,8 +80,8 @@ def active_map_matching_device_ids(pool: DatabaseConnectionPool) -> set[int]:
                 DELETE FROM gps.map_matching_watchers
                 WHERE expires_at <= CURRENT_TIMESTAMP
                 RETURNING session_id
-            )
-            WITH latest_assignment AS (
+            ),
+            latest_assignment AS (
                 SELECT DISTINCT ON (assignment.device_id)
                     assignment.device_id,
                     assignment.subscription_id,
