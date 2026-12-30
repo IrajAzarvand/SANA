@@ -206,10 +206,6 @@ def process_pending_map_matches(
     saved = 0
 
     for sana_device_id, imei in devices:
-        if sana_device_id not in active_map_matching_device_ids(
-            pool, device_ids={sana_device_id}
-        ):
-            continue
         traccar_device_id = by_unique_id.get(str(imei).strip())
         if traccar_device_id is None:
             continue
@@ -296,13 +292,12 @@ def process_pending_map_matches(
                 _LOGGER.exception("Neshan map matching failed for SANA device_id=%s", sana_device_id)
                 break
 
-            # Permission may be revoked while the external request is in flight.
-            if sana_device_id not in active_map_matching_device_ids(
-                pool, device_ids={sana_device_id}
-            ):
-                break
-
             if matches:
+                # Permission may be revoked while the external request is in flight.
+                if sana_device_id not in active_map_matching_device_ids(
+                    pool, device_ids={sana_device_id}
+                ):
+                    break
                 with pool.connection() as connection:
                     with connection.transaction():
                         for index, (latitude, longitude) in matches.items():
