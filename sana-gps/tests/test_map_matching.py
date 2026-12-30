@@ -116,12 +116,12 @@ class MapMatchingTests(unittest.TestCase):
 
         def execute(sql, params=()):
             cursor = MagicMock()
-            if "FROM public.fleet_device" in sql and "FOR UPDATE" in sql:
-                cursor.fetchone.return_value = (9,)
-            elif "SELECT subscription.customer_type" in sql:
+            if "SELECT subscription.customer_type" in sql:
                 cursor.fetchone.return_value = ("organization", 44, None)
             elif "FROM public.organizations_organization" in sql and "FOR UPDATE" in sql:
                 cursor.fetchone.return_value = (44,)
+            elif "FROM public.fleet_device" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (9,)
             elif "FOR UPDATE OF watcher" in sql:
                 cursor.fetchone.return_value = ("session-44",)
             return cursor
@@ -131,12 +131,16 @@ class MapMatchingTests(unittest.TestCase):
         self.assertTrue(_lock_and_validate_map_matching_device(connection, 9))
 
         statements = [call.args[0] for call in connection.execute.call_args_list]
-        self.assertIn("FOR UPDATE", statements[0])
-        self.assertIn("SELECT subscription.customer_type", statements[1])
+        self.assertIn("SELECT subscription.customer_type", statements[0])
+        self.assertIn("FOR UPDATE", statements[1])
+        self.assertIn("FROM public.fleet_device", statements[2])
         self.assertIn("FOR UPDATE", statements[2])
-        self.assertIn("FOR UPDATE OF watcher", statements[3])
-        self.assertLess(statements.index(next(sql for sql in statements if "FOR UPDATE" in sql)),
-                        statements.index(next(sql for sql in statements if "FOR UPDATE OF watcher" in sql)))
+        self.assertIn("SELECT subscription.customer_type", statements[3])
+        self.assertIn("FOR UPDATE OF watcher", statements[4])
+        self.assertLess(
+            statements.index(next(sql for sql in statements if "organizations_organization" in sql)),
+            statements.index(next(sql for sql in statements if "FROM public.fleet_device" in sql and "FOR UPDATE" in sql)),
+        )
 
     def test_atomic_persistence_fails_closed_when_revocation_wins_race(self):
         connection = MagicMock()
@@ -157,6 +161,30 @@ class MapMatchingTests(unittest.TestCase):
 
         connection.execute.side_effect = execute
         self.assertFalse(_lock_and_validate_map_matching_device(connection, 9))
+
+    def test_atomic_persistence_fails_closed_when_device_owner_changes_before_device_lock(self):
+        connection = MagicMock()
+        owner_rows = iter([
+            ("organization", 44, None),
+            ("organization", 45, None),
+        ])
+
+        def execute(sql, params=()):
+            cursor = MagicMock()
+            if "SELECT subscription.customer_type" in sql:
+                cursor.fetchone.return_value = next(owner_rows)
+            elif "FROM public.organizations_organization" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (44,)
+            elif "FROM public.fleet_device" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (9,)
+            return cursor
+
+        connection.execute.side_effect = execute
+        self.assertFalse(_lock_and_validate_map_matching_device(connection, 9))
+        self.assertFalse(any(
+            "FOR UPDATE OF watcher" in call.args[0]
+            for call in connection.execute.call_args_list
+        ))
 
     def test_active_map_viewer_query_can_recheck_one_device(self):
         pool = MagicMock()
