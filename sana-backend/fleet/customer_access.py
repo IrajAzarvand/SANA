@@ -197,6 +197,8 @@ def map_matching_authorized_devices_for_user(user, *, now=None):
             | Q(
                 subscription__customer_type='personal',
                 subscription__user__map_matching_enabled=True,
+                subscription__user__is_active=True,
+                subscription__user__archived_at__isnull=True,
             )
         )
         return authorized.filter(pk__in=eligible_links.values('device_id'))
