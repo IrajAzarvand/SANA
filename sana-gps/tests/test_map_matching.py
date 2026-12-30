@@ -205,8 +205,6 @@ class MapMatchingTests(unittest.TestCase):
     def test_permission_revocation_during_external_request_prevents_persistence(
         self, request_matches, active_devices
     ):
-        from datetime import datetime, timezone
-
         imei = "352016703005870"
         pool = MagicMock()
         connection = pool.connection.return_value.__enter__.return_value
