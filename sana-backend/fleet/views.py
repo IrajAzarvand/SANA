@@ -37,7 +37,7 @@ from .serializers import (
 from organizations.models import SubscriptionDevice, Branch, Organization
 from accounts.permissions import IsSiteAdmin, IsMainUserOrSiteAdmin
 from .traccar_api import TraccarAPIError, traccar_current_positions, traccar_device_by_unique_id, traccar_device_positions, traccar_device_events, traccar_devices
-from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user, branch_manager_organization_id
+from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user, map_matching_authorized_devices_for_user, branch_manager_organization_id
 
 
 MAX_DATABASE_ID = (2 ** 63) - 1
@@ -2143,7 +2143,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
         authorized_device_ids = []
         if active:
             authorized_device_ids = sorted(set(
-                authorized_devices_for_user(request.user)
+                map_matching_authorized_devices_for_user(request.user)
                 .filter(is_archived=False)
                 .values_list('pk', flat=True)
             ))
