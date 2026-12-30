@@ -76,18 +76,22 @@ export default function Users() {
 
     const orgUsers = users.filter((u) => u.account_type === 'organization');
     const map = new Map();
-    const branchById = new Map((branches || []).map((branch) => [branch.id, branch]));
+    const branchById = new Map((branches || []).map((branch) => [String(branch.id), branch]));
+    const organizationById = new Map((organizations || []).map((organization) => [String(organization.id), organization]));
 
     orgUsers.forEach((u) => {
       // Older branch-manager accounts may have a null organization_id while
       // their branch still provides an authoritative organization link.
-      const branch = branchById.get(u.branch);
+      const branch = branchById.get(String(u.branch));
       const orgId = u.organization || branch?.organization || `legacy-branch-${u.branch || u.id}`;
-      const orgName = u.organization_name || branch?.organization_name || 'بدون سازمان';
+      const organization = organizationById.get(String(orgId));
+      const orgName = u.organization_name || branch?.organization_name || organization?.name || 'بدون سازمان';
       if (!map.has(orgId)) {
         map.set(orgId, {
           id: orgId,
           name: orgName,
+          map_matching_enabled: organization?.map_matching_enabled,
+          organization_status: organization?.status,
           users: [],
         });
       }
@@ -95,7 +99,7 @@ export default function Users() {
     });
 
     return Array.from(map.values());
-  }, [users, branches]);
+  }, [users, branches, organizations]);
 
   // حساب‌های مدیریتی سایت (فقط برای مدیر سایت)
   const adminUsers = useMemo(() => {
@@ -166,6 +170,31 @@ export default function Users() {
           }
         },
       });
+    }
+
+    if (isSiteAdmin && user.role === 'main_user' && user.organization && !user.archived_at) {
+      const organization = (organizations || []).find(
+        (item) => String(item.id) === String(user.organization),
+      );
+      if (organization && organization.status !== 'archived' && typeof organization.map_matching_enabled === 'boolean') {
+        items.push({
+          label: organization.map_matching_enabled ? 'غیرفعال‌سازی تطبیق نقشه' : 'فعال‌سازی تطبیق نقشه',
+          icon: MapPinned,
+          onClick: async () => {
+            const enabled = !organization.map_matching_enabled;
+            const prompt = enabled
+              ? 'تطبیق نقشه برای تمام کاربران این شرکت و شعب آن فعال شود؟'
+              : 'تطبیق نقشه برای تمام کاربران این شرکت و شعب آن غیرفعال شود؟ نشست‌های فعال نقشه این شرکت نیز متوقف می‌شوند.';
+            if (!window.confirm(prompt)) return;
+            try {
+              await organizationsAPI.setMapMatchingPermission(organization.id, enabled);
+              await Promise.all([refetchOrganizations(), refetchUsers()]);
+            } catch (error) {
+              window.alert(error?.response?.data?.detail || 'تغییر مجوز تطبیق نقشه انجام نشد.');
+            }
+          },
+        });
+      }
     }
 
     if (isSiteAdmin || isMainUser) {
