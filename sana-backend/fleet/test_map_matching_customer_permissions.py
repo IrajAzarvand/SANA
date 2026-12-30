@@ -1,4 +1,3 @@
-from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
@@ -10,8 +9,7 @@ from accounts.models import User
 from accounts.serializers import UserSerializer
 from fleet.customer_access import map_matching_authorized_devices_for_user
 from fleet.models import Device
-from fleet.views import DeviceViewSet
-from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
+from organizations.models import Branch, Organization
 from organizations.views import OrganizationViewSet
 from organizations.serializers import OrganizationListSerializer
 from accounts.views import UserViewSet
