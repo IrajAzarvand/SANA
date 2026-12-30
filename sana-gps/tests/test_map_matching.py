@@ -200,6 +200,65 @@ class MapMatchingTests(unittest.TestCase):
         assert not any("gps.location_history" in sql for sql in statements)
         assert not any("gps.current_state" in sql for sql in statements)
 
+    @patch("app.processing.map_matching.active_map_matching_device_ids")
+    @patch("app.processing.map_matching._request_matched_points")
+    def test_permission_revocation_during_external_request_prevents_persistence(
+        self, request_matches, active_devices
+    ):
+        from datetime import datetime, timezone
+
+        imei = "352016703005870"
+        pool = MagicMock()
+        connection = pool.connection.return_value.__enter__.return_value
+
+        def execute(sql, params=()):
+            cursor = MagicMock()
+            if "SELECT id, imei FROM public.fleet_device" in sql:
+                cursor.fetchall.return_value = [(9, imei)]
+            elif "SELECT traccar_position_id FROM gps.map_matched_position" in sql:
+                cursor.fetchall.return_value = []
+            else:
+                cursor.fetchall.return_value = []
+            return cursor
+
+        connection.execute.side_effect = execute
+        connection.transaction.return_value.__enter__.return_value = None
+
+        client = MagicMock()
+        client.list_devices.return_value = [{"id": 42, "uniqueId": imei}]
+        client.list_positions.return_value = [
+            {
+                "id": 200,
+                "fixTime": "2026-10-21T07:00:00.000Z",
+                "latitude": 35.7000,
+                "longitude": 51.4000,
+                "valid": True,
+            },
+            {
+                "id": 201,
+                "fixTime": "2026-10-21T07:00:10.000Z",
+                "latitude": 35.7010,
+                "longitude": 51.4010,
+                "valid": True,
+            },
+        ]
+        request_matches.return_value = {
+            0: (35.7001, 51.4001),
+            1: (35.7011, 51.4011),
+        }
+        active_devices.side_effect = [{9}, {9}, set()]
+
+        saved = process_pending_map_matches(
+            pool, "test-neshan-key", client, device_ids={9}
+        )
+
+        self.assertEqual(saved, 0)
+        self.assertEqual(active_devices.call_count, 3)
+        self.assertFalse(any(
+            "INSERT INTO gps.map_matched_position" in call.args[0]
+            for call in connection.execute.call_args_list
+        ))
+
     @patch("app.processing.map_matching._request_matched_points")
     def test_processes_more_than_one_hundred_recent_points_in_overlapping_chunks(self, request_matches):
         from datetime import datetime, timedelta, timezone
