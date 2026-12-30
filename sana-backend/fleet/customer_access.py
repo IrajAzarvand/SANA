@@ -167,4 +167,53 @@ def authorized_devices_for_user(user, *, now=None):
     else:
         return Device.objects.none()
 
+
     return Device.objects.filter(pk__in=device_ids)
+
+
+def map_matching_authorized_devices_for_user(user, *, now=None):
+    """Return only devices whose current customer has explicitly enabled matching.
+
+    Site admins may view all devices, but matching still follows each device's
+    current customer permission. Organization permissions are inherited by
+    every eligible user in that organization, including branch managers.
+    """
+    from organizations.models import Organization
+
+    if not user or not getattr(user, 'is_authenticated', False):
+        return Device.objects.none()
+
+    now = now or timezone.now()
+    authorized = authorized_devices_for_user(user, now=now)
+
+    if getattr(user, 'is_site_admin', False):
+        eligible_links = active_subscription_links(now=now).filter(
+            Q(
+                subscription__customer_type='organization',
+                subscription__organization__status='active',
+                subscription__organization__map_matching_enabled=True,
+            )
+            | Q(
+                subscription__customer_type='personal',
+                subscription__user__map_matching_enabled=True,
+            )
+        )
+        return authorized.filter(pk__in=eligible_links.values('device_id'))
+
+    if getattr(user, 'is_personal_user', False):
+        return authorized if user.map_matching_enabled else Device.objects.none()
+
+    organization_id = None
+    if getattr(user, 'is_main_user', False):
+        organization_id = user.organization_id
+    elif getattr(user, 'is_branch_manager', False):
+        organization_id = branch_manager_organization_id(user)
+
+    if not organization_id or not Organization.objects.filter(
+        pk=organization_id,
+        status='active',
+        map_matching_enabled=True,
+    ).exists():
+        return Device.objects.none()
+
+    return authorized
