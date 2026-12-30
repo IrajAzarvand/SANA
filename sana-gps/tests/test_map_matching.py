@@ -161,16 +161,16 @@ class MapMatchingTests(unittest.TestCase):
 
         def execute(sql, params=()):
             cursor = MagicMock()
-            if "FROM public.fleet_device" in sql and "FOR UPDATE" in sql:
-                cursor.fetchone.return_value = (9,)
+            if "FOR UPDATE OF watcher" in sql:
+                # The organization permission was disabled or the watcher was
+                # removed before this transaction acquired the required locks.
+                cursor.fetchone.return_value = None
             elif "SELECT subscription.customer_type" in sql:
                 cursor.fetchone.return_value = ("organization", 44, None)
             elif "FROM public.organizations_organization" in sql and "FOR UPDATE" in sql:
                 cursor.fetchone.return_value = (44,)
-            elif "FOR UPDATE OF watcher" in sql:
-                # The organization permission was disabled or the watcher was
-                # removed before this transaction acquired the required locks.
-                cursor.fetchone.return_value = None
+            elif "FROM public.fleet_device" in sql and "FOR UPDATE" in sql:
+                cursor.fetchone.return_value = (9,)
             return cursor
 
         connection.execute.side_effect = execute
