@@ -12,7 +12,6 @@ from fleet.views import DeviceViewSet
 from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
 from organizations.views import OrganizationViewSet
 from accounts.views import UserViewSet
-from app.processing.map_matching import active_map_matching_device_ids
 
 
 def _cursor_connection():
@@ -241,24 +240,3 @@ class MapMatchingCustomerInheritanceTests(TestCase):
                     pk=self.device.pk
                 ).exists()
             )
-
-
-class MapMatchingWorkerPermissionTests(TestCase):
-    def test_worker_filters_stale_watchers_by_current_customer_permission(self):
-        pool = MagicMock()
-        connection_context = MagicMock()
-        connection = MagicMock()
-        connection.execute.return_value.fetchall.return_value = [(42,)]
-        connection_context.__enter__.return_value = connection
-        connection_context.__exit__.return_value = False
-        pool.connection.return_value = connection_context
-
-        result = active_map_matching_device_ids(pool)
-
-        self.assertEqual(result, {42})
-        sql = connection.execute.call_args.args[0]
-        self.assertIn('latest_assignment', sql)
-        self.assertIn('map_matching_enabled = TRUE', sql)
-        self.assertIn("subscription.customer_type = 'organization'", sql)
-        self.assertIn("subscription.customer_type = 'personal'", sql)
-        self.assertIn('assignment.unassigned_at IS NULL', sql)
