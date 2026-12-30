@@ -86,7 +86,7 @@ def active_map_matching_device_ids(
         query = f"""
             WITH expired AS (
                 DELETE FROM gps.map_matching_watchers
-                WHERE expires_at <= CURRENT_TIMESTAMP
+                WHERE expires_at <= statement_timestamp()
                 RETURNING session_id
             ),
             latest_assignment AS (
@@ -97,11 +97,11 @@ def active_map_matching_device_ids(
                     assignment.end_date,
                     assignment.unassigned_at
                 FROM public.organizations_subscriptiondevice AS assignment
-                WHERE assignment.assigned_at <= CURRENT_TIMESTAMP
+                WHERE assignment.assigned_at <= statement_timestamp()
                 ORDER BY assignment.device_id, assignment.assigned_at DESC, assignment.id DESC
             ),
             current_context AS (
-                SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Tehran')::date AS today
+                SELECT (statement_timestamp() AT TIME ZONE 'Asia/Tehran')::date AS today
             )
             SELECT DISTINCT authorized.device_id
             FROM gps.map_matching_watchers AS watcher
@@ -125,7 +125,7 @@ def active_map_matching_device_ids(
                        period.ended_at
                 FROM public.fleet_devicecustomeraccessperiod AS period
                 WHERE period.device_id = device.id
-                  AND period.started_at <= CURRENT_TIMESTAMP
+                  AND period.started_at <= statement_timestamp()
                 ORDER BY period.started_at DESC, period.id DESC
                 LIMIT 1
             ) AS access_period ON TRUE
@@ -133,7 +133,7 @@ def active_map_matching_device_ids(
                 ON organization.id = subscription.organization_id
             LEFT JOIN public.accounts_user AS personal_user
                 ON personal_user.id = subscription.user_id
-            WHERE watcher.expires_at > CURRENT_TIMESTAMP
+            WHERE watcher.expires_at > statement_timestamp()
               AND watcher_user.is_active = TRUE
               AND watcher_user.archived_at IS NULL
               AND (
@@ -151,7 +151,7 @@ def active_map_matching_device_ids(
                         AND access_period.subscription_id = subscription.id
                         AND (
                             access_period.ended_at IS NULL
-                            OR access_period.ended_at >= CURRENT_TIMESTAMP
+                            OR access_period.ended_at >= statement_timestamp()
                         )
                     )
                     OR (
@@ -168,7 +168,7 @@ def active_map_matching_device_ids(
                         AND access_period.branch_id = watcher_user.branch_id
                         AND (
                             access_period.ended_at IS NULL
-                            OR access_period.ended_at >= CURRENT_TIMESTAMP
+                            OR access_period.ended_at >= statement_timestamp()
                         )
                     )
               )
@@ -220,7 +220,7 @@ def _lock_and_validate_map_matching_device(connection, device_id: int) -> bool:
         INNER JOIN public.organizations_subscription AS subscription
             ON subscription.id = assignment.subscription_id
         WHERE assignment.device_id = %s
-          AND assignment.assigned_at <= CURRENT_TIMESTAMP
+          AND assignment.assigned_at <= statement_timestamp()
         ORDER BY assignment.assigned_at DESC, assignment.id DESC
         LIMIT 1
     """
@@ -282,11 +282,11 @@ def _lock_and_validate_map_matching_device(connection, device_id: int) -> bool:
                 assignment.end_date,
                 assignment.unassigned_at
             FROM public.organizations_subscriptiondevice AS assignment
-            WHERE assignment.assigned_at <= CURRENT_TIMESTAMP
+            WHERE assignment.assigned_at <= statement_timestamp()
             ORDER BY assignment.device_id, assignment.assigned_at DESC, assignment.id DESC
         ),
         current_context AS (
-            SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Tehran')::date AS today
+            SELECT (statement_timestamp() AT TIME ZONE 'Asia/Tehran')::date AS today
         )
         SELECT watcher.session_id
         FROM gps.map_matching_watchers AS watcher
@@ -310,7 +310,7 @@ def _lock_and_validate_map_matching_device(connection, device_id: int) -> bool:
                    period.ended_at
             FROM public.fleet_devicecustomeraccessperiod AS period
             WHERE period.device_id = device.id
-              AND period.started_at <= CURRENT_TIMESTAMP
+              AND period.started_at <= statement_timestamp()
             ORDER BY period.started_at DESC, period.id DESC
             LIMIT 1
         ) AS access_period ON TRUE
@@ -319,7 +319,7 @@ def _lock_and_validate_map_matching_device(connection, device_id: int) -> bool:
         LEFT JOIN public.accounts_user AS personal_user
             ON personal_user.id = subscription.user_id
         WHERE authorized.device_id = %s
-          AND watcher.expires_at > CURRENT_TIMESTAMP
+          AND watcher.expires_at > statement_timestamp()
           AND watcher_user.is_active = TRUE
           AND watcher_user.archived_at IS NULL
           AND (
@@ -337,7 +337,7 @@ def _lock_and_validate_map_matching_device(connection, device_id: int) -> bool:
                     AND access_period.subscription_id = subscription.id
                     AND (
                         access_period.ended_at IS NULL
-                        OR access_period.ended_at >= CURRENT_TIMESTAMP
+                        OR access_period.ended_at >= statement_timestamp()
                     )
                 )
                 OR (
@@ -354,7 +354,7 @@ def _lock_and_validate_map_matching_device(connection, device_id: int) -> bool:
                     AND access_period.branch_id = watcher_user.branch_id
                     AND (
                         access_period.ended_at IS NULL
-                        OR access_period.ended_at >= CURRENT_TIMESTAMP
+                        OR access_period.ended_at >= statement_timestamp()
                     )
                 )
           )
@@ -553,7 +553,7 @@ def process_pending_map_matches(
                                      matched_latitude, matched_longitude, matched_geom, match_provider, matched_at)
                                 VALUES (%s, %s, %s, %s, %s, %s,
                                         ST_SetSRID(ST_MakePoint(%s::double precision, %s::double precision), 4326),
-                                        'neshan', CURRENT_TIMESTAMP)
+                                        'neshan', statement_timestamp())
                                 ON CONFLICT (traccar_position_id) DO NOTHING
                                 """,
                                 (position_id, traccar_device_id, sana_device_id, device_time,
