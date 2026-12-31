@@ -470,8 +470,8 @@ class LiveMapDeviceDetailsApiTests(TestCase):
         cursor = MagicMock()
         cursor.__enter__.return_value = cursor
         cursor.fetchall.return_value = [
-            (now, 35.701, 51.401),
-            (now - timedelta(seconds=15), 35.700, 51.400),
+            (now - timedelta(seconds=15), 35.701, 51.401),
+            (now - timedelta(seconds=30), 35.700, 51.400),
         ]
         response = MagicMock()
         response.__enter__.return_value = response
@@ -500,8 +500,13 @@ class LiveMapDeviceDetailsApiTests(TestCase):
         self.assertEqual(shape, 'encoded-road-shape')
         self.assertIsNone(unsafe_shape)
         route_sql, route_params = cursor.execute.call_args.args
-        self.assertIn("device_time <= statement_timestamp()", route_sql)
-        self.assertEqual(route_params, [42, 180, 12, 20])
+        self.assertIn("device_time <= %s", route_sql)
+        self.assertEqual(route_params[:2], [42, 180])
+        self.assertLessEqual(
+            route_params[2],
+            timezone.now() - timedelta(seconds=12),
+        )
+        self.assertEqual(route_params[3], 20)
         request = urlopen.call_args_list[0].args[0]
         payload = json.loads(request.data.decode('utf-8'))
         self.assertEqual(payload['shape'][0]['lat'], 35.700)
