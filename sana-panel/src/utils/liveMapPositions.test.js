@@ -126,6 +126,28 @@ test('a missing Traccar position keeps the last marker and reports that no new f
   assert.equal(merged.status, 'unknown');
 });
 
+test('a late road match corrects the same delayed GPS fix with a short transition', () => {
+  const raw = {
+    ...freshPosition,
+    position_is_matched: false,
+    device_time: '2026-12-24T10:00:00Z',
+  };
+  const matched = {
+    ...raw,
+    latitude: 36.1001,
+    longitude: 49.2001,
+    position_is_matched: true,
+    matched_at: '2026-12-24T10:00:15Z',
+  };
+
+  const [merged] = mergeLiveMapPositions([raw], [matched]);
+
+  assert.equal(merged.position_is_matched, true);
+  assert.equal(merged.latitude, matched.latitude);
+  assert.equal(merged.longitude, matched.longitude);
+  assert.equal(merged.animation_duration_ms, 1200);
+});
+
 test('a newer valid GPS fix advances the marker and uses the real fix-time gap', () => {
   const newer = {
     ...freshPosition,
