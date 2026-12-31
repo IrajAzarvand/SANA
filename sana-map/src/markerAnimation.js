@@ -73,7 +73,9 @@ export function interpolateAlongPath(from, to, path, progress) {
   if (!Array.isArray(path) || path.length < 2) return linear();
   const start = nearestPathIndex(path, from);
   const end = nearestPathIndex(path, to);
-  if (start.distance > 60 || end.distance > 60 || start.index === end.index) return linear();
+  if (start.distance > 60 || end.distance > 60 || start.index === end.index) {
+    return progress >= 1 ? to : from;
+  }
 
   const section = start.index <= end.index
     ? path.slice(start.index, end.index + 1)
@@ -156,6 +158,14 @@ export function animateLeafletMarker(marker, target, duration = 10000, options =
   };
 
   const total = Math.max(0, Number(duration) || 0);
+  const routeCoordinates = options.routeCoordinates;
+  // The followed marker must never cut across the map when a road shape is
+  // temporarily unavailable. Snap between road-matched endpoints instead.
+  if (keepCentered && (!Array.isArray(routeCoordinates) || routeCoordinates.length < 2)) {
+    apply(to.lat, to.lng);
+    activeAnimations.delete(marker);
+    return;
+  }
   if (total <= 0 || (from.lat === to.lat && from.lng === to.lng)) {
     apply(to.lat, to.lng);
     activeAnimations.delete(marker);
