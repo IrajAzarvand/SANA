@@ -230,7 +230,7 @@ export default function Map() {
             provider={mapProvider}
             followPosition={activeFollowedDeviceId || false}
             onSelectDevice={setFollowedDeviceId}
-            animationDuration={getLiveMapAnimationDuration(liveRefreshIntervalSeconds, Boolean(activeFollowedDeviceId))}
+            animationDuration={getLiveMapAnimationDuration(liveRefreshIntervalSeconds)}
             routeSegments={routeSegments}
           />
         </div>

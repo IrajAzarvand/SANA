@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import mapLibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { createVehicle3DLayer } from './vehicle3DLayer.js';
 import { interpolateHeading } from './vehicle3DMath.js';
-import { interpolateAlongPath } from '../markerAnimation.js';
+import { getFollowedMarkerTransition, interpolateAlongPath } from '../markerAnimation.js';
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_CENTER = [53.688, 32.4279];
@@ -288,16 +288,10 @@ function animateDeviceSource(map, positions, currentPositionsRef, animationTarge
         && Number(previousTarget.latitude) === Number(target.latitude)
         && Number(previousTarget.longitude) === Number(target.longitude);
     });
-  const previousRoutes = previousTargets?.routes;
-  const sameRoutes = previousRoutes
-    && previousRoutes.size === routeByDevice.size
-    && [...routeByDevice].every(([id, route]) => (
-      JSON.stringify(previousRoutes.get(id) || null) === JSON.stringify(route || null)
-    ));
   // Poll responses often repeat the same last GPS fix while the matching
-  // worker is catching up. Keep the current RAF animation alive instead of
-  // cancelling and restarting it from a new progress=0 on every poll.
-  if (sameTargets && sameRoutes && frameRef.current !== null) return;
+  // worker is catching up. A refreshed route shape alone is not a new marker
+  // target, so keep the in-flight animation alive until a newer GPS fix arrives.
+  if (sameTargets && frameRef.current !== null) return;
   if (frameRef.current !== null) {
     cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
@@ -312,26 +306,38 @@ function animateDeviceSource(map, positions, currentPositionsRef, animationTarge
       ? valid.length === 1
       : String(followPosition) === id;
     const route = routeByDevice.get(id);
-    starts.set(id, old && hasCoordinates(old)
-      && (!isFollowed || (Array.isArray(route) && route.length >= 2))
-      ? old
-      : target);
+    starts.set(id, old && hasCoordinates(old) ? old : target);
   });
+  const followedTarget = getFollowedPosition(valid, followPosition);
+  const followedId = followedTarget ? String(followedTarget.device_id) : null;
+  const followedStart = followedId ? starts.get(followedId) : null;
+  const followedRoute = followedId ? routeByDevice.get(followedId) : null;
+  const followedPlan = followedTarget && followedStart
+    ? getFollowedMarkerTransition(
+      [Number(followedStart.latitude), Number(followedStart.longitude)],
+      [Number(followedTarget.latitude), Number(followedTarget.longitude)],
+      followedRoute,
+      Number(followedTarget.animation_duration_ms) || Number(duration) || 0,
+    )
+    : null;
   const needsAnimation = valid.some((target) => {
     const id = String(target.device_id);
     const start = starts.get(id);
-    const isFollowed = followPosition === true
-      ? valid.length === 1
-      : String(followPosition) === id;
-    const route = routeByDevice.get(id);
-    if (isFollowed && (!Array.isArray(route) || route.length < 2)) return false;
+    if (id === followedId && followedPlan?.mode === 'snap') return false;
     return (
       Number(start.latitude) !== Number(target.latitude)
       || Number(start.longitude) !== Number(target.longitude)
     );
   });
-  const total = Math.max(0, Number(duration) || 0);
-  const followedTarget = getFollowedPosition(valid, followPosition);
+  // A snap decision applies only to the followed vehicle. Other markers
+  // must keep the map's normal animation cadence rather than inheriting the
+  // followed vehicle's GPS-fix interval.
+  const total = Math.max(
+    0,
+    followedPlan && followedPlan.mode !== 'snap'
+      ? followedPlan.duration
+      : Number(duration) || 0,
+  );
   if (!total || !previous.size || !needsAnimation) {
     if (followedTarget && !followSuspendedRef?.current) {
       centerMapOnFollowedPosition(map, followedTarget);
@@ -346,20 +352,31 @@ function animateDeviceSource(map, positions, currentPositionsRef, animationTarge
     const currentFollowPosition = latestFollowPositionRef?.current ?? followPosition;
     const progress = Math.min(1, (now - startedAt) / total);
     const framePositions = valid.map((target) => {
-      const start = starts.get(String(target.device_id));
-      const route = routeByDevice.get(String(target.device_id));
+      const id = String(target.device_id);
+      const start = starts.get(id);
+      const route = routeByDevice.get(id);
       const isFollowed = currentFollowPosition === true
         ? valid.length === 1
-        : String(currentFollowPosition) === String(target.device_id);
+        : String(currentFollowPosition) === id;
+      const followedProgress = isFollowed && followedPlan?.duration
+        ? Math.min(1, (now - startedAt) / followedPlan.duration)
+        : progress;
       const [latitude, longitude] = isFollowed
-        ? (Array.isArray(route) && route.length >= 2
+        ? (followedPlan?.mode === 'road'
           ? interpolateAlongPath(
             [Number(start.latitude), Number(start.longitude)],
             [Number(target.latitude), Number(target.longitude)],
             route,
-            progress,
+            followedProgress,
           )
-          : [Number(target.latitude), Number(target.longitude)])
+          : followedPlan?.mode === 'short'
+            ? interpolateAlongPath(
+              [Number(start.latitude), Number(start.longitude)],
+              [Number(target.latitude), Number(target.longitude)],
+              [],
+              followedProgress,
+            )
+            : [Number(target.latitude), Number(target.longitude)])
         : [
           Number(start.latitude) + (Number(target.latitude) - Number(start.latitude)) * progress,
           Number(start.longitude) + (Number(target.longitude) - Number(start.longitude)) * progress,
