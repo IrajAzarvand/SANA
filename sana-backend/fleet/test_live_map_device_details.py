@@ -132,17 +132,14 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             },
         ]
 
-    def fetch_map(self, user, positions=None, follow_device_id=None):
+    def fetch_map(self, user, positions=None):
         client = APIClient()
         client.force_authenticate(user=user)
         with patch(
             'fleet.views.traccar_live_snapshot',
             return_value=(self.traccar_devices, positions or []),
         ):
-            url = '/api/devices/map-positions/'
-            if follow_device_id is not None:
-                url += f'?follow_device_id={follow_device_id}'
-            response = client.get(url)
+            response = client.get('/api/devices/map-positions/')
         self.assertEqual(response.status_code, 200, response.data)
         return response.data
 
@@ -275,7 +272,6 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             rows = self.fetch_map(
                 self.main_user,
                 positions=[position],
-                follow_device_id=self.organization_device.pk,
             )
 
         row = next(item for item in rows if item['device_id'] == self.organization_device.pk)
@@ -308,6 +304,7 @@ class LiveMapDeviceDetailsApiTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
         unauthorized_route_shape.assert_not_called()
+
     def test_live_route_shape_uses_recent_matched_points_and_rejects_discontinuities(self):
         now = timezone.now().replace(microsecond=0)
         cursor = MagicMock()
