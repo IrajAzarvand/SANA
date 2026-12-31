@@ -150,15 +150,18 @@ class LiveMapDeviceDetailsApiTests(TestCase):
                 return_value=(self.traccar_devices, positions or []),
             ),
             patch(
-                'fleet.views.traccar_positions_for_devices',
-                return_value=history_positions or [],
-            ),
-            patch(
                 'fleet.views._map_matched_positions_by_traccar_ids',
                 return_value=matches or {},
             ),
         ):
-            response = client.get(url)
+            if history_positions is None:
+                response = client.get(url)
+            else:
+                with patch(
+                    'fleet.views.traccar_positions_for_devices',
+                    return_value=history_positions,
+                ):
+                    response = client.get(url)
         self.assertEqual(response.status_code, 200, response.data)
         return response.data
 
