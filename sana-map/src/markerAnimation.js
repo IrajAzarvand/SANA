@@ -116,11 +116,15 @@ export function getFollowedMarkerTransition(from, to, path, requestedDuration = 
   // A GPS-only transition is expected when the asynchronous matcher or route
   // service has not produced geometry yet. Allow realistic movement based on
   // the elapsed GPS-fix interval instead of imposing the old 120m snap limit.
+  const hasRoute = Array.isArray(path) && path.length >= 2;
   const maximumPlausibleGap = Math.max(120, 100 + (requestedMs / 1000) * 80);
-  if (!Number.isFinite(gap) || gap > maximumPlausibleGap || gap < 1) {
+  if (
+    !Number.isFinite(gap)
+    || gap < 1
+    || (hasRoute ? gap > 120 : gap > maximumPlausibleGap)
+  ) {
     return { mode: 'snap', duration: 0 };
   }
-  const hasRoute = Array.isArray(path) && path.length >= 2;
   return {
     mode: 'short',
     duration: hasRoute
