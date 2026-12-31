@@ -800,7 +800,7 @@ def _live_map_matched_route_shape(device_id, before=None):
     playout_before = before or (timezone.now() - timedelta(seconds=LIVE_MAP_PLAYOUT_DELAY_SECONDS))
     if timezone.is_naive(playout_before):
         playout_before = timezone.make_aware(playout_before)
-    cache_key = f'sana:live-map:matched-route:{int(device_id)}:{int(playout_before.timestamp())}'
+    cache_key = f'sana:live-map:matched-route:{int(device_id)}:{int(playout_before.timestamp() * 1000000)}'
     cached = cache.get(cache_key)
     if cached is not None:
         return cached or None
