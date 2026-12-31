@@ -160,10 +160,22 @@ class AppConfigTests(unittest.TestCase):
             "SANA_GPS_DB_NAME": "sana_test",
             "SANA_GPS_DB_PASSWORD": "test-password",
             "SANA_GPS_VALHALLA_SHADOW_ENABLED": "true",
+            "NESHAN_MAP_MATCHING_API_KEY": "existing-test-key",
         }
         with patch.dict(os.environ, env, clear=True):
             config = AppConfig.from_env()
         self.assertTrue(config.valhalla_shadow_enabled)
+
+
+    def test_shadow_matching_requires_operational_matcher_credentials(self):
+        env = {
+            "SANA_GPS_DB_NAME": "sana_test",
+            "SANA_GPS_DB_PASSWORD": "test-password",
+            "SANA_GPS_VALHALLA_SHADOW_ENABLED": "true",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaisesRegex(ConfigurationError, "operational matcher credentials"):
+                AppConfig.from_env()
 
     def test_shadow_matching_flag_rejects_ambiguous_values(self):
         env = {
