@@ -8,7 +8,7 @@ import { TRACCAR_ATTRIBUTE_LABELS as ATTRIBUTE_LABELS } from '../utils/traccarAt
 import LiveDeviceMap from '../../../sana-map/src/LiveDeviceMap';
 import { useAuth } from '../context/AuthContext';
 import { resolveLiveMapProvider } from '../utils/liveMapProvider';
-import { mergeLiveMapPositions } from '../utils/liveMapPositions';
+import { getLiveMapAnimationDuration, mergeLiveMapPositions } from '../utils/liveMapPositions';
 import { decodeValhallaPolyline } from '../../../sana-map/src/markerAnimation';
 import { MAP_PROVIDER, MAP_PROVIDERS } from '../../../sana-map/src/config';
 
@@ -230,7 +230,7 @@ export default function Map() {
             provider={mapProvider}
             followPosition={activeFollowedDeviceId || false}
             onSelectDevice={setFollowedDeviceId}
-            animationDuration={liveRefreshIntervalSeconds * 1000}
+            animationDuration={getLiveMapAnimationDuration(liveRefreshIntervalSeconds, Boolean(activeFollowedDeviceId))}
             routeSegments={routeSegments}
           />
         </div>
