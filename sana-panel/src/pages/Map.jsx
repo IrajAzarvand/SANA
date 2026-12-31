@@ -658,7 +658,7 @@ function DeviceDetails({ position, onClose }) {
         <Info label="اتصال" value={position.connection_status === 'online' ? 'متصل' : position.connection_status === 'offline' ? 'قطع' : 'نامشخص'} />
         <Info label="آخرین دریافت" value={formatTime(position.last_seen)} />
         <Info label="موقعیت" value={hasCoordinates(position) ? (position.gps_fix_status === 'stale' ? 'GPS قدیمی' : position.gps_fix_status === 'invalid' ? 'Fix نامعتبر' : position.position_is_current ? 'Fix تازه' : 'آخرین مختصات') : 'مختصات موجود نیست'} />
-        <Info label="تطبیق جاده‌ای" value={position.position_is_matched ? 'انجام شده' : 'انجام نشده'} />
+        <Info label="تطبیق جاده‌ای" value={position.position_is_matched ? 'تطبیق انجام شده' : 'مختصات تطبیق‌شده موجود نیست'} />
       </div>
       {position.gps_fix_status === 'stale' && hasCoordinates(position) && (
         <div className="px-3 pb-2 text-[10px] text-warning">زمان ثبت آخرین Fix قدیمی است؛ مختصات به‌عنوان موقعیت زنده تازه در نظر گرفته نمی‌شود.</div>
