@@ -271,8 +271,21 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
       ? old
       : target);
   });
+  const needsAnimation = valid.some((target) => {
+    const id = String(target.device_id);
+    const start = starts.get(id);
+    const isFollowed = followPosition === true
+      ? valid.length === 1
+      : String(followPosition) === id;
+    const route = routeByDevice.get(id);
+    if (isFollowed && (!Array.isArray(route) || route.length < 2)) return false;
+    return (
+      Number(start.latitude) !== Number(target.latitude)
+      || Number(start.longitude) !== Number(target.longitude)
+    );
+  });
   const total = Math.max(0, Number(duration) || 0);
-  if (!total || !previous.size) {
+  if (!total || !previous.size || !needsAnimation) {
     currentPositionsRef.current = targets;
     source.setData(toDeviceCollection(valid));
     vehicleLayer.setPositions(valid);
