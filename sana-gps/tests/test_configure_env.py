@@ -94,6 +94,37 @@ def test_preserves_existing_operational_valhalla_setting_when_refreshing_credent
     assert values["SANA_GPS_VALHALLA_OPERATIONAL_ENABLED"] == "true"
 
 
+def test_preserves_legacy_plain_valhalla_and_neshan_settings():
+    values = build_environment(
+        _source(),
+        existing_content=(
+            "SANA_GPS_VALHALLA_OPERATIONAL_ENABLED=true\n"
+            "SANA_GPS_VALHALLA_SHADOW_ENABLED=false\n"
+            "SANA_GPS_VALHALLA_API_URL=http://127.0.0.1:8003\n"
+            "NESHAN_MAP_MATCHING_API_KEY=legacy-neshan-key\n"
+        ),
+    )
+    assert values["SANA_GPS_VALHALLA_OPERATIONAL_ENABLED"] == "true"
+    assert values["SANA_GPS_VALHALLA_SHADOW_ENABLED"] == "false"
+    assert values["SANA_GPS_VALHALLA_API_URL"] == "http://127.0.0.1:8003"
+    assert values["NESHAN_MAP_MATCHING_API_KEY"] == "legacy-neshan-key"
+
+
+def test_explicit_deploy_valhalla_settings_override_previous_environment():
+    source = _source()
+    source["SANA_GPS_VALHALLA_OPERATIONAL_ENABLED"] = "true"
+    source["SANA_GPS_VALHALLA_SHADOW_ENABLED"] = "false"
+    source["SANA_GPS_VALHALLA_API_URL"] = "http://127.0.0.1:8003"
+    disabled = base64.b64encode(b"false").decode()
+    values = build_environment(
+        source,
+        existing_content=f"SANA_GPS_VALHALLA_OPERATIONAL_ENABLED_B64={disabled}\n",
+    )
+    assert values["SANA_GPS_VALHALLA_OPERATIONAL_ENABLED"] == "true"
+    assert values["SANA_GPS_VALHALLA_SHADOW_ENABLED"] == "false"
+    assert values["SANA_GPS_VALHALLA_API_URL"] == "http://127.0.0.1:8003"
+
+
 def test_rejects_simultaneous_operational_and_shadow_modes():
     source = _source()
     source["SANA_GPS_VALHALLA_OPERATIONAL_ENABLED"] = "true"
