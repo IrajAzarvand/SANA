@@ -608,10 +608,20 @@ def process_pending_map_matches(
                 continue
             neshan_anchor_available = valid[anchor_index][0] in matched_ids
 
-        request_metadata = [
-            point for point in valid[request_start:request_end + 1]
-            if point[0] not in unmatched_ids
-        ]
+        # Do not bridge a cached unmatched point by joining positions on
+        # either side into one Valhalla trace. Process only the contiguous run
+        # before the next cached unmatched position; later runs are picked up
+        # on the next worker poll.
+        next_unmatched_index = next(
+            (
+                index for index in range(first_new + 1, request_end + 1)
+                if valid[index][0] in unmatched_ids
+            ),
+            None,
+        )
+        if next_unmatched_index is not None:
+            request_end = next_unmatched_index - 1
+        request_metadata = valid[request_start:request_end + 1]
         chunk_start = 0
         while chunk_start < len(request_metadata):
             slice_start = 0 if chunk_start == 0 else chunk_start - 1
