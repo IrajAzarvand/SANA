@@ -270,7 +270,7 @@ function centerMapOnFollowedPosition(map, position) {
   }
 }
 
-function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition, followSuspendedRef, vehicleLayerRef, routeSegments = []) {
+function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef, vehicleLayerRef, routeSegments = []) {
   const source = map.getSource(DEVICE_SOURCE);
   const vehicleLayer = vehicleLayerRef?.current;
   if (!source || !vehicleLayer) return;
@@ -319,13 +319,14 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
   }
 
   const tick = (now) => {
+    const currentFollowPosition = latestFollowPositionRef?.current ?? followPosition;
     const progress = Math.min(1, (now - startedAt) / total);
     const framePositions = valid.map((target) => {
       const start = starts.get(String(target.device_id));
       const route = routeByDevice.get(String(target.device_id));
-      const isFollowed = followPosition === true
+      const isFollowed = currentFollowPosition === true
         ? valid.length === 1
-        : String(followPosition) === String(target.device_id);
+        : String(currentFollowPosition) === String(target.device_id);
       const [latitude, longitude] = isFollowed
         ? (Array.isArray(route) && route.length >= 2
           ? interpolateAlongPath(
@@ -349,7 +350,7 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     currentPositionsRef.current = new Map(framePositions.map((position) => [String(position.device_id), position]));
     source.setData(toDeviceCollection(framePositions));
     vehicleLayer.setPositions(framePositions);
-    const followed = getFollowedPosition(framePositions, followPosition);
+    const followed = getFollowedPosition(framePositions, currentFollowPosition);
     if (followed && !followSuspendedRef?.current) {
       centerMapOnFollowedPosition(map, followed);
     }
@@ -541,7 +542,7 @@ export default function OpenFreeMapMapLibre({
           };
           vehicleLayerRef.current = vehicleLayer;
           map.addLayer(vehicleLayer);
-          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, vehicleLayerRef, routeSegmentsRef.current);
+          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef, routeSegmentsRef.current);
           map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
 
           const clearFollowResumeTimer = () => {
@@ -695,7 +696,7 @@ export default function OpenFreeMapMapLibre({
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReadyRef.current || !map?.getSource(DEVICE_SOURCE)) return;
-    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, vehicleLayerRef, routeSegments);
+    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef, routeSegments);
   }, [positions, animationDuration, routeSegments]);
 
   useEffect(() => {
