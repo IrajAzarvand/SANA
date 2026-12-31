@@ -174,6 +174,7 @@ REST_FRAMEWORK = {
         'personal_report_history': '240/min',
         'personal_map_activity': '30/min',
         'personal_map_positions': '20/min',
+        'personal_map_routes': '20/min',
         'dashboard_stats': '30/min',
     },
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
