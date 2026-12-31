@@ -18,7 +18,6 @@ def test_postgres_schema_keeps_only_matched_positions_and_map_watchers():
     required = {
         "gps.map_matched_position",
         "gps.map_matching_watchers",
-        "gps.map_matching_shadow_result",
         "public.fleet_device",
         "public.fleet_devicemodel",
     }
