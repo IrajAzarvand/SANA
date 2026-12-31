@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { mergeLiveMapPositions } from './liveMapPositions.js';
+import { decodeValhallaPolyline, interpolateAlongPath } from '../../../sana-map/src/markerAnimation.js';
 
 const freshPosition = {
   device_id: 33,
@@ -133,3 +134,45 @@ test('a delayed response cannot make a newer invalid fix current again', () => {
   assert.equal(merged.status, 'unknown');
   assert.equal(merged.speed, freshPosition.speed);
 });
+
+function encodePolyline6(points) {
+  let previousLatitude = 0;
+  let previousLongitude = 0;
+  let encoded = '';
+  const encodeValue = (value) => {
+    let shifted = value < 0 ? ~(value << 1) : (value << 1);
+    while (shifted >= 0x20) {
+      encoded += String.fromCharCode((0x20 | (shifted & 0x1f)) + 63);
+      shifted >>= 5;
+    }
+    encoded += String.fromCharCode(shifted + 63);
+  };
+  points.forEach(([latitude, longitude]) => {
+    const scaledLatitude = Math.round(latitude * 1e6);
+    const scaledLongitude = Math.round(longitude * 1e6);
+    encodeValue(scaledLatitude - previousLatitude);
+    encodeValue(scaledLongitude - previousLongitude);
+    previousLatitude = scaledLatitude;
+    previousLongitude = scaledLongitude;
+  });
+  return encoded;
+}
+
+test('Valhalla polyline6 geometry decodes to latitude-longitude coordinates', () => {
+  const expected = [[35.7, 51.4], [35.701, 51.402], [35.702, 51.403]];
+  const encoded = encodePolyline6(expected);
+  const decoded = decodeValhallaPolyline(encoded);
+  assert.equal(decoded.length, expected.length);
+  decoded.forEach((point, index) => {
+    assert.ok(Math.abs(point[0] - expected[index][0]) < 0.000001);
+    assert.ok(Math.abs(point[1] - expected[index][1]) < 0.000001);
+  });
+});
+
+test('marker interpolation follows the supplied road shape instead of a straight chord', () => {
+  const path = [[35.7, 51.4], [35.7005, 51.401], [35.701, 51.402]];
+  const halfway = interpolateAlongPath(path[0], path[2], path, 0.5);
+  assert.ok(Math.abs(halfway[0] - path[1][0]) < 0.00001);
+  assert.ok(Math.abs(halfway[1] - path[1][1]) < 0.00001);
+});
+

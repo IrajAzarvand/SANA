@@ -1,5 +1,112 @@
 const activeAnimations = new WeakMap();
 
+export function decodeValhallaPolyline(encoded, precision = 6) {
+  if (typeof encoded !== 'string' || !encoded) return [];
+  const factor = 10 ** precision;
+  const coordinates = [];
+  let index = 0;
+  let latitude = 0;
+  let longitude = 0;
+
+  const readValue = () => {
+    let result = 0;
+    let shift = 0;
+    let byte;
+    do {
+      if (index >= encoded.length) return null;
+      byte = encoded.charCodeAt(index++) - 63;
+      if (byte < 0 || byte > 63 || shift > 30) return null;
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+    } while (byte >= 0x20);
+    return (result & 1) ? ~(result >> 1) : (result >> 1);
+  };
+
+  while (index < encoded.length) {
+    const latitudeDelta = readValue();
+    const longitudeDelta = readValue();
+    if (latitudeDelta === null || longitudeDelta === null) return [];
+    latitude += latitudeDelta;
+    longitude += longitudeDelta;
+    const point = [latitude / factor, longitude / factor];
+    if (Number.isFinite(point[0]) && Number.isFinite(point[1])
+      && point[0] >= -90 && point[0] <= 90
+      && point[1] >= -180 && point[1] <= 180) {
+      coordinates.push(point);
+    } else {
+      return [];
+    }
+  }
+  return coordinates;
+}
+
+function distanceMeters(first, second) {
+  const radians = Math.PI / 180;
+  const lat1 = first[0] * radians;
+  const lat2 = second[0] * radians;
+  const deltaLat = (second[0] - first[0]) * radians;
+  const deltaLng = (second[1] - first[1]) * radians;
+  const a = Math.sin(deltaLat / 2) ** 2
+    + Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function nearestPathIndex(path, point) {
+  let nearest = 0;
+  let nearestDistance = Infinity;
+  path.forEach((candidate, index) => {
+    const distance = distanceMeters(candidate, point);
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      nearest = index;
+    }
+  });
+  return { index: nearest, distance: nearestDistance };
+}
+
+/** Interpolate by distance along a Valhalla road shape, falling back to a straight line. */
+export function interpolateAlongPath(from, to, path, progress) {
+  const linear = () => [
+    from[0] + (to[0] - from[0]) * progress,
+    from[1] + (to[1] - from[1]) * progress,
+  ];
+  if (!Array.isArray(path) || path.length < 2) return linear();
+  const start = nearestPathIndex(path, from);
+  const end = nearestPathIndex(path, to);
+  if (start.distance > 25 || end.distance > 25 || start.index === end.index) {
+    return progress >= 1 ? to : from;
+  }
+
+  const section = start.index <= end.index
+    ? path.slice(start.index, end.index + 1)
+    : path.slice(end.index, start.index + 1).reverse();
+  if (section.length < 2) return linear();
+  const points = [from, ...section, to];
+  const lengths = [];
+  let total = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    const length = distanceMeters(points[index - 1], points[index]);
+    lengths.push(length);
+    total += length;
+  }
+  if (!Number.isFinite(total) || total < 0.5) return linear();
+
+  let remaining = total * Math.max(0, Math.min(1, progress));
+  for (let index = 0; index < lengths.length; index += 1) {
+    const length = lengths[index];
+    if (remaining <= length || index === lengths.length - 1) {
+      const ratio = length > 0 ? Math.min(1, remaining / length) : 1;
+      return [
+        points[index][0] + (points[index + 1][0] - points[index][0]) * ratio,
+        points[index][1] + (points[index + 1][1] - points[index][1]) * ratio,
+      ];
+    }
+    remaining -= length;
+  }
+  return to;
+}
+
+
 export function getFollowedPosition(positions, followPosition) {
   if (!followPosition || !Array.isArray(positions) || !positions.length) return null;
   const validPositions = positions.filter((item) => (
@@ -51,6 +158,14 @@ export function animateLeafletMarker(marker, target, duration = 10000, options =
   };
 
   const total = Math.max(0, Number(duration) || 0);
+  const routeCoordinates = options.routeCoordinates;
+  // The followed marker must never cut across the map when a road shape is
+  // temporarily unavailable. Snap between road-matched endpoints instead.
+  if (keepCentered && (!Array.isArray(routeCoordinates) || routeCoordinates.length < 2)) {
+    apply(to.lat, to.lng);
+    activeAnimations.delete(marker);
+    return;
+  }
   if (total <= 0 || (from.lat === to.lat && from.lng === to.lng)) {
     apply(to.lat, to.lng);
     activeAnimations.delete(marker);
@@ -64,10 +179,13 @@ export function animateLeafletMarker(marker, target, duration = 10000, options =
     // Linear interpolation avoids the repeated slow-down/speed-up feeling
     // when the next GPS point arrives and the animation is retargeted.
     const eased = progress;
-    apply(
-      from.lat + (to.lat - from.lat) * eased,
-      from.lng + (to.lng - from.lng) * eased,
+    const [latitude, longitude] = interpolateAlongPath(
+      [from.lat, from.lng],
+      [to.lat, to.lng],
+      options.routeCoordinates,
+      eased,
     );
+    apply(latitude, longitude);
     if (progress < 1) {
       frameId = requestAnimationFrame(tick);
       activeAnimations.set(marker, frameId);

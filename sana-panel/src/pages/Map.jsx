@@ -9,6 +9,7 @@ import LiveDeviceMap from '../../../sana-map/src/LiveDeviceMap';
 import { useAuth } from '../context/AuthContext';
 import { resolveLiveMapProvider } from '../utils/liveMapProvider';
 import { mergeLiveMapPositions } from '../utils/liveMapPositions';
+import { decodeValhallaPolyline } from '../../../sana-map/src/markerAnimation';
 import { MAP_PROVIDER, MAP_PROVIDERS } from '../../../sana-map/src/config';
 
 const STATUS_META = {
@@ -17,6 +18,8 @@ const STATUS_META = {
   offline: { label: 'آفلاین', tone: 'text-text-muted', dot: 'bg-text-muted' },
   unknown: { label: 'نامشخص', tone: 'text-text-secondary', dot: 'bg-text-secondary' },
 };
+
+const EMPTY_ROUTE_SEGMENTS = [];
 
 const STATUS_FILTERS = [
   { value: 'all', label: 'همه' },
@@ -67,6 +70,12 @@ export default function Map() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [mobileListOpen, setMobileListOpen] = useState(false);
 
+  const activeFollowedDeviceId = positions.some(
+    (item) => String(item.device_id) === String(followedDeviceId),
+  ) ? followedDeviceId : null;
+  const liveRefreshIntervalSeconds = activeFollowedDeviceId
+    ? Math.min(refreshIntervalSeconds, 5)
+    : refreshIntervalSeconds;
   useEffect(() => {
     let active = true;
     apiClient.get('/site-settings/')
@@ -119,6 +128,7 @@ export default function Map() {
       setRefreshing(true);
       try {
         const response = await apiClient.get('/devices/map-positions/', {
+          params: activeFollowedDeviceId ? { follow_device_id: activeFollowedDeviceId } : undefined,
           signal: controller.signal,
         });
         const data = response.data;
@@ -137,7 +147,7 @@ export default function Map() {
         if (active) {
           setLoading(false);
           setRefreshing(false);
-          timer = window.setTimeout(refreshPositions, refreshIntervalSeconds * 1000);
+          timer = window.setTimeout(refreshPositions, liveRefreshIntervalSeconds * 1000);
         }
       }
     };
@@ -148,7 +158,7 @@ export default function Map() {
       if (timer) window.clearTimeout(timer);
       controller?.abort();
     };
-  }, [refreshIntervalSeconds]);
+  }, [liveRefreshIntervalSeconds, activeFollowedDeviceId]);
 
   const counts = useMemo(() => positions.reduce((result, item) => {
     result.total += 1;
@@ -170,14 +180,20 @@ export default function Map() {
     });
   }, [positions, search, statusFilter]);
 
-  const activeFollowedDeviceId = positions.some(
-    (item) => String(item.device_id) === String(followedDeviceId),
-  ) ? followedDeviceId : null;
-
   const selectedDevice = positions.find(
     (item) => String(item.device_id) === String(activeFollowedDeviceId),
   );
-
+  const routeSegments = useMemo(() => {
+    if (!selectedDevice?.matched_route_shape) return EMPTY_ROUTE_SEGMENTS;
+    const coordinates = decodeValhallaPolyline(selectedDevice.matched_route_shape);
+    if (coordinates.length < 2) return EMPTY_ROUTE_SEGMENTS;
+    return [{
+      device_id: selectedDevice.device_id,
+      color: '#0F766E',
+      speedBand: 'live',
+      coordinates,
+    }];
+  }, [selectedDevice]);
   const selectDevice = (id) => {
     setFollowedDeviceId(id);
     setMobileListOpen(false);
@@ -214,7 +230,8 @@ export default function Map() {
             provider={mapProvider}
             followPosition={activeFollowedDeviceId || false}
             onSelectDevice={setFollowedDeviceId}
-            animationDuration={refreshIntervalSeconds * 1000}
+            animationDuration={liveRefreshIntervalSeconds * 1000}
+            routeSegments={routeSegments}
           />
         </div>
 

@@ -165,6 +165,9 @@ export default function OpenStreetMapLeafletMap({ positions = [], onSelectDevice
   const followed = getFollowedPosition(validPositions, followPosition);
 
   const renderDeviceMarker = (position) => {
+    const routeCoordinates = routeSegments.find(
+      (segment) => String(segment.device_id) === String(position.device_id),
+    )?.coordinates;
     return (
       <AnimatedDeviceMarker
         key={String(position.device_id)}
@@ -173,6 +176,7 @@ export default function OpenStreetMapLeafletMap({ positions = [], onSelectDevice
         onSelectDevice={onSelectDevice}
         animationDuration={Number(position.animation_duration_ms) || animationDuration}
         keepCentered={Boolean(followed && String(followed.device_id) === String(position.device_id))}
+        routeCoordinates={routeCoordinates}
       />
     );
   };
@@ -211,7 +215,7 @@ export default function OpenStreetMapLeafletMap({ positions = [], onSelectDevice
 }
 
 
-function AnimatedDeviceMarker({ position, icon, onSelectDevice, animationDuration, keepCentered = false, children }) {
+function AnimatedDeviceMarker({ position, icon, onSelectDevice, animationDuration, keepCentered = false, routeCoordinates, children }) {
   const map = useMap();
   const markerRef = useRef(null);
   const initialPositionRef = useRef([Number(position.latitude), Number(position.longitude)]);
@@ -222,8 +226,9 @@ function AnimatedDeviceMarker({ position, icon, onSelectDevice, animationDuratio
     animateLeafletMarker(marker, [Number(position.latitude), Number(position.longitude)], animationDuration, {
       map,
       keepCentered,
+      routeCoordinates,
     });
-  }, [map, position.latitude, position.longitude, animationDuration, keepCentered]);
+  }, [map, position.latitude, position.longitude, animationDuration, keepCentered, routeCoordinates]);
 
   return (
     <Marker

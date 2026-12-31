@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import mapLibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { createVehicle3DLayer } from './vehicle3DLayer.js';
 import { interpolateHeading } from './vehicle3DMath.js';
+import { interpolateAlongPath } from '../markerAnimation.js';
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_CENTER = [53.688, 32.4279];
@@ -247,7 +248,29 @@ function buildPopupContent(position) {
   return root;
 }
 
-function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef, vehicleLayerRef) {
+function centerMapOnFollowedPosition(map, position) {
+  // Never interrupt an active user drag or camera gesture with live follow.
+  if (typeof map.isMoving === 'function' && map.isMoving()) return;
+  const latitude = Number(position?.latitude);
+  const longitude = Number(position?.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+  const center = map.getCenter();
+  if (
+    !center
+    || Math.abs(center.lat - latitude) > 0.00001
+    || Math.abs(center.lng - longitude) > 0.00001
+  ) {
+    // One short camera transition per GPS refresh. Calling setCenter on every
+    // animation frame repeatedly interrupts MapLibre's pointer-drag gesture.
+    map.easeTo({
+      center: [longitude, latitude],
+      duration: 500,
+      essential: true,
+    });
+  }
+}
+
+function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef, vehicleLayerRef, routeSegments = []) {
   const source = map.getSource(DEVICE_SOURCE);
   const vehicleLayer = vehicleLayerRef?.current;
   if (!source || !vehicleLayer) return;
@@ -258,39 +281,78 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
   const startedAt = performance.now();
   const targets = new Map(valid.map((position) => [String(position.device_id), position]));
   const starts = new Map();
+  const routeByDevice = new Map((routeSegments || []).map((segment) => [String(segment.device_id), segment.coordinates]));
   targets.forEach((target, id) => {
     const old = previous.get(id);
-    starts.set(id, old && hasCoordinates(old) ? old : target);
+    const isFollowed = followPosition === true
+      ? valid.length === 1
+      : String(followPosition) === id;
+    const route = routeByDevice.get(id);
+    starts.set(id, old && hasCoordinates(old)
+      && (!isFollowed || (Array.isArray(route) && route.length >= 2))
+      ? old
+      : target);
+  });
+  const needsAnimation = valid.some((target) => {
+    const id = String(target.device_id);
+    const start = starts.get(id);
+    const isFollowed = followPosition === true
+      ? valid.length === 1
+      : String(followPosition) === id;
+    const route = routeByDevice.get(id);
+    if (isFollowed && (!Array.isArray(route) || route.length < 2)) return false;
+    return (
+      Number(start.latitude) !== Number(target.latitude)
+      || Number(start.longitude) !== Number(target.longitude)
+    );
   });
   const total = Math.max(0, Number(duration) || 0);
-  if (!total || !previous.size) {
+  const followedTarget = getFollowedPosition(valid, followPosition);
+  if (!total || !previous.size || !needsAnimation) {
+    if (followedTarget && !followSuspendedRef?.current) {
+      centerMapOnFollowedPosition(map, followedTarget);
+    }
     currentPositionsRef.current = targets;
     source.setData(toDeviceCollection(valid));
     vehicleLayer.setPositions(valid);
-    const followed = getFollowedPosition(valid, followPosition);
-    if (followed && !followSuspendedRef?.current) {
-      map.setCenter([Number(followed.longitude), Number(followed.latitude)]);
-    }
     return;
   }
 
   const tick = (now) => {
+    const currentFollowPosition = latestFollowPositionRef?.current ?? followPosition;
     const progress = Math.min(1, (now - startedAt) / total);
     const framePositions = valid.map((target) => {
       const start = starts.get(String(target.device_id));
+      const route = routeByDevice.get(String(target.device_id));
+      const isFollowed = currentFollowPosition === true
+        ? valid.length === 1
+        : String(currentFollowPosition) === String(target.device_id);
+      const [latitude, longitude] = isFollowed
+        ? (Array.isArray(route) && route.length >= 2
+          ? interpolateAlongPath(
+            [Number(start.latitude), Number(start.longitude)],
+            [Number(target.latitude), Number(target.longitude)],
+            route,
+            progress,
+          )
+          : [Number(target.latitude), Number(target.longitude)])
+        : [
+          Number(start.latitude) + (Number(target.latitude) - Number(start.latitude)) * progress,
+          Number(start.longitude) + (Number(target.longitude) - Number(start.longitude)) * progress,
+        ];
       return {
         ...target,
-        latitude: Number(start.latitude) + (Number(target.latitude) - Number(start.latitude)) * progress,
-        longitude: Number(start.longitude) + (Number(target.longitude) - Number(start.longitude)) * progress,
+        latitude,
+        longitude,
         heading: interpolateHeading(start.heading, target.heading, progress),
       };
     });
     currentPositionsRef.current = new Map(framePositions.map((position) => [String(position.device_id), position]));
     source.setData(toDeviceCollection(framePositions));
     vehicleLayer.setPositions(framePositions);
-    const followed = getFollowedPosition(framePositions, latestFollowPositionRef?.current ?? followPosition);
+    const followed = getFollowedPosition(framePositions, currentFollowPosition);
     if (followed && !followSuspendedRef?.current) {
-      map.setCenter([Number(followed.longitude), Number(followed.latitude)]);
+      centerMapOnFollowedPosition(map, followed);
     }
     if (progress < 1) {
       frameRef.current = requestAnimationFrame(tick);
@@ -480,7 +542,7 @@ export default function OpenFreeMapMapLibre({
           };
           vehicleLayerRef.current = vehicleLayer;
           map.addLayer(vehicleLayer);
-          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef);
+          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef, routeSegmentsRef.current);
           map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
 
           const clearFollowResumeTimer = () => {
@@ -634,8 +696,8 @@ export default function OpenFreeMapMapLibre({
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReadyRef.current || !map?.getSource(DEVICE_SOURCE)) return;
-    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef);
-  }, [positions, animationDuration]);
+    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef, routeSegments);
+  }, [positions, animationDuration, routeSegments]);
 
   useEffect(() => {
     const source = mapRef.current?.getSource(ROUTE_SOURCE);

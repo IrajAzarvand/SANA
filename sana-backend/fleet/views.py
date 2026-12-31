@@ -1,12 +1,17 @@
+import json
+import math
+import os
 from bisect import bisect_right
+from datetime import datetime, timedelta, time as datetime_time
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from datetime import datetime, timedelta, time as datetime_time
-import math
-from django.db import IntegrityError, connection, transaction
 from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q
 from rest_framework import viewsets, filters, mixins, status
 from rest_framework.decorators import action
@@ -747,6 +752,157 @@ def _map_matched_positions_by_traccar_ids(position_ids):
             }
             for row in cursor.fetchall()
         }
+
+
+def _latest_map_matched_positions_by_device(device_ids):
+    """Return each device's latest successful road coordinate from the existing table."""
+    normalized_ids = sorted({int(value) for value in (device_ids or []) if int(value) > 0})
+    if not normalized_ids:
+        return {}
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT to_regclass('gps.map_matched_position')")
+        if cursor.fetchone()[0] is None:
+            return {}
+        cursor.execute(
+            """
+            SELECT DISTINCT ON (device_id)
+                device_id, matched_latitude, matched_longitude, matched_at
+            FROM gps.map_matched_position
+            WHERE device_id = ANY(%s)
+            ORDER BY device_id, device_time DESC, traccar_position_id DESC
+            """,
+            [normalized_ids],
+        )
+        return {
+            int(row[0]): {
+                'latitude': float(row[1]),
+                'longitude': float(row[2]),
+                'matched_at': row[3].isoformat() if row[3] else None,
+            }
+            for row in cursor.fetchall()
+        }
+
+
+_LIVE_MAP_ROUTE_MAX_POINTS = 20
+_LIVE_MAP_ROUTE_WINDOW_SECONDS = 180
+_LIVE_MAP_ROUTE_CACHE_SECONDS = 3
+
+
+def _live_map_matched_route_shape(device_id):
+    """Build a short-lived road-following shape from already matched live points.
+
+    The geometry is deliberately transient: it is read from the existing
+    successful-match rows and returned only to the authorized followed device.
+    No route geometry or new state is persisted.
+    """
+    cache_key = f'sana:live-map:matched-route:{int(device_id)}'
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached or None
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT device_time, matched_latitude, matched_longitude
+                FROM gps.map_matched_position
+                WHERE device_id = %s
+                  AND device_time >= statement_timestamp() - (%s * INTERVAL '1 second')
+                ORDER BY device_time DESC, traccar_position_id DESC
+                LIMIT %s
+                """,
+                [int(device_id), _LIVE_MAP_ROUTE_WINDOW_SECONDS, _LIVE_MAP_ROUTE_MAX_POINTS],
+            )
+            rows = cursor.fetchall()
+    except Exception:
+        return None
+
+    if len(rows) < 2:
+        cache.set(cache_key, '', timeout=_LIVE_MAP_ROUTE_CACHE_SECONDS)
+        return None
+
+    points = []
+    for device_time, latitude, longitude in reversed(rows):
+        if device_time is None:
+            continue
+        if timezone.is_naive(device_time):
+            device_time = timezone.make_aware(device_time)
+        try:
+            lat, lon = float(latitude), float(longitude)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not (math.isfinite(lat) and math.isfinite(lon)
+                and -90 <= lat <= 90 and -180 <= lon <= 180):
+            continue
+        if points and (device_time - points[-1][0]).total_seconds() > 45:
+            points = []
+        if points and (
+            device_time <= points[-1][0]
+            or int(device_time.timestamp()) <= int(points[-1][0].timestamp())
+        ):
+            continue
+        if points and abs(lat - points[-1][1]) < 0.000002 and abs(lon - points[-1][2]) < 0.000002:
+            continue
+        points.append((device_time, lat, lon))
+
+    if len(points) < 2:
+        cache.set(cache_key, '', timeout=_LIVE_MAP_ROUTE_CACHE_SECONDS)
+        return None
+
+    endpoint = (os.environ.get('SANA_GPS_VALHALLA_API_URL') or 'http://127.0.0.1:8003').rstrip('/')
+    parsed = urlparse(endpoint)
+    if parsed.scheme != 'http' or parsed.hostname not in {'127.0.0.1', 'localhost', '::1'}:
+        return None
+
+    payload = {
+        'shape': [
+            {'lat': lat, 'lon': lon, 'time': int(device_time.timestamp())}
+            for device_time, lat, lon in points
+        ],
+        'costing': 'auto',
+        'shape_match': 'map_snap',
+        'trace_options': {'gps_accuracy': 10, 'search_radius': 30},
+        'filters': {
+            'attributes': [
+                'shape',
+                'matched.point',
+                'matched.type',
+                'matched.begin_route_discontinuity',
+                'matched.end_route_discontinuity',
+            ],
+            'action': 'include',
+        },
+    }
+    request = Request(
+        f'{endpoint}/trace_attributes',
+        data=json.dumps(payload).encode('utf-8'),
+        headers={'Content-Type': 'application/json', 'Accept': 'application/json'},
+        method='POST',
+    )
+    try:
+        with urlopen(request, timeout=1.5) as response:
+            result = json.loads(response.read().decode('utf-8'))
+    except (HTTPError, URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError):
+        cache.set(cache_key, '', timeout=_LIVE_MAP_ROUTE_CACHE_SECONDS)
+        return None
+
+    shape = result.get('shape') if isinstance(result, dict) else None
+    matched_points = result.get('matched_points') if isinstance(result, dict) else None
+    if (
+        not isinstance(shape, str) or not shape or len(shape) > 100000
+        or not isinstance(matched_points, list) or len(matched_points) != len(points)
+        or any(
+            not isinstance(point, dict)
+            or point.get('type') not in {'matched', 'interpolated'}
+            or point.get('begin_route_discontinuity')
+            or point.get('end_route_discontinuity')
+            for point in matched_points
+        )
+    ):
+        cache.set(cache_key, '', timeout=_LIVE_MAP_ROUTE_CACHE_SECONDS)
+        return None
+    cache.set(cache_key, shape, timeout=_LIVE_MAP_ROUTE_CACHE_SECONDS)
+    return shape
 
 
 class DevicePagination(PageNumberPagination):
@@ -2217,6 +2373,11 @@ class DeviceViewSet(viewsets.ModelViewSet):
         # They remain available in archive views and historical reports.
         queryset = queryset.filter(is_archived=False)
         devices = list(queryset.select_related('vehicle', 'branch', 'organization', 'owner_user'))
+        raw_followed_device_id = getattr(request, 'query_params', {}).get('follow_device_id')
+        followed_device_id = _validated_positive_database_id(raw_followed_device_id, 'follow_device_id') if raw_followed_device_id not in (None, '') else None
+        authorized_device_ids = {device.pk for device in devices}
+        if followed_device_id not in authorized_device_ids:
+            followed_device_id = None
         if not devices:
             return Response([])
 
@@ -2353,22 +2514,28 @@ class DeviceViewSet(viewsets.ModelViewSet):
         matches = {}
         if matched_position_ids:
             with connection.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT traccar_position_id, matched_latitude, matched_longitude, matched_at
-                    FROM gps.map_matched_position
-                    WHERE traccar_position_id = ANY(%s)
-                    """,
-                    [matched_position_ids],
-                )
-                matches = {
-                    int(row[0]): {
-                        'latitude': float(row[1]),
-                        'longitude': float(row[2]),
-                        'matched_at': row[3].isoformat() if row[3] else None,
+                cursor.execute("SELECT to_regclass('gps.map_matched_position')")
+                if cursor.fetchone()[0] is not None:
+                    cursor.execute(
+                        """
+                        SELECT traccar_position_id, matched_latitude, matched_longitude, matched_at
+                        FROM gps.map_matched_position
+                        WHERE traccar_position_id = ANY(%s)
+                        """,
+                        [matched_position_ids],
+                    )
+                    matches = {
+                        int(row[0]): {
+                            'latitude': float(row[1]),
+                            'longitude': float(row[2]),
+                            'matched_at': row[3].isoformat() if row[3] else None,
+                        }
+                        for row in cursor.fetchall()
                     }
-                    for row in cursor.fetchall()
-                }
+        latest_matches_by_device = (
+            _latest_map_matched_positions_by_device([device.pk for device in devices])
+            if matched_position_ids else {}
+        )
 
         now = timezone.now()
         output = []
@@ -2421,6 +2588,11 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 heading = position.get('course')
                 device_time = position.get('fixTime') or position.get('deviceTime')
                 match = matches.get(position_id) if position_id is not None else None
+                # A newly received fix may not have reached the GPS worker yet.
+                # Keep the last successful road coordinate instead of briefly
+                # moving the marker back to the raw GPS coordinate.
+                if match is None:
+                    match = latest_matches_by_device.get(device.pk)
                 if match:
                     latitude, longitude = match['latitude'], match['longitude']
 
@@ -2550,6 +2722,13 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 'traccar_status': traccar_status or None,
                 'status': status,
             })
+
+        if followed_device_id is not None:
+            followed_item = next((item for item in output if item['device_id'] == followed_device_id), None)
+            if followed_item is not None and followed_item.get('position_is_matched'):
+                route_shape = _live_map_matched_route_shape(followed_device_id)
+                if route_shape:
+                    followed_item['matched_route_shape'] = route_shape
 
         output.sort(key=lambda item: item['device_id'])
         return Response(output)

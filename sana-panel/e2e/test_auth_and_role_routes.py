@@ -2142,7 +2142,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
                 }),
             )
             page.route(
-                "**/api/devices/map-positions/",
+                "**/api/devices/map-positions/**",
                 lambda route: route.fulfill(json=[{
                     "device_id": 98765,
                     "imei": "E2E-LIVE-MAP-VEHICLE",
