@@ -441,6 +441,8 @@ export default function OpenFreeMapMapLibre({
   const mapReadyRef = useRef(false);
   const [hasBuildingExtrusions, setHasBuildingExtrusions] = useState(false);
   const [hasDirectionalArrow, setHasDirectionalArrow] = useState(false);
+  const [directionalArrowInstanceCount, setDirectionalArrowInstanceCount] = useState(0);
+  const [directionalArrowRendered, setDirectionalArrowRendered] = useState(false);
   const [cameraPitch, setCameraPitch] = useState(DEFAULT_PITCH);
   const [cameraZoom, setCameraZoom] = useState(DEFAULT_ZOOM);
   const [tilted, setTilted] = useState(true);
@@ -474,6 +476,8 @@ export default function OpenFreeMapMapLibre({
     setMapReady(false);
     setHasBuildingExtrusions(false);
     setHasDirectionalArrow(false);
+    setDirectionalArrowInstanceCount(0);
+    setDirectionalArrowRendered(false);
     setCameraPitch(DEFAULT_PITCH);
     setCameraZoom(DEFAULT_ZOOM);
     setTilted(true);
@@ -588,6 +592,8 @@ export default function OpenFreeMapMapLibre({
             if (!mapElement) return;
             mapElement.dataset.directionalArrowInstanceCount = String(instanceCount);
             mapElement.dataset.directionalArrowRendered = rendered ? 'true' : 'false';
+            setDirectionalArrowInstanceCount(instanceCount);
+            setDirectionalArrowRendered(rendered);
           };
           vehicleLayerRef.current = vehicleLayer;
           map.addLayer(vehicleLayer);
@@ -803,7 +809,7 @@ export default function OpenFreeMapMapLibre({
   }, []);
 
   return (
-    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-camera-zoom={cameraZoom} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-directional-arrow={hasDirectionalArrow ? "true" : "loading"} data-directional-arrow-count={positions.filter(hasCoordinates).length} data-directional-arrow-instance-count="0" data-directional-arrow-rendered="false" data-follow-suspended={followSuspended ? "true" : "false"}>
+    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-camera-zoom={cameraZoom} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-directional-arrow={hasDirectionalArrow ? "true" : "loading"} data-directional-arrow-count={positions.filter(hasCoordinates).length} data-directional-arrow-instance-count={directionalArrowInstanceCount} data-directional-arrow-rendered={directionalArrowRendered ? "true" : "false"} data-follow-suspended={followSuspended ? "true" : "false"}>
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
       <div data-testid="openfreemap-camera-controls" className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button
