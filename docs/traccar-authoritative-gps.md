@@ -21,7 +21,7 @@
 - `public.fleet_unknowngpsdata`
 - Legacy event/trip/geofence GPS tables that depended on duplicate telemetry
 
-The legacy SQL files remain in the repository for historical context. `scripts/reset_sana_db.sh` rebuilds the database and then applies the current Traccar-authoritative GPS schema SQL. For databases upgraded in place, `fleet.0027_remove_legacy_gps_storage` removes the obsolete GPS tables/functions and the old `public.fleet_gpstelemetry` / `public.fleet_unknowngpsdata` tables. It deliberately preserves `gps.map_matched_position` and `gps.map_matching_watchers`. The later `fleet.0029_valhalla_shadow_results` migration adds a separate comparison table without changing existing match rows.
+The legacy SQL files remain in the repository for historical context. `scripts/reset_sana_db.sh` rebuilds the database and then applies the current Traccar-authoritative GPS schema SQL. For databases upgraded in place, `fleet.0027_remove_legacy_gps_storage` removes the obsolete GPS tables/functions and the old `public.fleet_gpstelemetry` / `public.fleet_unknowngpsdata` tables. It deliberately preserves `gps.map_matched_position` and `gps.map_matching_watchers`. The later `fleet.0031_valhalla_shadow_results` migration adds a separate comparison table without changing existing match rows.
 
 ## Backend environment
 
