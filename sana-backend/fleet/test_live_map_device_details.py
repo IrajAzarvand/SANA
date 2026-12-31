@@ -261,18 +261,42 @@ class LiveMapDeviceDetailsApiTests(TestCase):
 
     def test_transient_route_shape_is_returned_only_for_an_authorized_followed_device(self):
         shape = 'encoded-test-shape'
-        with patch('fleet.views._live_map_matched_route_shape', return_value=shape) as route_shape:
+        now = timezone.now().replace(microsecond=0)
+        position = {
+            'deviceId': 10101,
+            'id': 9002,
+            'latitude': 35.7001,
+            'longitude': 51.4001,
+            'valid': True,
+            'serverTime': now.isoformat(),
+            'fixTime': now.isoformat(),
+            'attributes': {},
+        }
+        latest_match = {
+            'latitude': 35.7002,
+            'longitude': 51.4002,
+            'matched_at': now.isoformat(),
+        }
+        with (
+            patch('fleet.views._latest_map_matched_positions_by_device', return_value={self.organization_device.pk: latest_match}),
+            patch('fleet.views._live_map_matched_route_shape', return_value=shape) as route_shape,
+        ):
             rows = self.fetch_map(
                 self.main_user,
+                positions=[position],
                 follow_device_id=self.organization_device.pk,
             )
         row = next(item for item in rows if item['device_id'] == self.organization_device.pk)
         self.assertEqual(row['matched_route_shape'], shape)
         route_shape.assert_called_once_with(self.organization_device.pk)
 
-        with patch('fleet.views._live_map_matched_route_shape') as unauthorized_route_shape:
+        with (
+            patch('fleet.views._latest_map_matched_positions_by_device', return_value={self.organization_device.pk: latest_match}),
+            patch('fleet.views._live_map_matched_route_shape') as unauthorized_route_shape,
+        ):
             rows = self.fetch_map(
                 self.main_user,
+                positions=[position],
                 follow_device_id=self.personal_device.pk,
             )
         self.assertNotIn('matched_route_shape', next(
