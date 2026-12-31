@@ -78,7 +78,7 @@ def traccar_device_positions(device_id: int, start: str, end: str) -> list[dict]
 
 
 def traccar_positions_for_devices(device_ids: list[int], start: str, end: str) -> list[dict]:
-    """Return bounded position history for multiple Traccar devices in one request."""
+    """Return bounded multi-device history through Traccar 6.16.0 route reports."""
     normalized_ids = sorted({int(item) for item in device_ids if int(item) > 0})
     if not normalized_ids:
         return []
