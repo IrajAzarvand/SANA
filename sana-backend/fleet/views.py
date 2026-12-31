@@ -2633,10 +2633,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         speed_kmh = None
                 heading = position.get('course')
                 device_time = position.get('fixTime') or position.get('deviceTime')
-                # Raw Traccar coordinates are the immediate live-marker
-                # target. Map Matching is asynchronous enrichment: never hold
-                # a new GPS fix at an older snapped coordinate while the worker
-                # processes it. The matched route is fetched independently.
+                # This is the delayed playout fix, not Traccar's newest
+                # fix. A stored match may replace these raw coordinates below;
+                # otherwise this exact historical fix remains the safe fallback.
                 match = matches.get(position_id) if position_id is not None else None
 
             has_position = bool(valid) and latitude is not None and longitude is not None
