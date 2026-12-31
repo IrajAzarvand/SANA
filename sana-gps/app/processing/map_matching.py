@@ -567,13 +567,29 @@ def process_pending_map_matches(
 
         first_new, last_new = pending_indices[0], pending_indices[-1]
         request_start, request_end = first_new, last_new
+        neshan_anchor_available = True
         if first_new == last_new:
-            if first_new > 0:
-                request_start = first_new - 1
-            elif last_new + 1 < len(valid):
-                request_end = last_new + 1
-            else:
+            matched_anchor_ids = matched_ids | shadow_ids
+            anchor_index = None
+            if first_new > 0 and valid[first_new - 1][0] in matched_anchor_ids:
+                anchor_index = first_new - 1
+                request_start = anchor_index
+            elif last_new + 1 < len(valid) and valid[last_new + 1][0] in matched_anchor_ids:
+                anchor_index = last_new + 1
+                request_end = anchor_index
+            elif valhalla_shadow_enabled:
+                # The shadow matcher can use an adjacent raw point as a route
+                # anchor. Preserve the existing operational matcher's stricter
+                # rule: it only uses an anchor that already has a live result.
+                if first_new > 0:
+                    anchor_index = first_new - 1
+                    request_start = anchor_index
+                elif last_new + 1 < len(valid):
+                    anchor_index = last_new + 1
+                    request_end = anchor_index
+            if anchor_index is None:
                 continue
+            neshan_anchor_available = valid[anchor_index][0] in matched_ids
 
         request_metadata = valid[request_start:request_end + 1]
         chunk_start = 0
@@ -586,6 +602,8 @@ def process_pending_map_matches(
             chunk_points = [(point[0], point[2], point[3]) for point in chunk_metadata]
 
             needs_neshan = bool(api_key) and any(point[0] not in matched_ids for point in chunk_metadata)
+            if first_new == last_new and not neshan_anchor_available:
+                needs_neshan = False
             needs_valhalla = valhalla_shadow_enabled and any(
                 point[0] not in shadow_ids for point in chunk_metadata
             )
@@ -671,7 +689,8 @@ def process_pending_map_matches(
         _LOGGER.info("Saved %d operational map match(es)", saved)
     if shadow_saved:
         _LOGGER.info("Saved %d shadow map match(es)", shadow_saved)
-    return saved + shadow_saved
+    return saved
+
 
 async def run_map_matching_worker(
     shutdown_event: asyncio.Event,
