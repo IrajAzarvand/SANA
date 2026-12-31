@@ -343,7 +343,7 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     vehicleLayer.setPositions(framePositions);
     const followed = getFollowedPosition(framePositions, latestFollowPositionRef?.current ?? followPosition);
     if (followed && !followSuspendedRef?.current) {
-      map.setCenter([Number(followed.longitude), Number(followed.latitude)]);
+      centerMapOnFollowedPosition(map, followed);
     }
     if (progress < 1) {
       frameRef.current = requestAnimationFrame(tick);
