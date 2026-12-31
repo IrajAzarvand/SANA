@@ -19,8 +19,6 @@ const STATUS_META = {
   unknown: { label: 'نامشخص', tone: 'text-text-secondary', dot: 'bg-text-secondary' },
 };
 
-const EMPTY_ROUTE_SEGMENTS = [];
-
 const STATUS_FILTERS = [
   { value: 'all', label: 'همه' },
   { value: 'online', label: 'آنلاین' },
@@ -69,10 +67,15 @@ export default function Map() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [mobileListOpen, setMobileListOpen] = useState(false);
+  const [routeSegments, setRouteSegments] = useState([]);
 
   const activeFollowedDeviceId = positions.some(
     (item) => String(item.device_id) === String(followedDeviceId),
   ) ? followedDeviceId : null;
+  const selectedDevice = positions.find(
+    (item) => String(item.device_id) === String(activeFollowedDeviceId),
+  );
+  const selectedDeviceMatched = selectedDevice?.position_is_matched === true;
   const liveRefreshIntervalSeconds = activeFollowedDeviceId
     ? Math.min(refreshIntervalSeconds, 5)
     : refreshIntervalSeconds;
@@ -160,6 +163,56 @@ export default function Map() {
     };
   }, [liveRefreshIntervalSeconds, activeFollowedDeviceId]);
 
+  // Road geometry is an optional visual enrichment. Fetch it independently
+  // so a slow Valhalla trace can never delay GPS updates or marker animation.
+  useEffect(() => {
+    let active = true;
+    let timer = null;
+    let inFlight = false;
+    let controller = null;
+
+    setRouteSegments([]);
+    if (!activeFollowedDeviceId || !selectedDeviceMatched) {
+      return () => { active = false; };
+    }
+
+    const refreshRoute = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      controller = new AbortController();
+      try {
+        const response = await apiClient.get(
+          `/devices/${activeFollowedDeviceId}/live-map-route/`,
+          { signal: controller.signal },
+        );
+        if (!active) return;
+        const coordinates = decodeValhallaPolyline(response.data?.matched_route_shape);
+        setRouteSegments(coordinates.length >= 2 ? [{
+          device_id: activeFollowedDeviceId,
+          color: '#0F766E',
+          speedBand: 'live',
+          coordinates,
+        }] : []);
+      } catch (requestError) {
+        if (active && requestError.name !== 'CanceledError' && requestError.name !== 'AbortError') {
+          // Keep the last usable road overlay during a transient route-service failure.
+        }
+      } finally {
+        inFlight = false;
+        if (active) {
+          timer = window.setTimeout(refreshRoute, liveRefreshIntervalSeconds * 1000);
+        }
+      }
+    };
+
+    refreshRoute();
+    return () => {
+      active = false;
+      if (timer) window.clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [activeFollowedDeviceId, selectedDeviceMatched, liveRefreshIntervalSeconds]);
+
   const counts = useMemo(() => positions.reduce((result, item) => {
     result.total += 1;
     if (Object.prototype.hasOwnProperty.call(result, item.status)) result[item.status] += 1;
@@ -180,20 +233,6 @@ export default function Map() {
     });
   }, [positions, search, statusFilter]);
 
-  const selectedDevice = positions.find(
-    (item) => String(item.device_id) === String(activeFollowedDeviceId),
-  );
-  const routeSegments = useMemo(() => {
-    if (!selectedDevice?.matched_route_shape) return EMPTY_ROUTE_SEGMENTS;
-    const coordinates = decodeValhallaPolyline(selectedDevice.matched_route_shape);
-    if (coordinates.length < 2) return EMPTY_ROUTE_SEGMENTS;
-    return [{
-      device_id: selectedDevice.device_id,
-      color: '#0F766E',
-      speedBand: 'live',
-      coordinates,
-    }];
-  }, [selectedDevice]);
   const selectDevice = (id) => {
     setFollowedDeviceId(id);
     setMobileListOpen(false);
