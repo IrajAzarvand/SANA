@@ -308,10 +308,10 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
   });
   const total = Math.max(0, Number(duration) || 0);
   const followedTarget = getFollowedPosition(valid, followPosition);
-  if (followedTarget && !followSuspendedRef?.current) {
-    centerMapOnFollowedPosition(map, followedTarget);
-  }
   if (!total || !previous.size || !needsAnimation) {
+    if (followedTarget && !followSuspendedRef?.current) {
+      centerMapOnFollowedPosition(map, followedTarget);
+    }
     currentPositionsRef.current = targets;
     source.setData(toDeviceCollection(valid));
     vehicleLayer.setPositions(valid);
@@ -349,6 +349,10 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     currentPositionsRef.current = new Map(framePositions.map((position) => [String(position.device_id), position]));
     source.setData(toDeviceCollection(framePositions));
     vehicleLayer.setPositions(framePositions);
+    const followed = getFollowedPosition(framePositions, followPosition);
+    if (followed && !followSuspendedRef?.current) {
+      centerMapOnFollowedPosition(map, followed);
+    }
     if (progress < 1) {
       frameRef.current = requestAnimationFrame(tick);
     } else {
