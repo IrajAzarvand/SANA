@@ -754,6 +754,9 @@ def _map_matched_positions_by_traccar_ids(position_ids):
         }
 
 
+_LIVE_MAP_MATCH_FALLBACK_WINDOW_SECONDS = 180
+
+
 def _latest_map_matched_positions_by_device(device_ids):
     """Return each device's latest successful road coordinate from the existing table."""
     normalized_ids = sorted({int(value) for value in (device_ids or []) if int(value) > 0})
@@ -769,9 +772,10 @@ def _latest_map_matched_positions_by_device(device_ids):
                 device_id, matched_latitude, matched_longitude, matched_at
             FROM gps.map_matched_position
             WHERE device_id = ANY(%s)
+              AND device_time >= statement_timestamp() - (%s * INTERVAL '1 second')
             ORDER BY device_id, device_time DESC, traccar_position_id DESC
             """,
-            [normalized_ids],
+            [normalized_ids, _LIVE_MAP_MATCH_FALLBACK_WINDOW_SECONDS],
         )
         return {
             int(row[0]): {
