@@ -2677,6 +2677,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 latest_fix_time = timezone.make_aware(latest_fix_time)
             gps_update_status = (
                 'missing' if latest_position is None
+                else 'invalid' if not latest_has_position
                 else 'unknown' if latest_fix_time is None
                 else 'waiting' if playout_enabled and latest_fix_time <= playout_cutoff
                 else 'receiving'
