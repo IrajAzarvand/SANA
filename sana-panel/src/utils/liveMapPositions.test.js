@@ -101,6 +101,31 @@ test('a pending delayed point keeps the marker fixed while exposing the latest G
   assert.equal(merged.status, 'moving');
 });
 
+test('a missing Traccar position keeps the last marker and reports that no new fix arrived', () => {
+  const missing = {
+    ...freshPosition,
+    latitude: null,
+    longitude: null,
+    has_position: false,
+    position_is_current: false,
+    gps_fix_status: 'missing',
+    gps_update_status: 'missing',
+    playout_pending: false,
+    device_time: null,
+    last_seen: null,
+    status: 'unknown',
+  };
+
+  const [merged] = mergeLiveMapPositions([freshPosition], [missing]);
+
+  assert.equal(merged.latitude, freshPosition.latitude);
+  assert.equal(merged.longitude, freshPosition.longitude);
+  assert.equal(merged.has_position, true);
+  assert.equal(merged.position_is_current, false);
+  assert.equal(merged.gps_update_status, 'missing');
+  assert.equal(merged.status, 'unknown');
+});
+
 test('a newer valid GPS fix advances the marker and uses the real fix-time gap', () => {
   const newer = {
     ...freshPosition,
