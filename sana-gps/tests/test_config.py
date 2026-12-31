@@ -145,6 +145,30 @@ class AppConfigTests(unittest.TestCase):
         self.assertFalse(config.valhalla_shadow_enabled)
         self.assertEqual(config.valhalla_api_url, "http://127.0.0.1:8003")
 
+    def test_valhalla_operational_mode_does_not_require_neshan_credentials(self):
+        env = {
+            "SANA_GPS_DB_NAME": "sana_test",
+            "SANA_GPS_DB_PASSWORD": "test-password",
+            "SANA_GPS_VALHALLA_OPERATIONAL_ENABLED": "true",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            config = AppConfig.from_env()
+        self.assertTrue(config.valhalla_operational_enabled)
+        self.assertIsNone(config.neshan_map_matching_api_key)
+        self.assertFalse(config.valhalla_shadow_enabled)
+
+    def test_valhalla_cannot_be_operational_and_shadow_at_the_same_time(self):
+        env = {
+            "SANA_GPS_DB_NAME": "sana_test",
+            "SANA_GPS_DB_PASSWORD": "test-password",
+            "SANA_GPS_VALHALLA_OPERATIONAL_ENABLED": "true",
+            "SANA_GPS_VALHALLA_SHADOW_ENABLED": "true",
+            "NESHAN_MAP_MATCHING_API_KEY": "existing-test-key",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaisesRegex(ConfigurationError, "both operational and shadow"):
+                AppConfig.from_env()
+
     def test_shadow_service_url_rejects_non_local_hosts(self):
         env = {
             "SANA_GPS_DB_NAME": "sana_test",
