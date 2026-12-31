@@ -2346,7 +2346,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
         # They remain available in archive views and historical reports.
         queryset = queryset.filter(is_archived=False)
         devices = list(queryset.select_related('vehicle', 'branch', 'organization', 'owner_user'))
-        raw_followed_device_id = request.query_params.get('follow_device_id')
+        raw_followed_device_id = getattr(request, 'query_params', {}).get('follow_device_id')
         followed_device_id = _validated_positive_database_id(raw_followed_device_id, 'follow_device_id') if raw_followed_device_id not in (None, '') else None
         authorized_device_ids = {device.pk for device in devices}
         if followed_device_id not in authorized_device_ids:
