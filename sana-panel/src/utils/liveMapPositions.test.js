@@ -64,43 +64,6 @@ test('a newer invalid fix preserves the last usable coordinate and marks GPS inv
   assert.equal(merged.device_time, invalid.device_time);
 });
 
-test('a pending delayed point keeps the marker fixed while exposing the latest GPS state', () => {
-  const previous = {
-    ...freshPosition,
-    position_is_matched: true,
-    gps_update_status: 'receiving',
-    playout_pending: false,
-    display_delay_seconds: 12,
-  };
-  const pending = {
-    ...freshPosition,
-    latitude: null,
-    longitude: null,
-    has_position: false,
-    position_is_current: true,
-    gps_fix_status: 'current',
-    gps_update_status: 'receiving',
-    playout_pending: true,
-    display_delay_seconds: 12,
-    device_time: null,
-    last_seen: '2026-12-24T10:00:05Z',
-    status: 'moving',
-  };
-
-  const [merged] = mergeLiveMapPositions([previous], [pending]);
-
-  assert.equal(merged.latitude, previous.latitude);
-  assert.equal(merged.longitude, previous.longitude);
-  assert.equal(merged.device_time, previous.device_time);
-  assert.equal(merged.position_is_matched, true);
-  assert.equal(merged.has_position, true);
-  assert.equal(merged.position_is_current, true);
-  assert.equal(merged.gps_update_status, 'receiving');
-  assert.equal(merged.playout_pending, true);
-  assert.equal(merged.last_seen, pending.last_seen);
-  assert.equal(merged.status, 'moving');
-});
-
 test('a missing Traccar position keeps the last marker and reports that no new fix arrived', () => {
   const missing = {
     ...freshPosition,
@@ -109,8 +72,6 @@ test('a missing Traccar position keeps the last marker and reports that no new f
     has_position: false,
     position_is_current: false,
     gps_fix_status: 'missing',
-    gps_update_status: 'missing',
-    playout_pending: false,
     device_time: null,
     last_seen: null,
     status: 'unknown',
@@ -122,11 +83,10 @@ test('a missing Traccar position keeps the last marker and reports that no new f
   assert.equal(merged.longitude, freshPosition.longitude);
   assert.equal(merged.has_position, true);
   assert.equal(merged.position_is_current, false);
-  assert.equal(merged.gps_update_status, 'missing');
   assert.equal(merged.status, 'unknown');
 });
 
-test('a late road match corrects the same delayed GPS fix with a short transition', () => {
+test('a late road match corrects the same GPS fix with a short transition', () => {
   const raw = {
     ...freshPosition,
     position_is_matched: false,
@@ -313,8 +273,9 @@ test('a large route mismatch snaps instead of animating along a long straight ch
   );
 });
 
-test('a missing route allows only a short correction and snaps larger GPS gaps', () => {
-  assert.equal(getFollowedMarkerTransition([35.7, 51.4], [35.7005, 51.4005], null, 5000).mode, 'short');
+test('a missing route keeps normal live GPS movement animated beyond the old 120m cutoff', () => {
+  const plan = getFollowedMarkerTransition([35.7, 51.4], [35.702, 51.4], null, 5000);
+  assert.deepEqual(plan, { mode: 'short', duration: 5000 });
   assert.equal(getFollowedMarkerTransition([35.7, 51.4], [35.704, 51.408], null, 5000).mode, 'snap');
 });
 

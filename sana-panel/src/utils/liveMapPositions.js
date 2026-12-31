@@ -21,9 +21,6 @@ const POSITION_FIELDS = [
   'device_time',
   'attributes',
   'gps_fix_status',
-  'gps_update_status',
-  'playout_pending',
-  'display_delay_seconds',
   'fix_age_seconds',
   'status',
 ];
@@ -54,27 +51,6 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
 
     const previousFixTime = parseFixTimestamp(previous.device_time);
     const incomingFixTime = parseFixTimestamp(incoming.device_time);
-
-    // A delayed response may intentionally have no displayable point yet.
-    // Keep the last marker target, but refresh receipt/connection metadata and
-    // expose that the playout buffer is still waiting for a safe point.
-    if (
-      incoming.playout_pending === true
-      && incoming.has_position !== true
-      && previous.has_position === true
-    ) {
-      const retained = retainPositionFields(incoming, previous);
-      retained.position_is_current = Boolean(incoming.position_is_current);
-      retained.gps_fix_status = incoming.gps_fix_status || 'unknown';
-      retained.gps_update_status = incoming.gps_update_status || 'unknown';
-      retained.playout_pending = true;
-      retained.display_delay_seconds = incoming.display_delay_seconds ?? previous.display_delay_seconds ?? 12;
-      retained.fix_age_seconds = incoming.fix_age_seconds ?? null;
-      retained.status = incoming.connection_status === 'offline'
-        ? 'offline'
-        : incoming.status || 'unknown';
-      return retained;
-    }
 
     if (
       previousFixTime !== null
@@ -107,11 +83,6 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
           ? 'unknown'
           : previousIsCurrent ? 'current' : 'stale';
       retained.fix_age_seconds = previousAge === null ? null : Math.round(previousAge);
-      if (incomingFixTime === null) {
-        retained.gps_update_status = incoming.gps_update_status || 'missing';
-        retained.playout_pending = Boolean(incoming.playout_pending);
-        retained.display_delay_seconds = incoming.display_delay_seconds ?? previous.display_delay_seconds ?? 12;
-      }
       retained.status = incoming.connection_status === 'offline'
         ? 'offline'
         : previousIsCurrent && incoming.connection_status === 'online'
@@ -126,9 +97,6 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
       retained.device_time = incoming.device_time || previous.device_time;
       retained.position_is_current = Boolean(incoming.position_is_current);
       retained.gps_fix_status = incoming.gps_fix_status || 'invalid';
-      retained.gps_update_status = incoming.gps_update_status || 'unknown';
-      retained.playout_pending = Boolean(incoming.playout_pending);
-      retained.display_delay_seconds = incoming.display_delay_seconds ?? previous.display_delay_seconds ?? 12;
       retained.fix_age_seconds = incoming.fix_age_seconds ?? null;
       retained.status = incoming.connection_status === 'offline'
         ? 'offline'
@@ -151,9 +119,8 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
       && incomingFixTime === previousFixTime
       && previous.position_is_matched !== incoming.position_is_matched
     ) {
-      // A late match may arrive after the raw fallback point has entered
-      // playout. Correct that same fix promptly instead of replaying a full
-      // GPS interval toward its snapped coordinate.
+      // A late match may arrive after the raw GPS fix has reached the map.
+      // Correct that same fix promptly instead of replaying a full GPS interval.
       return { ...incoming, animation_duration_ms: 1200 };
     }
 

@@ -79,11 +79,10 @@ export default function Map() {
   const routeSegments = useMemo(() => (
     selectedDeviceHasPosition
     && routeOverlay?.deviceId === activeFollowedDeviceId
-    && routeOverlay?.deviceTime === selectedDevice?.device_time
     && routeOverlay.segment
       ? [routeOverlay.segment]
       : []
-  ), [selectedDeviceHasPosition, selectedDevice?.device_time, routeOverlay, activeFollowedDeviceId]);
+  ), [selectedDeviceHasPosition, routeOverlay, activeFollowedDeviceId]);
   const liveRefreshIntervalSeconds = activeFollowedDeviceId
     ? Math.min(refreshIntervalSeconds, 5)
     : refreshIntervalSeconds;
@@ -138,7 +137,7 @@ export default function Map() {
       controller = new AbortController();
       setRefreshing(true);
       try {
-        const response = await apiClient.get('/devices/map-positions/?playout=1', {
+        const response = await apiClient.get('/devices/map-positions/', {
           signal: controller.signal,
         });
         const data = response.data;
@@ -178,7 +177,7 @@ export default function Map() {
     let inFlight = false;
     let controller = null;
 
-    if (!activeFollowedDeviceId || !selectedDeviceHasPosition || !selectedDevice?.device_time) {
+    if (!activeFollowedDeviceId || !selectedDeviceHasPosition) {
       return () => { active = false; };
     }
 
@@ -188,7 +187,7 @@ export default function Map() {
       controller = new AbortController();
       try {
         const response = await apiClient.get(
-          `/devices/${activeFollowedDeviceId}/live-map-route/?before=${encodeURIComponent(selectedDevice.device_time)}`,
+          `/devices/${activeFollowedDeviceId}/live-map-route/`,
           { signal: controller.signal },
         );
         if (!active) return;
@@ -196,7 +195,6 @@ export default function Map() {
         if (coordinates.length >= 2) {
           setRouteOverlay({
             deviceId: activeFollowedDeviceId,
-            deviceTime: selectedDevice.device_time,
             segment: {
               device_id: activeFollowedDeviceId,
               color: '#0F766E',
@@ -227,7 +225,7 @@ export default function Map() {
       if (timer) window.clearTimeout(timer);
       controller?.abort();
     };
-  }, [activeFollowedDeviceId, selectedDeviceHasPosition, selectedDevice?.device_time, liveRefreshIntervalSeconds]);
+  }, [activeFollowedDeviceId, selectedDeviceHasPosition, liveRefreshIntervalSeconds]);
 
   const counts = useMemo(() => positions.reduce((result, item) => {
     result.total += 1;
@@ -732,12 +730,6 @@ function DeviceDetails({ position, onClose }) {
         <Info label="موقعیت" value={hasCoordinates(position) ? (position.gps_fix_status === 'stale' ? 'GPS قدیمی' : position.gps_fix_status === 'invalid' ? 'Fix نامعتبر' : position.position_is_current ? 'Fix تازه' : 'آخرین مختصات') : 'مختصات موجود نیست'} />
         <Info label="تطبیق نقشه‌ای" value={position.position_is_matched ? 'انجام شده' : 'انجام نشده'} />
       </div>
-      {position.playout_pending && (
-        <div className="px-3 pb-2 text-[10px] text-warning">موقعیت در حال آماده‌سازی برای نمایش با تأخیر کنترل‌شده است؛ تا آماده‌شدن آن، مختصات جدیدتری جلوتر از زمان نمایش نشان داده نمی‌شود.</div>
-      )}
-      {position.gps_update_status === 'invalid' && hasCoordinates(position) && (
-        <div className="px-3 pb-2 text-[10px] text-warning">آخرین Fix GPS معتبر نیست؛ مارکر روی آخرین موقعیت معتبر باقی می‌ماند و با مختصات نامعتبر جلو نمی‌رود.</div>
-      )}
       {position.gps_fix_status === 'stale' && hasCoordinates(position) && (
         <div className="px-3 pb-2 text-[10px] text-warning">زمان ثبت آخرین Fix قدیمی است؛ مختصات به‌عنوان موقعیت زنده تازه در نظر گرفته نمی‌شود.</div>
       )}
