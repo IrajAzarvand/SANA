@@ -135,5 +135,46 @@ class AppConfigTests(unittest.TestCase):
                 AppConfig.from_env()
 
 
+    def test_shadow_matching_is_disabled_by_default_and_uses_local_service(self):
+        env = {
+            "SANA_GPS_DB_NAME": "sana_test",
+            "SANA_GPS_DB_PASSWORD": "test-password",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            config = AppConfig.from_env()
+        self.assertFalse(config.valhalla_shadow_enabled)
+        self.assertEqual(config.valhalla_api_url, "http://127.0.0.1:8003")
+
+    def test_shadow_service_url_rejects_non_local_hosts(self):
+        env = {
+            "SANA_GPS_DB_NAME": "sana_test",
+            "SANA_GPS_DB_PASSWORD": "test-password",
+            "SANA_GPS_VALHALLA_API_URL": "http://example.com:8003",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaisesRegex(ConfigurationError, "must be a local HTTP URL"):
+                AppConfig.from_env()
+
+    def test_shadow_matching_can_be_enabled_explicitly(self):
+        env = {
+            "SANA_GPS_DB_NAME": "sana_test",
+            "SANA_GPS_DB_PASSWORD": "test-password",
+            "SANA_GPS_VALHALLA_SHADOW_ENABLED": "true",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            config = AppConfig.from_env()
+        self.assertTrue(config.valhalla_shadow_enabled)
+
+    def test_shadow_matching_flag_rejects_ambiguous_values(self):
+        env = {
+            "SANA_GPS_DB_NAME": "sana_test",
+            "SANA_GPS_DB_PASSWORD": "test-password",
+            "SANA_GPS_VALHALLA_SHADOW_ENABLED": "sometimes",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaisesRegex(ConfigurationError, "must be a boolean"):
+                AppConfig.from_env()
+
+
 if __name__ == "__main__":
     unittest.main()
