@@ -75,7 +75,7 @@ export default function Map() {
   const selectedDevice = positions.find(
     (item) => String(item.device_id) === String(activeFollowedDeviceId),
   );
-  const selectedDeviceMatched = selectedDevice?.position_is_matched === true;
+  const selectedDeviceHasPosition = selectedDevice?.has_position === true;
   const liveRefreshIntervalSeconds = activeFollowedDeviceId
     ? Math.min(refreshIntervalSeconds, 5)
     : refreshIntervalSeconds;
@@ -172,7 +172,7 @@ export default function Map() {
     let controller = null;
 
     setRouteSegments([]);
-    if (!activeFollowedDeviceId || !selectedDeviceMatched) {
+    if (!activeFollowedDeviceId || !selectedDeviceHasPosition) {
       return () => { active = false; };
     }
 
@@ -211,7 +211,7 @@ export default function Map() {
       if (timer) window.clearTimeout(timer);
       controller?.abort();
     };
-  }, [activeFollowedDeviceId, selectedDeviceMatched, liveRefreshIntervalSeconds]);
+  }, [activeFollowedDeviceId, selectedDeviceHasPosition, liveRefreshIntervalSeconds]);
 
   const counts = useMemo(() => positions.reduce((result, item) => {
     result.total += 1;
