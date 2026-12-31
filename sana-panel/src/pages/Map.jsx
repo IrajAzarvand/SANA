@@ -79,11 +79,10 @@ export default function Map() {
   const routeSegments = useMemo(() => (
     selectedDeviceHasPosition
     && routeOverlay?.deviceId === activeFollowedDeviceId
-    && routeOverlay?.deviceTime === selectedDevice?.device_time
     && routeOverlay.segment
       ? [routeOverlay.segment]
       : []
-  ), [selectedDeviceHasPosition, selectedDevice?.device_time, routeOverlay, activeFollowedDeviceId]);
+  ), [selectedDeviceHasPosition, routeOverlay, activeFollowedDeviceId]);
   const liveRefreshIntervalSeconds = activeFollowedDeviceId
     ? Math.min(refreshIntervalSeconds, 5)
     : refreshIntervalSeconds;
@@ -178,7 +177,7 @@ export default function Map() {
     let inFlight = false;
     let controller = null;
 
-    if (!activeFollowedDeviceId || !selectedDeviceHasPosition || !selectedDevice?.device_time) {
+    if (!activeFollowedDeviceId || !selectedDeviceHasPosition) {
       return () => { active = false; };
     }
 
@@ -188,7 +187,7 @@ export default function Map() {
       controller = new AbortController();
       try {
         const response = await apiClient.get(
-          `/devices/${activeFollowedDeviceId}/live-map-route/?before=${encodeURIComponent(selectedDevice.device_time)}`,
+          `/devices/${activeFollowedDeviceId}/live-map-route/`,
           { signal: controller.signal },
         );
         if (!active) return;
@@ -196,7 +195,6 @@ export default function Map() {
         if (coordinates.length >= 2) {
           setRouteOverlay({
             deviceId: activeFollowedDeviceId,
-            deviceTime: selectedDevice.device_time,
             segment: {
               device_id: activeFollowedDeviceId,
               color: '#0F766E',
@@ -227,7 +225,7 @@ export default function Map() {
       if (timer) window.clearTimeout(timer);
       controller?.abort();
     };
-  }, [activeFollowedDeviceId, selectedDeviceHasPosition, selectedDevice?.device_time, liveRefreshIntervalSeconds]);
+  }, [activeFollowedDeviceId, selectedDeviceHasPosition, liveRefreshIntervalSeconds]);
 
   const counts = useMemo(() => positions.reduce((result, item) => {
     result.total += 1;
