@@ -270,18 +270,42 @@ function centerMapOnFollowedPosition(map, position) {
   }
 }
 
-function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef, vehicleLayerRef, routeSegments = []) {
+function animateDeviceSource(map, positions, currentPositionsRef, animationTargetsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef, vehicleLayerRef, routeSegments = []) {
   const source = map.getSource(DEVICE_SOURCE);
   const vehicleLayer = vehicleLayerRef?.current;
   if (!source || !vehicleLayer) return;
 
-  if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
   const valid = positions.filter(hasCoordinates);
+  const targets = new Map(valid.map((position) => [String(position.device_id), position]));
+  const routeByDevice = new Map((routeSegments || []).map((segment) => [String(segment.device_id), segment.coordinates]));
+  const previousTargets = animationTargetsRef.current;
+  const sameTargets = previousTargets
+    && previousTargets.followPosition === followPosition
+    && previousTargets.positions.size === targets.size
+    && [...targets].every(([id, target]) => {
+      const previousTarget = previousTargets.positions.get(id);
+      return previousTarget
+        && Number(previousTarget.latitude) === Number(target.latitude)
+        && Number(previousTarget.longitude) === Number(target.longitude);
+    });
+  const previousRoutes = previousTargets?.routes;
+  const sameRoutes = previousRoutes
+    && previousRoutes.size === routeByDevice.size
+    && [...routeByDevice].every(([id, route]) => (
+      JSON.stringify(previousRoutes.get(id) || null) === JSON.stringify(route || null)
+    ));
+  // Poll responses often repeat the same last GPS fix while the matching
+  // worker is catching up. Keep the current RAF animation alive instead of
+  // cancelling and restarting it from a new progress=0 on every poll.
+  if (sameTargets && sameRoutes && frameRef.current !== null) return;
+  if (frameRef.current !== null) {
+    cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
+  }
+  animationTargetsRef.current = { followPosition, positions: targets, routes: routeByDevice };
   const previous = currentPositionsRef.current;
   const startedAt = performance.now();
-  const targets = new Map(valid.map((position) => [String(position.device_id), position]));
   const starts = new Map();
-  const routeByDevice = new Map((routeSegments || []).map((segment) => [String(segment.device_id), segment.coordinates]));
   targets.forEach((target, id) => {
     const old = previous.get(id);
     const isFollowed = followPosition === true
@@ -379,6 +403,7 @@ export default function OpenFreeMapMapLibre({
   const popupRef = useRef(null);
   const currentPositionsRef = useRef(new Map());
   const animationFrameRef = useRef(null);
+  const animationTargetsRef = useRef(null);
   const onSelectDeviceRef = useRef(onSelectDevice);
   const [loadError, setLoadError] = useState('');
   const [mapReady, setMapReady] = useState(false);
@@ -542,7 +567,7 @@ export default function OpenFreeMapMapLibre({
           };
           vehicleLayerRef.current = vehicleLayer;
           map.addLayer(vehicleLayer);
-          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef, routeSegmentsRef.current);
+          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationTargetsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef, routeSegmentsRef.current);
           map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
 
           const clearFollowResumeTimer = () => {
@@ -689,6 +714,7 @@ export default function OpenFreeMapMapLibre({
       maplibreRef.current = null;
       initialCameraFitRef.current = false;
       currentPositionsRef.current.clear();
+      animationTargetsRef.current = null;
     };
   // Map creation is intentionally isolated from live position updates.
   }, [retryToken]);
@@ -696,7 +722,7 @@ export default function OpenFreeMapMapLibre({
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReadyRef.current || !map?.getSource(DEVICE_SOURCE)) return;
-    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef, routeSegments);
+    animateDeviceSource(map, positions, currentPositionsRef, animationTargetsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef, routeSegments);
   }, [positions, animationDuration, routeSegments]);
 
   useEffect(() => {

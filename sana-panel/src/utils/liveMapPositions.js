@@ -104,3 +104,11 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
     return incoming;
   });
 }
+
+
+/** Keep a followed marker moving across the GPS/worker update gap. */
+export function getLiveMapAnimationDuration(refreshIntervalSeconds, isFollowing) {
+  const seconds = Number(refreshIntervalSeconds);
+  const refreshMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 5000;
+  return isFollowing ? Math.max(refreshMs, 15000) : refreshMs;
+}
