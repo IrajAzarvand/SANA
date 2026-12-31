@@ -794,10 +794,10 @@ def _live_map_matched_route_shape(device_id, before=None):
     successful-match rows and returned only to the authorized followed device.
     No route geometry or new state is persisted.
     """
-    playout_before = before or timezone.now()
-    if timezone.is_naive(playout_before):
-        playout_before = timezone.make_aware(playout_before)
-    cache_key = f'sana:live-map:matched-route:{int(device_id)}:{int(playout_before.timestamp() * 1000000)}'
+    route_before = before or timezone.now()
+    if timezone.is_naive(route_before):
+        route_before = timezone.make_aware(route_before)
+    cache_key = f'sana:live-map:matched-route:{int(device_id)}:{int(route_before.timestamp() * 1000000)}'
     cached = cache.get(cache_key)
     if cached is not None:
         return cached or None
@@ -814,7 +814,7 @@ def _live_map_matched_route_shape(device_id, before=None):
                 ORDER BY device_time DESC, traccar_position_id DESC
                 LIMIT %s
                 """,
-                [int(device_id), _LIVE_MAP_ROUTE_WINDOW_SECONDS, playout_before, _LIVE_MAP_ROUTE_MAX_POINTS],
+                [int(device_id), _LIVE_MAP_ROUTE_WINDOW_SECONDS, route_before, _LIVE_MAP_ROUTE_MAX_POINTS],
             )
             rows = cursor.fetchall()
     except Exception:
