@@ -51,37 +51,77 @@ function distanceMeters(first, second) {
   return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function nearestPathIndex(path, point) {
-  let nearest = 0;
-  let nearestDistance = Infinity;
-  path.forEach((candidate, index) => {
-    const distance = distanceMeters(candidate, point);
-    if (distance < nearestDistance) {
-      nearestDistance = distance;
-      nearest = index;
-    }
-  });
-  return { index: nearest, distance: nearestDistance };
+function projectPointToSegment(point, start, end) {
+  const radians = Math.PI / 180;
+  const referenceLatitude = ((start[0] + end[0] + point[0]) / 3) * radians;
+  const scaleX = Math.cos(referenceLatitude);
+  const startX = start[1] * radians * scaleX;
+  const startY = start[0] * radians;
+  const endX = end[1] * radians * scaleX;
+  const endY = end[0] * radians;
+  const pointX = point[1] * radians * scaleX;
+  const pointY = point[0] * radians;
+  const deltaX = endX - startX;
+  const deltaY = endY - startY;
+  const lengthSquared = deltaX * deltaX + deltaY * deltaY;
+  const ratio = lengthSquared > 0
+    ? Math.max(0, Math.min(1, ((pointX - startX) * deltaX + (pointY - startY) * deltaY) / lengthSquared))
+    : 0;
+  const projected = [
+    start[0] + (end[0] - start[0]) * ratio,
+    start[1] + (end[1] - start[1]) * ratio,
+  ];
+  return { projected, ratio, distance: distanceMeters(point, projected) };
 }
 
-/** Interpolate by distance along a Valhalla road shape, falling back to a straight line. */
+function nearestPathProjection(path, cumulativeDistances, point) {
+  let nearest = null;
+  for (let index = 0; index < path.length - 1; index += 1) {
+    const projection = projectPointToSegment(point, path[index], path[index + 1]);
+    if (!nearest || projection.distance < nearest.distance) {
+      const segmentLength = cumulativeDistances[index + 1] - cumulativeDistances[index];
+      nearest = {
+        ...projection,
+        along: cumulativeDistances[index] + segmentLength * projection.ratio,
+      };
+    }
+  }
+  return nearest;
+}
+
+/** Interpolate by distance along a Valhalla road shape, falling back to a short chord. */
 export function interpolateAlongPath(from, to, path, progress) {
   const linear = () => [
     from[0] + (to[0] - from[0]) * progress,
     from[1] + (to[1] - from[1]) * progress,
   ];
   if (!Array.isArray(path) || path.length < 2) return linear();
-  const start = nearestPathIndex(path, from);
-  const end = nearestPathIndex(path, to);
-  if (start.distance > 25 || end.distance > 25 || start.index === end.index) {
-    return progress >= 1 ? to : from;
-  }
 
-  const section = start.index <= end.index
-    ? path.slice(start.index, end.index + 1)
-    : path.slice(end.index, start.index + 1).reverse();
-  if (section.length < 2) return linear();
-  const points = [from, ...section, to];
+  const cumulativeDistances = [0];
+  for (let index = 1; index < path.length; index += 1) {
+    cumulativeDistances.push(
+      cumulativeDistances[index - 1] + distanceMeters(path[index - 1], path[index]),
+    );
+  }
+  const start = nearestPathProjection(path, cumulativeDistances, from);
+  const end = nearestPathProjection(path, cumulativeDistances, to);
+  if (!start || !end || start.distance > 25 || end.distance > 25) return linear();
+
+  const forward = start.along <= end.along;
+  const first = forward ? start : end;
+  const last = forward ? end : start;
+  const middle = [];
+  for (let index = 1; index < path.length - 1; index += 1) {
+    if (cumulativeDistances[index] > first.along && cumulativeDistances[index] < last.along) {
+      middle.push(path[index]);
+    }
+  }
+  if (!forward) middle.reverse();
+
+  const points = [from, start.projected, ...middle, end.projected, to]
+    .filter((point, index, values) => (
+      index === 0 || distanceMeters(values[index - 1], point) > 0.01
+    ));
   const lengths = [];
   let total = 0;
   for (let index = 1; index < points.length; index += 1) {
@@ -105,7 +145,6 @@ export function interpolateAlongPath(from, to, path, progress) {
   }
   return to;
 }
-
 
 export function getFollowedPosition(positions, followPosition) {
   if (!followPosition || !Array.isArray(positions) || !positions.length) return null;
