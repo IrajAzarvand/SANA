@@ -132,14 +132,33 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             },
         ]
 
-    def fetch_map(self, user, positions=None):
+    def fetch_map(
+        self,
+        user,
+        positions=None,
+        *,
+        playout=False,
+        history_positions=None,
+        matches=None,
+    ):
         client = APIClient()
         client.force_authenticate(user=user)
-        with patch(
-            'fleet.views.traccar_live_snapshot',
-            return_value=(self.traccar_devices, positions or []),
+        url = '/api/devices/map-positions/?playout=1' if playout else '/api/devices/map-positions/'
+        with (
+            patch(
+                'fleet.views.traccar_live_snapshot',
+                return_value=(self.traccar_devices, positions or []),
+            ),
+            patch(
+                'fleet.views.traccar_positions_for_devices',
+                return_value=history_positions or [],
+            ),
+            patch(
+                'fleet.views._map_matched_positions_by_traccar_ids',
+                return_value=matches or {},
+            ),
         ):
-            response = client.get('/api/devices/map-positions/')
+            response = client.get(url)
         self.assertEqual(response.status_code, 200, response.data)
         return response.data
 
@@ -254,6 +273,144 @@ class LiveMapDeviceDetailsApiTests(TestCase):
         self.assertEqual(row['device_time'], received_at.isoformat())
         latest_match.assert_not_called()
 
+    def test_delayed_playout_uses_matched_coordinates_for_the_fix_behind_the_buffer(self):
+        now = timezone.now().replace(microsecond=0)
+        displayed_fix = now - timedelta(seconds=15)
+        latest_fix = now - timedelta(seconds=5)
+        latest_position = {
+            'deviceId': 10101,
+            'id': 9002,
+            'latitude': 35.702,
+            'longitude': 51.402,
+            'valid': True,
+            'serverTime': (latest_fix + timedelta(seconds=1)).isoformat(),
+            'fixTime': latest_fix.isoformat(),
+            'attributes': {'motion': True},
+        }
+        delayed_position = {
+            'deviceId': 10101,
+            'id': 9001,
+            'latitude': 35.700,
+            'longitude': 51.400,
+            'valid': True,
+            'serverTime': displayed_fix.isoformat(),
+            'fixTime': displayed_fix.isoformat(),
+            'attributes': {'motion': True},
+        }
+
+        rows = self.fetch_map(
+            self.main_user,
+            [latest_position],
+            playout=True,
+            history_positions=[delayed_position],
+            matches={
+                9001: {
+                    'latitude': 35.7009,
+                    'longitude': 51.4009,
+                    'matched_at': now.isoformat(),
+                },
+            },
+        )
+        row = next(item for item in rows if item['device_id'] == self.organization_device.pk)
+
+        self.assertEqual((row['latitude'], row['longitude']), (35.7009, 51.4009))
+        self.assertTrue(row['position_is_matched'])
+        self.assertEqual(row['device_time'], displayed_fix.isoformat())
+        self.assertEqual(row['last_seen'], latest_position['serverTime'])
+        self.assertEqual(row['gps_update_status'], 'receiving')
+        self.assertEqual(row['display_delay_seconds'], 12)
+        self.assertFalse(row['playout_pending'])
+
+    def test_delayed_playout_falls_back_to_raw_gps_when_matching_is_not_available(self):
+        now = timezone.now().replace(microsecond=0)
+        displayed_fix = now - timedelta(seconds=15)
+        latest_fix = now - timedelta(seconds=5)
+        latest_position = {
+            'deviceId': 10101,
+            'id': 9002,
+            'latitude': 35.702,
+            'longitude': 51.402,
+            'valid': True,
+            'serverTime': (latest_fix + timedelta(seconds=1)).isoformat(),
+            'fixTime': latest_fix.isoformat(),
+            'attributes': {'motion': True},
+        }
+        delayed_position = {
+            'deviceId': 10101,
+            'id': 9001,
+            'latitude': 35.700,
+            'longitude': 51.400,
+            'valid': True,
+            'serverTime': displayed_fix.isoformat(),
+            'fixTime': displayed_fix.isoformat(),
+            'attributes': {'motion': True},
+        }
+
+        rows = self.fetch_map(
+            self.main_user,
+            [latest_position],
+            playout=True,
+            history_positions=[delayed_position],
+        )
+        row = next(item for item in rows if item['device_id'] == self.organization_device.pk)
+
+        self.assertEqual((row['latitude'], row['longitude']), (35.700, 51.400))
+        self.assertFalse(row['position_is_matched'])
+        self.assertEqual(row['device_time'], displayed_fix.isoformat())
+        self.assertEqual(row['gps_update_status'], 'receiving')
+
+    def test_delayed_playout_stops_at_the_last_received_fix_after_buffer_drains(self):
+        now = timezone.now().replace(microsecond=0)
+        last_fix = now - timedelta(seconds=30)
+        last_position = {
+            'deviceId': 10101,
+            'id': 9003,
+            'latitude': 35.703,
+            'longitude': 51.403,
+            'valid': True,
+            'serverTime': (last_fix + timedelta(seconds=1)).isoformat(),
+            'fixTime': last_fix.isoformat(),
+            'attributes': {'motion': False},
+        }
+
+        with patch('fleet.views.traccar_positions_for_devices') as history:
+            rows = self.fetch_map(self.main_user, [last_position], playout=True)
+
+        row = next(item for item in rows if item['device_id'] == self.organization_device.pk)
+        history.assert_not_called()
+        self.assertEqual((row['latitude'], row['longitude']), (35.703, 51.403))
+        self.assertEqual(row['device_time'], last_fix.isoformat())
+        self.assertEqual(row['gps_update_status'], 'waiting')
+        self.assertTrue(row['has_position'])
+
+    def test_delayed_playout_holds_the_previous_marker_while_no_safe_buffer_point_exists(self):
+        now = timezone.now().replace(microsecond=0)
+        latest_fix = now - timedelta(seconds=5)
+        latest_position = {
+            'deviceId': 10101,
+            'id': 9004,
+            'latitude': 35.704,
+            'longitude': 51.404,
+            'valid': True,
+            'serverTime': (latest_fix + timedelta(seconds=1)).isoformat(),
+            'fixTime': latest_fix.isoformat(),
+            'attributes': {'motion': True},
+        }
+
+        rows = self.fetch_map(
+            self.main_user,
+            [latest_position],
+            playout=True,
+            history_positions=[],
+        )
+        row = next(item for item in rows if item['device_id'] == self.organization_device.pk)
+
+        self.assertFalse(row['has_position'])
+        self.assertTrue(row['playout_pending'])
+        self.assertEqual(row['gps_update_status'], 'receiving')
+        self.assertIsNone(row['latitude'])
+        self.assertIsNone(row['longitude'])
+
     def test_live_positions_never_wait_for_optional_road_geometry(self):
         now = timezone.now().replace(microsecond=0)
         position = {
@@ -339,6 +496,9 @@ class LiveMapDeviceDetailsApiTests(TestCase):
 
         self.assertEqual(shape, 'encoded-road-shape')
         self.assertIsNone(unsafe_shape)
+        route_sql, route_params = cursor.execute.call_args.args
+        self.assertIn("device_time <= statement_timestamp()", route_sql)
+        self.assertEqual(route_params, [42, 180, 12, 20])
         request = urlopen.call_args_list[0].args[0]
         payload = json.loads(request.data.decode('utf-8'))
         self.assertEqual(payload['shape'][0]['lat'], 35.700)
