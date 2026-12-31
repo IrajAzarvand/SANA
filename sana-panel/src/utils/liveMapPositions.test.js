@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { getLiveMapAnimationDuration, mergeLiveMapPositions } from './liveMapPositions.js';
-import { decodeValhallaPolyline, interpolateAlongPath } from '../../../sana-map/src/markerAnimation.js';
+import { animateLeafletMarker, decodeValhallaPolyline, interpolateAlongPath } from '../../../sana-map/src/markerAnimation.js';
 
 const freshPosition = {
   device_id: 33,
@@ -187,4 +187,30 @@ test('followed marker animation spans the GPS update gap instead of stopping at 
 test('unfollowed marker animation retains the configured refresh cadence', () => {
   assert.equal(getLiveMapAnimationDuration(5, false), 5000);
   assert.equal(getLiveMapAnimationDuration(10, false), 10000);
+});
+
+
+test('repeated identical GPS targets do not restart an in-flight Leaflet marker animation', () => {
+  const originalRequest = globalThis.requestAnimationFrame;
+  const originalCancel = globalThis.cancelAnimationFrame;
+  let scheduled = 0;
+  globalThis.requestAnimationFrame = () => { scheduled += 1; return scheduled; };
+  globalThis.cancelAnimationFrame = () => {};
+  try {
+    let current = { lat: 35.7, lng: 51.4 };
+    const marker = {
+      getLatLng: () => current,
+      setLatLng: ([lat, lng]) => { current = { lat, lng }; },
+    };
+    const target = [35.701, 51.402];
+    const options = { routeCoordinates: [[35.7, 51.4], [35.7005, 51.401], target] };
+    animateLeafletMarker(marker, target, 15000, options);
+    animateLeafletMarker(marker, target, 15000, options);
+    assert.equal(scheduled, 1);
+  } finally {
+    if (originalRequest === undefined) delete globalThis.requestAnimationFrame;
+    else globalThis.requestAnimationFrame = originalRequest;
+    if (originalCancel === undefined) delete globalThis.cancelAnimationFrame;
+    else globalThis.cancelAnimationFrame = originalCancel;
+  }
 });
