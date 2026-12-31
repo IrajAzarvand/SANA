@@ -19,6 +19,8 @@ const STATUS_META = {
   unknown: { label: 'نامشخص', tone: 'text-text-secondary', dot: 'bg-text-secondary' },
 };
 
+const EMPTY_ROUTE_SEGMENTS = [];
+
 const STATUS_FILTERS = [
   { value: 'all', label: 'همه' },
   { value: 'online', label: 'آنلاین' },
@@ -182,9 +184,9 @@ export default function Map() {
     (item) => String(item.device_id) === String(activeFollowedDeviceId),
   );
   const routeSegments = useMemo(() => {
-    if (!selectedDevice?.matched_route_shape) return [];
+    if (!selectedDevice?.matched_route_shape) return EMPTY_ROUTE_SEGMENTS;
     const coordinates = decodeValhallaPolyline(selectedDevice.matched_route_shape);
-    if (coordinates.length < 2) return [];
+    if (coordinates.length < 2) return EMPTY_ROUTE_SEGMENTS;
     return [{
       device_id: selectedDevice.device_id,
       color: '#0F766E',
