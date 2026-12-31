@@ -718,7 +718,7 @@ class DeviceModelViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 def _map_matched_positions_by_traccar_ids(position_ids):
-    """Load Neshan matches for Traccar positions without coupling callers to SQL."""
+    """Load stored road matches for Traccar positions without exposing their source."""
     if not position_ids:
         return {}
 
@@ -733,7 +733,7 @@ def _map_matched_positions_by_traccar_ids(position_ids):
         cursor.execute(
             """
             SELECT traccar_position_id, matched_latitude, matched_longitude,
-                   match_provider, matched_at
+                   matched_at
             FROM gps.map_matched_position
             WHERE traccar_position_id = ANY(%s)
             """,
@@ -743,8 +743,7 @@ def _map_matched_positions_by_traccar_ids(position_ids):
             int(row[0]): {
                 'matched_latitude': float(row[1]),
                 'matched_longitude': float(row[2]),
-                'match_provider': row[3],
-                'matched_at': row[4].isoformat() if row[4] else None,
+                'matched_at': row[3].isoformat() if row[3] else None,
             }
             for row in cursor.fetchall()
         }
@@ -2094,7 +2093,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 'longitude': longitude,
                 'matched_latitude': match.get('matched_latitude'),
                 'matched_longitude': match.get('matched_longitude'),
-                'match_provider': match.get('match_provider'),
                 'matched_at': match.get('matched_at'),
                 'gps_valid': bool(item.get('valid', True)),
                 'accuracy': item.get('accuracy'),
@@ -2357,7 +2355,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
-                    SELECT traccar_position_id, matched_latitude, matched_longitude, match_provider, matched_at
+                    SELECT traccar_position_id, matched_latitude, matched_longitude, matched_at
                     FROM gps.map_matched_position
                     WHERE traccar_position_id = ANY(%s)
                     """,
@@ -2367,8 +2365,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     int(row[0]): {
                         'latitude': float(row[1]),
                         'longitude': float(row[2]),
-                        'provider': row[3],
-                        'matched_at': row[4].isoformat() if row[4] else None,
+                        'matched_at': row[3].isoformat() if row[3] else None,
                     }
                     for row in cursor.fetchall()
                 }
@@ -2544,7 +2541,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 ),
                 'connection_status': connection_status,
                 'position_is_matched': match is not None,
-                'match_provider': match['provider'] if match else None,
                 'matched_at': match['matched_at'] if match else None,
                 'speed': speed_kmh,
                 'heading': heading,
