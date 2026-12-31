@@ -15,7 +15,7 @@ from organizations.models import Branch, Organization, Subscription, Subscriptio
 from .models import Device, DeviceAlertState, DeviceCustomerAccessPeriod, DeviceLifecycleEvent, PersonalAlertPreference, Vehicle
 from types import SimpleNamespace
 
-from .traccar_api import TraccarAPIError, traccar_device_events, traccar_device_positions, traccar_devices
+from .traccar_api import TraccarAPIError, traccar_device_events, traccar_device_positions, traccar_positions_for_devices, traccar_devices
 from .views import (
     DeviceViewSet,
     DeviceLifecycleEventViewSet,
@@ -81,6 +81,39 @@ class TraccarConnectionStatusTests(SimpleTestCase):
             traccar_connection_status(None, None, self.now, False),
             "unknown",
         )
+
+
+class TraccarBulkPositionHistoryTests(SimpleTestCase):
+    @patch("fleet.traccar_api.traccar_request")
+    def test_bulk_position_history_uses_repeated_device_id_parameters(self, request):
+        request.return_value = [
+            {"id": 1, "deviceId": 10},
+            {"id": 2, "deviceId": 20},
+        ]
+
+        result = traccar_positions_for_devices(
+            [20, 10, 20],
+            "2026-12-31T10:00:00Z",
+            "2026-12-31T10:05:00Z",
+        )
+
+        self.assertEqual(result, request.return_value)
+        request.assert_called_once_with(
+            "positions",
+            params={
+                "deviceId": [10, 20],
+                "from": "2026-12-31T10:00:00Z",
+                "to": "2026-12-31T10:05:00Z",
+            },
+        )
+
+    @patch("fleet.traccar_api.traccar_request")
+    def test_bulk_position_history_skips_empty_device_lists(self, request):
+        self.assertEqual(
+            traccar_positions_for_devices([], "2026-12-31T10:00:00Z", "2026-12-31T10:05:00Z"),
+            [],
+        )
+        request.assert_not_called()
 
 
 class TraccarHistoryDeviceIdCacheTests(SimpleTestCase):
