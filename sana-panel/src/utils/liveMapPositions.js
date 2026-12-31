@@ -21,6 +21,9 @@ const POSITION_FIELDS = [
   'device_time',
   'attributes',
   'gps_fix_status',
+  'gps_update_status',
+  'playout_pending',
+  'display_delay_seconds',
   'fix_age_seconds',
   'status',
 ];
@@ -95,10 +98,15 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
     if (incoming.has_position !== true && previous.has_position === true) {
       const retained = retainPositionFields(incoming, previous);
       retained.device_time = incoming.device_time || previous.device_time;
-      retained.position_is_current = false;
+      retained.position_is_current = Boolean(incoming.position_is_current);
       retained.gps_fix_status = incoming.gps_fix_status || 'invalid';
+      retained.gps_update_status = incoming.gps_update_status || 'unknown';
+      retained.playout_pending = Boolean(incoming.playout_pending);
+      retained.display_delay_seconds = incoming.display_delay_seconds ?? previous.display_delay_seconds ?? 12;
       retained.fix_age_seconds = incoming.fix_age_seconds ?? null;
-      retained.status = incoming.connection_status === 'offline' ? 'offline' : 'unknown';
+      retained.status = incoming.connection_status === 'offline'
+        ? 'offline'
+        : incoming.status || 'unknown';
       return retained;
     }
 
