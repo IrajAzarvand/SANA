@@ -239,11 +239,19 @@ function buildPopupContent(position) {
       : 'Fix فعلی نامعتبر است؛ آخرین مختصات معتبر نمایش داده می‌شود.';
     root.appendChild(note);
   }
+  if (position.gps_update_status === 'waiting' || position.playout_pending) {
+    const gpsUpdateNote = document.createElement('div');
+    gpsUpdateNote.style.color = position.playout_pending ? '#B45309' : '#64748B';
+    gpsUpdateNote.textContent = position.playout_pending
+      ? 'موقعیت در حال آماده‌سازی برای نمایش با تأخیر کنترل‌شده است.'
+      : 'موقعیت جدیدی دریافت نشده؛ مارکر در آخرین موقعیت ثابت مانده است.';
+    root.appendChild(gpsUpdateNote);
+  }
   const matchingNote = document.createElement('div');
   matchingNote.style.color = position.position_is_matched ? '#0F766E' : '#64748B';
   matchingNote.textContent = position.position_is_matched
-    ? 'تطبیق انجام شده'
-    : 'مختصات تطبیق‌شده موجود نیست';
+    ? 'تطبیق نقشه‌ای: انجام شده'
+    : 'تطبیق نقشه‌ای: انجام نشده؛ حرکت بر اساس GPS خام';
   root.appendChild(matchingNote);
   return root;
 }
