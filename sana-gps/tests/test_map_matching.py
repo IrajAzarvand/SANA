@@ -731,5 +731,117 @@ class MapMatchingTests(unittest.TestCase):
         self.assertTrue(any("Shadow map matching persistence failed" in message for message in logs.output))
 
 
+    @patch("app.processing.map_matching._lock_and_validate_map_matching_device", return_value=True)
+    @patch("app.processing.map_matching._request_valhalla_matched_points")
+    @patch("app.processing.map_matching.active_map_matching_device_ids", return_value={9})
+    def test_operational_unmatched_positions_are_not_retried_during_worker_lifetime(
+        self, _active_devices, request_valhalla, _lock_device
+    ):
+        imei = "359632107431923"
+        pool = MagicMock()
+        connection = pool.connection.return_value.__enter__.return_value
+
+        def execute(sql, params=()):
+            cursor = MagicMock()
+            if "SELECT id, imei FROM public.fleet_device" in sql:
+                cursor.fetchall.return_value = [(9, imei)]
+            elif "SELECT traccar_position_id FROM gps.map_matched_position" in sql:
+                cursor.fetchall.return_value = []
+            else:
+                cursor.fetchall.return_value = []
+            return cursor
+
+        connection.execute.side_effect = execute
+        connection.transaction.return_value.__enter__.return_value = None
+
+        client = MagicMock()
+        client.list_devices.return_value = [{"id": 42, "uniqueId": imei}]
+        client.list_positions.return_value = [
+            {"id": 701, "fixTime": "2026-10-21T07:00:00.000Z",
+             "latitude": 35.7000, "longitude": 51.4000, "valid": True},
+            {"id": 702, "fixTime": "2026-10-21T07:00:10.000Z",
+             "latitude": 35.7010, "longitude": 51.4010, "valid": True},
+        ]
+        request_valhalla.return_value = {
+            0: (None, None, "unmatched"),
+            1: (None, None, "unmatched"),
+        }
+        worker_cache = set()
+
+        first_saved = process_pending_map_matches(
+            pool, None, client, device_ids={9},
+            valhalla_operational_enabled=True,
+            valhalla_api_url="http://127.0.0.1:8003",
+            unmatched_position_cache=worker_cache,
+        )
+        second_saved = process_pending_map_matches(
+            pool, None, client, device_ids={9},
+            valhalla_operational_enabled=True,
+            valhalla_api_url="http://127.0.0.1:8003",
+            unmatched_position_cache=worker_cache,
+        )
+
+        self.assertEqual(first_saved, 0)
+        self.assertEqual(second_saved, 0)
+        self.assertEqual(worker_cache, {(9, 701), (9, 702)})
+        request_valhalla.assert_called_once()
+        self.assertFalse(any(
+            "INSERT INTO gps.map_matched_position" in call.args[0]
+            for call in connection.execute.call_args_list
+        ))
+
+    @patch("app.processing.map_matching._lock_and_validate_map_matching_device", return_value=True)
+    @patch("app.processing.map_matching._request_valhalla_matched_points")
+    @patch("app.processing.map_matching.active_map_matching_device_ids", return_value={10})
+    def test_unmatched_cache_does_not_block_another_device(
+        self, _active_devices, request_valhalla, _lock_device
+    ):
+        imei = "359632107431924"
+        pool = MagicMock()
+        connection = pool.connection.return_value.__enter__.return_value
+
+        def execute(sql, params=()):
+            cursor = MagicMock()
+            if "SELECT id, imei FROM public.fleet_device" in sql:
+                cursor.fetchall.return_value = [(10, imei)]
+            elif "SELECT traccar_position_id FROM gps.map_matched_position" in sql:
+                cursor.fetchall.return_value = []
+            else:
+                cursor.fetchall.return_value = []
+            return cursor
+
+        connection.execute.side_effect = execute
+        connection.transaction.return_value.__enter__.return_value = None
+
+        client = MagicMock()
+        client.list_devices.return_value = [{"id": 43, "uniqueId": imei}]
+        client.list_positions.return_value = [
+            {"id": 701, "fixTime": "2026-10-21T07:00:00.000Z",
+             "latitude": 35.7000, "longitude": 51.4000, "valid": True},
+            {"id": 702, "fixTime": "2026-10-21T07:00:10.000Z",
+             "latitude": 35.7010, "longitude": 51.4010, "valid": True},
+        ]
+        request_valhalla.return_value = {
+            0: (35.7001, 51.4001, "matched"),
+            1: (35.7011, 51.4011, "interpolated"),
+        }
+        worker_cache = {(9, 701), (9, 702)}
+
+        saved = process_pending_map_matches(
+            pool, None, client, device_ids={10},
+            valhalla_operational_enabled=True,
+            valhalla_api_url="http://127.0.0.1:8003",
+            unmatched_position_cache=worker_cache,
+        )
+
+        self.assertEqual(saved, 2)
+        request_valhalla.assert_called_once()
+        insert_calls = [
+            call for call in connection.execute.call_args_list
+            if "INSERT INTO gps.map_matched_position" in call.args[0]
+        ]
+        self.assertEqual(len(insert_calls), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
