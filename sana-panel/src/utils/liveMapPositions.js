@@ -107,6 +107,11 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
           ? 'unknown'
           : previousIsCurrent ? 'current' : 'stale';
       retained.fix_age_seconds = previousAge === null ? null : Math.round(previousAge);
+      if (incomingFixTime === null) {
+        retained.gps_update_status = incoming.gps_update_status || 'missing';
+        retained.playout_pending = Boolean(incoming.playout_pending);
+        retained.display_delay_seconds = incoming.display_delay_seconds ?? previous.display_delay_seconds ?? 12;
+      }
       retained.status = incoming.connection_status === 'offline'
         ? 'offline'
         : previousIsCurrent && incoming.connection_status === 'online'
