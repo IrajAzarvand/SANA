@@ -248,6 +248,20 @@ function buildPopupContent(position) {
   return root;
 }
 
+function centerMapOnFollowedPosition(map, position) {
+  const latitude = Number(position?.latitude);
+  const longitude = Number(position?.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+  const center = map.getCenter();
+  if (
+    !center
+    || Math.abs(center.lat - latitude) > 0.0000001
+    || Math.abs(center.lng - longitude) > 0.0000001
+  ) {
+    map.setCenter([longitude, latitude]);
+  }
+}
+
 function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef, vehicleLayerRef, routeSegments = []) {
   const source = map.getSource(DEVICE_SOURCE);
   const vehicleLayer = vehicleLayerRef?.current;
@@ -291,7 +305,7 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     vehicleLayer.setPositions(valid);
     const followed = getFollowedPosition(valid, followPosition);
     if (followed && !followSuspendedRef?.current) {
-      map.setCenter([Number(followed.longitude), Number(followed.latitude)]);
+      centerMapOnFollowedPosition(map, followed);
     }
     return;
   }
