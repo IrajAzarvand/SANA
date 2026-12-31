@@ -22,7 +22,6 @@ _DEFAULTS = {
     "SANA_GPS_DB_HOST": "127.0.0.1",
     "SANA_GPS_DB_PORT": "5432",
     "SANA_GPS_TRACCAR_API_URL": "http://127.0.0.1:8082/api",
-    "SANA_GPS_VALHALLA_API_URL": "http://127.0.0.1:8003",
 }
 
 
@@ -127,7 +126,7 @@ def build_environment(
     valhalla_url = (
         source.get("SANA_GPS_VALHALLA_API_URL", "").strip()
         or _decode_existing_value(existing_content, "SANA_GPS_VALHALLA_API_URL")
-        or _DEFAULTS["SANA_GPS_VALHALLA_API_URL"]
+        or "http://127.0.0.1:8003"
     ).rstrip("/")
     parsed_valhalla = urlparse(valhalla_url)
     try:
