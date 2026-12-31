@@ -2459,7 +2459,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
         latest_matches_by_device = {}
         if matched_position_ids or devices:
             with connection.cursor() as cursor:
-                if matched_position_ids:
+                cursor.execute("SELECT to_regclass('gps.map_matched_position')")
+                has_matched_positions_table = cursor.fetchone()[0] is not None
+                if has_matched_positions_table and matched_position_ids:
                     cursor.execute(
                         """
                         SELECT traccar_position_id, matched_latitude, matched_longitude, matched_at
@@ -2476,25 +2478,26 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         }
                         for row in cursor.fetchall()
                     }
-                cursor.execute(
-                    """
-                    SELECT DISTINCT ON (device_id)
-                        device_id, traccar_position_id, matched_latitude,
-                        matched_longitude, matched_at
-                    FROM gps.map_matched_position
-                    WHERE device_id = ANY(%s)
-                    ORDER BY device_id, device_time DESC, traccar_position_id DESC
-                    """,
-                    [[device.pk for device in devices]],
-                )
-                latest_matches_by_device = {
-                    int(row[0]): {
-                        'latitude': float(row[2]),
-                        'longitude': float(row[3]),
-                        'matched_at': row[4].isoformat() if row[4] else None,
+                if has_matched_positions:
+                    cursor.execute(
+                        """
+                        SELECT DISTINCT ON (device_id)
+                            device_id, traccar_position_id, matched_latitude,
+                            matched_longitude, matched_at
+                        FROM gps.map_matched_position
+                        WHERE device_id = ANY(%s)
+                        ORDER BY device_id, device_time DESC, traccar_position_id DESC
+                        """,
+                        [[device.pk for device in devices]],
+                    )
+                    latest_matches_by_device = {
+                        int(row[0]): {
+                            'latitude': float(row[2]),
+                            'longitude': float(row[3]),
+                            'matched_at': row[4].isoformat() if row[4] else None,
+                        }
+                        for row in cursor.fetchall()
                     }
-                    for row in cursor.fetchall()
-                }
 
         now = timezone.now()
         output = []
