@@ -273,8 +273,9 @@ test('a large route mismatch snaps instead of animating along a long straight ch
   );
 });
 
-test('a missing route allows only a short correction and snaps larger GPS gaps', () => {
-  assert.equal(getFollowedMarkerTransition([35.7, 51.4], [35.7005, 51.4005], null, 5000).mode, 'short');
+test('a missing route keeps normal live GPS movement animated beyond the old 120m cutoff', () => {
+  const plan = getFollowedMarkerTransition([35.7, 51.4], [35.702, 51.4], null, 5000);
+  assert.deepEqual(plan, { mode: 'short', duration: 5000 });
   assert.equal(getFollowedMarkerTransition([35.7, 51.4], [35.704, 51.408], null, 5000).mode, 'snap');
 });
 
