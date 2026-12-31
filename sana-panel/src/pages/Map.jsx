@@ -78,6 +78,7 @@ export default function Map() {
   const selectedDeviceHasPosition = selectedDevice?.has_position === true;
   const routeSegments = useMemo(() => (
     selectedDeviceHasPosition
+    && selectedDevice?.position_is_matched
     && routeOverlay?.deviceId === activeFollowedDeviceId
     && routeOverlay.segment
       ? [routeOverlay.segment]
@@ -137,7 +138,7 @@ export default function Map() {
       controller = new AbortController();
       setRefreshing(true);
       try {
-        const response = await apiClient.get('/devices/map-positions/', {
+        const response = await apiClient.get('/devices/map-positions/?playout=1', {
           signal: controller.signal,
         });
         const data = response.data;
@@ -177,7 +178,8 @@ export default function Map() {
     let inFlight = false;
     let controller = null;
 
-    if (!activeFollowedDeviceId || !selectedDeviceHasPosition) {
+    if (!activeFollowedDeviceId || !selectedDeviceHasPosition || !selectedDevice?.position_is_matched) {
+      setRouteOverlay((current) => (current?.deviceId === activeFollowedDeviceId ? null : current));
       return () => { active = false; };
     }
 
@@ -225,7 +227,7 @@ export default function Map() {
       if (timer) window.clearTimeout(timer);
       controller?.abort();
     };
-  }, [activeFollowedDeviceId, selectedDeviceHasPosition, liveRefreshIntervalSeconds]);
+  }, [activeFollowedDeviceId, selectedDeviceHasPosition, selectedDevice?.position_is_matched, liveRefreshIntervalSeconds]);
 
   const counts = useMemo(() => positions.reduce((result, item) => {
     result.total += 1;
@@ -728,8 +730,18 @@ function DeviceDetails({ position, onClose }) {
         <Info label="اتصال" value={position.connection_status === 'online' ? 'متصل' : position.connection_status === 'offline' ? 'قطع' : 'نامشخص'} />
         <Info label="آخرین دریافت" value={formatTime(position.last_seen)} />
         <Info label="موقعیت" value={hasCoordinates(position) ? (position.gps_fix_status === 'stale' ? 'GPS قدیمی' : position.gps_fix_status === 'invalid' ? 'Fix نامعتبر' : position.position_is_current ? 'Fix تازه' : 'آخرین مختصات') : 'مختصات موجود نیست'} />
-        <Info label="تطبیق جاده‌ای" value={position.position_is_matched ? 'تطبیق انجام شده' : 'مختصات تطبیق‌شده موجود نیست'} />
+        <Info label="دریافت GPS" value={position.gps_update_status === 'waiting' ? 'موقعیت جدیدی دریافت نشده' : position.playout_pending ? 'در انتظار آماده‌شدن موقعیت' : position.gps_update_status === 'receiving' ? `دریافت فعال · نمایش با ${position.display_delay_seconds || 12} ثانیه تأخیر` : 'وضعیت نامشخص'} />
+        <Info label="تطبیق نقشه‌ای" value={position.position_is_matched ? 'انجام شده' : 'انجام نشده؛ حرکت بر اساس GPS خام'} />
       </div>
+      {position.gps_update_status === 'waiting' && hasCoordinates(position) && (
+        <div className="px-3 pb-2 text-[10px] text-text-secondary">موقعیت جدیدی از دستگاه دریافت نشده است؛ مارکر پس از رسیدن به آخرین موقعیت دریافتی ثابت می‌ماند.</div>
+      )}
+      {position.playout_pending && (
+        <div className="px-3 pb-2 text-[10px] text-warning">موقعیت در حال آماده‌سازی برای نمایش با تأخیر کنترل‌شده است؛ تا آماده‌شدن آن، مختصات جدیدتری جلوتر از زمان نمایش نشان داده نمی‌شود.</div>
+      )}
+      {!position.position_is_matched && hasCoordinates(position) && (
+        <div className="px-3 pb-2 text-[10px] text-text-secondary">تطبیق نقشه‌ای برای این موقعیت انجام نشده؛ مارکر با مختصات خام GPS حرکت می‌کند.</div>
+      )}
       {position.gps_fix_status === 'stale' && hasCoordinates(position) && (
         <div className="px-3 pb-2 text-[10px] text-warning">زمان ثبت آخرین Fix قدیمی است؛ مختصات به‌عنوان موقعیت زنده تازه در نظر گرفته نمی‌شود.</div>
       )}
