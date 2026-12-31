@@ -730,7 +730,6 @@ function DeviceDetails({ position, onClose }) {
         <Info label="اتصال" value={position.connection_status === 'online' ? 'متصل' : position.connection_status === 'offline' ? 'قطع' : 'نامشخص'} />
         <Info label="آخرین دریافت" value={formatTime(position.last_seen)} />
         <Info label="موقعیت" value={hasCoordinates(position) ? (position.gps_fix_status === 'stale' ? 'GPS قدیمی' : position.gps_fix_status === 'invalid' ? 'Fix نامعتبر' : position.position_is_current ? 'Fix تازه' : 'آخرین مختصات') : 'مختصات موجود نیست'} />
-        <Info label="دریافت GPS" value={position.gps_update_status === 'waiting' || position.gps_update_status === 'missing' ? 'موقعیت جدیدی دریافت نشده' : position.gps_update_status === 'invalid' ? 'آخرین Fix نامعتبر است' : position.playout_pending ? 'در انتظار آماده‌شدن موقعیت' : position.gps_update_status === 'receiving' ? `دریافت فعال · نمایش با ${position.display_delay_seconds || 12} ثانیه تأخیر` : 'وضعیت نامشخص'} />
         <Info label="تطبیق نقشه‌ای" value={position.position_is_matched ? 'انجام شده' : 'انجام نشده'} />
       </div>
       {position.playout_pending && (
