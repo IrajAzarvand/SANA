@@ -9,7 +9,7 @@
 5. Operational snapped coordinates remain in `gps.map_matched_position`. Shadow results are stored separately in `gps.map_matching_shadow_result`, keyed by Traccar position and internal matcher identifier; shadow results never replace operational coordinates.
 6. The shadow matcher is disabled by default and may connect only to a loopback HTTP endpoint (`SANA_GPS_VALHALLA_API_URL`, default `http://127.0.0.1:8003`). Enable it with `SANA_GPS_VALHALLA_SHADOW_ENABLED=true` only after the local service and schema migration are ready; the existing operational matcher credentials must remain configured, so shadow mode cannot run as a replacement by itself.
 7. Watcher and customer permissions are rechecked before each external matching request and again before persistence. Without an active authorized watcher, the worker skips matching. Matcher identity is internal diagnostic data and is not returned by device APIs or shown in the panel.
-7. Traccar position Webhook delivery to SANA is not part of the active architecture; no SANA position-webhook receiver is deployed in the current code.
+8. Traccar position Webhook delivery to SANA is not part of the active architecture; no SANA position-webhook receiver is deployed in the current code.
 
 ## Deliberately removed from the fresh SANA schema
 
