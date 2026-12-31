@@ -126,7 +126,7 @@ function addMapLayers(map) {
       'circle-stroke-color': '#64748b',
       'circle-stroke-width': 1.5,
     },
-    // Keep a visible fallback until the asynchronous GLB has actually loaded.
+    // Keep a visible fallback until the 3D arrow marker is initialized.
     maxzoom: 20,
   });
   map.addLayer({
@@ -440,7 +440,7 @@ export default function OpenFreeMapMapLibre({
   const [initialCameraFitted, setInitialCameraFitted] = useState(false);
   const mapReadyRef = useRef(false);
   const [hasBuildingExtrusions, setHasBuildingExtrusions] = useState(false);
-  const [hasVehicleModel, setHasVehicleModel] = useState(false);
+  const [hasDirectionalArrow, setHasDirectionalArrow] = useState(false);
   const [cameraPitch, setCameraPitch] = useState(DEFAULT_PITCH);
   const [cameraZoom, setCameraZoom] = useState(DEFAULT_ZOOM);
   const [tilted, setTilted] = useState(true);
@@ -473,7 +473,7 @@ export default function OpenFreeMapMapLibre({
     setInitialCameraFitted(false);
     setMapReady(false);
     setHasBuildingExtrusions(false);
-    setHasVehicleModel(false);
+    setHasDirectionalArrow(false);
     setCameraPitch(DEFAULT_PITCH);
     setCameraZoom(DEFAULT_ZOOM);
     setTilted(true);
@@ -573,27 +573,21 @@ export default function OpenFreeMapMapLibre({
         try {
           addMapLayers(map);
           const vehicleLayer = createVehicle3DLayer(maplibre);
-          vehicleLayer.onModelLoaded = () => {
+          vehicleLayer.onMarkerReady = () => {
             if (cancelled || mapRef.current !== map) return;
             const mapElement = containerRef.current?.parentElement;
-            if (mapElement) mapElement.dataset.vehicleModelLoaded = 'true';
-            // The fallback dot must not disappear until the 3D model is ready.
+            if (mapElement) mapElement.dataset.directionalArrowLoaded = 'true';
+            // Keep the simple dot only until the 3D arrow geometry is initialized.
             if (map.getLayer('sana-device-low-zoom-fallback')) {
               map.setLayerZoomRange('sana-device-low-zoom-fallback', 0, 10);
             }
-            setHasVehicleModel(true);
-          };
-          vehicleLayer.onModelError = (error) => {
-            if (cancelled || mapRef.current !== map) return;
-            const mapElement = containerRef.current?.parentElement;
-            if (mapElement) mapElement.dataset.vehicleModelError = 'true';
-            console.error('Failed to load the self-hosted OpenFreeMap vehicle model.', error);
+            setHasDirectionalArrow(true);
           };
           vehicleLayer.onRenderStatus = ({ instanceCount, rendered }) => {
             const mapElement = containerRef.current?.parentElement;
             if (!mapElement) return;
-            mapElement.dataset.vehicleModelInstanceCount = String(instanceCount);
-            mapElement.dataset.vehicleModelRendered = rendered ? 'true' : 'false';
+            mapElement.dataset.directionalArrowInstanceCount = String(instanceCount);
+            mapElement.dataset.directionalArrowRendered = rendered ? 'true' : 'false';
           };
           vehicleLayerRef.current = vehicleLayer;
           map.addLayer(vehicleLayer);
@@ -809,7 +803,7 @@ export default function OpenFreeMapMapLibre({
   }, []);
 
   return (
-    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-camera-zoom={cameraZoom} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-vehicle-model={hasVehicleModel ? "realistic-modern-car-glb" : "loading"} data-vehicle-model-count={positions.filter(hasCoordinates).length} data-vehicle-model-instance-count="0" data-vehicle-model-rendered="false" data-follow-suspended={followSuspended ? "true" : "false"}>
+    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-camera-zoom={cameraZoom} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-directional-arrow={hasDirectionalArrow ? "true" : "loading"} data-directional-arrow-count={positions.filter(hasCoordinates).length} data-directional-arrow-instance-count="0" data-directional-arrow-rendered="false" data-follow-suspended={followSuspended ? "true" : "false"}>
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
       <div data-testid="openfreemap-camera-controls" className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button
