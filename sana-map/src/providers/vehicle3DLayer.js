@@ -1,73 +1,66 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import vehicleModelUrl from './realistic-modern-car.glb?url';
-import { getNextInstanceCapacity, getVehicleModelScale } from './vehicle3DMath.js';
+import {
+  getDirectionalArrowRotation,
+  getDirectionalArrowScale,
+  getNextInstanceCapacity,
+} from './vehicle3DMath.js';
 
-const VEHICLE_MODEL_URL = vehicleModelUrl;
-const MODEL_LENGTH_METERS = 1.9;
 const INITIAL_INSTANCE_CAPACITY = 32;
 const WORLD_UP = new THREE.Vector3(0, 0, 1);
-const MODEL_UP_ALIGNMENT = new THREE.Quaternion().setFromEuler(
-  new THREE.Euler(Math.PI / 2, 0, 0),
-);
-// The downloaded GLB's body is vertically inverted relative to its declared
-// Y-up convention. Roll around its longitudinal Z axis before map alignment:
-// this flips roof/underbody while preserving the +Z nose and GPS heading.
-const MODEL_ROOF_ALIGNMENT = new THREE.Quaternion().setFromAxisAngle(
-  new THREE.Vector3(0, 0, 1),
-  Math.PI,
-);
 const HEADING_QUATERNION = new THREE.Quaternion();
 const dummy = new THREE.Object3D();
 
-function createInstancedVehicle(scene) {
-  scene.updateMatrixWorld(true);
-  const sourceMeshes = [];
-  scene.traverse((object) => {
-    if (object.isMesh && object.geometry && object.material) {
-      sourceMeshes.push(object);
-    }
+function createArrowGeometry() {
+  // A beveled extrusion: real side walls and a raised top face, not a flat icon.
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -0.82);
+  shape.lineTo(-0.39, -0.22);
+  shape.lineTo(-0.17, -0.22);
+  shape.lineTo(-0.17, 0.62);
+  shape.lineTo(0.17, 0.62);
+  shape.lineTo(0.17, -0.22);
+  shape.lineTo(0.39, -0.22);
+  shape.closePath();
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.16,
+    bevelEnabled: true,
+    bevelSegments: 3,
+    steps: 1,
+    bevelSize: 0.035,
+    bevelThickness: 0.035,
+    curveSegments: 8,
   });
-  if (!sourceMeshes.length) {
-    throw new Error('The local vehicle GLB contains no renderable mesh.');
-  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
 
-  const modelBounds = new THREE.Box3().setFromObject(scene);
-  if (modelBounds.isEmpty()) {
-    throw new Error('The local vehicle GLB has empty geometry bounds.');
-  }
-  const center = modelBounds.getCenter(new THREE.Vector3());
-  // In this asset the roof is on the lower-Y side and the underbody is on
-  // the higher-Y side; after the local 180° roll, max-Y becomes ground-facing.
-  const modelBottom = modelBounds.max.y;
+function createBaseGeometry() {
+  const geometry = new THREE.CylinderGeometry(0.245, 0.245, 0.095, 32);
+  geometry.rotateX(Math.PI / 2);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
 
-  // The GLB's long axis and nose are along +Z. Its vertical orientation is
-  // inverted in the actual mesh, so MODEL_ROOF_ALIGNMENT flips the roof upward
-  // without changing the nose direction. MODEL_UP_ALIGNMENT then maps local
-  // +Y to map altitude +Z and the +Z nose to north (-Mercator Y).
-  const geometryBySource = sourceMeshes.map((source) => {
-    const geometry = source.geometry.clone();
-    geometry.applyMatrix4(source.matrixWorld);
-    geometry.translate(-center.x, -modelBottom, -center.z);
-    geometry.computeBoundingBox();
-    geometry.computeBoundingSphere();
-    const material = Array.isArray(source.material)
-      ? source.material[0]
-      : source.material;
-    return { geometry, material };
-  });
+function createInstancedMesh(geometry, material, capacity = INITIAL_INSTANCE_CAPACITY) {
+  const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  return mesh;
+}
 
-  return geometryBySource.map(({ geometry, material }) => {
-    const instanced = new THREE.InstancedMesh(
-      geometry,
-      material,
-      INITIAL_INSTANCE_CAPACITY,
-    );
-    instanced.count = 0;
-    instanced.frustumCulled = false;
-    instanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    return instanced;
-  });
+function ensureInstanceCapacity(scene, meshes, index, requiredCount) {
+  const current = meshes[index];
+  if (requiredCount <= current.instanceMatrix.count) return current;
+  const capacity = getNextInstanceCapacity(current.instanceMatrix.count, requiredCount);
+  const replacement = createInstancedMesh(current.geometry, current.material, capacity);
+  scene.remove(current);
+  current.dispose?.();
+  scene.add(replacement);
+  meshes[index] = replacement;
+  return replacement;
 }
 
 export function createVehicle3DLayer(maplibre) {
@@ -75,14 +68,12 @@ export function createVehicle3DLayer(maplibre) {
   let renderer = null;
   let camera = null;
   let scene = null;
-  let vehicleMeshes = [];
+  let markerMeshes = [];
   let positions = [];
-  let modelLoaded = false;
-  let removed = false;
   let lastRenderStatus = '';
 
   const layer = {
-    id: 'sana-live-vehicle-3d',
+    id: 'sana-live-directional-arrow-3d',
     type: 'custom',
     renderingMode: '3d',
 
@@ -90,10 +81,14 @@ export function createVehicle3DLayer(maplibre) {
       map = mapInstance;
       camera = new THREE.Camera();
       scene = new THREE.Scene();
-      scene.add(new THREE.AmbientLight(0xffffff, 2.0));
-      const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+      scene.add(new THREE.HemisphereLight(0xeaf4ff, 0x24364d, 1.65));
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
       keyLight.position.set(-3, -4, 8);
       scene.add(keyLight);
+      const fillLight = new THREE.DirectionalLight(0x75c9ff, 0.8);
+      fillLight.position.set(4, 2, 5);
+      scene.add(fillLight);
 
       renderer = new THREE.WebGLRenderer({
         canvas: map.getCanvas(),
@@ -104,26 +99,33 @@ export function createVehicle3DLayer(maplibre) {
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.NoToneMapping;
 
-      const loader = new GLTFLoader();
-      loader.load(
-        VEHICLE_MODEL_URL,
-        (gltf) => {
-          if (removed || !map) return;
-          try {
-            vehicleMeshes = createInstancedVehicle(gltf.scene);
-            vehicleMeshes.forEach((mesh) => scene.add(mesh));
-            modelLoaded = true;
-            layer.onModelLoaded?.();
-            map.triggerRepaint();
-          } catch (error) {
-            layer.onModelError?.(error);
-          }
-        },
-        undefined,
-        (error) => {
-          if (!removed) layer.onModelError?.(error);
-        },
-      );
+      const arrowGeometry = createArrowGeometry();
+      const baseGeometry = createBaseGeometry();
+      const arrowMaterials = [
+        new THREE.MeshStandardMaterial({
+          color: 0x12365c,
+          metalness: 0.72,
+          roughness: 0.28,
+        }),
+        new THREE.MeshStandardMaterial({
+          color: 0x31b8f2,
+          metalness: 0.48,
+          roughness: 0.24,
+        }),
+      ];
+      const baseMaterial = new THREE.MeshStandardMaterial({
+        color: 0x0b1e33,
+        metalness: 0.68,
+        roughness: 0.3,
+      });
+      markerMeshes = [
+        createInstancedMesh(arrowGeometry, arrowMaterials),
+        createInstancedMesh(baseGeometry, baseMaterial),
+      ];
+      markerMeshes.forEach((mesh) => scene.add(mesh));
+
+      layer.onMarkerReady?.();
+      map.triggerRepaint();
     },
 
     setPositions(nextPositions) {
@@ -135,12 +137,12 @@ export function createVehicle3DLayer(maplibre) {
     },
 
     render(_gl, args) {
-      if (!renderer || !camera || !map || !modelLoaded || !vehicleMeshes.length) return;
+      if (!renderer || !camera || !map || !scene || markerMeshes.length !== 2) return;
+
       const mapCenter = maplibre.MercatorCoordinate.fromLngLat(map.getCenter(), 0);
       const projection = args.defaultProjectionData.mainMatrix;
       camera.projectionMatrix.fromArray(projection);
       const matrix = camera.projectionMatrix.elements;
-      // Compose the local world origin in JS double precision before Float32 upload.
       matrix[12] = projection[0] * mapCenter.x + projection[4] * mapCenter.y
         + projection[8] * mapCenter.z + projection[12];
       matrix[13] = projection[1] * mapCenter.x + projection[5] * mapCenter.y
@@ -152,8 +154,10 @@ export function createVehicle3DLayer(maplibre) {
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 
       const zoom = map.getZoom();
+      const [arrowMesh, baseMesh] = markerMeshes;
       if (zoom < 10) {
-        vehicleMeshes.forEach((mesh) => { mesh.count = 0; });
+        arrowMesh.count = 0;
+        baseMesh.count = 0;
         if (lastRenderStatus !== '0:false') {
           lastRenderStatus = '0:false';
           layer.onRenderStatus?.({ instanceCount: 0, rendered: false });
@@ -161,10 +165,7 @@ export function createVehicle3DLayer(maplibre) {
         return;
       }
 
-      // Keep the car at a legible marker size in screen pixels. Converting its
-      // physical 4.4m length directly to Mercator units made it sub-pixel at
-      // the zoom levels where the fallback circle disappears.
-      const modelScale = getVehicleModelScale(zoom, MODEL_LENGTH_METERS, 40);
+      const markerScale = getDirectionalArrowScale(zoom, 1.64, 38);
       const transforms = positions.map((position) => {
         const point = maplibre.MercatorCoordinate.fromLngLat(
           [Number(position.longitude), Number(position.latitude)],
@@ -173,55 +174,49 @@ export function createVehicle3DLayer(maplibre) {
         let relativeX = point.x - mapCenter.x;
         if (relativeX > 0.5) relativeX -= 1;
         if (relativeX < -0.5) relativeX += 1;
-        const heading = ((Number(position.heading) || 0) % 360 + 360) % 360;
-        HEADING_QUATERNION.setFromAxisAngle(WORLD_UP, (heading * Math.PI) / 180);
+        HEADING_QUATERNION.setFromAxisAngle(
+          WORLD_UP,
+          getDirectionalArrowRotation(position.heading),
+        );
         return {
           x: relativeX,
           y: point.y - mapCenter.y,
           z: point.z - mapCenter.z,
-          scale: modelScale,
-          rotation: HEADING_QUATERNION.clone()
-            .multiply(MODEL_UP_ALIGNMENT)
-            .multiply(MODEL_ROOF_ALIGNMENT),
+          rotation: HEADING_QUATERNION.clone(),
         };
       });
 
-      vehicleMeshes.forEach((mesh) => {
-        if (positions.length > mesh.instanceMatrix.count) {
-          const replacement = new THREE.InstancedMesh(
-            mesh.geometry,
-            mesh.material,
-            getNextInstanceCapacity(mesh.instanceMatrix.count, positions.length),
-          );
-          replacement.count = 0;
-          replacement.frustumCulled = false;
-          replacement.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-          scene.remove(mesh);
-          mesh.dispose();
-          scene.add(replacement);
-          vehicleMeshes[vehicleMeshes.indexOf(mesh)] = replacement;
-        }
-      });
+      markerMeshes = markerMeshes.map((mesh, index) => (
+        ensureInstanceCapacity(scene, markerMeshes, index, positions.length)
+      ));
+      const [activeArrowMesh, activeBaseMesh] = markerMeshes;
+      activeArrowMesh.count = positions.length;
+      activeBaseMesh.count = positions.length;
 
-      vehicleMeshes.forEach((mesh) => {
-        mesh.count = positions.length;
-        transforms.forEach(({ x, y, z, scale, rotation }, index) => {
-          dummy.position.set(x, y, z + scale * 0.025);
-          dummy.quaternion.copy(rotation);
-          dummy.scale.setScalar(scale);
-          dummy.updateMatrix();
-          mesh.setMatrixAt(index, dummy.matrix);
-        });
-        mesh.instanceMatrix.needsUpdate = true;
+      transforms.forEach(({ x, y, z, rotation }, index) => {
+        dummy.position.set(x, y, z + markerScale * 0.035);
+        dummy.quaternion.copy(rotation);
+        dummy.scale.setScalar(markerScale);
+        dummy.updateMatrix();
+        activeArrowMesh.setMatrixAt(index, dummy.matrix);
+
+        dummy.position.set(x, y, z + markerScale * 0.0475);
+        dummy.quaternion.identity();
+        dummy.scale.setScalar(markerScale);
+        dummy.updateMatrix();
+        activeBaseMesh.setMatrixAt(index, dummy.matrix);
       });
+      activeArrowMesh.instanceMatrix.needsUpdate = true;
+      activeBaseMesh.instanceMatrix.needsUpdate = true;
 
       renderer.resetState();
       const canvas = map.getCanvas();
       renderer.setViewport(0, 0, canvas.width, canvas.height);
       renderer.render(scene, camera);
-      const instanceCount = vehicleMeshes.reduce((total, mesh) => total + mesh.count, 0);
+
+      const instanceCount = activeArrowMesh.count;
       const rendered = instanceCount > 0 && renderer.info.render.calls > 0;
-      const renderStatus = `${instanceCount}:${rendered}`;
+      const renderStatus = String(instanceCount) + ':' + String(rendered);
       if (renderStatus !== lastRenderStatus) {
         lastRenderStatus = renderStatus;
         layer.onRenderStatus?.({ instanceCount, rendered });
@@ -229,20 +224,25 @@ export function createVehicle3DLayer(maplibre) {
     },
 
     onRemove() {
-      removed = true;
-      vehicleMeshes.forEach((mesh) => {
-        mesh.geometry.dispose();
-        mesh.material.dispose();
-        mesh.dispose();
-      });
-      vehicleMeshes = [];
+      markerMeshes.forEach((mesh) => mesh.dispose?.());
+      if (scene) {
+        scene.traverse((object) => {
+          if (!object.isMesh) return;
+          object.geometry?.dispose();
+          if (Array.isArray(object.material)) {
+            object.material.forEach((material) => material.dispose());
+          } else {
+            object.material?.dispose();
+          }
+        });
+      }
+      markerMeshes = [];
       scene = null;
       renderer?.dispose();
       renderer = null;
       camera = null;
       map = null;
       positions = [];
-      modelLoaded = false;
     },
   };
 

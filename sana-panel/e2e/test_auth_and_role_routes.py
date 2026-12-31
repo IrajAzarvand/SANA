@@ -2125,11 +2125,11 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         context = self.browser.new_context()
         page = context.new_page()
         page_errors = []
-        model_asset_requests = []
+        glb_asset_requests = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.on(
             "request",
-            lambda request: model_asset_requests.append(request.url)
+            lambda request: glb_asset_requests.append(request.url)
             if request.url.endswith(".glb") else None,
         )
         try:
@@ -2182,22 +2182,18 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             map_root = page.locator('[data-map-ready="true"]')
             map_root.wait_for(state="visible", timeout=20000)
             page.wait_for_function(
-                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model') === 'realistic-modern-car-glb'",
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-directional-arrow') === 'true'",
                 timeout=10000,
             )
             self.assertEqual(
-                map_root.get_attribute("data-vehicle-model"),
-                "realistic-modern-car-glb",
-                "The live OpenFreeMap vehicle marker must load the self-hosted GLB model",
+                map_root.get_attribute("data-directional-arrow"),
+                "true",
+                "The OpenFreeMap 3D directional arrow must be built from native Three.js geometry",
             )
-            self.assertEqual(len(model_asset_requests), 1)
-            self.assertTrue(
-                model_asset_requests[0].startswith(f"{BASE_URL}/assets/"),
-                "The 3D vehicle model must be served from SANA's own frontend origin",
-            )
+            self.assertEqual(glb_asset_requests, [], "The 3D arrow must not request a vehicle GLB")
             page.get_by_test_id("live-map-device-row").click()
             page.wait_for_function(
-                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model-count') === '1'",
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-directional-arrow-count') === '1'",
                 timeout=5000,
             )
             page.wait_for_timeout(400)
@@ -2290,11 +2286,11 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
         )
         page = context.new_page()
         page_errors = []
-        model_asset_requests = []
+        glb_asset_requests = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.on(
             "request",
-            lambda request: model_asset_requests.append(request.url)
+            lambda request: glb_asset_requests.append(request.url)
             if request.url.endswith(".glb") else None,
         )
         try:
@@ -2347,21 +2343,17 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             map_root = page.locator('[data-map-ready="true"]')
             map_root.wait_for(state="visible", timeout=20000)
             page.wait_for_function(
-                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model') === 'realistic-modern-car-glb'",
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-directional-arrow') === 'true'",
                 timeout=10000,
             )
             self.assertEqual(
-                map_root.get_attribute("data-vehicle-model"),
-                "realistic-modern-car-glb",
-                "The mobile live map must load the same self-hosted GLB vehicle model",
+                map_root.get_attribute("data-directional-arrow"),
+                "true",
+                "The mobile OpenFreeMap 3D arrow must be built without a vehicle model asset",
             )
-            self.assertEqual(len(model_asset_requests), 1)
-            self.assertTrue(
-                model_asset_requests[0].startswith(f"{BASE_URL}/assets/"),
-                "The mobile 3D vehicle model must be served from SANA's own frontend origin",
-            )
+            self.assertEqual(glb_asset_requests, [], "The mobile 3D arrow must not request a vehicle GLB")
             page.wait_for_function(
-                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-vehicle-model-count') === '1'",
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-directional-arrow-count') === '1'",
                 timeout=5000,
             )
             # On narrow mobile layouts the device list can be outside the

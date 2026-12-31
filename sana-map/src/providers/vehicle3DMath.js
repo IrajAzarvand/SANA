@@ -5,21 +5,9 @@ export function interpolateHeading(from, to, progress) {
   return (start + delta * Math.max(0, Math.min(1, progress)) + 360) % 360;
 }
 
-export function getVehicleSpriteWidth(length, imageWidth, imageHeight) {
-  const validLength = Math.max(0, Number(length) || 0);
-  const validWidth = Number(imageWidth);
-  const validHeight = Number(imageHeight);
-  if (!Number.isFinite(validWidth) || !Number.isFinite(validHeight) || validWidth <= 0 || validHeight <= 0) {
-    return 0;
-  }
-  return validLength * (validHeight / validWidth);
-}
-
-// Keep the 3D model legible like a map marker instead of shrinking it to its
-// real-world meter size. MapLibre's Mercator world is 512 * 2^zoom pixels wide.
-export function getVehicleModelScale(zoom, modelLength = 1.9, targetPixelLength = 40) {
+export function getDirectionalArrowScale(zoom, arrowLength = 1.64, targetPixelLength = 38) {
   const numericZoom = Number(zoom);
-  const numericLength = Number(modelLength);
+  const numericLength = Number(arrowLength);
   const numericTarget = Number(targetPixelLength);
   if (
     !Number.isFinite(numericZoom)
@@ -34,21 +22,15 @@ export function getVehicleModelScale(zoom, modelLength = 1.9, targetPixelLength 
   return numericTarget / ((512 * (2 ** safeZoom)) * numericLength);
 }
 
+export function getDirectionalArrowRotation(heading) {
+  const normalizedHeading = ((Number(heading) || 0) % 360 + 360) % 360;
+  return (normalizedHeading * Math.PI) / 180;
+}
+
 export function getNextInstanceCapacity(currentCapacity, requiredCount) {
   const current = Math.max(1, Math.floor(Number(currentCapacity) || 1));
   const required = Math.max(0, Math.ceil(Number(requiredCount) || 0));
   let capacity = current;
   while (capacity < required) capacity *= 2;
   return capacity;
-}
-
-// The sedan artwork's nose points down-right in image coordinates (45°
-// clockwise from its long axis). In the map's Mercator plane, +X is east
-// and -Y is north. GPS headings are clockwise from north, so subtract the
-// artwork's 45° source angle and rotate in map space. MapLibre's projection
-// then applies camera bearing/pitch consistently; do not add camera bearing
-// here or the marker would be rotated twice when the map itself rotates.
-export function getVehicleSpriteRotation(heading) {
-  const normalizedHeading = ((Number(heading) || 0) % 360 + 360) % 360;
-  return ((normalizedHeading - 45) * Math.PI) / 180;
 }
