@@ -470,8 +470,15 @@ def process_pending_map_matches(
     valhalla_shadow_enabled: bool = False,
     valhalla_operational_enabled: bool = False,
     valhalla_api_url: str = _DEFAULT_VALHALLA_API_URL,
+    unmatched_position_cache: set[tuple[int, int]] | None = None,
 ) -> int:
-    """Match authorized Traccar positions with the configured operational matcher."""
+    """Match authorized positions, caching explicit unmatched outcomes in memory.
+
+    The cache is scoped to the worker lifetime, keyed by SANA device and Traccar
+    position. It is never persisted; another device is evaluated independently.
+    """
+    if unmatched_position_cache is None:
+        unmatched_position_cache = set()
     if not api_key and not valhalla_shadow_enabled and not valhalla_operational_enabled:
         return 0
     allowed_ids = sorted({int(value) for value in (device_ids or []) if int(value) > 0})
@@ -533,6 +540,13 @@ def process_pending_map_matches(
                 continue
             valid.append((position_id, device_time, coordinate[0], coordinate[1]))
         valid.sort(key=lambda point: (point[1], point[0]))
+        current_position_ids = {point[0] for point in valid}
+        unmatched_position_cache.difference_update(
+            (cached_device_id, cached_position_id)
+            for cached_device_id, cached_position_id in tuple(unmatched_position_cache)
+            if cached_device_id == int(sana_device_id)
+            and cached_position_id not in current_position_ids
+        )
         if len(valid) < 2:
             continue
 
@@ -558,13 +572,20 @@ def process_pending_map_matches(
                 ).fetchall()
                 shadow_ids = {int(row[0]) for row in rows}
 
+        unmatched_ids = {
+            position_id
+            for cached_device_id, position_id in unmatched_position_cache
+            if cached_device_id == int(sana_device_id)
+        }
         pending_indices = [
             index for index, point in enumerate(valid)
-            if (
-                ((bool(api_key) and not valhalla_operational_enabled) or valhalla_operational_enabled)
-                and point[0] not in matched_ids
-            ) or (
-                valhalla_shadow_enabled and point[0] not in shadow_ids
+            if point[0] not in unmatched_ids and (
+                (
+                    ((bool(api_key) and not valhalla_operational_enabled) or valhalla_operational_enabled)
+                    and point[0] not in matched_ids
+                ) or (
+                    valhalla_shadow_enabled and point[0] not in shadow_ids
+                )
             )
         ]
         if not pending_indices:
@@ -583,17 +604,30 @@ def process_pending_map_matches(
                 anchor_index = last_new + 1
                 request_end = anchor_index
             elif valhalla_shadow_enabled or valhalla_operational_enabled:
-                # Local matching can use an adjacent raw point as a route anchor.
-                if first_new > 0:
+                # Use a raw neighbor as an anchor only if it was not classified unmatched.
+                if first_new > 0 and valid[first_new - 1][0] not in unmatched_ids:
                     anchor_index = first_new - 1
                     request_start = anchor_index
-                elif last_new + 1 < len(valid):
+                elif last_new + 1 < len(valid) and valid[last_new + 1][0] not in unmatched_ids:
                     anchor_index = last_new + 1
                     request_end = anchor_index
             if anchor_index is None:
                 continue
             neshan_anchor_available = valid[anchor_index][0] in matched_ids
 
+        # Do not bridge a cached unmatched point by joining positions on
+        # either side into one Valhalla trace. Process only the contiguous run
+        # before the next cached unmatched position; later runs are picked up
+        # on the next worker poll.
+        next_unmatched_index = next(
+            (
+                index for index in range(first_new + 1, request_end + 1)
+                if valid[index][0] in unmatched_ids
+            ),
+            None,
+        )
+        if next_unmatched_index is not None:
+            request_end = next_unmatched_index - 1
         request_metadata = valid[request_start:request_end + 1]
         chunk_start = 0
         while chunk_start < len(request_metadata):
@@ -609,7 +643,9 @@ def process_pending_map_matches(
                 needs_neshan = False
             valhalla_pending_ids = matched_ids if valhalla_operational_enabled else shadow_ids
             needs_valhalla = (valhalla_shadow_enabled or valhalla_operational_enabled) and any(
-                point[0] not in valhalla_pending_ids for point in chunk_metadata
+                point[0] not in valhalla_pending_ids
+                and (int(sana_device_id), point[0]) not in unmatched_position_cache
+                for point in chunk_metadata
             )
             if not needs_neshan and not needs_valhalla:
                 chunk_start = slice_end
@@ -674,6 +710,13 @@ def process_pending_map_matches(
                     break
 
             if valhalla_matches and valhalla_operational_enabled:
+                # Cache only explicit unmatched outcomes. Transport errors and
+                # omitted/malformed result entries remain eligible for retry.
+                unmatched_position_cache.update(
+                    (int(sana_device_id), chunk_metadata[index][0])
+                    for index, (_latitude, _longitude, match_type) in valhalla_matches.items()
+                    if match_type == "unmatched" and 0 <= index < len(chunk_metadata)
+                )
                 operational_authorized = True
                 try:
                     with pool.connection() as connection:
@@ -780,6 +823,8 @@ async def run_map_matching_worker(
         _LOGGER.warning("Map matching disabled: Traccar API credentials are not configured")
         return
 
+    # In-memory only: explicit unmatched outcomes are forgotten on worker restart.
+    unmatched_position_cache: set[tuple[int, int]] = set()
     while not shutdown_event.is_set():
         started = time.monotonic()
         work_task = None
@@ -798,6 +843,7 @@ async def run_map_matching_worker(
                         valhalla_shadow_enabled=valhalla_shadow_enabled,
                         valhalla_operational_enabled=valhalla_operational_enabled,
                         valhalla_api_url=valhalla_api_url,
+                        unmatched_position_cache=unmatched_position_cache,
                     ),
                     name="sana-map-matching-scan",
                 )
