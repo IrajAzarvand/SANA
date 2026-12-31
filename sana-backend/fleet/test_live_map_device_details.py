@@ -130,14 +130,17 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             },
         ]
 
-    def fetch_map(self, user, positions=None):
+    def fetch_map(self, user, positions=None, follow_device_id=None):
         client = APIClient()
         client.force_authenticate(user=user)
         with patch(
             'fleet.views.traccar_live_snapshot',
             return_value=(self.traccar_devices, positions or []),
         ):
-            response = client.get('/api/devices/map-positions/')
+            url = '/api/devices/map-positions/'
+            if follow_device_id is not None:
+                url += f'?follow_device_id={follow_device_id}'
+            response = client.get(url)
         self.assertEqual(response.status_code, 200, response.data)
         return response.data
 
@@ -226,6 +229,56 @@ class LiveMapDeviceDetailsApiTests(TestCase):
         self.assertFalse(row['position_is_matched'])
         self.assertEqual(row['attributes'], position['attributes'])
 
+    def test_live_map_keeps_last_successful_matched_coordinate_for_new_unmatched_fix(self):
+        received_at = timezone.now().replace(microsecond=0)
+        position = {
+            'deviceId': 10101,
+            'id': 9001,
+            'latitude': 35.7001,
+            'longitude': 51.4001,
+            'valid': True,
+            'serverTime': received_at.isoformat(),
+            'fixTime': received_at.isoformat(),
+            'attributes': {'motion': True},
+        }
+        previous_match = {
+            'latitude': 35.7002,
+            'longitude': 51.4002,
+            'matched_at': (received_at - timedelta(seconds=5)).isoformat(),
+        }
+        with patch(
+            'fleet.views._latest_map_matched_positions_by_device',
+            return_value={self.organization_device.pk: previous_match},
+        ):
+            rows = self.fetch_map(self.main_user, [position])
+
+        row = next(item for item in rows if item['device_id'] == self.organization_device.pk)
+        self.assertEqual(row['latitude'], previous_match['latitude'])
+        self.assertEqual(row['longitude'], previous_match['longitude'])
+        self.assertTrue(row['position_is_matched'])
+        self.assertEqual(row['matched_at'], previous_match['matched_at'])
+        self.assertEqual(row['device_time'], received_at.isoformat())
+
+    def test_transient_route_shape_is_returned_only_for_an_authorized_followed_device(self):
+        shape = 'encoded-test-shape'
+        with patch('fleet.views._live_map_matched_route_shape', return_value=shape) as route_shape:
+            rows = self.fetch_map(
+                self.main_user,
+                follow_device_id=self.organization_device.pk,
+            )
+        row = next(item for item in rows if item['device_id'] == self.organization_device.pk)
+        self.assertEqual(row['matched_route_shape'], shape)
+        route_shape.assert_called_once_with(self.organization_device.pk)
+
+        with patch('fleet.views._live_map_matched_route_shape') as unauthorized_route_shape:
+            rows = self.fetch_map(
+                self.main_user,
+                follow_device_id=self.personal_device.pk,
+            )
+        self.assertNotIn('matched_route_shape', next(
+            item for item in rows if item['device_id'] == self.organization_device.pk
+        ))
+        unauthorized_route_shape.assert_not_called()
     def test_speed_is_converted_from_traccar_knots_to_kilometres_per_hour(self):
         now = timezone.now().replace(microsecond=0)
         position = {
