@@ -77,8 +77,8 @@ def _request_matched_points(
 def _request_valhalla_matched_points(
     api_url: str,
     points: list[tuple[int, float, float]],
-) -> dict[int, tuple[float, float, str]]:
-    """Return Valhalla snapped coordinates and point classifications by input index."""
+) -> dict[int, tuple[float | None, float | None, str]]:
+    """Return snapped coordinates and point classifications by input index."""
     if len(points) < 2:
         return {}
     payload = {
@@ -107,7 +107,7 @@ def _request_valhalla_matched_points(
     except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
         raise RuntimeError(f"Local map matching request failed: {exc.__class__.__name__}") from exc
 
-    matched: dict[int, tuple[float, float, str]] = {}
+    matched: dict[int, tuple[float | None, float | None, str]] = {}
     for fallback_index, item in enumerate(result.get("matched_points", [])):
         if not isinstance(item, dict):
             continue
@@ -118,9 +118,12 @@ def _request_valhalla_matched_points(
         if not 0 <= index < len(points):
             continue
         point = item.get("point") if isinstance(item.get("point"), dict) else item
-        coordinate = _valid_coordinate(point.get("lat"), point.get("lon"))
         point_type = str(item.get("type") or "matched").strip().lower()
-        if coordinate is not None and point_type != "unmatched":
+        if point_type == "unmatched":
+            matched[index] = (None, None, point_type)
+            continue
+        coordinate = _valid_coordinate(point.get("lat"), point.get("lon"))
+        if coordinate is not None:
             matched[index] = (coordinate[0], coordinate[1], point_type)
     return matched
 
@@ -591,7 +594,7 @@ def process_pending_map_matches(
                 continue
 
             neshan_matches: dict[int, tuple[float, float]] = {}
-            valhalla_matches: dict[int, tuple[float, float, str]] = {}
+            valhalla_matches: dict[int, tuple[float | None, float | None, str]] = {}
             if needs_neshan and api_key:
                 if sana_device_id not in active_map_matching_device_ids(
                     pool, device_ids={sana_device_id}
@@ -648,12 +651,16 @@ def process_pending_map_matches(
                                      matched_latitude, matched_longitude, matched_geom,
                                      match_provider, match_type, matched_at)
                                 VALUES (%s, %s, %s, %s, %s, %s,
-                                        ST_SetSRID(ST_MakePoint(%s::double precision, %s::double precision), 4326),
+                                        CASE
+                                            WHEN %s::double precision IS NULL OR %s::double precision IS NULL
+                                            THEN NULL
+                                            ELSE ST_SetSRID(ST_MakePoint(%s::double precision, %s::double precision), 4326)
+                                        END,
                                         'valhalla', %s, statement_timestamp())
                                 ON CONFLICT (traccar_position_id, match_provider) DO NOTHING
                                 """,
                                 (position_id, traccar_device_id, sana_device_id, device_time,
-                                 latitude, longitude, longitude, latitude, match_type),
+                                 latitude, longitude, latitude, longitude, latitude, longitude, match_type),
                             )
                             shadow_ids.add(position_id)
                             shadow_saved += 1
