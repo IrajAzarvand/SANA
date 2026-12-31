@@ -67,7 +67,7 @@ export default function Map() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [mobileListOpen, setMobileListOpen] = useState(false);
-  const [routeSegments, setRouteSegments] = useState([]);
+  const [routeOverlay, setRouteOverlay] = useState(null);
 
   const activeFollowedDeviceId = positions.some(
     (item) => String(item.device_id) === String(followedDeviceId),
@@ -76,6 +76,13 @@ export default function Map() {
     (item) => String(item.device_id) === String(activeFollowedDeviceId),
   );
   const selectedDeviceHasPosition = selectedDevice?.has_position === true;
+  const routeSegments = useMemo(() => (
+    selectedDeviceHasPosition
+    && routeOverlay?.deviceId === activeFollowedDeviceId
+    && routeOverlay.segment
+      ? [routeOverlay.segment]
+      : []
+  ), [selectedDeviceHasPosition, routeOverlay, activeFollowedDeviceId]);
   const liveRefreshIntervalSeconds = activeFollowedDeviceId
     ? Math.min(refreshIntervalSeconds, 5)
     : refreshIntervalSeconds;
@@ -170,7 +177,6 @@ export default function Map() {
     let inFlight = false;
     let controller = null;
 
-    setRouteSegments([]);
     if (!activeFollowedDeviceId || !selectedDeviceHasPosition) {
       return () => { active = false; };
     }
@@ -186,12 +192,21 @@ export default function Map() {
         );
         if (!active) return;
         const coordinates = decodeValhallaPolyline(response.data?.matched_route_shape);
-        setRouteSegments(coordinates.length >= 2 ? [{
-          device_id: activeFollowedDeviceId,
-          color: '#0F766E',
-          speedBand: 'live',
-          coordinates,
-        }] : []);
+        if (coordinates.length >= 2) {
+          setRouteOverlay({
+            deviceId: activeFollowedDeviceId,
+            segment: {
+              device_id: activeFollowedDeviceId,
+              color: '#0F766E',
+              speedBand: 'live',
+              coordinates,
+            },
+          });
+        } else {
+          setRouteOverlay((current) => (
+            current?.deviceId === activeFollowedDeviceId ? null : current
+          ));
+        }
       } catch (requestError) {
         if (active && requestError.name !== 'CanceledError' && requestError.name !== 'AbortError') {
           // Keep the last usable road overlay during a transient route-service failure.
