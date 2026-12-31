@@ -1,5 +1,6 @@
+import json
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 from django.utils import timezone
@@ -303,6 +304,36 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             item for item in rows if item['device_id'] == self.organization_device.pk
         ))
         unauthorized_route_shape.assert_not_called()
+    def test_live_route_shape_uses_recent_matched_points_and_rejects_discontinuities(self):
+        now = timezone.now().replace(microsecond=0)
+        cursor = MagicMock()
+        cursor.__enter__.return_value = cursor
+        cursor.fetchall.return_value = [
+            (now, 35.701, 51.401),
+            (now - timedelta(seconds=15), 35.700, 51.400),
+        ]
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = json.dumps({
+            'shape': 'encoded-road-shape',
+            'matched_points': [{'type': 'matched'}, {'type': 'matched'}],
+        }).encode('utf-8')
+        with (
+            patch('fleet.views.connection.cursor', return_value=cursor),
+            patch('fleet.views.cache.get', return_value=None),
+            patch('fleet.views.cache.set'),
+            patch('fleet.views.urlopen', return_value=response) as urlopen,
+        ):
+            shape = __import__('fleet.views', fromlist=['_live_map_matched_route_shape'])._live_map_matched_route_shape(42)
+
+        self.assertEqual(shape, 'encoded-road-shape')
+        request = urlopen.call_args.args[0]
+        payload = json.loads(request.data.decode('utf-8'))
+        self.assertEqual(payload['shape'][0]['lat'], 35.700)
+        self.assertLess(payload['shape'][0]['time'], payload['shape'][1]['time'])
+        self.assertEqual(payload['trace_options'], {'gps_accuracy': 10, 'search_radius': 30})
+        self.assertIn('shape', payload['filters']['attributes'])
+        self.assertIn('matched.begin_route_discontinuity', payload['filters']['attributes'])
     def test_speed_is_converted_from_traccar_knots_to_kilometres_per_hour(self):
         now = timezone.now().replace(microsecond=0)
         position = {
