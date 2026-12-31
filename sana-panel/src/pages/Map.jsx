@@ -189,7 +189,7 @@ export default function Map() {
       controller = new AbortController();
       try {
         const response = await apiClient.get(
-          `/devices/${activeFollowedDeviceId}/live-map-route/`,
+          `/devices/${activeFollowedDeviceId}/live-map-route/?before=${encodeURIComponent(selectedDevice.device_time)}`,
           { signal: controller.signal },
         );
         if (!active) return;
