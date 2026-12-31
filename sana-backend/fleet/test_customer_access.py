@@ -1594,6 +1594,7 @@ class VehiclePlateDisclosureAcrossDeviceEndpointsTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         row = next(item for item in response.data if item['device_id'] == self.device.pk)
         self.assertIsNone(row['vehicle_plate'])
+        self.assertNotIn('match_provider', row)
 
     def test_alerts_hide_vehicle_plate_outside_customer_tenant(self):
         event_time = timezone.now() - timedelta(minutes=5)
@@ -1975,7 +1976,14 @@ class ReportHistoryPlaybackVehiclePlateDisclosureTests(TestCase):
 
         with patch('fleet.views.traccar_history_device_id', return_value=9982), patch(
             'fleet.views.traccar_device_positions', return_value=positions,
-        ), patch('fleet.views._map_matched_positions_by_traccar_ids', return_value={}) as map_matches:
+        ), patch('fleet.views._map_matched_positions_by_traccar_ids', return_value={
+            9982002: {
+                'matched_latitude': 35.7001,
+                'matched_longitude': 51.4001,
+                'match_provider': 'valhalla',
+                'matched_at': now.isoformat(),
+            },
+        }) as map_matches:
             response = client.get('/api/devices/report-history/', {
                 'device_id': device.pk,
                 'from': (now - timedelta(minutes=10)).isoformat(),
@@ -1986,6 +1994,8 @@ class ReportHistoryPlaybackVehiclePlateDisclosureTests(TestCase):
         self.assertEqual([point['id'] for point in response.data['points']], [
             9982002, 9982003, 9982004,
         ])
+        self.assertNotIn('match_provider', response.data['points'][0])
+        self.assertEqual(response.data['points'][0]['matched_latitude'], 35.7001)
         marker = response.data['points'][1]
         self.assertFalse(marker['gps_valid'])
         self.assertIsNone(marker['latitude'])
@@ -3651,3 +3661,35 @@ class DeviceReturnToWarehouseOperationTests(TestCase):
         self.assertEqual(operation.old_status, 'ready')
         self.assertEqual(operation.new_status, 'warehouse')
         self.assertIsNotNone(self.link.unassigned_at)
+
+
+
+class MapMatchingShadowStorageMigrationTests(TestCase):
+    def test_shadow_results_table_is_created_with_internal_comparison_fields(self):
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT to_regclass('gps.map_matching_shadow_result')")
+            self.assertEqual(cursor.fetchone()[0], 'gps.map_matching_shadow_result')
+            cursor.execute(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'gps'
+                  AND table_name = 'map_matching_shadow_result'
+                """
+            )
+            columns = {row[0] for row in cursor.fetchall()}
+
+        self.assertTrue({
+            'traccar_position_id',
+            'traccar_device_id',
+            'device_id',
+            'device_time',
+            'matched_latitude',
+            'matched_longitude',
+            'matched_geom',
+            'match_provider',
+            'match_type',
+            'matched_at',
+        }.issubset(columns))

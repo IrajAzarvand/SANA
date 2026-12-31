@@ -5,6 +5,7 @@ import binascii
 import math
 import os
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 
 _DEFAULT_LOG_LEVEL = "INFO"
@@ -13,6 +14,7 @@ _DEFAULT_DB_HOST = "127.0.0.1"
 _DEFAULT_DB_PORT = 5432
 _DEFAULT_DB_POOL_MIN = 2
 _DEFAULT_DB_POOL_MAX = 10
+_DEFAULT_VALHALLA_API_URL = "http://127.0.0.1:8003"
 
 
 class ConfigurationError(ValueError):
@@ -83,6 +85,8 @@ class AppConfig:
     traccar_api_username: str = ""
     traccar_api_password: str = ""
     traccar_sync_interval: float = 60.0
+    valhalla_shadow_enabled: bool = False
+    valhalla_api_url: str = _DEFAULT_VALHALLA_API_URL
 
     @classmethod
     def from_env(cls) -> "AppConfig":
@@ -93,6 +97,26 @@ class AppConfig:
         if bool(traccar_username) != bool(traccar_password):
             raise ConfigurationError("SANA_GPS_TRACCAR_API_USERNAME and SANA_GPS_TRACCAR_API_PASSWORD must be set together")
         sync_interval = _parse_float_env("SANA_GPS_TRACCAR_SYNC_INTERVAL", 60.0, minimum=5.0)
+        valhalla_shadow_enabled = _parse_bool_env("SANA_GPS_VALHALLA_SHADOW_ENABLED", False)
+        if valhalla_shadow_enabled and not neshan_key:
+            raise ConfigurationError("Shadow matching requires the current operational matcher credentials to remain configured")
+        valhalla_api_url = _env_value("SANA_GPS_VALHALLA_API_URL", _DEFAULT_VALHALLA_API_URL).strip().rstrip("/")
+        parsed_valhalla_url = urlsplit(valhalla_api_url)
+        if (
+            parsed_valhalla_url.scheme != "http"
+            or parsed_valhalla_url.hostname not in {"127.0.0.1", "localhost", "::1"}
+            or parsed_valhalla_url.username is not None
+            or parsed_valhalla_url.password is not None
+            or parsed_valhalla_url.path not in {"", "/"}
+            or parsed_valhalla_url.query
+            or parsed_valhalla_url.fragment
+        ):
+            raise ConfigurationError("SANA_GPS_VALHALLA_API_URL must be a local HTTP URL without a path")
+        try:
+            if parsed_valhalla_url.port is not None and not 1 <= parsed_valhalla_url.port <= 65535:
+                raise ConfigurationError("SANA_GPS_VALHALLA_API_URL has an invalid port")
+        except ValueError as exc:
+            raise ConfigurationError("SANA_GPS_VALHALLA_API_URL has an invalid port") from exc
         log_level = _env_value("SANA_GPS_LOG_LEVEL", _DEFAULT_LOG_LEVEL).strip().upper()
         if log_level not in _ALLOWED_LOG_LEVELS:
             allowed = ", ".join(sorted(_ALLOWED_LOG_LEVELS))
@@ -100,7 +124,18 @@ class AppConfig:
         return cls(log_level=log_level, database=DatabaseConfig.from_env(),
                    neshan_map_matching_api_key=neshan_key, traccar_api_url=traccar_api_url,
                    traccar_api_username=traccar_username, traccar_api_password=traccar_password,
-                   traccar_sync_interval=sync_interval)
+                   traccar_sync_interval=sync_interval,
+                   valhalla_shadow_enabled=valhalla_shadow_enabled,
+                   valhalla_api_url=valhalla_api_url)
+
+
+def _parse_bool_env(name: str, default: bool) -> bool:
+    raw_value = _env_value(name, "true" if default else "false").strip().lower()
+    if raw_value in {"1", "true", "yes", "on"}:
+        return True
+    if raw_value in {"0", "false", "no", "off"}:
+        return False
+    raise ConfigurationError(f"{name} must be a boolean")
 
 
 def _parse_float_env(name: str, default: float, *, minimum: float | None = None) -> float:

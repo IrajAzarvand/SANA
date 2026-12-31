@@ -17,6 +17,7 @@ _MAX_POINTS_PER_REQUEST = 100
 _RECENT_WINDOW_MINUTES = 3
 _DEFAULT_POLL_SECONDS = 10.0
 _HTTP_TIMEOUT_SECONDS = 12.0
+_DEFAULT_VALHALLA_API_URL = "http://127.0.0.1:8003"
 
 
 def _valid_coordinate(latitude: object, longitude: object) -> tuple[float, float] | None:
@@ -70,6 +71,61 @@ def _request_matched_points(
             matched[index] = coordinate
     return matched
 
+
+
+
+def _request_valhalla_matched_points(
+    api_url: str,
+    points: list[tuple[int, float, float]],
+) -> dict[int, tuple[float | None, float | None, str]]:
+    """Return snapped coordinates and point classifications by input index."""
+    if len(points) < 2:
+        return {}
+    payload = {
+        "shape": [{"lat": lat, "lon": lon} for _, lat, lon in points],
+        "costing": "auto",
+        "shape_match": "map_snap",
+        "gps_accuracy": 20,
+        "search_radius": 50,
+        "filters": {
+            "attributes": ["matched.point", "matched.type"],
+            "action": "include",
+        },
+    }
+    request = Request(
+        f"{api_url.rstrip('/')}/trace_attributes",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=_HTTP_TIMEOUT_SECONDS) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        detail = exc.read(500).decode("utf-8", errors="replace")
+        raise RuntimeError(f"Local map matching returned HTTP {exc.code}: {detail}") from exc
+    except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Local map matching request failed: {exc.__class__.__name__}") from exc
+
+    matched: dict[int, tuple[float | None, float | None, str]] = {}
+    for fallback_index, item in enumerate(result.get("matched_points", [])):
+        if not isinstance(item, dict):
+            continue
+        try:
+            index = int(item.get("original_index", fallback_index))
+        except (TypeError, ValueError):
+            continue
+        if not 0 <= index < len(points):
+            continue
+        point = item.get("point") if isinstance(item.get("point"), dict) else item
+        point_type = str(item.get("type") or "matched").strip().lower()
+        if point_type == "unmatched":
+            matched[index] = (None, None, point_type)
+            continue
+        coordinate = _valid_coordinate(point.get("lat"), point.get("lon"))
+        if coordinate is not None:
+            matched[index] = (coordinate[0], coordinate[1], point_type)
+    return matched
 
 def active_map_matching_device_ids(
     pool: DatabaseConnectionPool,
@@ -407,16 +463,19 @@ def _parse_position_time(position: dict) -> datetime | None:
 
 def process_pending_map_matches(
     pool: DatabaseConnectionPool,
-    api_key: str,
+    api_key: str | None,
     traccar_client: TraccarClient,
     device_ids: set[int] | list[int] | tuple[int, ...] | None = None,
+    *,
+    valhalla_shadow_enabled: bool = False,
+    valhalla_api_url: str = _DEFAULT_VALHALLA_API_URL,
 ) -> int:
-    """Fetch only currently authorized devices and persist Neshan's snapped coordinates."""
+    """Match authorized Traccar positions; keep shadow results separate from live results."""
+    if not api_key:
+        return 0
     allowed_ids = sorted({int(value) for value in (device_ids or []) if int(value) > 0})
     if not allowed_ids:
         return 0
-    # Re-check at processing time; a watcher or customer permission may have
-    # been revoked after the worker's polling query selected these IDs.
     allowed_ids = sorted(active_map_matching_device_ids(pool, device_ids=allowed_ids))
     if not allowed_ids:
         return 0
@@ -443,13 +502,13 @@ def process_pending_map_matches(
     now = datetime.now(timezone.utc)
     start = now - timedelta(minutes=_RECENT_WINDOW_MINUTES)
     saved = 0
+    shadow_saved = 0
 
     for sana_device_id, imei in devices:
         traccar_device_id = by_unique_id.get(str(imei).strip())
         if traccar_device_id is None:
             continue
         try:
-            # Traccar 6.16.0 /positions accepts one deviceId per request.
             positions = traccar_client.list_positions(
                 traccar_device_id,
                 start.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
@@ -477,40 +536,62 @@ def process_pending_map_matches(
             continue
 
         position_ids = [point[0] for point in valid]
+        matched_ids: set[int] = set()
+        shadow_ids: set[int] = set()
         with pool.connection() as connection:
-            rows = connection.execute(
-                "SELECT traccar_position_id FROM gps.map_matched_position WHERE traccar_position_id = ANY(%s)",
-                (position_ids,),
-            ).fetchall()
-        matched_ids = {int(row[0]) for row in rows}
-        unmatched_indices = [
+            if api_key:
+                rows = connection.execute(
+                    "SELECT traccar_position_id FROM gps.map_matched_position WHERE traccar_position_id = ANY(%s)",
+                    (position_ids,),
+                ).fetchall()
+                matched_ids = {int(row[0]) for row in rows}
+            if valhalla_shadow_enabled:
+                rows = connection.execute(
+                    """
+                    SELECT traccar_position_id
+                    FROM gps.map_matching_shadow_result
+                    WHERE traccar_position_id = ANY(%s)
+                      AND match_provider = 'valhalla'
+                    """,
+                    (position_ids,),
+                ).fetchall()
+                shadow_ids = {int(row[0]) for row in rows}
+
+        pending_indices = [
             index for index, point in enumerate(valid)
-            if point[0] not in matched_ids
+            if (api_key and point[0] not in matched_ids)
+            or (valhalla_shadow_enabled and point[0] not in shadow_ids)
         ]
-        if not unmatched_indices:
+        if not pending_indices:
             continue
 
-        # Avoid resending the full rolling three-minute window on every poll.
-        # Keep the latest matched point before the first new point as an anchor,
-        # plus every point through the newest unmatched point so the route remains
-        # continuous when already-matched points occur between new positions.
-        first_new = unmatched_indices[0]
-        last_new = unmatched_indices[-1]
-        request_start = first_new
-        request_end = last_new
+        first_new, last_new = pending_indices[0], pending_indices[-1]
+        request_start, request_end = first_new, last_new
+        neshan_anchor_available = True
         if first_new == last_new:
-            if first_new > 0 and valid[first_new - 1][0] in matched_ids:
-                request_start = first_new - 1
-            elif last_new + 1 < len(valid) and valid[last_new + 1][0] in matched_ids:
-                request_end = last_new + 1
-            else:
+            matched_anchor_ids = matched_ids | shadow_ids
+            anchor_index = None
+            if first_new > 0 and valid[first_new - 1][0] in matched_anchor_ids:
+                anchor_index = first_new - 1
+                request_start = anchor_index
+            elif last_new + 1 < len(valid) and valid[last_new + 1][0] in matched_anchor_ids:
+                anchor_index = last_new + 1
+                request_end = anchor_index
+            elif valhalla_shadow_enabled:
+                # The shadow matcher can use an adjacent raw point as a route
+                # anchor. Preserve the existing operational matcher's stricter
+                # rule: it only uses an anchor that already has a live result.
+                if first_new > 0:
+                    anchor_index = first_new - 1
+                    request_start = anchor_index
+                elif last_new + 1 < len(valid):
+                    anchor_index = last_new + 1
+                    request_end = anchor_index
+            if anchor_index is None:
                 continue
-        request_indices = list(range(request_start, request_end + 1))
+            neshan_anchor_available = valid[anchor_index][0] in matched_ids
 
-        request_metadata = [valid[index] for index in request_indices]
-        # Neshan accepts at most 100 points per path. Process the entire pending
-        # route in overlapping chunks so high-frequency devices do not silently
-        # lose older unmatched points from the rolling time window.
+        request_metadata = valid[request_start:request_end + 1]
         chunk_start = 0
         while chunk_start < len(request_metadata):
             slice_start = 0 if chunk_start == 0 else chunk_start - 1
@@ -518,54 +599,124 @@ def process_pending_map_matches(
             chunk_metadata = request_metadata[slice_start:slice_end]
             if len(chunk_metadata) < 2:
                 break
-            chunk_points = [
-                (point[0], point[2], point[3]) for point in chunk_metadata
-            ]
-            if sana_device_id not in active_map_matching_device_ids(
-                pool, device_ids={sana_device_id}
-            ):
-                break
-            try:
-                matches = _request_matched_points(api_key, chunk_points)
-            except Exception:
-                _LOGGER.exception("Neshan map matching failed for SANA device_id=%s", sana_device_id)
-                break
+            chunk_points = [(point[0], point[2], point[3]) for point in chunk_metadata]
 
-            if matches:
-                with pool.connection() as connection:
-                    with connection.transaction():
-                        # Lock and re-check the device's current customer and a
-                        # matching live watcher after the external request. The
-                        # customer row lock serializes this with permission
-                        # revocation; the device lock serializes reassignment.
-                        if not _lock_and_validate_map_matching_device(
-                            connection, sana_device_id
-                        ):
-                            break
-                        for index, (latitude, longitude) in matches.items():
-                            position_id, device_time, _, _ = chunk_metadata[index]
-                            if position_id in matched_ids:
-                                continue
-                            connection.execute(
-                                """
-                                INSERT INTO gps.map_matched_position
-                                    (traccar_position_id, traccar_device_id, device_id, device_time,
-                                     matched_latitude, matched_longitude, matched_geom, match_provider, matched_at)
-                                VALUES (%s, %s, %s, %s, %s, %s,
-                                        ST_SetSRID(ST_MakePoint(%s::double precision, %s::double precision), 4326),
-                                        'neshan', statement_timestamp())
-                                ON CONFLICT (traccar_position_id) DO NOTHING
-                                """,
-                                (position_id, traccar_device_id, sana_device_id, device_time,
-                                 latitude, longitude, longitude, latitude),
-                            )
-                            matched_ids.add(position_id)
-                            saved += 1
+            needs_neshan = bool(api_key) and any(point[0] not in matched_ids for point in chunk_metadata)
+            if first_new == last_new and not neshan_anchor_available:
+                needs_neshan = False
+            needs_valhalla = valhalla_shadow_enabled and any(
+                point[0] not in shadow_ids for point in chunk_metadata
+            )
+            if not needs_neshan and not needs_valhalla:
+                chunk_start = slice_end
+                continue
+
+            neshan_matches: dict[int, tuple[float, float]] = {}
+            valhalla_matches: dict[int, tuple[float | None, float | None, str]] = {}
+            if needs_neshan and api_key:
+                if sana_device_id not in active_map_matching_device_ids(
+                    pool, device_ids={sana_device_id}
+                ):
+                    break
+                try:
+                    neshan_matches = _request_matched_points(api_key, chunk_points)
+                except Exception:
+                    _LOGGER.exception("Neshan map matching failed for SANA device_id=%s", sana_device_id)
+            if needs_valhalla:
+                if sana_device_id not in active_map_matching_device_ids(
+                    pool, device_ids={sana_device_id}
+                ):
+                    break
+                try:
+                    valhalla_matches = _request_valhalla_matched_points(valhalla_api_url, chunk_points)
+                except Exception:
+                    _LOGGER.exception("Shadow map matching failed for SANA device_id=%s", sana_device_id)
+
+            if neshan_matches:
+                neshan_authorized = True
+                try:
+                    # Keep operational persistence in its own transaction. A
+                    # shadow-storage failure must never roll back live Neshan rows.
+                    with pool.connection() as connection:
+                        with connection.transaction():
+                            if not _lock_and_validate_map_matching_device(connection, sana_device_id):
+                                neshan_authorized = False
+                            else:
+                                for index, (latitude, longitude) in neshan_matches.items():
+                                    position_id, device_time, _, _ = chunk_metadata[index]
+                                    if position_id in matched_ids:
+                                        continue
+                                    connection.execute(
+                                        """
+                                        INSERT INTO gps.map_matched_position
+                                            (traccar_position_id, traccar_device_id, device_id, device_time,
+                                             matched_latitude, matched_longitude, matched_geom, match_provider, matched_at)
+                                        VALUES (%s, %s, %s, %s, %s, %s,
+                                                ST_SetSRID(ST_MakePoint(%s::double precision, %s::double precision), 4326),
+                                                'neshan', statement_timestamp())
+                                        ON CONFLICT (traccar_position_id) DO NOTHING
+                                        """,
+                                        (position_id, traccar_device_id, sana_device_id, device_time,
+                                         latitude, longitude, longitude, latitude),
+                                    )
+                                    matched_ids.add(position_id)
+                                    saved += 1
+                except Exception:
+                    _LOGGER.exception(
+                        "Neshan map matching persistence failed for SANA device_id=%s",
+                        sana_device_id,
+                    )
+                if not neshan_authorized:
+                    break
+
+            if valhalla_matches:
+                shadow_authorized = True
+                try:
+                    # Shadow writes use a separate connection/transaction and
+                    # repeat the authorization check immediately before storage.
+                    with pool.connection() as connection:
+                        with connection.transaction():
+                            if not _lock_and_validate_map_matching_device(connection, sana_device_id):
+                                shadow_authorized = False
+                            else:
+                                for index, (latitude, longitude, match_type) in valhalla_matches.items():
+                                    position_id, device_time, _, _ = chunk_metadata[index]
+                                    if position_id in shadow_ids:
+                                        continue
+                                    connection.execute(
+                                        """
+                                        INSERT INTO gps.map_matching_shadow_result
+                                            (traccar_position_id, traccar_device_id, device_id, device_time,
+                                             matched_latitude, matched_longitude, matched_geom,
+                                             match_provider, match_type, matched_at)
+                                        VALUES (%s, %s, %s, %s, %s, %s,
+                                                CASE
+                                                    WHEN %s::double precision IS NULL OR %s::double precision IS NULL
+                                                    THEN NULL
+                                                    ELSE ST_SetSRID(ST_MakePoint(%s::double precision, %s::double precision), 4326)
+                                                END,
+                                                'valhalla', %s, statement_timestamp())
+                                        ON CONFLICT (traccar_position_id, match_provider) DO NOTHING
+                                        """,
+                                        (position_id, traccar_device_id, sana_device_id, device_time,
+                                         latitude, longitude, latitude, longitude, longitude, latitude, match_type),
+                                    )
+                                    shadow_ids.add(position_id)
+                                    shadow_saved += 1
+                except Exception:
+                    _LOGGER.exception(
+                        "Shadow map matching persistence failed for SANA device_id=%s",
+                        sana_device_id,
+                    )
+                if not shadow_authorized:
+                    break
 
             chunk_start = slice_end
 
     if saved:
-        _LOGGER.info("Saved %d Traccar-linked Neshan map match(es)", saved)
+        _LOGGER.info("Saved %d operational map match(es)", saved)
+    if shadow_saved:
+        _LOGGER.info("Saved %d shadow map match(es)", shadow_saved)
     return saved
 
 
@@ -575,13 +726,16 @@ async def run_map_matching_worker(
     api_key: str | None,
     traccar_client: TraccarClient | None,
     poll_seconds: float = _DEFAULT_POLL_SECONDS,
+    *,
+    valhalla_shadow_enabled: bool = False,
+    valhalla_api_url: str = _DEFAULT_VALHALLA_API_URL,
 ) -> None:
-    """Poll Traccar only while a map is open; never persist Traccar's raw telemetry."""
+    """Poll only active authorized map watchers and run configured matchers."""
     if not api_key:
-        _LOGGER.info("Neshan map matching disabled: NESHAN_MAP_MATCHING_API_KEY is not set")
+        _LOGGER.info("Map matching disabled: operational matcher credentials are not configured")
         return
     if traccar_client is None:
-        _LOGGER.warning("Neshan map matching disabled: Traccar API credentials are not configured")
+        _LOGGER.warning("Map matching disabled: Traccar API credentials are not configured")
         return
 
     while not shutdown_event.is_set():
@@ -590,7 +744,7 @@ async def run_map_matching_worker(
         try:
             authorized_device_ids = await asyncio.to_thread(active_map_matching_device_ids, pool)
             if not authorized_device_ids:
-                _LOGGER.debug("Skipping Traccar/Neshan polling: no active authorized map devices")
+                _LOGGER.debug("Skipping Traccar map-matching polling: no active authorized map devices")
             else:
                 work_task = asyncio.create_task(
                     asyncio.to_thread(
@@ -599,8 +753,10 @@ async def run_map_matching_worker(
                         api_key,
                         traccar_client,
                         authorized_device_ids,
+                        valhalla_shadow_enabled=valhalla_shadow_enabled,
+                        valhalla_api_url=valhalla_api_url,
                     ),
-                    name="sana-neshan-map-matching-scan",
+                    name="sana-map-matching-scan",
                 )
                 await asyncio.shield(work_task)
         except asyncio.CancelledError:

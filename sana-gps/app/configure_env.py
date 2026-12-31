@@ -39,6 +39,21 @@ def _decode_existing_neshan_key(content: str | None) -> str | None:
     return None
 
 
+
+def _decode_existing_value(content: str | None, key_name: str) -> str | None:
+    if not content:
+        return None
+    expected_key = f"{key_name}_B64"
+    for line in content.splitlines():
+        key, separator, value = line.partition("=")
+        if separator and key == expected_key:
+            try:
+                decoded = base64.b64decode(value, validate=True).decode("utf-8")
+            except (ValueError, UnicodeDecodeError):
+                return None
+            return decoded if decoded != "" else None
+    return None
+
 def build_environment(
     source: dict[str, str],
     existing_content: str | None = None,
@@ -96,6 +111,43 @@ def build_environment(
 
     if neshan_key:
         values["NESHAN_MAP_MATCHING_API_KEY"] = neshan_key
+
+    shadow_enabled = (
+        source.get("SANA_GPS_VALHALLA_SHADOW_ENABLED", "").strip()
+        or _decode_existing_value(existing_content, "SANA_GPS_VALHALLA_SHADOW_ENABLED")
+        or "false"
+    ).lower()
+    if shadow_enabled not in {"1", "true", "yes", "on", "0", "false", "no", "off"}:
+        raise ValueError("SANA_GPS_VALHALLA_SHADOW_ENABLED must be a boolean")
+    values["SANA_GPS_VALHALLA_SHADOW_ENABLED"] = (
+        "true" if shadow_enabled in {"1", "true", "yes", "on"} else "false"
+    )
+
+    if values["SANA_GPS_VALHALLA_SHADOW_ENABLED"] == "true" and not neshan_key:
+        raise ValueError("Shadow mode requires the current operational matcher credentials to remain configured")
+
+    valhalla_url = (
+        source.get("SANA_GPS_VALHALLA_API_URL", "").strip()
+        or _decode_existing_value(existing_content, "SANA_GPS_VALHALLA_API_URL")
+        or "http://127.0.0.1:8003"
+    ).rstrip("/")
+    parsed_valhalla = urlparse(valhalla_url)
+    try:
+        valid_port = parsed_valhalla.port is None or 1 <= parsed_valhalla.port <= 65535
+    except ValueError:
+        valid_port = False
+    if (
+        parsed_valhalla.scheme != "http"
+        or parsed_valhalla.hostname not in {"127.0.0.1", "localhost", "::1"}
+        or parsed_valhalla.username is not None
+        or parsed_valhalla.password is not None
+        or parsed_valhalla.path not in {"", "/"}
+        or parsed_valhalla.query
+        or parsed_valhalla.fragment
+        or not valid_port
+    ):
+        raise ValueError("Production shadow matcher must use a local HTTP endpoint without a path")
+    values["SANA_GPS_VALHALLA_API_URL"] = valhalla_url
 
     return values
 

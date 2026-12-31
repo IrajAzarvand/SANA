@@ -97,6 +97,11 @@ def test_legacy_gps_migration_cleanup_drops_old_objects_and_preserves_active_tab
             "CREATE TABLE IF NOT EXISTS gps.map_matching_watchers "
             "(session_id TEXT PRIMARY KEY, device_ids BIGINT[] NOT NULL DEFAULT '{}')"
         )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS gps.map_matching_shadow_result "
+            "(traccar_position_id BIGINT NOT NULL, match_provider TEXT NOT NULL, "
+            "PRIMARY KEY (traccar_position_id, match_provider))"
+        )
         for table in legacy_tables:
             connection.execute(f'CREATE TABLE IF NOT EXISTS gps."{table}" (id BIGINT PRIMARY KEY)')
         connection.execute(
@@ -122,6 +127,7 @@ def test_legacy_gps_migration_cleanup_drops_old_objects_and_preserves_active_tab
         expected_to_remain = (
             "gps.map_matched_position",
             "gps.map_matching_watchers",
+            "gps.map_matching_shadow_result",
         )
         for table in expected_to_remain:
             assert connection.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0]

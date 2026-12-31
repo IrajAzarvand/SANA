@@ -5,10 +5,11 @@
 1. GPS devices send their supported protocol directly to Traccar.
 2. SANA registers/authorizes devices in its own fleet domain and periodically reconciles registered IMEIs with Traccar devices.
 3. SANA's live-map and history APIs read positions from Traccar REST API and apply SANA's own authorization rules.
-4. When an authenticated map session has a valid heartbeat in `gps.map_matching_watchers`, the GPS worker polls recent Traccar positions and requests road matching from Neshan.
-5. SANA stores only Neshan's snapped coordinates and the identifiers needed to associate a match with a Traccar position in `gps.map_matched_position`; it does not copy raw coordinates, speed, payloads, or raw position history.
-6. Watcher rows expire after missed heartbeats; without an active watcher, the worker skips Traccar polling and Neshan requests.
-7. Traccar position Webhook delivery to SANA is not part of the active architecture; no SANA position-webhook receiver is deployed in the current code.
+4. When an authenticated map session has a valid heartbeat in `gps.map_matching_watchers`, the GPS worker polls recent Traccar positions and runs the operational matcher. The optional local shadow matcher runs against the same points only when explicitly enabled.
+5. Operational snapped coordinates remain in `gps.map_matched_position`. Shadow results are stored separately in `gps.map_matching_shadow_result`, keyed by Traccar position and internal matcher identifier; shadow results never replace operational coordinates.
+6. The shadow matcher is disabled by default and may connect only to a loopback HTTP endpoint (`SANA_GPS_VALHALLA_API_URL`, default `http://127.0.0.1:8003`). Enable it with `SANA_GPS_VALHALLA_SHADOW_ENABLED=true` only after the local service and schema migration are ready; the existing operational matcher credentials must remain configured, so shadow mode cannot run as a replacement by itself.
+7. Watcher and customer permissions are rechecked before each external matching request and again before persistence. Without an active authorized watcher, the worker skips matching. Matcher identity is internal diagnostic data and is not returned by device APIs or shown in the panel.
+8. Traccar position Webhook delivery to SANA is not part of the active architecture; no SANA position-webhook receiver is deployed in the current code.
 
 ## Deliberately removed from the fresh SANA schema
 
@@ -20,7 +21,7 @@
 - `public.fleet_unknowngpsdata`
 - Legacy event/trip/geofence GPS tables that depended on duplicate telemetry
 
-The legacy SQL files remain in the repository for historical context. `scripts/reset_sana_db.sh` rebuilds the database and then applies the current Traccar-authoritative GPS schema SQL. For databases upgraded in place, `fleet.0027_remove_legacy_gps_storage` removes the obsolete GPS tables/functions and the old `public.fleet_gpstelemetry` / `public.fleet_unknowngpsdata` tables. It deliberately preserves `gps.map_matched_position` and `gps.map_matching_watchers`.
+The legacy SQL files remain in the repository for historical context. `scripts/reset_sana_db.sh` rebuilds the database and then applies the current Traccar-authoritative GPS schema SQL. For databases upgraded in place, `fleet.0027_remove_legacy_gps_storage` removes the obsolete GPS tables/functions and the old `public.fleet_gpstelemetry` / `public.fleet_unknowngpsdata` tables. It deliberately preserves `gps.map_matched_position` and `gps.map_matching_watchers`. The later `fleet.0031_valhalla_shadow_results` migration adds a separate comparison table without changing existing match rows.
 
 ## Backend environment
 
