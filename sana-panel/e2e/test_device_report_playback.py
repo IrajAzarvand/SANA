@@ -300,7 +300,7 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             self.assertEqual(
                 glb_asset_responses,
                 [],
-                "The 3D 3D device marker must be generated from Three.js geometry without loading a vehicle GLB",
+                "The 3D device marker must be generated from Three.js geometry without loading a vehicle GLB",
             )
             self.assertEqual(
                 page.locator('[data-map-ready="true"]').get_attribute("data-initial-camera-fitted"),
@@ -337,7 +337,7 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             self.assertEqual(
                 map_element.get_attribute("data-device-marker-rendered"),
                 "true",
-                "The Three.js renderer must issue a draw call for the 3D 3D device marker",
+                "The Three.js renderer must issue a draw call for the 3D device marker",
             )
 
             # Switching to Leaflet must still preserve the two route segments

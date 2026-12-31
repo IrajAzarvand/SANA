@@ -2188,7 +2188,7 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             self.assertEqual(
                 map_root.get_attribute("data-device-marker"),
                 "true",
-                "The OpenFreeMap 3D 3D device marker must be built from native Three.js geometry",
+                "The OpenFreeMap 3D device marker must be built from native Three.js geometry",
             )
             self.assertEqual(glb_asset_requests, [], "The 3D device marker must not request a vehicle GLB")
             page.get_by_test_id("live-map-device-row").click()
