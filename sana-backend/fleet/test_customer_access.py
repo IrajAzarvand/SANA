@@ -3661,3 +3661,35 @@ class DeviceReturnToWarehouseOperationTests(TestCase):
         self.assertEqual(operation.old_status, 'ready')
         self.assertEqual(operation.new_status, 'warehouse')
         self.assertIsNotNone(self.link.unassigned_at)
+
+
+
+class MapMatchingShadowStorageMigrationTests(TestCase):
+    def test_shadow_results_table_is_created_with_internal_comparison_fields(self):
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT to_regclass('gps.map_matching_shadow_result')")
+            self.assertEqual(cursor.fetchone()[0], 'gps.map_matching_shadow_result')
+            cursor.execute(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'gps'
+                  AND table_name = 'map_matching_shadow_result'
+                """
+            )
+            columns = {row[0] for row in cursor.fetchall()}
+
+        self.assertTrue({
+            'traccar_position_id',
+            'traccar_device_id',
+            'device_id',
+            'device_time',
+            'matched_latitude',
+            'matched_longitude',
+            'matched_geom',
+            'match_provider',
+            'match_type',
+            'matched_at',
+        }.issubset(columns))
