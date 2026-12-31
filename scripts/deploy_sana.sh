@@ -243,7 +243,7 @@ validate_systemd_gps_start() {
         --property=RestrictSUIDSGID=true \
         --property="RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6" \
         --property=SystemCallArchitectures=native \
-        --property=Environment=PYTHONDONTWRITEBYTECODE=1 \
+        --setenv=PYTHONDONTWRITEBYTECODE=1 \
         "$GPS_DIR/.venv/bin/python" -m app.main --check ||
         fail "Prepared GPS worker failed its PostgreSQL/Traccar systemd preflight; current production release was not changed."
 
