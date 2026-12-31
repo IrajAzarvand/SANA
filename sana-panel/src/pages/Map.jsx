@@ -179,7 +179,7 @@ export default function Map() {
     let inFlight = false;
     let controller = null;
 
-    if (!activeFollowedDeviceId || !selectedDeviceHasPosition || !selectedDevice?.position_is_matched) {
+    if (!activeFollowedDeviceId || !selectedDeviceHasPosition || !selectedDevice?.position_is_matched || !selectedDevice?.device_time) {
       return () => { active = false; };
     }
 
