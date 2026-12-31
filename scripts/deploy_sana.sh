@@ -497,7 +497,7 @@ sudo systemd-run \
     --setenv=SANA_GPS_VALHALLA_OPERATIONAL_ENABLED=true \
     --setenv=SANA_GPS_VALHALLA_SHADOW_ENABLED=false \
     --setenv=SANA_GPS_VALHALLA_API_URL=http://127.0.0.1:8003 \
-    --property=Environment=PYTHONDONTWRITEBYTECODE=1 \
+    --setenv=PYTHONDONTWRITEBYTECODE=1 \
     "$GPS_DIR/.venv/bin/python" -m app.configure_env --output /etc/sana-gps.env
 
 [[ -d "$APP_ROOT/shared/media" ]] || fail "Shared media directory is missing."
