@@ -13,7 +13,6 @@ const POSITION_FIELDS = [
   'has_position',
   'position_is_current',
   'position_is_matched',
-  'match_provider',
   'matched_at',
   'speed',
   'heading',
