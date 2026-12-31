@@ -540,6 +540,13 @@ def process_pending_map_matches(
                 continue
             valid.append((position_id, device_time, coordinate[0], coordinate[1]))
         valid.sort(key=lambda point: (point[1], point[0]))
+        current_position_ids = {point[0] for point in valid}
+        unmatched_position_cache.difference_update(
+            (cached_device_id, cached_position_id)
+            for cached_device_id, cached_position_id in tuple(unmatched_position_cache)
+            if cached_device_id == int(sana_device_id)
+            and cached_position_id not in current_position_ids
+        )
         if len(valid) < 2:
             continue
 
