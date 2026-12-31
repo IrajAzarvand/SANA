@@ -2672,6 +2672,23 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 # fix. A stored match may replace these raw coordinates below;
                 # otherwise this exact historical fix remains the safe fallback.
                 match = matches.get(position_id) if position_id is not None else None
+                if match is not None:
+                    try:
+                        matched_latitude = float(match['matched_latitude'])
+                        matched_longitude = float(match['matched_longitude'])
+                    except (KeyError, TypeError, ValueError, OverflowError):
+                        match = None
+                    else:
+                        if (
+                            math.isfinite(matched_latitude)
+                            and math.isfinite(matched_longitude)
+                            and -90 <= matched_latitude <= 90
+                            and -180 <= matched_longitude <= 180
+                        ):
+                            latitude = matched_latitude
+                            longitude = matched_longitude
+                        else:
+                            match = None
 
             has_position = bool(valid) and latitude is not None and longitude is not None
             latest_has_position = False
