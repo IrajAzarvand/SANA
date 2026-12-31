@@ -632,56 +632,84 @@ def process_pending_map_matches(
                 except Exception:
                     _LOGGER.exception("Shadow map matching failed for SANA device_id=%s", sana_device_id)
 
-            if neshan_matches or valhalla_matches:
-                with pool.connection() as connection:
-                    with connection.transaction():
-                        if not _lock_and_validate_map_matching_device(connection, sana_device_id):
-                            break
+            if neshan_matches:
+                neshan_authorized = True
+                try:
+                    # Keep operational persistence in its own transaction. A
+                    # shadow-storage failure must never roll back live Neshan rows.
+                    with pool.connection() as connection:
+                        with connection.transaction():
+                            if not _lock_and_validate_map_matching_device(connection, sana_device_id):
+                                neshan_authorized = False
+                            else:
+                                for index, (latitude, longitude) in neshan_matches.items():
+                                    position_id, device_time, _, _ = chunk_metadata[index]
+                                    if position_id in matched_ids:
+                                        continue
+                                    connection.execute(
+                                        """
+                                        INSERT INTO gps.map_matched_position
+                                            (traccar_position_id, traccar_device_id, device_id, device_time,
+                                             matched_latitude, matched_longitude, matched_geom, match_provider, matched_at)
+                                        VALUES (%s, %s, %s, %s, %s, %s,
+                                                ST_SetSRID(ST_MakePoint(%s::double precision, %s::double precision), 4326),
+                                                'neshan', statement_timestamp())
+                                        ON CONFLICT (traccar_position_id) DO NOTHING
+                                        """,
+                                        (position_id, traccar_device_id, sana_device_id, device_time,
+                                         latitude, longitude, longitude, latitude),
+                                    )
+                                    matched_ids.add(position_id)
+                                    saved += 1
+                except Exception:
+                    _LOGGER.exception(
+                        "Neshan map matching persistence failed for SANA device_id=%s",
+                        sana_device_id,
+                    )
+                if not neshan_authorized:
+                    break
 
-                        for index, (latitude, longitude) in neshan_matches.items():
-                            position_id, device_time, _, _ = chunk_metadata[index]
-                            if position_id in matched_ids:
-                                continue
-                            connection.execute(
-                                """
-                                INSERT INTO gps.map_matched_position
-                                    (traccar_position_id, traccar_device_id, device_id, device_time,
-                                     matched_latitude, matched_longitude, matched_geom, match_provider, matched_at)
-                                VALUES (%s, %s, %s, %s, %s, %s,
-                                        ST_SetSRID(ST_MakePoint(%s::double precision, %s::double precision), 4326),
-                                        'neshan', statement_timestamp())
-                                ON CONFLICT (traccar_position_id) DO NOTHING
-                                """,
-                                (position_id, traccar_device_id, sana_device_id, device_time,
-                                 latitude, longitude, longitude, latitude),
-                            )
-                            matched_ids.add(position_id)
-                            saved += 1
-
-                        for index, (latitude, longitude, match_type) in valhalla_matches.items():
-                            position_id, device_time, _, _ = chunk_metadata[index]
-                            if position_id in shadow_ids:
-                                continue
-                            connection.execute(
-                                """
-                                INSERT INTO gps.map_matching_shadow_result
-                                    (traccar_position_id, traccar_device_id, device_id, device_time,
-                                     matched_latitude, matched_longitude, matched_geom,
-                                     match_provider, match_type, matched_at)
-                                VALUES (%s, %s, %s, %s, %s, %s,
-                                        CASE
-                                            WHEN %s::double precision IS NULL OR %s::double precision IS NULL
-                                            THEN NULL
-                                            ELSE ST_SetSRID(ST_MakePoint(%s::double precision, %s::double precision), 4326)
-                                        END,
-                                        'valhalla', %s, statement_timestamp())
-                                ON CONFLICT (traccar_position_id, match_provider) DO NOTHING
-                                """,
-                                (position_id, traccar_device_id, sana_device_id, device_time,
-                                 latitude, longitude, latitude, longitude, longitude, latitude, match_type),
-                            )
-                            shadow_ids.add(position_id)
-                            shadow_saved += 1
+            if valhalla_matches:
+                shadow_authorized = True
+                try:
+                    # Shadow writes use a separate connection/transaction and
+                    # repeat the authorization check immediately before storage.
+                    with pool.connection() as connection:
+                        with connection.transaction():
+                            if not _lock_and_validate_map_matching_device(connection, sana_device_id):
+                                shadow_authorized = False
+                            else:
+                                for index, (latitude, longitude, match_type) in valhalla_matches.items():
+                                    position_id, device_time, _, _ = chunk_metadata[index]
+                                    if position_id in shadow_ids:
+                                        continue
+                                    connection.execute(
+                                        """
+                                        INSERT INTO gps.map_matching_shadow_result
+                                            (traccar_position_id, traccar_device_id, device_id, device_time,
+                                             matched_latitude, matched_longitude, matched_geom,
+                                             match_provider, match_type, matched_at)
+                                        VALUES (%s, %s, %s, %s, %s, %s,
+                                                CASE
+                                                    WHEN %s::double precision IS NULL OR %s::double precision IS NULL
+                                                    THEN NULL
+                                                    ELSE ST_SetSRID(ST_MakePoint(%s::double precision, %s::double precision), 4326)
+                                                END,
+                                                'valhalla', %s, statement_timestamp())
+                                        ON CONFLICT (traccar_position_id, match_provider) DO NOTHING
+                                        """,
+                                        (position_id, traccar_device_id, sana_device_id, device_time,
+                                         latitude, longitude, latitude, longitude, longitude, latitude, match_type),
+                                    )
+                                    shadow_ids.add(position_id)
+                                    shadow_saved += 1
+                except Exception:
+                    _LOGGER.exception(
+                        "Shadow map matching persistence failed for SANA device_id=%s",
+                        sana_device_id,
+                    )
+                if not shadow_authorized:
+                    break
 
             chunk_start = slice_end
 
