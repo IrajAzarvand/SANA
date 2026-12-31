@@ -99,7 +99,7 @@ class TraccarBulkPositionHistoryTests(SimpleTestCase):
 
         self.assertEqual(result, request.return_value)
         request.assert_called_once_with(
-            "positions",
+            "reports/route",
             params={
                 "deviceId": [10, 20],
                 "from": "2026-12-31T10:00:00Z",
