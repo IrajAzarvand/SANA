@@ -64,6 +64,43 @@ test('a newer invalid fix preserves the last usable coordinate and marks GPS inv
   assert.equal(merged.device_time, invalid.device_time);
 });
 
+test('a pending delayed point keeps the marker fixed while exposing the latest GPS state', () => {
+  const previous = {
+    ...freshPosition,
+    position_is_matched: true,
+    gps_update_status: 'receiving',
+    playout_pending: false,
+    display_delay_seconds: 12,
+  };
+  const pending = {
+    ...freshPosition,
+    latitude: null,
+    longitude: null,
+    has_position: false,
+    position_is_current: true,
+    gps_fix_status: 'current',
+    gps_update_status: 'receiving',
+    playout_pending: true,
+    display_delay_seconds: 12,
+    device_time: null,
+    last_seen: '2026-12-24T10:00:05Z',
+    status: 'moving',
+  };
+
+  const [merged] = mergeLiveMapPositions([previous], [pending]);
+
+  assert.equal(merged.latitude, previous.latitude);
+  assert.equal(merged.longitude, previous.longitude);
+  assert.equal(merged.device_time, previous.device_time);
+  assert.equal(merged.position_is_matched, true);
+  assert.equal(merged.has_position, true);
+  assert.equal(merged.position_is_current, true);
+  assert.equal(merged.gps_update_status, 'receiving');
+  assert.equal(merged.playout_pending, true);
+  assert.equal(merged.last_seen, pending.last_seen);
+  assert.equal(merged.status, 'moving');
+});
+
 test('a newer valid GPS fix advances the marker and uses the real fix-time gap', () => {
   const newer = {
     ...freshPosition,
