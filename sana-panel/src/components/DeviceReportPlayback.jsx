@@ -398,7 +398,10 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
     return () => window.clearTimeout(timer);
   }, [playing, points.length, pointIndex, speed]);
 
-  const routeSegments = useMemo(() => buildReportRouteSegments(routePoints), [routePoints]);
+  const routeSegments = useMemo(() => buildReportRouteSegments(routePoints).map((segment) => ({
+    ...segment,
+    device_id: Number(deviceId),
+  })), [routePoints, deviceId]);
 
 
 
