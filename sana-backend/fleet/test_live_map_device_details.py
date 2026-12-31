@@ -319,16 +319,27 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             'shape': 'encoded-road-shape',
             'matched_points': [{'type': 'matched'}, {'type': 'matched'}],
         }).encode('utf-8')
+        discontinuous_response = MagicMock()
+        discontinuous_response.__enter__.return_value = discontinuous_response
+        discontinuous_response.read.return_value = json.dumps({
+            'shape': 'unsafe-discontinuous-shape',
+            'matched_points': [
+                {'type': 'matched'},
+                {'type': 'matched', 'begin_route_discontinuity': True},
+            ],
+        }).encode('utf-8')
         with (
             patch('fleet.views.connection.cursor', return_value=cursor),
             patch('fleet.views.cache.get', return_value=None),
             patch('fleet.views.cache.set'),
-            patch('fleet.views.urlopen', return_value=response) as urlopen,
+            patch('fleet.views.urlopen', side_effect=[response, discontinuous_response]) as urlopen,
         ):
             shape = _live_map_matched_route_shape(42)
+            unsafe_shape = _live_map_matched_route_shape(42)
 
         self.assertEqual(shape, 'encoded-road-shape')
-        request = urlopen.call_args.args[0]
+        self.assertIsNone(unsafe_shape)
+        request = urlopen.call_args_list[0].args[0]
         payload = json.loads(request.data.decode('utf-8'))
         self.assertEqual(payload['shape'][0]['lat'], 35.700)
         self.assertLess(payload['shape'][0]['time'], payload['shape'][1]['time'])
