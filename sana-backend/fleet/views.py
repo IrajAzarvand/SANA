@@ -836,7 +836,10 @@ def _live_map_matched_route_shape(device_id):
             continue
         if points and (device_time - points[-1][0]).total_seconds() > 45:
             points = []
-        if points and device_time <= points[-1][0]:
+        if points and (
+            device_time <= points[-1][0]
+            or int(device_time.timestamp()) <= int(points[-1][0].timestamp())
+        ):
             continue
         if points and abs(lat - points[-1][1]) < 0.000002 and abs(lon - points[-1][2]) < 0.000002:
             continue
