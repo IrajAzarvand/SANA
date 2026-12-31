@@ -85,10 +85,7 @@ export default function Map() {
   }, [isSiteAdmin]);
 
   useEffect(() => {
-    // Neshan road matching is a paid/limited enrichment. An OpenStreetMap
-    // viewer must not activate the Neshan polling worker.
-    if (mapProvider !== MAP_PROVIDERS.NESHAN_LEAFLET) return undefined;
-
+    // Road matching is independent of the selected base-map provider.
     const sessionId = window.crypto?.randomUUID
       ? window.crypto.randomUUID()
       : `map-${Date.now()}-${Math.random().toString(36).slice(2)}`;
