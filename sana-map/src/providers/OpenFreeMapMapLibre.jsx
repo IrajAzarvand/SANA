@@ -329,11 +329,14 @@ function animateDeviceSource(map, positions, currentPositionsRef, animationTarge
       || Number(start.longitude) !== Number(target.longitude)
     );
   });
+  // A snap decision applies only to the followed vehicle. Other markers
+  // must keep the map's normal animation cadence rather than inheriting the
+  // followed vehicle's GPS-fix interval.
   const total = Math.max(
     0,
     followedPlan && followedPlan.mode !== 'snap'
       ? followedPlan.duration
-      : Number(followedTarget?.animation_duration_ms) || Number(duration) || 0,
+      : Number(duration) || 0,
   );
   if (!total || !previous.size || !needsAnimation) {
     if (followedTarget && !followSuspendedRef?.current) {
