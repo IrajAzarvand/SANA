@@ -2509,7 +2509,8 @@ class DeviceViewSet(viewsets.ModelViewSet):
         # Traccar's newest fix. This gives the matching worker time to persist
         # a road match before that fix reaches the visible marker.
         now = timezone.now()
-        playout_enabled = request.query_params.get('playout') == '1'
+        query_params = getattr(request, 'query_params', {})
+        playout_enabled = query_params.get('playout') == '1'
         playout_cutoff = now - timedelta(seconds=LIVE_MAP_PLAYOUT_DELAY_SECONDS)
         display_position_by_traccar_id = dict(position_by_traccar_id)
         playout_pending_ids = set()
