@@ -2502,8 +2502,12 @@ class DeviceViewSet(viewsets.ModelViewSet):
             if previous is None or is_newer_fix or same_fix_newer_receipt:
                 position_by_traccar_id[traccar_id] = position
 
-        # The live marker always targets Traccar's newest GPS fix.\n        # Map Matching and road geometry are optional asynchronous enrichment.\n        now = timezone.now()\n\n        matched_position_ids = []
-        for position in position_by_traccar_id.values()
+        # The live marker always targets Traccar's newest GPS fix.
+        # Map Matching and road geometry are optional asynchronous enrichment.
+        now = timezone.now()
+
+        matched_position_ids = []
+        for position in position_by_traccar_id.values():
             try:
                 matched_position_ids.append(int(position['id']))
             except (KeyError, TypeError, ValueError):
