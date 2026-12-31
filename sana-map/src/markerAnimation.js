@@ -89,6 +89,38 @@ function nearestPathProjection(path, cumulativeDistances, point) {
   return nearest;
 }
 
+/**
+ * Choose a safe transition for a followed vehicle. Road interpolation is used
+ * only when both GPS fixes are close to the current matched shape. A small
+ * mismatch gets a brief visual correction; a large mismatch snaps to the new
+ * GPS fix instead of drawing a long, misleading straight-line movement.
+ */
+export function getFollowedMarkerTransition(from, to, path, requestedDuration = 1000) {
+  if (Array.isArray(path) && path.length >= 2) {
+    const cumulativeDistances = [0];
+    for (let index = 1; index < path.length; index += 1) {
+      cumulativeDistances.push(
+        cumulativeDistances[index - 1] + distanceMeters(path[index - 1], path[index]),
+      );
+    }
+    const start = nearestPathProjection(path, cumulativeDistances, from);
+    const end = nearestPathProjection(path, cumulativeDistances, to);
+    if (start && end && start.distance <= 25 && end.distance <= 25) {
+      return { mode: 'road', duration: Math.max(0, Number(requestedDuration) || 0) };
+    }
+  }
+
+  const gap = distanceMeters(from, to);
+  if (!Number.isFinite(gap) || gap > 120 || gap < 1) {
+    return { mode: 'snap', duration: 0 };
+  }
+  const requested = Number(requestedDuration);
+  return {
+    mode: 'short',
+    duration: Math.min(1200, Math.max(700, Number.isFinite(requested) && requested > 0 ? requested : 1000)),
+  };
+}
+
 /** Interpolate by distance along a Valhalla road shape, falling back to a short chord. */
 export function interpolateAlongPath(from, to, path, progress) {
   const linear = () => [
@@ -204,11 +236,19 @@ export function animateLeafletMarker(marker, target, duration = 10000, options =
     if (keepCentered) centerMapOn(map, lat, lng);
   };
 
-  const total = Math.max(0, Number(duration) || 0);
   const routeCoordinates = options.routeCoordinates;
-  // The followed marker must never cut across the map when a road shape is
-  // temporarily unavailable. Snap between road-matched endpoints instead.
-  if (keepCentered && (!Array.isArray(routeCoordinates) || routeCoordinates.length < 2)) {
+  const followedTransition = keepCentered
+    ? getFollowedMarkerTransition(
+      [from.lat, from.lng],
+      [to.lat, to.lng],
+      routeCoordinates,
+      duration,
+    )
+    : null;
+  const total = followedTransition
+    ? followedTransition.duration
+    : Math.max(0, Number(duration) || 0);
+  if (followedTransition?.mode === 'snap') {
     apply(to.lat, to.lng);
     activeAnimations.delete(marker);
     return;
@@ -229,7 +269,7 @@ export function animateLeafletMarker(marker, target, duration = 10000, options =
     const [latitude, longitude] = interpolateAlongPath(
       [from.lat, from.lng],
       [to.lat, to.lng],
-      options.routeCoordinates,
+      followedTransition?.mode === 'short' ? [] : routeCoordinates,
       eased,
     );
     apply(latitude, longitude);
