@@ -146,6 +146,17 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
       };
     }
 
+    if (
+      previousFixTime !== null
+      && incomingFixTime === previousFixTime
+      && previous.position_is_matched !== incoming.position_is_matched
+    ) {
+      // A late match may arrive after the raw fallback point has entered
+      // playout. Correct that same fix promptly instead of replaying a full
+      // GPS interval toward its snapped coordinate.
+      return { ...incoming, animation_duration_ms: 1200 };
+    }
+
     return incoming;
   });
 }
