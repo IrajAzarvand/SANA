@@ -581,5 +581,92 @@ class MapMatchingTests(unittest.TestCase):
         self.assertEqual(shadow_inserts[2].args[1][-1], "unmatched")
 
 
+    @patch("app.processing.map_matching._lock_and_validate_map_matching_device", return_value=True)
+    @patch("app.processing.map_matching._request_matched_points")
+    @patch("app.processing.map_matching._request_valhalla_matched_points")
+    @patch("app.processing.map_matching.active_map_matching_device_ids")
+    def test_shadow_persistence_failure_does_not_rollback_neshan_results(
+        self, active_devices, request_valhalla, request_neshan, _lock_device
+    ):
+        imei = "359632107431923"
+        pool = MagicMock()
+        connection = pool.connection.return_value.__enter__.return_value
+
+        operational_transaction = MagicMock()
+        shadow_transaction = MagicMock()
+        operational_transaction.__enter__.return_value = None
+        operational_transaction.__exit__.return_value = False
+        shadow_transaction.__enter__.return_value = None
+        shadow_transaction.__exit__.return_value = False
+        connection.transaction.side_effect = [operational_transaction, shadow_transaction]
+
+        def execute(sql, params=()):
+            cursor = MagicMock()
+            if "SELECT id, imei FROM public.fleet_device" in sql:
+                cursor.fetchall.return_value = [(9, imei)]
+            elif "SELECT traccar_position_id FROM gps.map_matched_position" in sql:
+                cursor.fetchall.return_value = []
+            elif "FROM gps.map_matching_shadow_result" in sql and "SELECT" in sql:
+                cursor.fetchall.return_value = []
+            elif "INSERT INTO gps.map_matched_position" in sql:
+                cursor.rowcount = 1
+            elif "INSERT INTO gps.map_matching_shadow_result" in sql:
+                raise RuntimeError("simulated shadow database failure")
+            else:
+                cursor.fetchall.return_value = []
+            return cursor
+
+        connection.execute.side_effect = execute
+
+        client = MagicMock()
+        client.list_devices.return_value = [{"id": 42, "uniqueId": imei}]
+        client.list_positions.return_value = [
+            {
+                "id": 601,
+                "fixTime": "2026-10-21T07:00:00.000Z",
+                "latitude": 35.7000,
+                "longitude": 51.4000,
+                "valid": True,
+            },
+            {
+                "id": 602,
+                "fixTime": "2026-10-21T07:00:10.000Z",
+                "latitude": 35.7010,
+                "longitude": 51.4010,
+                "valid": True,
+            },
+        ]
+        active_devices.side_effect = [{9}, {9}, {9}]
+        request_neshan.return_value = {
+            0: (35.7001, 51.4001),
+            1: (35.7011, 51.4011),
+        }
+        request_valhalla.return_value = {
+            0: (35.7002, 51.4002, "matched"),
+            1: (35.7012, 51.4012, "interpolated"),
+        }
+
+        with self.assertLogs("app.processing.map_matching", level="ERROR") as logs:
+            saved = process_pending_map_matches(
+                pool,
+                "existing-neshan-key",
+                client,
+                device_ids={9},
+                valhalla_shadow_enabled=True,
+                valhalla_api_url="http://127.0.0.1:8003",
+            )
+
+        live_inserts = [
+            call for call in connection.execute.call_args_list
+            if "INSERT INTO gps.map_matched_position" in call.args[0]
+        ]
+        self.assertEqual(saved, 2)
+        self.assertEqual(len(live_inserts), 2)
+        self.assertEqual(connection.transaction.call_count, 2)
+        self.assertEqual(operational_transaction.__exit__.call_args.args, (None, None, None))
+        self.assertIs(shadow_transaction.__exit__.call_args.args[0], RuntimeError)
+        self.assertTrue(any("Shadow map matching persistence failed" in message for message in logs.output))
+
+
 if __name__ == "__main__":
     unittest.main()
