@@ -89,7 +89,7 @@ def test_preserves_existing_operational_valhalla_setting_when_refreshing_credent
     enabled = base64.b64encode(b"true").decode()
     values = build_environment(
         _source(),
-        existing_content=f"SANA_GPS_VALHALLA_OPERATIONAL_ENABLED_B64={enabled}\\n",
+        existing_content=f"SANA_GPS_VALHALLA_OPERATIONAL_ENABLED_B64={enabled}\n",
     )
     assert values["SANA_GPS_VALHALLA_OPERATIONAL_ENABLED"] == "true"
 
