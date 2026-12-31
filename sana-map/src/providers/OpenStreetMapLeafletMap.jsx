@@ -51,12 +51,35 @@ function headingDegrees(position) {
 function createDeviceIcon(position) {
   const color = markerColor(position);
   const angle = headingDegrees(position);
+  const markerId = `sana-device-${String(position.device_id ?? 'marker').replace(/[^a-zA-Z0-9_-]/g, '-')}`;
   return L.divIcon({
     className: 'sana-map-device-icon',
-    iconSize: [32, 38],
-    iconAnchor: [16, 19],
-    popupAnchor: [0, -18],
-    html: `<div style="width:32px;height:38px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 2px 3px #0006)"><svg width="28" height="36" viewBox="0 0 32 40" aria-hidden="true"><path d="M16 2 L29 35 L16 28 L3 35 Z" fill="${color}" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" transform="rotate(${angle} 16 20)"/></svg></div>`,
+    iconSize: [36, 42],
+    iconAnchor: [18, 21],
+    popupAnchor: [0, -20],
+    html: `
+      <div style="width:36px;height:42px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 3px 3px #0f172a80) drop-shadow(0 0 1px #ffffff)">
+        <svg width="32" height="40" viewBox="0 0 32 40" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="${markerId}-body" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.58"/>
+              <stop offset="20%" stop-color="${color}"/>
+              <stop offset="72%" stop-color="${color}"/>
+              <stop offset="100%" stop-color="#102033" stop-opacity="0.72"/>
+            </linearGradient>
+            <linearGradient id="${markerId}-gloss" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.52"/>
+              <stop offset="100%" stop-color="#ffffff" stop-opacity="0.02"/>
+            </linearGradient>
+          </defs>
+          <g transform="rotate(${angle} 16 20)">
+            <path d="M16 2 L29 35 L16 28 L3 35 Z" transform="translate(0 2.2)" fill="#0f172a" opacity="0.48"/>
+            <path d="M16 2 L29 35 L16 28 L3 35 Z" fill="url(#${markerId}-body)" stroke="#ffffff" stroke-width="3.4" stroke-linejoin="round"/>
+            <path d="M16 5.5 L6.2 32.2 L16 26.3 Z" fill="url(#${markerId}-gloss)" opacity="0.82"/>
+            <path d="M16 5.5 L24.8 29.8" fill="none" stroke="#ffffff" stroke-opacity="0.34" stroke-width="1.1" stroke-linecap="round"/>
+          </g>
+        </svg>
+      </div>`,
   });
 }
 
