@@ -64,6 +64,90 @@ test('a newer invalid fix preserves the last usable coordinate and marks GPS inv
   assert.equal(merged.device_time, invalid.device_time);
 });
 
+test('a pending delayed point keeps the marker fixed while exposing the latest GPS state', () => {
+  const previous = {
+    ...freshPosition,
+    position_is_matched: true,
+    gps_update_status: 'receiving',
+    playout_pending: false,
+    display_delay_seconds: 12,
+  };
+  const pending = {
+    ...freshPosition,
+    latitude: null,
+    longitude: null,
+    has_position: false,
+    position_is_current: true,
+    gps_fix_status: 'current',
+    gps_update_status: 'receiving',
+    playout_pending: true,
+    display_delay_seconds: 12,
+    device_time: null,
+    last_seen: '2026-12-24T10:00:05Z',
+    status: 'moving',
+  };
+
+  const [merged] = mergeLiveMapPositions([previous], [pending]);
+
+  assert.equal(merged.latitude, previous.latitude);
+  assert.equal(merged.longitude, previous.longitude);
+  assert.equal(merged.device_time, previous.device_time);
+  assert.equal(merged.position_is_matched, true);
+  assert.equal(merged.has_position, true);
+  assert.equal(merged.position_is_current, true);
+  assert.equal(merged.gps_update_status, 'receiving');
+  assert.equal(merged.playout_pending, true);
+  assert.equal(merged.last_seen, pending.last_seen);
+  assert.equal(merged.status, 'moving');
+});
+
+test('a missing Traccar position keeps the last marker and reports that no new fix arrived', () => {
+  const missing = {
+    ...freshPosition,
+    latitude: null,
+    longitude: null,
+    has_position: false,
+    position_is_current: false,
+    gps_fix_status: 'missing',
+    gps_update_status: 'missing',
+    playout_pending: false,
+    device_time: null,
+    last_seen: null,
+    status: 'unknown',
+  };
+
+  const [merged] = mergeLiveMapPositions([freshPosition], [missing]);
+
+  assert.equal(merged.latitude, freshPosition.latitude);
+  assert.equal(merged.longitude, freshPosition.longitude);
+  assert.equal(merged.has_position, true);
+  assert.equal(merged.position_is_current, false);
+  assert.equal(merged.gps_update_status, 'missing');
+  assert.equal(merged.status, 'unknown');
+});
+
+test('a late road match corrects the same delayed GPS fix with a short transition', () => {
+  const raw = {
+    ...freshPosition,
+    position_is_matched: false,
+    device_time: '2026-12-24T10:00:00Z',
+  };
+  const matched = {
+    ...raw,
+    latitude: 36.1001,
+    longitude: 49.2001,
+    position_is_matched: true,
+    matched_at: '2026-12-24T10:00:15Z',
+  };
+
+  const [merged] = mergeLiveMapPositions([raw], [matched]);
+
+  assert.equal(merged.position_is_matched, true);
+  assert.equal(merged.latitude, matched.latitude);
+  assert.equal(merged.longitude, matched.longitude);
+  assert.equal(merged.animation_duration_ms, 1200);
+});
+
 test('a newer valid GPS fix advances the marker and uses the real fix-time gap', () => {
   const newer = {
     ...freshPosition,

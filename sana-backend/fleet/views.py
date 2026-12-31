@@ -41,11 +41,13 @@ from .serializers import (
 )
 from organizations.models import SubscriptionDevice, Branch, Organization
 from accounts.permissions import IsSiteAdmin, IsMainUserOrSiteAdmin
-from .traccar_api import TraccarAPIError, traccar_current_positions, traccar_device_by_unique_id, traccar_device_positions, traccar_device_events, traccar_devices
+from .traccar_api import TraccarAPIError, traccar_current_positions, traccar_device_by_unique_id, traccar_device_positions, traccar_positions_for_devices, traccar_device_events, traccar_devices
 from .customer_access import active_customer_access_periods, active_personal_contract_links, authorized_devices_for_user, map_matching_authorized_devices_for_user, branch_manager_organization_id
 
 
 MAX_DATABASE_ID = (2 ** 63) - 1
+LIVE_MAP_PLAYOUT_DELAY_SECONDS = 12
+LIVE_MAP_PLAYOUT_HISTORY_LOOKBACK_SECONDS = 60
 
 
 def _is_duplicate_vehicle_plate_integrity_error(exc):
@@ -788,14 +790,17 @@ _LIVE_MAP_ROUTE_WINDOW_SECONDS = 180
 _LIVE_MAP_ROUTE_CACHE_SECONDS = 3
 
 
-def _live_map_matched_route_shape(device_id):
+def _live_map_matched_route_shape(device_id, before=None):
     """Build a short-lived road-following shape from already matched live points.
 
     The geometry is deliberately transient: it is read from the existing
     successful-match rows and returned only to the authorized followed device.
     No route geometry or new state is persisted.
     """
-    cache_key = f'sana:live-map:matched-route:{int(device_id)}'
+    playout_before = before or (timezone.now() - timedelta(seconds=LIVE_MAP_PLAYOUT_DELAY_SECONDS))
+    if timezone.is_naive(playout_before):
+        playout_before = timezone.make_aware(playout_before)
+    cache_key = f'sana:live-map:matched-route:{int(device_id)}:{int(playout_before.timestamp() * 1000000)}'
     cached = cache.get(cache_key)
     if cached is not None:
         return cached or None
@@ -808,10 +813,11 @@ def _live_map_matched_route_shape(device_id):
                 FROM gps.map_matched_position
                 WHERE device_id = %s
                   AND device_time >= statement_timestamp() - (%s * INTERVAL '1 second')
+                  AND device_time <= %s
                 ORDER BY device_time DESC, traccar_position_id DESC
                 LIMIT %s
                 """,
-                [int(device_id), _LIVE_MAP_ROUTE_WINDOW_SECONDS, _LIVE_MAP_ROUTE_MAX_POINTS],
+                [int(device_id), _LIVE_MAP_ROUTE_WINDOW_SECONDS, playout_before, _LIVE_MAP_ROUTE_MAX_POINTS],
             )
             rows = cursor.fetchall()
     except Exception:
@@ -2499,42 +2505,127 @@ class DeviceViewSet(viewsets.ModelViewSet):
             if previous is None or is_newer_fix or same_fix_newer_receipt:
                 position_by_traccar_id[traccar_id] = position
 
+        # The live map deliberately plays a bounded GPS timeline behind
+        # Traccar's newest fix. This gives the matching worker time to persist
+        # a road match before that fix reaches the visible marker.
+        now = timezone.now()
+        query_params = getattr(request, 'query_params', {})
+        playout_enabled = query_params.get('playout') == '1'
+        playout_cutoff = now - timedelta(seconds=LIVE_MAP_PLAYOUT_DELAY_SECONDS)
+        display_position_by_traccar_id = dict(position_by_traccar_id)
+        playout_pending_ids = set()
+        if playout_enabled:
+            history_device_ids = []
+            for traccar_id, latest_position in position_by_traccar_id.items():
+                latest_fix_time = traccar_position_fix_timestamp(latest_position)
+                if latest_fix_time is not None and timezone.is_naive(latest_fix_time):
+                    latest_fix_time = timezone.make_aware(latest_fix_time)
+                latest_has_valid_coordinates = False
+                if latest_position and latest_position.get('valid', True) is True:
+                    try:
+                        latest_latitude = float(latest_position.get('latitude'))
+                        latest_longitude = float(latest_position.get('longitude'))
+                        latest_has_valid_coordinates = (
+                            math.isfinite(latest_latitude)
+                            and math.isfinite(latest_longitude)
+                            and -90 <= latest_latitude <= 90
+                            and -180 <= latest_longitude <= 180
+                        )
+                    except (TypeError, ValueError, OverflowError):
+                        latest_has_valid_coordinates = False
+                if (
+                    latest_fix_time is None
+                    or latest_fix_time > playout_cutoff
+                    or not latest_has_valid_coordinates
+                ):
+                    history_device_ids.append(traccar_id)
+
+            if history_device_ids:
+                history_start = playout_cutoff - timedelta(
+                    seconds=LIVE_MAP_PLAYOUT_HISTORY_LOOKBACK_SECONDS
+                )
+                try:
+                    historical_positions = traccar_positions_for_devices(
+                        history_device_ids,
+                        history_start.isoformat(timespec='milliseconds').replace('+00:00', 'Z'),
+                        playout_cutoff.isoformat(timespec='milliseconds').replace('+00:00', 'Z'),
+                    )
+                except TraccarAPIError:
+                    # Fail closed: never reveal a newer raw fix just because
+                    # the delayed history request failed. The client retains
+                    # its last displayed point until a safe point is available.
+                    historical_positions = []
+
+                delayed_by_traccar_id = {}
+                for historical_position in historical_positions:
+                    try:
+                        historical_traccar_id = int(historical_position.get('deviceId'))
+                        historical_position_id = int(historical_position.get('id'))
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if historical_traccar_id not in history_device_ids:
+                        continue
+                    if historical_position.get('valid', True) is not True:
+                        continue
+                    try:
+                        historical_latitude = float(historical_position.get('latitude'))
+                        historical_longitude = float(historical_position.get('longitude'))
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if not (
+                        math.isfinite(historical_latitude)
+                        and math.isfinite(historical_longitude)
+                        and -90 <= historical_latitude <= 90
+                        and -180 <= historical_longitude <= 180
+                    ):
+                        continue
+                    historical_fix_time = traccar_position_fix_timestamp(historical_position)
+                    if historical_fix_time is None:
+                        continue
+                    if timezone.is_naive(historical_fix_time):
+                        historical_fix_time = timezone.make_aware(historical_fix_time)
+                    if not (history_start <= historical_fix_time <= playout_cutoff):
+                        continue
+                    previous = delayed_by_traccar_id.get(historical_traccar_id)
+                    previous_time = (
+                        traccar_position_fix_timestamp(previous) if previous else None
+                    )
+                    previous_id = int(previous.get('id')) if previous else 0
+                    if previous_time is not None and timezone.is_naive(previous_time):
+                        previous_time = timezone.make_aware(previous_time)
+                    if (
+                        previous is None
+                        or historical_fix_time > previous_time
+                        or (historical_fix_time == previous_time and historical_position_id > previous_id)
+                    ):
+                        delayed_by_traccar_id[historical_traccar_id] = historical_position
+
+                for traccar_id in history_device_ids:
+                    delayed_position = delayed_by_traccar_id.get(traccar_id)
+                    if delayed_position is None:
+                        display_position_by_traccar_id.pop(traccar_id, None)
+                        playout_pending_ids.add(traccar_id)
+                    else:
+                        display_position_by_traccar_id[traccar_id] = delayed_position
+
         matched_position_ids = []
-        for position in position_by_traccar_id.values():
+        for position in display_position_by_traccar_id.values():
             try:
                 matched_position_ids.append(int(position['id']))
             except (KeyError, TypeError, ValueError):
                 continue
 
-        matches = {}
-        if matched_position_ids:
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT to_regclass('gps.map_matched_position')")
-                if cursor.fetchone()[0] is not None:
-                    cursor.execute(
-                        """
-                        SELECT traccar_position_id, matched_latitude, matched_longitude, matched_at
-                        FROM gps.map_matched_position
-                        WHERE traccar_position_id = ANY(%s)
-                        """,
-                        [matched_position_ids],
-                    )
-                    matches = {
-                        int(row[0]): {
-                            'latitude': float(row[1]),
-                            'longitude': float(row[2]),
-                            'matched_at': row[3].isoformat() if row[3] else None,
-                        }
-                        for row in cursor.fetchall()
-                    }
-        now = timezone.now()
+        matches = _map_matched_positions_by_traccar_ids(matched_position_ids)
         output = []
         for device in devices:
             traccar_link = traccar_by_imei.get(str(device.imei).strip())
             traccar_id, traccar_device = traccar_link if traccar_link else (None, None)
-            position = position_by_traccar_id.get(traccar_id) if traccar_id is not None else None
+            latest_position = position_by_traccar_id.get(traccar_id) if traccar_id is not None else None
+            position = display_position_by_traccar_id.get(traccar_id) if traccar_id is not None else None
 
-            server_received_at = traccar_position_timestamp(position) if position else None
+            # Connection freshness belongs to the newest Traccar report;
+            # coordinates and matching state belong to the delayed playout fix.
+            server_received_at = traccar_position_timestamp(latest_position) if latest_position else None
             if server_received_at is not None and timezone.is_naive(server_received_at):
                 server_received_at = timezone.make_aware(server_received_at)
 
@@ -2577,23 +2668,53 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         speed_kmh = None
                 heading = position.get('course')
                 device_time = position.get('fixTime') or position.get('deviceTime')
-                # Raw Traccar coordinates are the immediate live-marker
-                # target. Map Matching is asynchronous enrichment: never hold
-                # a new GPS fix at an older snapped coordinate while the worker
-                # processes it. The matched route is fetched independently.
+                # This is the delayed playout fix, not Traccar's newest
+                # fix. A stored match may replace these raw coordinates below;
+                # otherwise this exact historical fix remains the safe fallback.
                 match = matches.get(position_id) if position_id is not None else None
+                if match is not None:
+                    try:
+                        matched_latitude = float(match['matched_latitude'])
+                        matched_longitude = float(match['matched_longitude'])
+                    except (KeyError, TypeError, ValueError, OverflowError):
+                        match = None
+                    else:
+                        if (
+                            math.isfinite(matched_latitude)
+                            and math.isfinite(matched_longitude)
+                            and -90 <= matched_latitude <= 90
+                            and -180 <= matched_longitude <= 180
+                        ):
+                            latitude = matched_latitude
+                            longitude = matched_longitude
+                        else:
+                            match = None
 
             has_position = bool(valid) and latitude is not None and longitude is not None
+            latest_has_position = False
+            if latest_position and latest_position.get('valid', True) is True:
+                try:
+                    latest_latitude = float(latest_position.get('latitude'))
+                    latest_longitude = float(latest_position.get('longitude'))
+                    latest_has_position = (
+                        math.isfinite(latest_latitude)
+                        and math.isfinite(latest_longitude)
+                        and -90 <= latest_latitude <= 90
+                        and -180 <= latest_longitude <= 180
+                    )
+                except (TypeError, ValueError, OverflowError):
+                    latest_has_position = False
+
             fix_age_seconds = (
-                traccar_position_fix_age_seconds(position, now)
-                if position else None
+                traccar_position_fix_age_seconds(latest_position, now)
+                if latest_position else None
             )
             position_is_current = (
-                has_position and traccar_position_is_current(position, now)
+                latest_has_position and traccar_position_is_current(latest_position, now)
             )
-            if not position:
+            if not latest_position:
                 gps_fix_status = 'missing'
-            elif not valid:
+            elif latest_position.get('valid', True) is not True or not latest_has_position:
                 gps_fix_status = 'invalid'
             elif fix_age_seconds is None:
                 gps_fix_status = 'unknown'
@@ -2601,6 +2722,18 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 gps_fix_status = 'stale'
             else:
                 gps_fix_status = 'current'
+
+            latest_fix_time = traccar_position_fix_timestamp(latest_position) if latest_position else None
+            if latest_fix_time is not None and timezone.is_naive(latest_fix_time):
+                latest_fix_time = timezone.make_aware(latest_fix_time)
+            gps_update_status = (
+                'unknown' if not playout_enabled
+                else 'missing' if latest_position is None
+                else 'invalid' if not latest_has_position
+                else 'unknown' if latest_fix_time is None
+                else 'waiting' if latest_fix_time <= playout_cutoff
+                else 'receiving'
+            )
 
             branch_id = None
             branch_name = None
@@ -2659,7 +2792,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
             # Motion is inferred only from a fresh GPS fix. An online device
             # can legitimately have stale GPS coordinates while uploading backlog.
             status = traccar_connection_status(
-                traccar_device, position, now, has_position and position_is_current
+                traccar_device, latest_position, now, latest_has_position and position_is_current
             )
 
             vehicle_visible = bool(
@@ -2698,6 +2831,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 'fix_age_seconds': (
                     round(fix_age_seconds) if fix_age_seconds is not None else None
                 ),
+                'gps_update_status': gps_update_status,
+                'playout_pending': bool(traccar_id in playout_pending_ids),
+                'display_delay_seconds': LIVE_MAP_PLAYOUT_DELAY_SECONDS if playout_enabled else 0,
                 'connection_status': connection_status,
                 'position_is_matched': match is not None,
                 'matched_at': match['matched_at'] if match else None,
@@ -2731,7 +2867,17 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 {'detail': 'دستگاه بایگانی‌شده در نقشه زنده قابل استفاده نیست.'},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        route_shape = _live_map_matched_route_shape(device.pk)
+        requested_before = parse_datetime(request.query_params.get('before') or '')
+        latest_allowed_before = timezone.now() - timedelta(
+            seconds=LIVE_MAP_PLAYOUT_DELAY_SECONDS
+        )
+        if requested_before is not None and timezone.is_naive(requested_before):
+            requested_before = timezone.make_aware(requested_before)
+        route_before = (
+            min(requested_before, latest_allowed_before)
+            if requested_before is not None else latest_allowed_before
+        )
+        route_shape = _live_map_matched_route_shape(device.pk, before=route_before)
         return Response({
             'device_id': device.pk,
             'matched_route_shape': route_shape,

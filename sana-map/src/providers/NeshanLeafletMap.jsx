@@ -160,8 +160,15 @@ function popupHtml(position) {
       ? '<div style="color:#F59E0B;margin-top:6px">Fix فعلی نامعتبر است؛ آخرین مختصات معتبر نمایش داده می‌شود.</div>'
       : '';
   const matchingNote = position.position_is_matched
-    ? '<div style="color:#0F766E;margin-top:6px">تطبیق انجام شده</div>'
-    : '<div style="color:#64748B;margin-top:6px">مختصات تطبیق‌شده موجود نیست</div>';
+    ? '<div style="color:#0F766E;margin-top:6px">تطبیق نقشه‌ای: انجام شده</div>'
+    : '<div style="color:#64748B;margin-top:6px">تطبیق نقشه‌ای: انجام نشده؛ حرکت بر اساس GPS خام</div>';
+  const gpsUpdateNote = position.gps_update_status === 'waiting' || position.gps_update_status === 'missing'
+    ? '<div style="color:#64748B;margin-top:6px">موقعیت جدیدی دریافت نشده؛ مارکر در آخرین موقعیت ثابت مانده است.</div>'
+    : position.gps_update_status === 'invalid'
+      ? '<div style="color:#B45309;margin-top:6px">آخرین Fix معتبر نیست؛ مارکر از آخرین موقعیت معتبر جلوتر نمی‌رود.</div>'
+      : position.playout_pending
+        ? '<div style="color:#B45309;margin-top:6px">موقعیت در حال آماده‌سازی برای نمایش با تأخیر کنترل‌شده است.</div>'
+        : '';
   return `<div dir="rtl" style="font-family:Tahoma,sans-serif;min-width:190px;color:#111">
     <div data-latin-digits="true" style="font-weight:700;margin-bottom:8px">${escapeHtml(title)}</div>
     <div data-latin-digits="true">شناسه دستگاه: ${escapeHtml(position.imei)}</div>
@@ -173,6 +180,7 @@ function popupHtml(position) {
     <div style="font-weight:700;margin-top:8px">Attributeهای Traccar</div>
     <div style="max-height:240px;overflow-y:auto;margin-top:4px">${attributeRows(position.attributes)}</div>
     ${positionNote}
+    ${gpsUpdateNote}
     ${matchingNote}
   </div>`;
 }
