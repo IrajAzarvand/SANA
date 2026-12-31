@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { getLiveMapAnimationDuration, mergeLiveMapPositions } from './liveMapPositions.js';
-import { animateLeafletMarker, decodeValhallaPolyline, getFollowedMarkerTransition, interpolateAlongPath } from '../../../sana-map/src/markerAnimation.js';
+import { animateLeafletMarker, decodeValhallaPolyline, getFollowedMarkerTransition, getRouteCoordinatesForPosition, interpolateAlongPath } from '../../../sana-map/src/markerAnimation.js';
 
 const freshPosition = {
   device_id: 33,
@@ -253,6 +253,31 @@ function encodePolyline6(points) {
   });
   return encoded;
 }
+
+
+test('report marker selects the road segment nearest its current target', () => {
+  const oldSegment = {
+    device_id: 33,
+    coordinates: [[35.7, 51.4], [35.701, 51.401]],
+  };
+  const currentSegment = {
+    device_id: 33,
+    coordinates: [[35.8, 51.5], [35.801, 51.501], [35.802, 51.502]],
+  };
+  const selected = getRouteCoordinatesForPosition(
+    [oldSegment, currentSegment],
+    { device_id: 33, latitude: 35.8015, longitude: 51.5015 },
+  );
+  assert.equal(selected, currentSegment.coordinates);
+});
+
+test('route selection ignores segments belonging to another device', () => {
+  const selected = getRouteCoordinatesForPosition(
+    [{ device_id: 44, coordinates: [[35.7, 51.4], [35.701, 51.401]] }],
+    { device_id: 33, latitude: 35.7005, longitude: 51.4005 },
+  );
+  assert.equal(selected, null);
+});
 
 test('Valhalla polyline6 geometry decodes to latitude-longitude coordinates', () => {
   const expected = [[35.7, 51.4], [35.701, 51.402], [35.702, 51.403]];
