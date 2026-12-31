@@ -2532,11 +2532,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         }
                         for row in cursor.fetchall()
                     }
-        latest_matches_by_device = (
-            _latest_map_matched_positions_by_device([device.pk for device in devices])
-            if matched_position_ids else {}
-        )
-
         now = timezone.now()
         output = []
         for device in devices:
@@ -2587,14 +2582,11 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         speed_kmh = None
                 heading = position.get('course')
                 device_time = position.get('fixTime') or position.get('deviceTime')
+                # Raw Traccar coordinates are the immediate live-marker
+                # target. Map Matching is asynchronous enrichment: never hold
+                # a new GPS fix at an older snapped coordinate while the worker
+                # processes it. The matched route is fetched independently.
                 match = matches.get(position_id) if position_id is not None else None
-                # A newly received fix may not have reached the GPS worker yet.
-                # Keep the last successful road coordinate instead of briefly
-                # moving the marker back to the raw GPS coordinate.
-                if match is None:
-                    match = latest_matches_by_device.get(device.pk)
-                if match:
-                    latitude, longitude = match['latitude'], match['longitude']
 
             has_position = bool(valid) and latitude is not None and longitude is not None
             fix_age_seconds = (
