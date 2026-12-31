@@ -647,7 +647,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
                                 for i in range(24)
                             ]
                             page.route(
-                                "**/devices/map-positions/",
+                                "**/devices/map-positions/*",
                                 lambda request_route: request_route.fulfill(
                                     status=200,
                                     content_type="application/json",
@@ -756,7 +756,7 @@ class ResponsivePanelE2ETests(unittest.TestCase):
             },
         ]
         page.route(
-            "**/devices/map-positions/",
+            "**/devices/map-positions/*",
             lambda route: route.fulfill(
                 status=200,
                 content_type="application/json",
