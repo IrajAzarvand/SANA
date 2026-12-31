@@ -2519,7 +2519,24 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 latest_fix_time = traccar_position_fix_timestamp(latest_position)
                 if latest_fix_time is not None and timezone.is_naive(latest_fix_time):
                     latest_fix_time = timezone.make_aware(latest_fix_time)
-                if latest_fix_time is None or latest_fix_time > playout_cutoff:
+                latest_has_valid_coordinates = False
+                if latest_position and latest_position.get('valid', True) is True:
+                    try:
+                        latest_latitude = float(latest_position.get('latitude'))
+                        latest_longitude = float(latest_position.get('longitude'))
+                        latest_has_valid_coordinates = (
+                            math.isfinite(latest_latitude)
+                            and math.isfinite(latest_longitude)
+                            and -90 <= latest_latitude <= 90
+                            and -180 <= latest_longitude <= 180
+                        )
+                    except (TypeError, ValueError, OverflowError):
+                        latest_has_valid_coordinates = False
+                if (
+                    latest_fix_time is None
+                    or latest_fix_time > playout_cutoff
+                    or not latest_has_valid_coordinates
+                ):
                     history_device_ids.append(traccar_id)
 
             if history_device_ids:
@@ -2546,6 +2563,20 @@ class DeviceViewSet(viewsets.ModelViewSet):
                     except (TypeError, ValueError, OverflowError):
                         continue
                     if historical_traccar_id not in history_device_ids:
+                        continue
+                    if historical_position.get('valid', True) is not True:
+                        continue
+                    try:
+                        historical_latitude = float(historical_position.get('latitude'))
+                        historical_longitude = float(historical_position.get('longitude'))
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if not (
+                        math.isfinite(historical_latitude)
+                        and math.isfinite(historical_longitude)
+                        and -90 <= historical_latitude <= 90
+                        and -180 <= historical_longitude <= 180
+                    ):
                         continue
                     historical_fix_time = traccar_position_fix_timestamp(historical_position)
                     if historical_fix_time is None:
