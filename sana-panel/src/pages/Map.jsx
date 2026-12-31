@@ -131,7 +131,6 @@ export default function Map() {
       setRefreshing(true);
       try {
         const response = await apiClient.get('/devices/map-positions/', {
-          params: activeFollowedDeviceId ? { follow_device_id: activeFollowedDeviceId } : undefined,
           signal: controller.signal,
         });
         const data = response.data;
