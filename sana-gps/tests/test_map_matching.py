@@ -546,7 +546,7 @@ class MapMatchingTests(unittest.TestCase):
                 "valid": True,
             },
         ]
-        active_devices.side_effect = [{9}, {9}]
+        active_devices.side_effect = [{9}, {9}, {9}]
         request_matches.return_value = {
             0: (35.7001, 51.4001, "matched"),
             1: (35.7011, 51.4011, "interpolated"),
