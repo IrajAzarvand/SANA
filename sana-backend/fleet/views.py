@@ -865,6 +865,7 @@ def _live_map_matched_route_shape(device_id):
         'filters': {
             'attributes': [
                 'shape',
+                'matched.point',
                 'matched.type',
                 'matched.begin_route_discontinuity',
                 'matched.end_route_discontinuity',
