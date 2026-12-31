@@ -494,6 +494,7 @@ class MapMatchingTests(unittest.TestCase):
         self.assertEqual(result, {
             0: (35.7001, 51.4001, "matched"),
             1: (35.7011, 51.4011, "interpolated"),
+            2: (None, None, "unmatched"),
         })
 
     @patch("app.processing.map_matching._lock_and_validate_map_matching_device", return_value=True)
