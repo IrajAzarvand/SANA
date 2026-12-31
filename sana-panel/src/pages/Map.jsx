@@ -71,6 +71,9 @@ export default function Map() {
   const activeFollowedDeviceId = positions.some(
     (item) => String(item.device_id) === String(followedDeviceId),
   ) ? followedDeviceId : null;
+  const liveRefreshIntervalSeconds = activeFollowedDeviceId
+    ? Math.min(refreshIntervalSeconds, 5)
+    : refreshIntervalSeconds;
   useEffect(() => {
     let active = true;
     apiClient.get('/site-settings/')
@@ -189,10 +192,6 @@ export default function Map() {
       coordinates,
     }];
   }, [selectedDevice]);
-  const liveRefreshIntervalSeconds = activeFollowedDeviceId
-    ? Math.min(refreshIntervalSeconds, 5)
-    : refreshIntervalSeconds;
-
   const selectDevice = (id) => {
     setFollowedDeviceId(id);
     setMobileListOpen(false);
