@@ -790,14 +790,17 @@ _LIVE_MAP_ROUTE_WINDOW_SECONDS = 180
 _LIVE_MAP_ROUTE_CACHE_SECONDS = 3
 
 
-def _live_map_matched_route_shape(device_id):
+def _live_map_matched_route_shape(device_id, before=None):
     """Build a short-lived road-following shape from already matched live points.
 
     The geometry is deliberately transient: it is read from the existing
     successful-match rows and returned only to the authorized followed device.
     No route geometry or new state is persisted.
     """
-    cache_key = f'sana:live-map:matched-route:{int(device_id)}'
+    playout_before = before or (timezone.now() - timedelta(seconds=LIVE_MAP_PLAYOUT_DELAY_SECONDS))
+    if timezone.is_naive(playout_before):
+        playout_before = timezone.make_aware(playout_before)
+    cache_key = f'sana:live-map:matched-route:{int(device_id)}:{int(playout_before.timestamp())}'
     cached = cache.get(cache_key)
     if cached is not None:
         return cached or None
@@ -810,11 +813,11 @@ def _live_map_matched_route_shape(device_id):
                 FROM gps.map_matched_position
                 WHERE device_id = %s
                   AND device_time >= statement_timestamp() - (%s * INTERVAL '1 second')
-                  AND device_time <= statement_timestamp() - (%s * INTERVAL '1 second')
+                  AND device_time <= %s
                 ORDER BY device_time DESC, traccar_position_id DESC
                 LIMIT %s
                 """,
-                [int(device_id), _LIVE_MAP_ROUTE_WINDOW_SECONDS, LIVE_MAP_PLAYOUT_DELAY_SECONDS, _LIVE_MAP_ROUTE_MAX_POINTS],
+                [int(device_id), _LIVE_MAP_ROUTE_WINDOW_SECONDS, playout_before, _LIVE_MAP_ROUTE_MAX_POINTS],
             )
             rows = cursor.fetchall()
     except Exception:
@@ -2815,7 +2818,17 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 {'detail': 'دستگاه بایگانی‌شده در نقشه زنده قابل استفاده نیست.'},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        route_shape = _live_map_matched_route_shape(device.pk)
+        requested_before = parse_datetime(request.query_params.get('before') or '')
+        latest_allowed_before = timezone.now() - timedelta(
+            seconds=LIVE_MAP_PLAYOUT_DELAY_SECONDS
+        )
+        if requested_before is not None and timezone.is_naive(requested_before):
+            requested_before = timezone.make_aware(requested_before)
+        route_before = (
+            min(requested_before, latest_allowed_before)
+            if requested_before is not None else latest_allowed_before
+        )
+        route_shape = _live_map_matched_route_shape(device.pk, before=route_before)
         return Response({
             'device_id': device.pk,
             'matched_route_shape': route_shape,
