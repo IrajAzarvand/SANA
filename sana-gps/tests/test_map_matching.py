@@ -382,7 +382,7 @@ class MapMatchingTests(unittest.TestCase):
             0: (35.7001, 51.4001),
             1: (35.7011, 51.4011),
         }
-        active_devices.side_effect = [{9}, {9}]
+        active_devices.side_effect = [{9}, {9}, {9}]
 
         saved = process_pending_map_matches(
             pool, "test-neshan-key", client, device_ids={9}
@@ -498,10 +498,11 @@ class MapMatchingTests(unittest.TestCase):
         })
 
     @patch("app.processing.map_matching._lock_and_validate_map_matching_device", return_value=True)
+    @patch("app.processing.map_matching._request_matched_points", return_value={})
     @patch("app.processing.map_matching._request_valhalla_matched_points")
     @patch("app.processing.map_matching.active_map_matching_device_ids")
     def test_valhalla_shadow_results_are_saved_separately_from_live_matches(
-        self, active_devices, request_matches, _lock_device
+        self, active_devices, request_matches, request_neshan, _lock_device
     ):
         imei = "359632107431923"
         pool = MagicMock()
@@ -554,7 +555,7 @@ class MapMatchingTests(unittest.TestCase):
 
         saved = process_pending_map_matches(
             pool,
-            None,
+            "existing-neshan-key",
             client,
             device_ids={9},
             valhalla_shadow_enabled=True,
@@ -570,6 +571,7 @@ class MapMatchingTests(unittest.TestCase):
             if "INSERT INTO gps.map_matched_position" in call.args[0]
         ]
         self.assertEqual(saved, 0)
+        request_neshan.assert_called_once()
         self.assertEqual(len(shadow_inserts), 3)
         self.assertEqual(live_inserts, [])
         self.assertIn("'valhalla'", shadow_inserts[0].args[0])
