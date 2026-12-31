@@ -277,6 +277,7 @@ function animateDeviceSource(map, positions, currentPositionsRef, animationTarge
 
   const valid = positions.filter(hasCoordinates);
   const targets = new Map(valid.map((position) => [String(position.device_id), position]));
+  const routeByDevice = new Map((routeSegments || []).map((segment) => [String(segment.device_id), segment.coordinates]));
   const previousTargets = animationTargetsRef.current;
   const sameTargets = previousTargets
     && previousTargets.followPosition === followPosition
@@ -287,16 +288,24 @@ function animateDeviceSource(map, positions, currentPositionsRef, animationTarge
         && Number(previousTarget.latitude) === Number(target.latitude)
         && Number(previousTarget.longitude) === Number(target.longitude);
     });
+  const previousRoutes = previousTargets?.routes;
+  const sameRoutes = previousRoutes
+    && previousRoutes.size === routeByDevice.size
+    && [...routeByDevice].every(([id, route]) => (
+      JSON.stringify(previousRoutes.get(id) || null) === JSON.stringify(route || null)
+    ));
   // Poll responses often repeat the same last GPS fix while the matching
   // worker is catching up. Keep the current RAF animation alive instead of
   // cancelling and restarting it from a new progress=0 on every poll.
-  if (sameTargets && frameRef.current !== null) return;
-  if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-  animationTargetsRef.current = { followPosition, positions: targets };
+  if (sameTargets && sameRoutes && frameRef.current !== null) return;
+  if (frameRef.current !== null) {
+    cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
+  }
+  animationTargetsRef.current = { followPosition, positions: targets, routes: routeByDevice };
   const previous = currentPositionsRef.current;
   const startedAt = performance.now();
   const starts = new Map();
-  const routeByDevice = new Map((routeSegments || []).map((segment) => [String(segment.device_id), segment.coordinates]));
   targets.forEach((target, id) => {
     const old = previous.get(id);
     const isFollowed = followPosition === true
