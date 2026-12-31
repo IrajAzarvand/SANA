@@ -1124,7 +1124,7 @@ sana-gps/sql/0001_traccar_authoritative_schema.sql
 | id | شناسه داخلی SANA |
 | traccar_position_id | شناسه Position در Traccar؛ یکتا |
 | traccar_device_id | شناسه Device در Traccar |
-| device_id | شناسه دستگاه SANA برای اتصال داخلی؛ بدون FK تا flush دیتابیس Django به جدول GPS جانبی وابسته نشود |
+| device_id | FK به public.fleet_device |
 | device_time | زمان انتخاب‌شده برای نقطه |
 | matched_latitude | عرض جغرافیایی تطبیق‌یافته |
 | matched_longitude | طول جغرافیایی تطبیق‌یافته |
@@ -1149,7 +1149,7 @@ sana-gps/sql/0001_traccar_authoritative_schema.sql
 |---|---|
 | traccar_position_id | شناسه Position اصلی Traccar |
 | traccar_device_id | شناسه Device در Traccar |
-| device_id | FK به public.fleet_device |
+| device_id | شناسه دستگاه SANA برای اتصال داخلی؛ بدون FK تا flush دیتابیس Django به جدول GPS جانبی وابسته نشود |
 | device_time | زمان GPS نقطه |
 | matched_latitude / matched_longitude | مختصات تطبیق‌یافته آزمایشی؛ برای نوع unmatched تهی هستند |
 | matched_geom | هندسه PostGIS |
