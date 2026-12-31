@@ -13,7 +13,7 @@
 
 ## Live-map delayed playout
 
-The live panel requests `/api/devices/map-positions/?playout=1`. Its marker timeline uses a 12-second delay based on Traccar's GPS fix timestamp (not HTTP receipt time or the device's wall clock). For devices whose newest fix is newer than the playout cutoff, Django makes one bounded bulk Traccar history request for the authorized Traccar device IDs and selects the newest fix at or before that cutoff.
+The live panel requests `/api/devices/map-positions/?playout=1`. Its marker timeline uses a 12-second delay based on Traccar's GPS fix timestamp (not HTTP receipt time or the device's wall clock). For devices whose newest fix is newer than the playout cutoff, Django makes one bounded bulk Traccar history request for the authorized Traccar device IDs and selects the newest fix at or before that cutoff. The batch uses Traccar 6.16.0's multi-device JSON `/reports/route` endpoint; `/positions` is not treated as accepting a device-ID array.
 
 For the selected delayed fix, the panel uses the stored successful road-matched coordinate when one exists in `gps.map_matched_position`; otherwise it uses that exact fix's raw Traccar coordinates. It never substitutes a newer raw point to bypass the delay. If no safe historical point is available yet, the API marks the playout as pending and the client retains its last displayed marker position.
 
