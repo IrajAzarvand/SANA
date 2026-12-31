@@ -147,8 +147,16 @@ export function animateLeafletMarker(marker, target, duration = 10000, options =
   const map = options.map;
   const keepCentered = Boolean(options.keepCentered && map);
 
-  const previousFrame = activeAnimations.get(marker);
-  if (previousFrame) cancelAnimationFrame(previousFrame);
+  const previousAnimation = activeAnimations.get(marker);
+  // A repeated API response for the same GPS fix must not restart the
+  // in-flight animation; doing so continually resets progress and makes the
+  // marker crawl or appear to pause between refreshes.
+  if (previousAnimation?.target
+    && previousAnimation.target.lat === to.lat
+    && previousAnimation.target.lng === to.lng) return;
+  if (previousAnimation) {
+    cancelAnimationFrame(previousAnimation.frameId ?? previousAnimation);
+  }
 
   const fromLatLng = marker.getLatLng();
   const from = { lat: fromLatLng.lat, lng: fromLatLng.lng };
@@ -188,12 +196,12 @@ export function animateLeafletMarker(marker, target, duration = 10000, options =
     apply(latitude, longitude);
     if (progress < 1) {
       frameId = requestAnimationFrame(tick);
-      activeAnimations.set(marker, frameId);
+      activeAnimations.set(marker, { frameId, target: to });
     } else {
       activeAnimations.delete(marker);
     }
   };
 
   frameId = requestAnimationFrame(tick);
-  activeAnimations.set(marker, frameId);
+  activeAnimations.set(marker, { frameId, target: to });
 }
