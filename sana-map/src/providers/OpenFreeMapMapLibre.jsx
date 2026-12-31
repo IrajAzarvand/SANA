@@ -262,7 +262,14 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
   const routeByDevice = new Map((routeSegments || []).map((segment) => [String(segment.device_id), segment.coordinates]));
   targets.forEach((target, id) => {
     const old = previous.get(id);
-    starts.set(id, old && hasCoordinates(old) ? old : target);
+    const isFollowed = followPosition === true
+      ? valid.length === 1
+      : String(followPosition) === id;
+    const route = routeByDevice.get(id);
+    starts.set(id, old && hasCoordinates(old)
+      && (!isFollowed || (Array.isArray(route) && route.length >= 2))
+      ? old
+      : target);
   });
   const total = Math.max(0, Number(duration) || 0);
   if (!total || !previous.size) {
@@ -280,12 +287,23 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     const progress = Math.min(1, (now - startedAt) / total);
     const framePositions = valid.map((target) => {
       const start = starts.get(String(target.device_id));
-      const [latitude, longitude] = interpolateAlongPath(
-        [Number(start.latitude), Number(start.longitude)],
-        [Number(target.latitude), Number(target.longitude)],
-        routeByDevice.get(String(target.device_id)),
-        progress,
-      );
+      const route = routeByDevice.get(String(target.device_id));
+      const isFollowed = followPosition === true
+        ? valid.length === 1
+        : String(followPosition) === String(target.device_id);
+      const [latitude, longitude] = isFollowed
+        ? (Array.isArray(route) && route.length >= 2
+          ? interpolateAlongPath(
+            [Number(start.latitude), Number(start.longitude)],
+            [Number(target.latitude), Number(target.longitude)],
+            route,
+            progress,
+          )
+          : [Number(target.latitude), Number(target.longitude)])
+        : [
+          Number(start.latitude) + (Number(target.latitude) - Number(start.latitude)) * progress,
+          Number(start.longitude) + (Number(target.longitude) - Number(start.longitude)) * progress,
+        ];
       return {
         ...target,
         latitude,
