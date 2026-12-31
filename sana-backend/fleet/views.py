@@ -2723,15 +2723,32 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 'status': status,
             })
 
-        if followed_device_id is not None:
-            followed_item = next((item for item in output if item['device_id'] == followed_device_id), None)
-            if followed_item is not None and followed_item.get('position_is_matched'):
-                route_shape = _live_map_matched_route_shape(followed_device_id)
-                if route_shape:
-                    followed_item['matched_route_shape'] = route_shape
-
+        # GPS positions must return immediately. Building the optional road
+        # geometry may call Valhalla and is intentionally served by the
+        # independent live-map-route endpoint below.
         output.sort(key=lambda item: item['device_id'])
         return Response(output)
+
+    @action(
+        detail=True,
+        methods=['get'],
+        url_path='live-map-route',
+        throttle_classes=[ScopedRateThrottle],
+        throttle_scope='personal_map_positions',
+    )
+    def live_map_route(self, request, pk=None):
+        """Return transient road geometry independently from live GPS positions."""
+        device = self.get_object()
+        if device.is_archived:
+            return Response(
+                {'detail': 'دستگاه بایگانی‌شده در نقشه زنده قابل استفاده نیست.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        route_shape = _live_map_matched_route_shape(device.pk)
+        return Response({
+            'device_id': device.pk,
+            'matched_route_shape': route_shape,
+        })
 
     def _current_organization_branch_period(self, device, user, now):
         """Resolve the exact active organization access period for branch operations."""
