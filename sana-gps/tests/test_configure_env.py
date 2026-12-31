@@ -68,11 +68,13 @@ def test_preserves_existing_optional_neshan_key_when_refreshing_credentials():
 
 
 def test_preserves_existing_shadow_settings_when_refreshing_credentials():
+    neshan_key = base64.b64encode(b"existing-neshan-key").decode()
     enabled = base64.b64encode(b"true").decode()
     url = base64.b64encode(b"http://127.0.0.1:8003").decode()
     values = build_environment(
         _source(),
         existing_content=(
+            f"NESHAN_MAP_MATCHING_API_KEY_B64={neshan_key}\n"
             f"SANA_GPS_VALHALLA_SHADOW_ENABLED_B64={enabled}\n"
             f"SANA_GPS_VALHALLA_API_URL_B64={url}\n"
         ),
@@ -80,6 +82,13 @@ def test_preserves_existing_shadow_settings_when_refreshing_credentials():
     assert values["SANA_GPS_VALHALLA_SHADOW_ENABLED"] == "true"
     assert values["SANA_GPS_VALHALLA_API_URL"] == "http://127.0.0.1:8003"
 
+
+
+def test_shadow_mode_requires_existing_operational_matcher_key():
+    source = _source()
+    source["SANA_GPS_VALHALLA_SHADOW_ENABLED"] = "true"
+    with pytest.raises(ValueError, match="operational matcher credentials"):
+        build_environment(source)
 
 def test_rejects_non_local_shadow_endpoint():
     source = _source()
