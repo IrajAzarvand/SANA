@@ -467,10 +467,11 @@ class LiveMapDeviceDetailsApiTests(TestCase):
 
     def test_live_route_shape_uses_recent_matched_points_and_rejects_discontinuities(self):
         now = timezone.now().replace(microsecond=0)
+        displayed_fix = now - timedelta(seconds=20)
         cursor = MagicMock()
         cursor.__enter__.return_value = cursor
         cursor.fetchall.return_value = [
-            (now - timedelta(seconds=15), 35.701, 51.401),
+            (now - timedelta(seconds=25), 35.701, 51.401),
             (now - timedelta(seconds=30), 35.700, 51.400),
         ]
         response = MagicMock()
@@ -494,19 +495,14 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             patch('fleet.views.cache.set'),
             patch('fleet.views.urlopen', side_effect=[response, discontinuous_response]) as urlopen,
         ):
-            shape = _live_map_matched_route_shape(42)
-            unsafe_shape = _live_map_matched_route_shape(42)
+            shape = _live_map_matched_route_shape(42, before=displayed_fix)
+            unsafe_shape = _live_map_matched_route_shape(42, before=displayed_fix)
 
         self.assertEqual(shape, 'encoded-road-shape')
         self.assertIsNone(unsafe_shape)
         route_sql, route_params = cursor.execute.call_args.args
         self.assertIn("device_time <= %s", route_sql)
-        self.assertEqual(route_params[:2], [42, 180])
-        self.assertLessEqual(
-            route_params[2],
-            timezone.now() - timedelta(seconds=12),
-        )
-        self.assertEqual(route_params[3], 20)
+        self.assertEqual(route_params, [42, 180, displayed_fix, 20])
         request = urlopen.call_args_list[0].args[0]
         payload = json.loads(request.data.decode('utf-8'))
         self.assertEqual(payload['shape'][0]['lat'], 35.700)
