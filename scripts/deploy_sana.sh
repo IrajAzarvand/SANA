@@ -494,6 +494,9 @@ sudo systemd-run \
     --quiet --wait --pipe --collect \
     --working-directory="$GPS_DIR" \
     --property="EnvironmentFile=$BACKEND_ENV" \
+    --setenv=SANA_GPS_VALHALLA_OPERATIONAL_ENABLED=true \
+    --setenv=SANA_GPS_VALHALLA_SHADOW_ENABLED=false \
+    --setenv=SANA_GPS_VALHALLA_API_URL=http://127.0.0.1:8003 \
     --property=Environment=PYTHONDONTWRITEBYTECODE=1 \
     "$GPS_DIR/.venv/bin/python" -m app.configure_env --output /etc/sana-gps.env
 
