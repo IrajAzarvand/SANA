@@ -589,19 +589,23 @@ def process_pending_map_matches(
             if not needs_neshan and not needs_valhalla:
                 chunk_start = slice_end
                 continue
-            if sana_device_id not in active_map_matching_device_ids(
-                pool, device_ids={sana_device_id}
-            ):
-                break
 
             neshan_matches: dict[int, tuple[float, float]] = {}
             valhalla_matches: dict[int, tuple[float, float, str]] = {}
             if needs_neshan and api_key:
+                if sana_device_id not in active_map_matching_device_ids(
+                    pool, device_ids={sana_device_id}
+                ):
+                    break
                 try:
                     neshan_matches = _request_matched_points(api_key, chunk_points)
                 except Exception:
                     _LOGGER.exception("Neshan map matching failed for SANA device_id=%s", sana_device_id)
             if needs_valhalla:
+                if sana_device_id not in active_map_matching_device_ids(
+                    pool, device_ids={sana_device_id}
+                ):
+                    break
                 try:
                     valhalla_matches = _request_valhalla_matched_points(valhalla_api_url, chunk_points)
                 except Exception:
