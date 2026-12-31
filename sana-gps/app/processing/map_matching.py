@@ -560,8 +560,12 @@ def process_pending_map_matches(
 
         pending_indices = [
             index for index, point in enumerate(valid)
-            if ((api_key and not valhalla_operational_enabled) or valhalla_operational_enabled) and point[0] not in matched_ids
-            or (valhalla_shadow_enabled and point[0] not in shadow_ids)
+            if (
+                ((bool(api_key) and not valhalla_operational_enabled) or valhalla_operational_enabled)
+                and point[0] not in matched_ids
+            ) or (
+                valhalla_shadow_enabled and point[0] not in shadow_ids
+            )
         ]
         if not pending_indices:
             continue
@@ -630,7 +634,7 @@ def process_pending_map_matches(
                 try:
                     valhalla_matches = _request_valhalla_matched_points(valhalla_api_url, chunk_points)
                 except Exception:
-                    _LOGGER.exception("Shadow map matching failed for SANA device_id=%s", sana_device_id)
+                    _LOGGER.exception("Local map matching failed for SANA device_id=%s", sana_device_id)
 
             if neshan_matches:
                 neshan_authorized = True
