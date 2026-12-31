@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import mapLibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { createVehicle3DLayer } from './vehicle3DLayer.js';
 import { interpolateHeading } from './vehicle3DMath.js';
-import { getFollowedMarkerTransition, interpolateAlongPath } from '../markerAnimation.js';
+import { getFollowedMarkerTransition, getRouteCoordinatesForPosition, interpolateAlongPath } from '../markerAnimation.js';
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_CENTER = [53.688, 32.4279];
@@ -287,7 +287,10 @@ function animateDeviceSource(map, positions, currentPositionsRef, animationTarge
 
   const valid = positions.filter(hasCoordinates);
   const targets = new Map(valid.map((position) => [String(position.device_id), position]));
-  const routeByDevice = new Map((routeSegments || []).map((segment) => [String(segment.device_id), segment.coordinates]));
+  const routeByDevice = new Map(valid.map((position) => [
+    String(position.device_id),
+    getRouteCoordinatesForPosition(routeSegments, position),
+  ]).filter(([, coordinates]) => Array.isArray(coordinates)));
   const previousTargets = animationTargetsRef.current;
   const sameTargets = previousTargets
     && previousTargets.followPosition === followPosition
