@@ -77,6 +77,20 @@ def traccar_device_positions(device_id: int, start: str, end: str) -> list[dict]
     return [item for item in result if isinstance(item, dict)]
 
 
+def traccar_positions_for_devices(device_ids: list[int], start: str, end: str) -> list[dict]:
+    """Return bounded position history for multiple Traccar devices in one request."""
+    normalized_ids = sorted({int(item) for item in device_ids if int(item) > 0})
+    if not normalized_ids:
+        return []
+    result = traccar_request(
+        "positions",
+        params={"deviceId": normalized_ids, "from": start, "to": end},
+    )
+    if not isinstance(result, list):
+        raise TraccarAPIError("Traccar position history returned an unexpected response")
+    return [item for item in result if isinstance(item, dict)]
+
+
 def traccar_device_events(device_id: int | list[int], start: str, end: str) -> list[dict]:
     """Return Traccar events for one or more devices in a bounded time range."""
     device_ids = device_id if isinstance(device_id, (list, tuple, set)) else [device_id]
