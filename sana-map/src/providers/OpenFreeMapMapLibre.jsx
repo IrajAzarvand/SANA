@@ -249,6 +249,8 @@ function buildPopupContent(position) {
 }
 
 function centerMapOnFollowedPosition(map, position) {
+  // Never interrupt an active user drag or camera gesture with live follow.
+  if (typeof map.isMoving === 'function' && map.isMoving()) return;
   const latitude = Number(position?.latitude);
   const longitude = Number(position?.longitude);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
