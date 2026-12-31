@@ -159,7 +159,9 @@ function popupHtml(position) {
     : position.gps_fix_status === 'invalid'
       ? '<div style="color:#F59E0B;margin-top:6px">Fix فعلی نامعتبر است؛ آخرین مختصات معتبر نمایش داده می‌شود.</div>'
       : '';
-  const matchingNote = position.position_is_matched ? '<div style="color:#0F766E;margin-top:6px">موقعیت منطبق‌شده با مسیر جاده</div>' : '';
+  const matchingNote = position.position_is_matched
+    ? '<div style="color:#0F766E;margin-top:6px">تطبیق انجام شده</div>'
+    : '<div style="color:#64748B;margin-top:6px">مختصات تطبیق‌شده موجود نیست</div>';
   return `<div dir="rtl" style="font-family:Tahoma,sans-serif;min-width:190px;color:#111">
     <div data-latin-digits="true" style="font-weight:700;margin-bottom:8px">${escapeHtml(title)}</div>
     <div data-latin-digits="true">شناسه دستگاه: ${escapeHtml(position.imei)}</div>
