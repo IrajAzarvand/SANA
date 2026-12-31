@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { getLiveMapAnimationDuration, mergeLiveMapPositions } from './liveMapPositions.js';
-import { animateLeafletMarker, decodeValhallaPolyline, interpolateAlongPath } from '../../../sana-map/src/markerAnimation.js';
+import { animateLeafletMarker, decodeValhallaPolyline, getFollowedMarkerTransition, interpolateAlongPath } from '../../../sana-map/src/markerAnimation.js';
 
 const freshPosition = {
   device_id: 33,
@@ -179,6 +179,34 @@ test('Valhalla polyline6 geometry decodes to latitude-longitude coordinates', ()
     assert.ok(Math.abs(point[0] - expected[index][0]) < 0.000001);
     assert.ok(Math.abs(point[1] - expected[index][1]) < 0.000001);
   });
+});
+
+test('followed marker uses the road only when both fixes fit the current road shape', () => {
+  const path = [[35.7, 51.4], [35.701, 51.402], [35.702, 51.404]];
+  assert.deepEqual(
+    getFollowedMarkerTransition([35.7001, 51.4002], [35.7019, 51.4038], path, 10000),
+    { mode: 'road', duration: 10000 },
+  );
+});
+
+test('a small route mismatch uses a brief bounded transition without a road path', () => {
+  const path = [[35.7, 51.4], [35.701, 51.402]];
+  const plan = getFollowedMarkerTransition([35.7, 51.4], [35.7005, 51.4005], path, 15000);
+  assert.equal(plan.mode, 'short');
+  assert.equal(plan.duration, 1200);
+});
+
+test('a large route mismatch snaps instead of animating along a long straight chord', () => {
+  const path = [[35.7, 51.4], [35.701, 51.402]];
+  assert.deepEqual(
+    getFollowedMarkerTransition([35.7, 51.4], [35.704, 51.408], path, 15000),
+    { mode: 'snap', duration: 0 },
+  );
+});
+
+test('a missing route allows only a short correction and snaps larger GPS gaps', () => {
+  assert.equal(getFollowedMarkerTransition([35.7, 51.4], [35.7005, 51.4005], null, 5000).mode, 'short');
+  assert.equal(getFollowedMarkerTransition([35.7, 51.4], [35.704, 51.408], null, 5000).mode, 'snap');
 });
 
 test('marker interpolation follows the supplied road shape instead of a straight chord', () => {
