@@ -9,6 +9,7 @@ import LiveDeviceMap from '../../../sana-map/src/LiveDeviceMap';
 import { useAuth } from '../context/AuthContext';
 import { resolveLiveMapProvider } from '../utils/liveMapProvider';
 import { mergeLiveMapPositions } from '../utils/liveMapPositions';
+import { decodeValhallaPolyline } from '../../../sana-map/src/markerAnimation';
 import { MAP_PROVIDER, MAP_PROVIDERS } from '../../../sana-map/src/config';
 
 const STATUS_META = {
@@ -119,6 +120,7 @@ export default function Map() {
       setRefreshing(true);
       try {
         const response = await apiClient.get('/devices/map-positions/', {
+          params: activeFollowedDeviceId ? { follow_device_id: activeFollowedDeviceId } : undefined,
           signal: controller.signal,
         });
         const data = response.data;
@@ -137,7 +139,7 @@ export default function Map() {
         if (active) {
           setLoading(false);
           setRefreshing(false);
-          timer = window.setTimeout(refreshPositions, refreshIntervalSeconds * 1000);
+          timer = window.setTimeout(refreshPositions, liveRefreshIntervalSeconds * 1000);
         }
       }
     };
@@ -148,7 +150,7 @@ export default function Map() {
       if (timer) window.clearTimeout(timer);
       controller?.abort();
     };
-  }, [refreshIntervalSeconds]);
+  }, [refreshIntervalSeconds, activeFollowedDeviceId]);
 
   const counts = useMemo(() => positions.reduce((result, item) => {
     result.total += 1;
@@ -177,6 +179,20 @@ export default function Map() {
   const selectedDevice = positions.find(
     (item) => String(item.device_id) === String(activeFollowedDeviceId),
   );
+  const routeSegments = useMemo(() => {
+    if (!selectedDevice?.matched_route_shape) return [];
+    const coordinates = decodeValhallaPolyline(selectedDevice.matched_route_shape);
+    if (coordinates.length < 2) return [];
+    return [{
+      device_id: selectedDevice.device_id,
+      color: '#0F766E',
+      speedBand: 'live',
+      coordinates,
+    }];
+  }, [selectedDevice?.device_id, selectedDevice?.matched_route_shape]);
+  const liveRefreshIntervalSeconds = activeFollowedDeviceId
+    ? Math.min(refreshIntervalSeconds, 5)
+    : refreshIntervalSeconds;
 
   const selectDevice = (id) => {
     setFollowedDeviceId(id);
@@ -214,7 +230,8 @@ export default function Map() {
             provider={mapProvider}
             followPosition={activeFollowedDeviceId || false}
             onSelectDevice={setFollowedDeviceId}
-            animationDuration={refreshIntervalSeconds * 1000}
+            animationDuration={liveRefreshIntervalSeconds * 1000}
+            routeSegments={routeSegments}
           />
         </div>
 
