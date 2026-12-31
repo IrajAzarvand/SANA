@@ -123,8 +123,21 @@ def build_environment(
         "true" if shadow_enabled in {"1", "true", "yes", "on"} else "false"
     )
 
+    operational_enabled = (
+        source.get("SANA_GPS_VALHALLA_OPERATIONAL_ENABLED", "").strip()
+        or _decode_existing_value(existing_content, "SANA_GPS_VALHALLA_OPERATIONAL_ENABLED")
+        or "false"
+    ).lower()
+    if operational_enabled not in {"1", "true", "yes", "on", "0", "false", "no", "off"}:
+        raise ValueError("SANA_GPS_VALHALLA_OPERATIONAL_ENABLED must be a boolean")
+    values["SANA_GPS_VALHALLA_OPERATIONAL_ENABLED"] = (
+        "true" if operational_enabled in {"1", "true", "yes", "on"} else "false"
+    )
+
     if values["SANA_GPS_VALHALLA_SHADOW_ENABLED"] == "true" and not neshan_key:
         raise ValueError("Shadow mode requires the current operational matcher credentials to remain configured")
+    if values["SANA_GPS_VALHALLA_SHADOW_ENABLED"] == "true" and values["SANA_GPS_VALHALLA_OPERATIONAL_ENABLED"] == "true":
+        raise ValueError("Valhalla cannot be enabled in both operational and shadow modes")
 
     valhalla_url = (
         source.get("SANA_GPS_VALHALLA_API_URL", "").strip()
@@ -146,7 +159,7 @@ def build_environment(
         or parsed_valhalla.fragment
         or not valid_port
     ):
-        raise ValueError("Production shadow matcher must use a local HTTP endpoint without a path")
+        raise ValueError("Production Valhalla matcher must use a local HTTP endpoint without a path")
     values["SANA_GPS_VALHALLA_API_URL"] = valhalla_url
 
     return values
