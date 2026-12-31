@@ -78,13 +78,12 @@ export default function Map() {
   const selectedDeviceHasPosition = selectedDevice?.has_position === true;
   const routeSegments = useMemo(() => (
     selectedDeviceHasPosition
-    && selectedDevice?.position_is_matched
     && routeOverlay?.deviceId === activeFollowedDeviceId
     && routeOverlay?.deviceTime === selectedDevice?.device_time
     && routeOverlay.segment
       ? [routeOverlay.segment]
       : []
-  ), [selectedDeviceHasPosition, selectedDevice?.position_is_matched, selectedDevice?.device_time, routeOverlay, activeFollowedDeviceId]);
+  ), [selectedDeviceHasPosition, selectedDevice?.device_time, routeOverlay, activeFollowedDeviceId]);
   const liveRefreshIntervalSeconds = activeFollowedDeviceId
     ? Math.min(refreshIntervalSeconds, 5)
     : refreshIntervalSeconds;
@@ -179,7 +178,7 @@ export default function Map() {
     let inFlight = false;
     let controller = null;
 
-    if (!activeFollowedDeviceId || !selectedDeviceHasPosition || !selectedDevice?.position_is_matched || !selectedDevice?.device_time) {
+    if (!activeFollowedDeviceId || !selectedDeviceHasPosition || !selectedDevice?.device_time) {
       return () => { active = false; };
     }
 
@@ -228,7 +227,7 @@ export default function Map() {
       if (timer) window.clearTimeout(timer);
       controller?.abort();
     };
-  }, [activeFollowedDeviceId, selectedDeviceHasPosition, selectedDevice?.position_is_matched, selectedDevice?.device_time, liveRefreshIntervalSeconds]);
+  }, [activeFollowedDeviceId, selectedDeviceHasPosition, selectedDevice?.device_time, liveRefreshIntervalSeconds]);
 
   const counts = useMemo(() => positions.reduce((result, item) => {
     result.total += 1;
