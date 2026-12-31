@@ -153,7 +153,7 @@ export default function Map() {
       if (timer) window.clearTimeout(timer);
       controller?.abort();
     };
-  }, [refreshIntervalSeconds, activeFollowedDeviceId]);
+  }, [liveRefreshIntervalSeconds, activeFollowedDeviceId]);
 
   const counts = useMemo(() => positions.reduce((result, item) => {
     result.total += 1;
@@ -188,7 +188,7 @@ export default function Map() {
       speedBand: 'live',
       coordinates,
     }];
-  }, [selectedDevice?.device_id, selectedDevice?.matched_route_shape]);
+  }, [selectedDevice]);
   const liveRefreshIntervalSeconds = activeFollowedDeviceId
     ? Math.min(refreshIntervalSeconds, 5)
     : refreshIntervalSeconds;
