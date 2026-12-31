@@ -836,6 +836,8 @@ def _live_map_matched_route_shape(device_id):
             continue
         if points and (device_time - points[-1][0]).total_seconds() > 45:
             points = []
+        if points and device_time <= points[-1][0]:
+            continue
         if points and abs(lat - points[-1][1]) < 0.000002 and abs(lon - points[-1][2]) < 0.000002:
             continue
         points.append((device_time, lat, lon))
@@ -850,12 +852,22 @@ def _live_map_matched_route_shape(device_id):
         return None
 
     payload = {
-        'shape': [{'lat': lat, 'lon': lon} for _, lat, lon in points],
+        'shape': [
+            {'lat': lat, 'lon': lon, 'time': int(device_time.timestamp())}
+            for device_time, lat, lon in points
+        ],
         'costing': 'auto',
         'shape_match': 'map_snap',
-        'gps_accuracy': 10,
-        'search_radius': 30,
-        'filters': {'attributes': ['shape'], 'action': 'include'},
+        'trace_options': {'gps_accuracy': 10, 'search_radius': 30},
+        'filters': {
+            'attributes': [
+                'shape',
+                'matched.type',
+                'matched.begin_route_discontinuity',
+                'matched.end_route_discontinuity',
+            ],
+            'action': 'include',
+        },
     }
     request = Request(
         f'{endpoint}/trace_attributes',
@@ -871,7 +883,18 @@ def _live_map_matched_route_shape(device_id):
         return None
 
     shape = result.get('shape') if isinstance(result, dict) else None
-    if not isinstance(shape, str) or not shape or len(shape) > 100000:
+    matched_points = result.get('matched_points') if isinstance(result, dict) else None
+    if (
+        not isinstance(shape, str) or not shape or len(shape) > 100000
+        or not isinstance(matched_points, list) or len(matched_points) != len(points)
+        or any(
+            not isinstance(point, dict)
+            or point.get('type') not in {'matched', 'interpolated'}
+            or point.get('begin_route_discontinuity')
+            or point.get('end_route_discontinuity')
+            for point in matched_points
+        )
+    ):
         cache.set(cache_key, '', timeout=_LIVE_MAP_ROUTE_CACHE_SECONDS)
         return None
     cache.set(cache_key, shape, timeout=_LIVE_MAP_ROUTE_CACHE_SECONDS)
