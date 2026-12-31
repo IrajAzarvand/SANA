@@ -238,12 +238,12 @@ function buildPopupContent(position) {
       : 'Fix فعلی نامعتبر است؛ آخرین مختصات معتبر نمایش داده می‌شود.';
     root.appendChild(note);
   }
-  if (position.position_is_matched) {
-    const note = document.createElement('div');
-    note.style.color = '#0F766E';
-    note.textContent = 'موقعیت منطبق‌شده با مسیر جاده';
-    root.appendChild(note);
-  }
+  const matchingNote = document.createElement('div');
+  matchingNote.style.color = position.position_is_matched ? '#0F766E' : '#64748B';
+  matchingNote.textContent = position.position_is_matched
+    ? 'تطبیق انجام شده'
+    : 'مختصات تطبیق‌شده موجود نیست';
+  root.appendChild(matchingNote);
   return root;
 }
 
