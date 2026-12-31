@@ -26,27 +26,20 @@ _DEFAULTS = {
 
 
 def _decode_existing_neshan_key(content: str | None) -> str | None:
-    if not content:
-        return None
-    for line in content.splitlines():
-        key, separator, value = line.partition("=")
-        if separator and key == "NESHAN_MAP_MATCHING_API_KEY_B64":
-            try:
-                decoded = base64.b64decode(value, validate=True).decode("utf-8")
-            except (ValueError, UnicodeDecodeError):
-                return None
-            return decoded or None
-    return None
-
+    return _decode_existing_value(content, "NESHAN_MAP_MATCHING_API_KEY")
 
 
 def _decode_existing_value(content: str | None, key_name: str) -> str | None:
     if not content:
         return None
-    expected_key = f"{key_name}_B64"
+    encoded_key = f"{key_name}_B64"
     for line in content.splitlines():
         key, separator, value = line.partition("=")
-        if separator and key == expected_key:
+        if not separator:
+            continue
+        if key == key_name:
+            return value if value else None
+        if key == encoded_key:
             try:
                 decoded = base64.b64decode(value, validate=True).decode("utf-8")
             except (ValueError, UnicodeDecodeError):
