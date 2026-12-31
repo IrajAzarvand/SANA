@@ -68,6 +68,9 @@ export default function Map() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [mobileListOpen, setMobileListOpen] = useState(false);
 
+  const activeFollowedDeviceId = positions.some(
+    (item) => String(item.device_id) === String(followedDeviceId),
+  ) ? followedDeviceId : null;
   useEffect(() => {
     let active = true;
     apiClient.get('/site-settings/')
@@ -171,10 +174,6 @@ export default function Map() {
         .some((value) => String(value || '').toLowerCase().includes(query));
     });
   }, [positions, search, statusFilter]);
-
-  const activeFollowedDeviceId = positions.some(
-    (item) => String(item.device_id) === String(followedDeviceId),
-  ) ? followedDeviceId : null;
 
   const selectedDevice = positions.find(
     (item) => String(item.device_id) === String(activeFollowedDeviceId),
