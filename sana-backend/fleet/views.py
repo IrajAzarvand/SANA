@@ -754,6 +754,35 @@ def _map_matched_positions_by_traccar_ids(position_ids):
         }
 
 
+def _latest_map_matched_positions_by_device(device_ids):
+    """Return each device's latest successful road coordinate from the existing table."""
+    normalized_ids = sorted({int(value) for value in (device_ids or []) if int(value) > 0})
+    if not normalized_ids:
+        return {}
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT to_regclass('gps.map_matched_position')")
+        if cursor.fetchone()[0] is None:
+            return {}
+        cursor.execute(
+            """
+            SELECT DISTINCT ON (device_id)
+                device_id, matched_latitude, matched_longitude, matched_at
+            FROM gps.map_matched_position
+            WHERE device_id = ANY(%s)
+            ORDER BY device_id, device_time DESC, traccar_position_id DESC
+            """,
+            [normalized_ids],
+        )
+        return {
+            int(row[0]): {
+                'latitude': float(row[1]),
+                'longitude': float(row[2]),
+                'matched_at': row[3].isoformat() if row[3] else None,
+            }
+            for row in cursor.fetchall()
+        }
+
+
 _LIVE_MAP_ROUTE_MAX_POINTS = 20
 _LIVE_MAP_ROUTE_WINDOW_SECONDS = 180
 _LIVE_MAP_ROUTE_CACHE_SECONDS = 3
@@ -2456,12 +2485,10 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 continue
 
         matches = {}
-        latest_matches_by_device = {}
-        if matched_position_ids or devices:
+        if matched_position_ids:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT to_regclass('gps.map_matched_position')")
-                has_matched_positions_table = cursor.fetchone()[0] is not None
-                if has_matched_positions_table and matched_position_ids:
+                if cursor.fetchone()[0] is not None:
                     cursor.execute(
                         """
                         SELECT traccar_position_id, matched_latitude, matched_longitude, matched_at
@@ -2478,26 +2505,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         }
                         for row in cursor.fetchall()
                     }
-                if has_matched_positions:
-                    cursor.execute(
-                        """
-                        SELECT DISTINCT ON (device_id)
-                            device_id, traccar_position_id, matched_latitude,
-                            matched_longitude, matched_at
-                        FROM gps.map_matched_position
-                        WHERE device_id = ANY(%s)
-                        ORDER BY device_id, device_time DESC, traccar_position_id DESC
-                        """,
-                        [[device.pk for device in devices]],
-                    )
-                    latest_matches_by_device = {
-                        int(row[0]): {
-                            'latitude': float(row[2]),
-                            'longitude': float(row[3]),
-                            'matched_at': row[4].isoformat() if row[4] else None,
-                        }
-                        for row in cursor.fetchall()
-                    }
+        latest_matches_by_device = _latest_map_matched_positions_by_device(
+            [device.pk for device in devices]
+        )
 
         now = timezone.now()
         output = []
