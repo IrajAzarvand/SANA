@@ -82,8 +82,10 @@ def traccar_positions_for_devices(device_ids: list[int], start: str, end: str) -
     normalized_ids = sorted({int(item) for item in device_ids if int(item) > 0})
     if not normalized_ids:
         return []
+    # Traccar 6.16.0 /positions accepts only one scalar deviceId.
+    # The JSON route report supports a list of deviceId query parameters.
     result = traccar_request(
-        "positions",
+        "reports/route",
         params={"deviceId": normalized_ids, "from": start, "to": end},
     )
     if not isinstance(result, list):
