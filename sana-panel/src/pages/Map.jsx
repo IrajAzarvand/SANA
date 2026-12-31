@@ -743,6 +743,9 @@ function DeviceDetails({ position, onClose }) {
       {!position.position_is_matched && hasCoordinates(position) && (
         <div className="px-3 pb-2 text-[10px] text-text-secondary">تطبیق نقشه‌ای برای این موقعیت انجام نشده؛ مارکر با مختصات خام GPS حرکت می‌کند.</div>
       )}
+      {position.gps_update_status === 'invalid' && hasCoordinates(position) && (
+        <div className="px-3 pb-2 text-[10px] text-warning">آخرین Fix GPS معتبر نیست؛ مارکر روی آخرین موقعیت معتبر باقی می‌ماند و با مختصات نامعتبر جلو نمی‌رود.</div>
+      )}
       {position.gps_fix_status === 'stale' && hasCoordinates(position) && (
         <div className="px-3 pb-2 text-[10px] text-warning">زمان ثبت آخرین Fix قدیمی است؛ مختصات به‌عنوان موقعیت زنده تازه در نظر گرفته نمی‌شود.</div>
       )}
