@@ -1316,7 +1316,7 @@ Backend از فایل تنظیمات Django و محیط سرویس systemd مق�
 - Pool max: 10
 - Traccar API: http://127.0.0.1:8082/api
 - Sync interval: 60 ثانیه
-- Shadow matching: غیرفعال تا فعال‌سازی صریح
+- Shadow matching: غیرفعال تا فعال‌سازی صریح؛ فعال‌سازی فقط با حفظ کلید پردازشگر عملیاتی مجاز است
 - Log level: INFO
 
 نام دیتابیس و رمز اتصال باید در محیط واقعی تنظیم شوند. SANA_GPS_DB_USER در کد فعلی باید sana_user باشد.
