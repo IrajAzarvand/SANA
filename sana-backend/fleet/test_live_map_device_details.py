@@ -261,8 +261,7 @@ class LiveMapDeviceDetailsApiTests(TestCase):
         self.assertEqual(row['matched_at'], previous_match['matched_at'])
         self.assertEqual(row['device_time'], received_at.isoformat())
 
-    def test_transient_route_shape_is_returned_only_for_an_authorized_followed_device(self):
-        shape = 'encoded-test-shape'
+    def test_live_positions_never_wait_for_optional_road_geometry(self):
         now = timezone.now().replace(microsecond=0)
         position = {
             'deviceId': 10101,
@@ -281,29 +280,43 @@ class LiveMapDeviceDetailsApiTests(TestCase):
         }
         with (
             patch('fleet.views._latest_map_matched_positions_by_device', return_value={self.organization_device.pk: latest_match}),
-            patch('fleet.views._live_map_matched_route_shape', return_value=shape) as route_shape,
+            patch('fleet.views._live_map_matched_route_shape', side_effect=AssertionError('route generation must not run in the GPS response')) as route_shape,
         ):
             rows = self.fetch_map(
                 self.main_user,
                 positions=[position],
                 follow_device_id=self.organization_device.pk,
             )
+
         row = next(item for item in rows if item['device_id'] == self.organization_device.pk)
-        self.assertEqual(row['matched_route_shape'], shape)
+        self.assertEqual(row['latitude'], latest_match['latitude'])
+        self.assertTrue(row['position_is_matched'])
+        self.assertNotIn('matched_route_shape', row)
+        route_shape.assert_not_called()
+
+    def test_live_route_shape_is_returned_only_for_an_authorized_device(self):
+        shape = 'encoded-test-shape'
+        client = APIClient()
+        client.force_authenticate(user=self.main_user)
+        with patch('fleet.views._live_map_matched_route_shape', return_value=shape) as route_shape:
+            response = client.get(
+                f'/api/devices/{self.organization_device.pk}/live-map-route/'
+            )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data, {
+            'device_id': self.organization_device.pk,
+            'matched_route_shape': shape,
+        })
         route_shape.assert_called_once_with(self.organization_device.pk)
 
-        with (
-            patch('fleet.views._latest_map_matched_positions_by_device', return_value={self.organization_device.pk: latest_match}),
-            patch('fleet.views._live_map_matched_route_shape') as unauthorized_route_shape,
-        ):
-            rows = self.fetch_map(
-                self.main_user,
-                positions=[position],
-                follow_device_id=self.personal_device.pk,
+        client.force_authenticate(user=self.personal_user)
+        with patch('fleet.views._live_map_matched_route_shape') as unauthorized_route_shape:
+            response = client.get(
+                f'/api/devices/{self.organization_device.pk}/live-map-route/'
             )
-        self.assertNotIn('matched_route_shape', next(
-            item for item in rows if item['device_id'] == self.organization_device.pk
-        ))
+
+        self.assertEqual(response.status_code, 404)
         unauthorized_route_shape.assert_not_called()
     def test_live_route_shape_uses_recent_matched_points_and_rejects_discontinuities(self):
         now = timezone.now().replace(microsecond=0)
