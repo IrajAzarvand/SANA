@@ -1151,7 +1151,7 @@ sana-gps/sql/0001_traccar_authoritative_schema.sql
 | traccar_device_id | شناسه Device در Traccar |
 | device_id | FK به public.fleet_device |
 | device_time | زمان GPS نقطه |
-| matched_latitude / matched_longitude | مختصات تطبیق‌یافته آزمایشی |
+| matched_latitude / matched_longitude | مختصات تطبیق‌یافته آزمایشی؛ برای نوع unmatched تهی هستند |
 | matched_geom | هندسه PostGIS |
 | match_provider | شناسه داخلی پردازشگر؛ فقط برای مقایسه |
 | match_type | نوع نقطه تطبیق‌یافته، مانند matched یا interpolated |
