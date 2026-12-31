@@ -64,12 +64,12 @@ test('a newer invalid fix preserves the last usable coordinate and marks GPS inv
   assert.equal(merged.device_time, invalid.device_time);
 });
 
-test('a newer valid GPS fix advances the marker', () => {
+test('a newer valid GPS fix advances the marker and uses the real fix-time gap', () => {
   const newer = {
     ...freshPosition,
     latitude: 36.2,
     longitude: 49.3,
-    device_time: '2026-12-24T10:01:00Z',
+    device_time: '2026-12-24T10:00:10Z',
   };
 
   const [merged] = mergeLiveMapPositions([freshPosition], [newer]);
@@ -77,6 +77,18 @@ test('a newer valid GPS fix advances the marker', () => {
   assert.equal(merged.latitude, newer.latitude);
   assert.equal(merged.longitude, newer.longitude);
   assert.equal(merged.device_time, newer.device_time);
+  assert.equal(merged.animation_duration_ms, 10000);
+});
+
+test('long GPS gaps are capped to keep marker retargeting responsive', () => {
+  const newer = {
+    ...freshPosition,
+    latitude: 36.2,
+    longitude: 49.3,
+    device_time: '2026-12-24T10:02:00Z',
+  };
+  const [merged] = mergeLiveMapPositions([freshPosition], [newer]);
+  assert.equal(merged.animation_duration_ms, 30000);
 });
 
 test('an older response marks the retained fix stale once its age crosses the freshness window', () => {
@@ -176,11 +188,31 @@ test('marker interpolation follows the supplied road shape instead of a straight
   assert.ok(Math.abs(halfway[1] - path[1][1]) < 0.00001);
 });
 
+test('marker keeps moving when both endpoints project to the same nearest road vertex', () => {
+  const path = [[35.7, 51.4], [35.701, 51.402], [35.702, 51.404]];
+  const from = [35.70045, 51.4009];
+  const to = [35.70155, 51.4031];
+  const halfway = interpolateAlongPath(from, to, path, 0.5);
+
+  assert.ok(Math.abs(halfway[0] - path[1][0]) < 0.00002);
+  assert.ok(Math.abs(halfway[1] - path[1][1]) < 0.00002);
+});
+
+test('marker interpolates between two points projected onto the same road segment', () => {
+  const path = [[35.7, 51.4], [35.702, 51.404], [35.704, 51.408]];
+  const from = [35.7005, 51.401];
+  const to = [35.7015, 51.403];
+  const halfway = interpolateAlongPath(from, to, path, 0.5);
+
+  assert.ok(Math.abs(halfway[0] - 35.701) < 0.00002);
+  assert.ok(Math.abs(halfway[1] - 51.402) < 0.00002);
+});
 
 
-test('followed marker animation spans the GPS update gap instead of stopping at the poll interval', () => {
-  assert.equal(getLiveMapAnimationDuration(5, true), 15000);
-  assert.equal(getLiveMapAnimationDuration(10, true), 15000);
+
+test('followed marker animation uses the polling cadence as its fallback duration', () => {
+  assert.equal(getLiveMapAnimationDuration(5, true), 5000);
+  assert.equal(getLiveMapAnimationDuration(10, true), 10000);
   assert.equal(getLiveMapAnimationDuration(20, true), 20000);
 });
 
