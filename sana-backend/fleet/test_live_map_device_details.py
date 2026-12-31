@@ -231,7 +231,7 @@ class LiveMapDeviceDetailsApiTests(TestCase):
         self.assertFalse(row['position_is_matched'])
         self.assertEqual(row['attributes'], position['attributes'])
 
-    def test_live_map_keeps_last_successful_matched_coordinate_for_new_unmatched_fix(self):
+    def test_live_map_uses_new_raw_gps_fix_while_map_matching_is_pending(self):
         received_at = timezone.now().replace(microsecond=0)
         position = {
             'deviceId': 10101,
@@ -243,23 +243,19 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             'fixTime': received_at.isoformat(),
             'attributes': {'motion': True},
         }
-        previous_match = {
-            'latitude': 35.7002,
-            'longitude': 51.4002,
-            'matched_at': (received_at - timedelta(seconds=5)).isoformat(),
-        }
         with patch(
             'fleet.views._latest_map_matched_positions_by_device',
-            return_value={self.organization_device.pk: previous_match},
-        ):
+            side_effect=AssertionError('live markers must not wait for an older matched coordinate'),
+        ) as latest_match:
             rows = self.fetch_map(self.main_user, [position])
 
         row = next(item for item in rows if item['device_id'] == self.organization_device.pk)
-        self.assertEqual(row['latitude'], previous_match['latitude'])
-        self.assertEqual(row['longitude'], previous_match['longitude'])
-        self.assertTrue(row['position_is_matched'])
-        self.assertEqual(row['matched_at'], previous_match['matched_at'])
+        self.assertEqual(row['latitude'], position['latitude'])
+        self.assertEqual(row['longitude'], position['longitude'])
+        self.assertFalse(row['position_is_matched'])
+        self.assertIsNone(row['matched_at'])
         self.assertEqual(row['device_time'], received_at.isoformat())
+        latest_match.assert_not_called()
 
     def test_live_positions_never_wait_for_optional_road_geometry(self):
         now = timezone.now().replace(microsecond=0)
@@ -273,13 +269,7 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             'fixTime': now.isoformat(),
             'attributes': {},
         }
-        latest_match = {
-            'latitude': 35.7002,
-            'longitude': 51.4002,
-            'matched_at': now.isoformat(),
-        }
         with (
-            patch('fleet.views._latest_map_matched_positions_by_device', return_value={self.organization_device.pk: latest_match}),
             patch('fleet.views._live_map_matched_route_shape', side_effect=AssertionError('route generation must not run in the GPS response')) as route_shape,
         ):
             rows = self.fetch_map(
@@ -289,8 +279,8 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             )
 
         row = next(item for item in rows if item['device_id'] == self.organization_device.pk)
-        self.assertEqual(row['latitude'], latest_match['latitude'])
-        self.assertTrue(row['position_is_matched'])
+        self.assertEqual(row['latitude'], position['latitude'])
+        self.assertFalse(row['position_is_matched'])
         self.assertNotIn('matched_route_shape', row)
         route_shape.assert_not_called()
 
