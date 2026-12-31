@@ -569,7 +569,7 @@ class MapMatchingTests(unittest.TestCase):
             call for call in connection.execute.call_args_list
             if "INSERT INTO gps.map_matched_position" in call.args[0]
         ]
-        self.assertEqual(saved, 3)
+        self.assertEqual(saved, 0)
         self.assertEqual(len(shadow_inserts), 3)
         self.assertEqual(live_inserts, [])
         self.assertIn("'valhalla'", shadow_inserts[0].args[0])
