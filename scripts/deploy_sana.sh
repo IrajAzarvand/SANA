@@ -416,13 +416,8 @@ echo "Preparing frontend environment..."
 cp "$REPO_ROOT/sana-panel/.env" "$FRONTEND_DIR/.env"
 cp "$REPO_ROOT/sana-panel/.env.production" "$FRONTEND_DIR/.env.production"
 
-MODEL_CACHE_DIR="$APP_ROOT/shared/assets"
-MODEL_CACHE_FILE="$MODEL_CACHE_DIR/realistic-modern-car.glb"
-sudo install -d -o "$DEPLOY_USER" -g sana -m 2750 "$MODEL_CACHE_DIR"
-if [[ -f "$MODEL_CACHE_FILE" ]]; then
-    echo "Reusing the previously self-hosted OpenFreeMap vehicle model..."
-    install -m 0640 "$MODEL_CACHE_FILE" "$RELEASE_DIR/sana-map/src/providers/realistic-modern-car.glb"
-fi
+# Remove the obsolete self-hosted vehicle model from the earlier 3D-map experiment.
+sudo rm -f "$APP_ROOT/shared/assets/realistic-modern-car.glb"
 
 echo "Installing frontend dependencies..."
 (
@@ -430,11 +425,6 @@ echo "Installing frontend dependencies..."
     npm ci
     VITE_API_URL=/api npm run build
 )
-
-[[ -f "$RELEASE_DIR/sana-map/src/providers/realistic-modern-car.glb" ]] ||
-    fail "The approved OpenFreeMap vehicle model was not prepared."
-sudo install -o "$DEPLOY_USER" -g sana -m 0640 \
-    "$RELEASE_DIR/sana-map/src/providers/realistic-modern-car.glb" "$MODEL_CACHE_FILE"
 
 [[ -d "$FRONTEND_DIR/dist" ]] || fail "Frontend build did not produce dist."
 

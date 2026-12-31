@@ -294,13 +294,13 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenFreeMap")
             page.locator(".maplibregl-canvas").wait_for(state="visible", timeout=15000)
             page.locator('[data-map-ready="true"]').wait_for(state="visible", timeout=20000)
-            page.locator('[data-directional-arrow="true"]').wait_for(
+            page.locator('[data-device-marker="true"]').wait_for(
                 state="attached", timeout=20000
             )
             self.assertEqual(
                 glb_asset_responses,
                 [],
-                "The 3D directional arrow must be generated from Three.js geometry without loading a vehicle GLB",
+                "The 3D 3D device marker must be generated from Three.js geometry without loading a vehicle GLB",
             )
             self.assertEqual(
                 page.locator('[data-map-ready="true"]').get_attribute("data-initial-camera-fitted"),
@@ -321,23 +321,23 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                     const map = document.querySelector('[data-map-ready=true]');
                     return map
                         && Number(map.getAttribute('data-camera-zoom')) >= 10
-                        && Number(map.getAttribute('data-directional-arrow-instance-count')) > 0
-                        && map.getAttribute('data-directional-arrow-rendered') === 'true'
-                        && map.getAttribute('data-directional-arrow') === 'true';
+                        && Number(map.getAttribute('data-device-marker-instance-count')) > 0
+                        && map.getAttribute('data-device-marker-rendered') === 'true'
+                        && map.getAttribute('data-device-marker') === 'true';
                 }""",
                 timeout=15000,
             )
 
             map_element = page.locator('[data-map-ready="true"]')
             self.assertGreater(
-                int(map_element.get_attribute("data-directional-arrow-instance-count")),
+                int(map_element.get_attribute("data-device-marker-instance-count")),
                 0,
-                "The Three.js InstancedMesh must contain at least one actual 3D arrow instance",
+                "The Three.js InstancedMesh must contain at least one actual 3D device marker instance",
             )
             self.assertEqual(
-                map_element.get_attribute("data-directional-arrow-rendered"),
+                map_element.get_attribute("data-device-marker-rendered"),
                 "true",
-                "The Three.js renderer must issue a draw call for the 3D directional arrow",
+                "The Three.js renderer must issue a draw call for the 3D 3D device marker",
             )
 
             # Switching to Leaflet must still preserve the two route segments

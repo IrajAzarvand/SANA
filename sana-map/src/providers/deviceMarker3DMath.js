@@ -5,9 +5,9 @@ export function interpolateHeading(from, to, progress) {
   return (start + delta * Math.max(0, Math.min(1, progress)) + 360) % 360;
 }
 
-export function getDirectionalArrowScale(zoom, arrowLength = 1.64, targetPixelLength = 38) {
+export function getDeviceMarkerScale(zoom, markerLength = 1.64, targetPixelLength = 38) {
   const numericZoom = Number(zoom);
-  const numericLength = Number(arrowLength);
+  const numericLength = Number(markerLength);
   const numericTarget = Number(targetPixelLength);
   if (
     !Number.isFinite(numericZoom)
@@ -22,7 +22,7 @@ export function getDirectionalArrowScale(zoom, arrowLength = 1.64, targetPixelLe
   return numericTarget / ((512 * (2 ** safeZoom)) * numericLength);
 }
 
-export function getDirectionalArrowRotation(heading) {
+export function getDeviceMarkerRotation(heading) {
   const normalizedHeading = ((Number(heading) || 0) % 360 + 360) % 360;
   return (normalizedHeading * Math.PI) / 180;
 }
