@@ -11,6 +11,16 @@
 7. Watcher and customer permissions are rechecked before each external matching request and again before persistence. Without an active authorized watcher, the worker skips matching. Matcher identity is internal diagnostic data and is not returned by device APIs or shown in the panel.
 8. Traccar position Webhook delivery to SANA is not part of the active architecture; no SANA position-webhook receiver is deployed in the current code.
 
+## Live-map delayed playout
+
+The live panel requests `/api/devices/map-positions/?playout=1`. Its marker timeline uses a 12-second delay based on Traccar's GPS fix timestamp (not HTTP receipt time or the device's wall clock). For devices whose newest fix is newer than the playout cutoff, Django makes one bounded bulk Traccar history request for the authorized Traccar device IDs and selects the newest fix at or before that cutoff.
+
+For the selected delayed fix, the panel uses the stored successful road-matched coordinate when one exists in `gps.map_matched_position`; otherwise it uses that exact fix's raw Traccar coordinates. It never substitutes a newer raw point to bypass the delay. If no safe historical point is available yet, the API marks the playout as pending and the client retains its last displayed marker position.
+
+When the newest received fix has entered the playout window and no newer fix exists, the marker remains at that last real position. No extrapolation or synthetic movement is generated. Connection status and last server receipt time continue to come from Traccar's newest snapshot, while marker coordinates, device fix time, and matching status describe the delayed point being displayed.
+
+The independent road overlay is limited to matched points at or before the same 12-second cutoff and is hidden when the displayed point has no successful match. The map-matching worker remains watcher-gated and continues to poll recent Traccar positions; its current five-second scan interval fits within the display buffer, while an unavailable/failed match safely falls back to raw GPS. This behavior adds no raw telemetry table, no migration, and no new GPS source of truth.
+
 ## Deliberately removed from the fresh SANA schema
 
 - `gps.raw_packet`
