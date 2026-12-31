@@ -2580,27 +2580,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
             except (KeyError, TypeError, ValueError):
                 continue
 
-        matches = {}
-        if matched_position_ids:
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT to_regclass('gps.map_matched_position')")
-                if cursor.fetchone()[0] is not None:
-                    cursor.execute(
-                        """
-                        SELECT traccar_position_id, matched_latitude, matched_longitude, matched_at
-                        FROM gps.map_matched_position
-                        WHERE traccar_position_id = ANY(%s)
-                        """,
-                        [matched_position_ids],
-                    )
-                    matches = {
-                        int(row[0]): {
-                            'latitude': float(row[1]),
-                            'longitude': float(row[2]),
-                            'matched_at': row[3].isoformat() if row[3] else None,
-                        }
-                        for row in cursor.fetchall()
-                    }
+        matches = _map_matched_positions_by_traccar_ids(matched_position_ids)
         output = []
         for device in devices:
             traccar_link = traccar_by_imei.get(str(device.imei).strip())
