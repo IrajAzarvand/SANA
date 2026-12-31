@@ -73,7 +73,7 @@ export function interpolateAlongPath(from, to, path, progress) {
   if (!Array.isArray(path) || path.length < 2) return linear();
   const start = nearestPathIndex(path, from);
   const end = nearestPathIndex(path, to);
-  if (start.distance > 60 || end.distance > 60 || start.index === end.index) {
+  if (start.distance > 25 || end.distance > 25 || start.index === end.index) {
     return progress >= 1 ? to : from;
   }
 
