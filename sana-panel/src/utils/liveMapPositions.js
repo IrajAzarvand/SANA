@@ -55,6 +55,27 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
     const previousFixTime = parseFixTimestamp(previous.device_time);
     const incomingFixTime = parseFixTimestamp(incoming.device_time);
 
+    // A delayed response may intentionally have no displayable point yet.
+    // Keep the last marker target, but refresh receipt/connection metadata and
+    // expose that the playout buffer is still waiting for a safe point.
+    if (
+      incoming.playout_pending === true
+      && incoming.has_position !== true
+      && previous.has_position === true
+    ) {
+      const retained = retainPositionFields(incoming, previous);
+      retained.position_is_current = Boolean(incoming.position_is_current);
+      retained.gps_fix_status = incoming.gps_fix_status || 'unknown';
+      retained.gps_update_status = incoming.gps_update_status || 'unknown';
+      retained.playout_pending = true;
+      retained.display_delay_seconds = incoming.display_delay_seconds ?? previous.display_delay_seconds ?? 12;
+      retained.fix_age_seconds = incoming.fix_age_seconds ?? null;
+      retained.status = incoming.connection_status === 'offline'
+        ? 'offline'
+        : incoming.status || 'unknown';
+      return retained;
+    }
+
     if (
       previousFixTime !== null
       && (incomingFixTime === null || incomingFixTime < previousFixTime)
