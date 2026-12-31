@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import mapLibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { createVehicle3DLayer } from './vehicle3DLayer.js';
 import { interpolateHeading } from './vehicle3DMath.js';
+import { interpolateAlongPath } from '../markerAnimation.js';
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_CENTER = [53.688, 32.4279];
@@ -247,7 +248,7 @@ function buildPopupContent(position) {
   return root;
 }
 
-function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef, vehicleLayerRef) {
+function animateDeviceSource(map, positions, currentPositionsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef, vehicleLayerRef, routeSegments = []) {
   const source = map.getSource(DEVICE_SOURCE);
   const vehicleLayer = vehicleLayerRef?.current;
   if (!source || !vehicleLayer) return;
@@ -258,6 +259,7 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
   const startedAt = performance.now();
   const targets = new Map(valid.map((position) => [String(position.device_id), position]));
   const starts = new Map();
+  const routeByDevice = new Map((routeSegments || []).map((segment) => [String(segment.device_id), segment.coordinates]));
   targets.forEach((target, id) => {
     const old = previous.get(id);
     starts.set(id, old && hasCoordinates(old) ? old : target);
@@ -278,10 +280,16 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     const progress = Math.min(1, (now - startedAt) / total);
     const framePositions = valid.map((target) => {
       const start = starts.get(String(target.device_id));
+      const [latitude, longitude] = interpolateAlongPath(
+        [Number(start.latitude), Number(start.longitude)],
+        [Number(target.latitude), Number(target.longitude)],
+        routeByDevice.get(String(target.device_id)),
+        progress,
+      );
       return {
         ...target,
-        latitude: Number(start.latitude) + (Number(target.latitude) - Number(start.latitude)) * progress,
-        longitude: Number(start.longitude) + (Number(target.longitude) - Number(start.longitude)) * progress,
+        latitude,
+        longitude,
         heading: interpolateHeading(start.heading, target.heading, progress),
       };
     });
@@ -480,7 +488,7 @@ export default function OpenFreeMapMapLibre({
           };
           vehicleLayerRef.current = vehicleLayer;
           map.addLayer(vehicleLayer);
-          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef);
+          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef, routeSegmentsRef.current);
           map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
 
           const clearFollowResumeTimer = () => {
@@ -634,7 +642,7 @@ export default function OpenFreeMapMapLibre({
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReadyRef.current || !map?.getSource(DEVICE_SOURCE)) return;
-    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef);
+    animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef, routeSegments);
   }, [positions, animationDuration]);
 
   useEffect(() => {
