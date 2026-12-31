@@ -14,6 +14,7 @@ const POSITION_FIELDS = [
   'position_is_current',
   'position_is_matched',
   'matched_at',
+  'matched_route_shape',
   'speed',
   'heading',
   'device_time',
