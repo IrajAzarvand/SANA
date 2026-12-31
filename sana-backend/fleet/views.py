@@ -2373,11 +2373,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
         # They remain available in archive views and historical reports.
         queryset = queryset.filter(is_archived=False)
         devices = list(queryset.select_related('vehicle', 'branch', 'organization', 'owner_user'))
-        raw_followed_device_id = getattr(request, 'query_params', {}).get('follow_device_id')
-        followed_device_id = _validated_positive_database_id(raw_followed_device_id, 'follow_device_id') if raw_followed_device_id not in (None, '') else None
-        authorized_device_ids = {device.pk for device in devices}
-        if followed_device_id not in authorized_device_ids:
-            followed_device_id = None
         if not devices:
             return Response([])
 
@@ -2532,11 +2527,6 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         }
                         for row in cursor.fetchall()
                     }
-        latest_matches_by_device = (
-            _latest_map_matched_positions_by_device([device.pk for device in devices])
-            if matched_position_ids else {}
-        )
-
         now = timezone.now()
         output = []
         for device in devices:
@@ -2587,14 +2577,11 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         speed_kmh = None
                 heading = position.get('course')
                 device_time = position.get('fixTime') or position.get('deviceTime')
+                # Raw Traccar coordinates are the immediate live-marker
+                # target. Map Matching is asynchronous enrichment: never hold
+                # a new GPS fix at an older snapped coordinate while the worker
+                # processes it. The matched route is fetched independently.
                 match = matches.get(position_id) if position_id is not None else None
-                # A newly received fix may not have reached the GPS worker yet.
-                # Keep the last successful road coordinate instead of briefly
-                # moving the marker back to the raw GPS coordinate.
-                if match is None:
-                    match = latest_matches_by_device.get(device.pk)
-                if match:
-                    latitude, longitude = match['latitude'], match['longitude']
 
             has_position = bool(valid) and latitude is not None and longitude is not None
             fix_age_seconds = (
@@ -2723,15 +2710,32 @@ class DeviceViewSet(viewsets.ModelViewSet):
                 'status': status,
             })
 
-        if followed_device_id is not None:
-            followed_item = next((item for item in output if item['device_id'] == followed_device_id), None)
-            if followed_item is not None and followed_item.get('position_is_matched'):
-                route_shape = _live_map_matched_route_shape(followed_device_id)
-                if route_shape:
-                    followed_item['matched_route_shape'] = route_shape
-
+        # GPS positions must return immediately. Building the optional road
+        # geometry may call Valhalla and is intentionally served by the
+        # independent live-map-route endpoint below.
         output.sort(key=lambda item: item['device_id'])
         return Response(output)
+
+    @action(
+        detail=True,
+        methods=['get'],
+        url_path='live-map-route',
+        throttle_classes=[ScopedRateThrottle],
+        throttle_scope='personal_map_routes',
+    )
+    def live_map_route(self, request, pk=None):
+        """Return transient road geometry independently from live GPS positions."""
+        device = self.get_object()
+        if device.is_archived:
+            return Response(
+                {'detail': 'دستگاه بایگانی‌شده در نقشه زنده قابل استفاده نیست.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        route_shape = _live_map_matched_route_shape(device.pk)
+        return Response({
+            'device_id': device.pk,
+            'matched_route_shape': route_shape,
+        })
 
     def _current_organization_branch_period(self, device, user, now):
         """Resolve the exact active organization access period for branch operations."""
