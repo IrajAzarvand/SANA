@@ -86,6 +86,7 @@ class AppConfig:
     traccar_api_password: str = ""
     traccar_sync_interval: float = 60.0
     valhalla_shadow_enabled: bool = False
+    valhalla_operational_enabled: bool = False
     valhalla_api_url: str = _DEFAULT_VALHALLA_API_URL
 
     @classmethod
@@ -98,6 +99,9 @@ class AppConfig:
             raise ConfigurationError("SANA_GPS_TRACCAR_API_USERNAME and SANA_GPS_TRACCAR_API_PASSWORD must be set together")
         sync_interval = _parse_float_env("SANA_GPS_TRACCAR_SYNC_INTERVAL", 60.0, minimum=5.0)
         valhalla_shadow_enabled = _parse_bool_env("SANA_GPS_VALHALLA_SHADOW_ENABLED", False)
+        valhalla_operational_enabled = _parse_bool_env("SANA_GPS_VALHALLA_OPERATIONAL_ENABLED", False)
+        if valhalla_shadow_enabled and valhalla_operational_enabled:
+            raise ConfigurationError("Valhalla cannot be enabled as both operational and shadow matcher")
         if valhalla_shadow_enabled and not neshan_key:
             raise ConfigurationError("Shadow matching requires the current operational matcher credentials to remain configured")
         valhalla_api_url = _env_value("SANA_GPS_VALHALLA_API_URL", _DEFAULT_VALHALLA_API_URL).strip().rstrip("/")
@@ -126,6 +130,7 @@ class AppConfig:
                    traccar_api_username=traccar_username, traccar_api_password=traccar_password,
                    traccar_sync_interval=sync_interval,
                    valhalla_shadow_enabled=valhalla_shadow_enabled,
+                   valhalla_operational_enabled=valhalla_operational_enabled,
                    valhalla_api_url=valhalla_api_url)
 
 
