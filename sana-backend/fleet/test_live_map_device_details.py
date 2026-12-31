@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 
 from accounts.models import User
 from fleet.models import Device, DeviceCustomerAccessPeriod, Vehicle
+from fleet.views import _live_map_matched_route_shape
 from organizations.models import Branch, Organization, Subscription, SubscriptionDevice
 
 
@@ -324,7 +325,7 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             patch('fleet.views.cache.set'),
             patch('fleet.views.urlopen', return_value=response) as urlopen,
         ):
-            shape = __import__('fleet.views', fromlist=['_live_map_matched_route_shape'])._live_map_matched_route_shape(42)
+            shape = _live_map_matched_route_shape(42)
 
         self.assertEqual(shape, 'encoded-road-shape')
         request = urlopen.call_args.args[0]
