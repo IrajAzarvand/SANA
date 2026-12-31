@@ -47,7 +47,7 @@ from .customer_access import active_customer_access_periods, active_personal_con
 
 MAX_DATABASE_ID = (2 ** 63) - 1
 LIVE_MAP_PLAYOUT_DELAY_SECONDS = 12
-LIVE_MAP_PLAYOUT_HISTORY_LOOKBACK_SECONDS = 300
+LIVE_MAP_PLAYOUT_HISTORY_LOOKBACK_SECONDS = 180
 
 
 def _is_duplicate_vehicle_plate_integrity_error(exc):
