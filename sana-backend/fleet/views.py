@@ -2726,7 +2726,7 @@ class DeviceViewSet(viewsets.ModelViewSet):
         methods=['get'],
         url_path='live-map-route',
         throttle_classes=[ScopedRateThrottle],
-        throttle_scope='personal_map_positions',
+        throttle_scope='personal_map_routes',
     )
     def live_map_route(self, request, pk=None):
         """Return transient road geometry independently from live GPS positions."""
