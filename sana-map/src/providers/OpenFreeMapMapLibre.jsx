@@ -257,10 +257,16 @@ function centerMapOnFollowedPosition(map, position) {
   const center = map.getCenter();
   if (
     !center
-    || Math.abs(center.lat - latitude) > 0.0000001
-    || Math.abs(center.lng - longitude) > 0.0000001
+    || Math.abs(center.lat - latitude) > 0.00001
+    || Math.abs(center.lng - longitude) > 0.00001
   ) {
-    map.setCenter([longitude, latitude]);
+    // One short camera transition per GPS refresh. Calling setCenter on every
+    // animation frame repeatedly interrupts MapLibre's pointer-drag gesture.
+    map.easeTo({
+      center: [longitude, latitude],
+      duration: 500,
+      essential: true,
+    });
   }
 }
 
@@ -301,14 +307,14 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     );
   });
   const total = Math.max(0, Number(duration) || 0);
+  const followedTarget = getFollowedPosition(valid, followPosition);
+  if (followedTarget && !followSuspendedRef?.current) {
+    centerMapOnFollowedPosition(map, followedTarget);
+  }
   if (!total || !previous.size || !needsAnimation) {
     currentPositionsRef.current = targets;
     source.setData(toDeviceCollection(valid));
     vehicleLayer.setPositions(valid);
-    const followed = getFollowedPosition(valid, followPosition);
-    if (followed && !followSuspendedRef?.current) {
-      centerMapOnFollowedPosition(map, followed);
-    }
     return;
   }
 
@@ -343,10 +349,6 @@ function animateDeviceSource(map, positions, currentPositionsRef, frameRef, dura
     currentPositionsRef.current = new Map(framePositions.map((position) => [String(position.device_id), position]));
     source.setData(toDeviceCollection(framePositions));
     vehicleLayer.setPositions(framePositions);
-    const followed = getFollowedPosition(framePositions, latestFollowPositionRef?.current ?? followPosition);
-    if (followed && !followSuspendedRef?.current) {
-      centerMapOnFollowedPosition(map, followed);
-    }
     if (progress < 1) {
       frameRef.current = requestAnimationFrame(tick);
     } else {
