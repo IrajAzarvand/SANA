@@ -2675,10 +2675,11 @@ class DeviceViewSet(viewsets.ModelViewSet):
             if latest_fix_time is not None and timezone.is_naive(latest_fix_time):
                 latest_fix_time = timezone.make_aware(latest_fix_time)
             gps_update_status = (
-                'missing' if latest_position is None
+                'unknown' if not playout_enabled
+                else 'missing' if latest_position is None
                 else 'invalid' if not latest_has_position
                 else 'unknown' if latest_fix_time is None
-                else 'waiting' if playout_enabled and latest_fix_time <= playout_cutoff
+                else 'waiting' if latest_fix_time <= playout_cutoff
                 else 'receiving'
             )
 
