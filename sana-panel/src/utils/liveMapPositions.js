@@ -15,6 +15,7 @@ const POSITION_FIELDS = [
   'position_is_matched',
   'matched_at',
   'matched_route_shape',
+  'animation_duration_ms',
   'speed',
   'heading',
   'device_time',
@@ -101,6 +102,16 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
       return retained;
     }
 
+    if (previousFixTime !== null && incomingFixTime !== null && incomingFixTime > previousFixTime) {
+      const fixGapMs = incomingFixTime - previousFixTime;
+      return {
+        ...incoming,
+        // Match the marker transition to the real GPS-fix cadence, not the
+        // faster API polling cadence. A later fix can then retarget smoothly.
+        animation_duration_ms: Math.max(1000, Math.min(fixGapMs, 30000)),
+      };
+    }
+
     return incoming;
   });
 }
@@ -110,5 +121,5 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
 export function getLiveMapAnimationDuration(refreshIntervalSeconds, isFollowing) {
   const seconds = Number(refreshIntervalSeconds);
   const refreshMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 5000;
-  return isFollowing ? Math.max(refreshMs, 15000) : refreshMs;
+  return refreshMs;
 }
