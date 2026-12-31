@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { mergeLiveMapPositions } from './liveMapPositions.js';
+import { getLiveMapAnimationDuration, mergeLiveMapPositions } from './liveMapPositions.js';
 import { decodeValhallaPolyline, interpolateAlongPath } from '../../../sana-map/src/markerAnimation.js';
 
 const freshPosition = {
@@ -176,3 +176,15 @@ test('marker interpolation follows the supplied road shape instead of a straight
   assert.ok(Math.abs(halfway[1] - path[1][1]) < 0.00001);
 });
 
+
+
+test('followed marker animation spans the GPS update gap instead of stopping at the poll interval', () => {
+  assert.equal(getLiveMapAnimationDuration(5, true), 15000);
+  assert.equal(getLiveMapAnimationDuration(10, true), 15000);
+  assert.equal(getLiveMapAnimationDuration(20, true), 20000);
+});
+
+test('unfollowed marker animation retains the configured refresh cadence', () => {
+  assert.equal(getLiveMapAnimationDuration(5, false), 5000);
+  assert.equal(getLiveMapAnimationDuration(10, false), 10000);
+});
