@@ -277,6 +277,7 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             patch(
                 'fleet.views.traccar_positions_for_devices',
                 side_effect=AssertionError('live map must never fetch historical playout positions'),
+                create=True,
             ) as history,
         ):
             response = client.get('/api/devices/map-positions/?playout=1')
