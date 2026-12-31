@@ -386,6 +386,45 @@ class LiveMapDeviceDetailsApiTests(TestCase):
         self.assertEqual(row['gps_update_status'], 'waiting')
         self.assertTrue(row['has_position'])
 
+    def test_invalid_latest_fix_keeps_the_last_valid_raw_position(self):
+        now = timezone.now().replace(microsecond=0)
+        invalid_fix = now - timedelta(seconds=30)
+        last_valid_fix = now - timedelta(seconds=45)
+        latest_invalid_position = {
+            'deviceId': 10101,
+            'id': 9006,
+            'latitude': None,
+            'longitude': None,
+            'valid': False,
+            'serverTime': (invalid_fix + timedelta(seconds=1)).isoformat(),
+            'fixTime': invalid_fix.isoformat(),
+            'attributes': {},
+        }
+        last_valid_position = {
+            'deviceId': 10101,
+            'id': 9005,
+            'latitude': 35.705,
+            'longitude': 51.405,
+            'valid': True,
+            'serverTime': last_valid_fix.isoformat(),
+            'fixTime': last_valid_fix.isoformat(),
+            'attributes': {'motion': False},
+        }
+
+        rows = self.fetch_map(
+            self.main_user,
+            [latest_invalid_position],
+            playout=True,
+            history_positions=[last_valid_position],
+        )
+        row = next(item for item in rows if item['device_id'] == self.organization_device.pk)
+
+        self.assertEqual((row['latitude'], row['longitude']), (35.705, 51.405))
+        self.assertTrue(row['has_position'])
+        self.assertFalse(row['position_is_matched'])
+        self.assertEqual(row['gps_fix_status'], 'invalid')
+        self.assertEqual(row['gps_update_status'], 'invalid')
+
     def test_delayed_playout_holds_the_previous_marker_while_no_safe_buffer_point_exists(self):
         now = timezone.now().replace(microsecond=0)
         latest_fix = now - timedelta(seconds=5)
