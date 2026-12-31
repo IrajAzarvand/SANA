@@ -468,10 +468,11 @@ def process_pending_map_matches(
     device_ids: set[int] | list[int] | tuple[int, ...] | None = None,
     *,
     valhalla_shadow_enabled: bool = False,
+    valhalla_operational_enabled: bool = False,
     valhalla_api_url: str = _DEFAULT_VALHALLA_API_URL,
 ) -> int:
-    """Match authorized Traccar positions; keep shadow results separate from live results."""
-    if not api_key:
+    """Match authorized Traccar positions with the configured operational matcher."""
+    if not api_key and not valhalla_shadow_enabled and not valhalla_operational_enabled:
         return 0
     allowed_ids = sorted({int(value) for value in (device_ids or []) if int(value) > 0})
     if not allowed_ids:
@@ -539,7 +540,7 @@ def process_pending_map_matches(
         matched_ids: set[int] = set()
         shadow_ids: set[int] = set()
         with pool.connection() as connection:
-            if api_key:
+            if api_key or valhalla_operational_enabled:
                 rows = connection.execute(
                     "SELECT traccar_position_id FROM gps.map_matched_position WHERE traccar_position_id = ANY(%s)",
                     (position_ids,),
@@ -559,7 +560,7 @@ def process_pending_map_matches(
 
         pending_indices = [
             index for index, point in enumerate(valid)
-            if (api_key and point[0] not in matched_ids)
+            if ((api_key and not valhalla_operational_enabled) or valhalla_operational_enabled) and point[0] not in matched_ids
             or (valhalla_shadow_enabled and point[0] not in shadow_ids)
         ]
         if not pending_indices:
@@ -577,10 +578,8 @@ def process_pending_map_matches(
             elif last_new + 1 < len(valid) and valid[last_new + 1][0] in matched_anchor_ids:
                 anchor_index = last_new + 1
                 request_end = anchor_index
-            elif valhalla_shadow_enabled:
-                # The shadow matcher can use an adjacent raw point as a route
-                # anchor. Preserve the existing operational matcher's stricter
-                # rule: it only uses an anchor that already has a live result.
+            elif valhalla_shadow_enabled or valhalla_operational_enabled:
+                # Local matching can use an adjacent raw point as a route anchor.
                 if first_new > 0:
                     anchor_index = first_new - 1
                     request_start = anchor_index
@@ -601,11 +600,12 @@ def process_pending_map_matches(
                 break
             chunk_points = [(point[0], point[2], point[3]) for point in chunk_metadata]
 
-            needs_neshan = bool(api_key) and any(point[0] not in matched_ids for point in chunk_metadata)
+            needs_neshan = bool(api_key) and not valhalla_operational_enabled and any(point[0] not in matched_ids for point in chunk_metadata)
             if first_new == last_new and not neshan_anchor_available:
                 needs_neshan = False
-            needs_valhalla = valhalla_shadow_enabled and any(
-                point[0] not in shadow_ids for point in chunk_metadata
+            valhalla_pending_ids = matched_ids if valhalla_operational_enabled else shadow_ids
+            needs_valhalla = (valhalla_shadow_enabled or valhalla_operational_enabled) and any(
+                point[0] not in valhalla_pending_ids for point in chunk_metadata
             )
             if not needs_neshan and not needs_valhalla:
                 chunk_start = slice_end
@@ -669,7 +669,44 @@ def process_pending_map_matches(
                 if not neshan_authorized:
                     break
 
-            if valhalla_matches:
+            if valhalla_matches and valhalla_operational_enabled:
+                operational_authorized = True
+                try:
+                    with pool.connection() as connection:
+                        with connection.transaction():
+                            if not _lock_and_validate_map_matching_device(connection, sana_device_id):
+                                operational_authorized = False
+                            else:
+                                for index, (latitude, longitude, match_type) in valhalla_matches.items():
+                                    position_id, device_time, _, _ = chunk_metadata[index]
+                                    if position_id in matched_ids or latitude is None or longitude is None:
+                                        continue
+                                    if match_type not in {"matched", "interpolated"}:
+                                        continue
+                                    connection.execute(
+                                        """
+                                        INSERT INTO gps.map_matched_position
+                                            (traccar_position_id, traccar_device_id, device_id, device_time,
+                                             matched_latitude, matched_longitude, matched_geom, match_provider, matched_at)
+                                        VALUES (%s, %s, %s, %s, %s, %s,
+                                                ST_SetSRID(ST_MakePoint(%s::double precision, %s::double precision), 4326),
+                                                'valhalla', statement_timestamp())
+                                        ON CONFLICT (traccar_position_id) DO NOTHING
+                                        """,
+                                        (position_id, traccar_device_id, sana_device_id, device_time,
+                                         latitude, longitude, longitude, latitude),
+                                    )
+                                    matched_ids.add(position_id)
+                                    saved += 1
+                except Exception:
+                    _LOGGER.exception(
+                        "Operational map matching persistence failed for SANA device_id=%s",
+                        sana_device_id,
+                    )
+                if not operational_authorized:
+                    break
+
+            if valhalla_matches and valhalla_shadow_enabled:
                 shadow_authorized = True
                 try:
                     # Shadow writes use a separate connection/transaction and
@@ -728,11 +765,12 @@ async def run_map_matching_worker(
     poll_seconds: float = _DEFAULT_POLL_SECONDS,
     *,
     valhalla_shadow_enabled: bool = False,
+    valhalla_operational_enabled: bool = False,
     valhalla_api_url: str = _DEFAULT_VALHALLA_API_URL,
 ) -> None:
-    """Poll only active authorized map watchers and run configured matchers."""
-    if not api_key:
-        _LOGGER.info("Map matching disabled: operational matcher credentials are not configured")
+    """Poll active authorized map watchers and run the operational matcher."""
+    if not api_key and not valhalla_shadow_enabled and not valhalla_operational_enabled:
+        _LOGGER.info("Map matching disabled: no operational matcher is configured")
         return
     if traccar_client is None:
         _LOGGER.warning("Map matching disabled: Traccar API credentials are not configured")
@@ -754,6 +792,7 @@ async def run_map_matching_worker(
                         traccar_client,
                         authorized_device_ids,
                         valhalla_shadow_enabled=valhalla_shadow_enabled,
+                        valhalla_operational_enabled=valhalla_operational_enabled,
                         valhalla_api_url=valhalla_api_url,
                     ),
                     name="sana-map-matching-scan",
