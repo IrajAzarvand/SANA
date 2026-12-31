@@ -1,17 +1,17 @@
-from bisect import bisect_right
-
-from django.conf import settings
-from django.core.cache import cache
-from django.utils import timezone
-from django.utils.dateparse import parse_datetime
-from datetime import datetime, timedelta, time as datetime_time
 import json
 import math
 import os
+from bisect import bisect_right
+from datetime import datetime, timedelta, time as datetime_time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
+
+from django.conf import settings
+from django.core.cache import cache
 from django.db import IntegrityError, connection, transaction
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q
 from rest_framework import viewsets, filters, mixins, status
 from rest_framework.decorators import action
@@ -807,11 +807,11 @@ def _live_map_matched_route_shape(device_id):
                 SELECT device_time, matched_latitude, matched_longitude
                 FROM gps.map_matched_position
                 WHERE device_id = %s
-                  AND device_time >= statement_timestamp() - INTERVAL '3 minutes'
+                  AND device_time >= statement_timestamp() - (%s * INTERVAL '1 second')
                 ORDER BY device_time DESC, traccar_position_id DESC
                 LIMIT %s
                 """,
-                [int(device_id), _LIVE_MAP_ROUTE_MAX_POINTS],
+                [int(device_id), _LIVE_MAP_ROUTE_WINDOW_SECONDS, _LIVE_MAP_ROUTE_MAX_POINTS],
             )
             rows = cursor.fetchall()
     except Exception:
