@@ -39,11 +39,13 @@ def test_build_environment_exports_only_gps_runtime_values():
         "SANA_GPS_TRACCAR_API_PASSWORD",
         "SANA_GPS_TRACCAR_API_URL",
         "SANA_GPS_VALHALLA_SHADOW_ENABLED",
+        "SANA_GPS_VALHALLA_OPERATIONAL_ENABLED",
         "SANA_GPS_VALHALLA_API_URL",
     }
     assert values["SANA_GPS_DB_PASSWORD"] == "db secret with spaces $:;!#"
     assert values["SANA_GPS_TRACCAR_API_PASSWORD"] == "Traccar secret with spaces $:;!#"
     assert values["SANA_GPS_VALHALLA_SHADOW_ENABLED"] == "false"
+    assert values["SANA_GPS_VALHALLA_OPERATIONAL_ENABLED"] == "false"
     assert values["SANA_GPS_VALHALLA_API_URL"] == "http://127.0.0.1:8003"
 
 
@@ -81,6 +83,24 @@ def test_preserves_existing_shadow_settings_when_refreshing_credentials():
     )
     assert values["SANA_GPS_VALHALLA_SHADOW_ENABLED"] == "true"
     assert values["SANA_GPS_VALHALLA_API_URL"] == "http://127.0.0.1:8003"
+
+
+def test_preserves_existing_operational_valhalla_setting_when_refreshing_credentials():
+    enabled = base64.b64encode(b"true").decode()
+    values = build_environment(
+        _source(),
+        existing_content=f"SANA_GPS_VALHALLA_OPERATIONAL_ENABLED_B64={enabled}\n",
+    )
+    assert values["SANA_GPS_VALHALLA_OPERATIONAL_ENABLED"] == "true"
+
+
+def test_rejects_simultaneous_operational_and_shadow_modes():
+    source = _source()
+    source["SANA_GPS_VALHALLA_OPERATIONAL_ENABLED"] = "true"
+    source["SANA_GPS_VALHALLA_SHADOW_ENABLED"] = "true"
+    source["NESHAN_MAP_MATCHING_API_KEY"] = "existing-neshan-key"
+    with pytest.raises(ValueError, match="both operational and shadow"):
+        build_environment(source)
 
 
 

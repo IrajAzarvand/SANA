@@ -585,6 +585,69 @@ class MapMatchingTests(unittest.TestCase):
     @patch("app.processing.map_matching._request_matched_points")
     @patch("app.processing.map_matching._request_valhalla_matched_points")
     @patch("app.processing.map_matching.active_map_matching_device_ids")
+    def test_valhalla_operational_results_replace_neshan_without_api_key(
+        self, active_devices, request_valhalla, request_neshan, _lock_device
+    ):
+        imei = "359632107431923"
+        pool = MagicMock()
+        connection = pool.connection.return_value.__enter__.return_value
+
+        def execute(sql, params=()):
+            cursor = MagicMock()
+            if "SELECT id, imei FROM public.fleet_device" in sql:
+                cursor.fetchall.return_value = [(9, imei)]
+            elif "SELECT traccar_position_id FROM gps.map_matched_position" in sql:
+                cursor.fetchall.return_value = []
+            else:
+                cursor.fetchall.return_value = []
+            return cursor
+
+        connection.execute.side_effect = execute
+        connection.transaction.return_value.__enter__.return_value = None
+
+        client = MagicMock()
+        client.list_devices.return_value = [{"id": 42, "uniqueId": imei}]
+        client.list_positions.return_value = [
+            {"id": 601, "fixTime": "2026-10-21T07:00:00.000Z",
+             "latitude": 35.7000, "longitude": 51.4000, "valid": True},
+            {"id": 602, "fixTime": "2026-10-21T07:00:10.000Z",
+             "latitude": 35.7010, "longitude": 51.4010, "valid": True},
+            {"id": 603, "fixTime": "2026-10-21T07:00:20.000Z",
+             "latitude": 35.7020, "longitude": 51.4020, "valid": True},
+        ]
+        active_devices.side_effect = [{9}, {9}]
+        request_valhalla.return_value = {
+            0: (35.7001, 51.4001, "matched"),
+            1: (35.7011, 51.4011, "interpolated"),
+            2: (None, None, "unmatched"),
+        }
+
+        saved = process_pending_map_matches(
+            pool, None, client, device_ids={9}, valhalla_operational_enabled=True,
+            valhalla_api_url="http://127.0.0.1:8003",
+        )
+
+        live_inserts = [
+            call for call in connection.execute.call_args_list
+            if "INSERT INTO gps.map_matched_position" in call.args[0]
+        ]
+        shadow_inserts = [
+            call for call in connection.execute.call_args_list
+            if "INSERT INTO gps.map_matching_shadow_result" in call.args[0]
+        ]
+        self.assertEqual(saved, 2)
+        self.assertEqual(len(live_inserts), 2)
+        self.assertIn("'valhalla'", live_inserts[0].args[0])
+        self.assertEqual(live_inserts[0].args[1][0], 601)
+        self.assertEqual(live_inserts[1].args[1][0], 602)
+        self.assertEqual(shadow_inserts, [])
+        request_valhalla.assert_called_once()
+        request_neshan.assert_not_called()
+
+    @patch("app.processing.map_matching._lock_and_validate_map_matching_device", return_value=True)
+    @patch("app.processing.map_matching._request_matched_points")
+    @patch("app.processing.map_matching._request_valhalla_matched_points")
+    @patch("app.processing.map_matching.active_map_matching_device_ids")
     def test_shadow_persistence_failure_does_not_rollback_neshan_results(
         self, active_devices, request_valhalla, request_neshan, _lock_device
     ):

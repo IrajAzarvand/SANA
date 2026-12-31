@@ -1,5 +1,5 @@
 -- Canonical SANA GPS schema: Traccar owns all raw telemetry, positions, events,
--- trips, and geofences. SANA stores only Neshan match results linked to Traccar
+-- trips, and geofences. SANA stores only road-matched results linked to Traccar
 -- position IDs, plus short-lived map viewer heartbeats.
 -- Run after Django migrations and sql/0000_roles.sql.
 -- This is safe for fresh databases and intentionally drops legacy duplicate GPS objects.
@@ -39,7 +39,7 @@ DROP FUNCTION IF EXISTS gps.register_detected_device_protocol(BIGINT, TEXT) CASC
 DROP FUNCTION IF EXISTS gps.prevent_trip_number_change() CASCADE;
 DROP SEQUENCE IF EXISTS gps.trip_number_seq CASCADE;
 
--- Rebuild the Neshan match table using Traccar's immutable position ID.
+-- Rebuild the operational map-match table using Traccar's immutable position ID.
 -- The reset workflow intentionally discards old GPS rows.
 DROP TABLE IF EXISTS gps.map_matched_position CASCADE;
 
@@ -54,7 +54,7 @@ CREATE TABLE gps.map_matched_position (
     matched_latitude NUMERIC(10,7) NOT NULL CHECK (matched_latitude BETWEEN -90 AND 90),
     matched_longitude NUMERIC(10,7) NOT NULL CHECK (matched_longitude BETWEEN -180 AND 180),
     matched_geom geometry(Point, 4326) NOT NULL,
-    match_provider VARCHAR(32) NOT NULL DEFAULT 'neshan',
+    match_provider VARCHAR(32) NOT NULL DEFAULT 'valhalla',
     matched_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS ix_map_matched_device_time
@@ -62,7 +62,7 @@ CREATE INDEX IF NOT EXISTS ix_map_matched_device_time
 CREATE INDEX IF NOT EXISTS ix_map_matched_device_matched_at
     ON gps.map_matched_position(device_id, matched_at DESC);
 
--- The watcher table is intentionally retained: Neshan requests are only made
+-- The watcher table is intentionally retained: map-matching requests are only made
 -- while at least one map viewer has a non-expired heartbeat.
 CREATE TABLE IF NOT EXISTS gps.map_matching_watchers (
     session_id TEXT PRIMARY KEY,

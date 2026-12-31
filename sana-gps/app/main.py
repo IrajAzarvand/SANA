@@ -78,6 +78,7 @@ async def run(
                 config.neshan_map_matching_api_key,
                 client,
                 valhalla_shadow_enabled=config.valhalla_shadow_enabled,
+                valhalla_operational_enabled=config.valhalla_operational_enabled,
                 valhalla_api_url=config.valhalla_api_url,
             ),
             name="sana-map-matching-worker",
@@ -87,7 +88,7 @@ async def run(
         print("SANA raw TCP/UDP listeners: disabled")
         print("Traccar position webhook: disabled; raw positions are not copied to SANA")
         print("Map matching: runs only while an authorized map watcher is active")
-        print("Shadow matching: " + ("enabled" if config.valhalla_shadow_enabled else "disabled"))
+        print("Map matching mode: " + ("operational" if config.valhalla_operational_enabled else "shadow" if config.valhalla_shadow_enabled else "Neshan" if config.neshan_map_matching_api_key else "disabled"))
         print("SANA GPS ready")
         await shutdown_event.wait()
         return 0
