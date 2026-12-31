@@ -537,11 +537,19 @@ class MapMatchingTests(unittest.TestCase):
                 "longitude": 51.4010,
                 "valid": True,
             },
+            {
+                "id": 503,
+                "fixTime": "2026-10-21T07:00:20.000Z",
+                "latitude": 35.7020,
+                "longitude": 51.4020,
+                "valid": True,
+            },
         ]
         active_devices.side_effect = [{9}, {9}]
         request_matches.return_value = {
             0: (35.7001, 51.4001, "matched"),
             1: (35.7011, 51.4011, "interpolated"),
+            2: (None, None, "unmatched"),
         }
 
         saved = process_pending_map_matches(
@@ -561,12 +569,14 @@ class MapMatchingTests(unittest.TestCase):
             call for call in connection.execute.call_args_list
             if "INSERT INTO gps.map_matched_position" in call.args[0]
         ]
-        self.assertEqual(saved, 2)
-        self.assertEqual(len(shadow_inserts), 2)
+        self.assertEqual(saved, 3)
+        self.assertEqual(len(shadow_inserts), 3)
         self.assertEqual(live_inserts, [])
         self.assertIn("'valhalla'", shadow_inserts[0].args[0])
         self.assertEqual(shadow_inserts[0].args[1][-1], "matched")
         self.assertEqual(shadow_inserts[1].args[1][-1], "interpolated")
+        self.assertEqual(shadow_inserts[2].args[1][4:6], (None, None))
+        self.assertEqual(shadow_inserts[2].args[1][-1], "unmatched")
 
 
 if __name__ == "__main__":
