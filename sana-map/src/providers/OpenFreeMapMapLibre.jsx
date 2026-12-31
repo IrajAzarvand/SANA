@@ -239,12 +239,14 @@ function buildPopupContent(position) {
       : 'Fix فعلی نامعتبر است؛ آخرین مختصات معتبر نمایش داده می‌شود.';
     root.appendChild(note);
   }
-  if (position.gps_update_status === 'waiting' || position.playout_pending) {
+  if (position.gps_update_status === 'waiting' || position.gps_update_status === 'missing' || position.gps_update_status === 'invalid' || position.playout_pending) {
     const gpsUpdateNote = document.createElement('div');
-    gpsUpdateNote.style.color = position.playout_pending ? '#B45309' : '#64748B';
-    gpsUpdateNote.textContent = position.playout_pending
-      ? 'موقعیت در حال آماده‌سازی برای نمایش با تأخیر کنترل‌شده است.'
-      : 'موقعیت جدیدی دریافت نشده؛ مارکر در آخرین موقعیت ثابت مانده است.';
+    gpsUpdateNote.style.color = position.playout_pending || position.gps_update_status === 'invalid' ? '#B45309' : '#64748B';
+    gpsUpdateNote.textContent = position.gps_update_status === 'invalid'
+      ? 'آخرین Fix معتبر نیست؛ مارکر از آخرین موقعیت معتبر جلوتر نمی‌رود.'
+      : position.playout_pending
+        ? 'موقعیت در حال آماده‌سازی برای نمایش با تأخیر کنترل‌شده است.'
+        : 'موقعیت جدیدی دریافت نشده؛ مارکر در آخرین موقعیت ثابت مانده است.';
     root.appendChild(gpsUpdateNote);
   }
   const matchingNote = document.createElement('div');
