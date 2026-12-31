@@ -660,7 +660,7 @@ def process_pending_map_matches(
                                 ON CONFLICT (traccar_position_id, match_provider) DO NOTHING
                                 """,
                                 (position_id, traccar_device_id, sana_device_id, device_time,
-                                 latitude, longitude, latitude, longitude, latitude, longitude, match_type),
+                                 latitude, longitude, latitude, longitude, longitude, latitude, match_type),
                             )
                             shadow_ids.add(position_id)
                             shadow_saved += 1
