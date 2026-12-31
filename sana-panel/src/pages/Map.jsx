@@ -731,16 +731,10 @@ function DeviceDetails({ position, onClose }) {
         <Info label="آخرین دریافت" value={formatTime(position.last_seen)} />
         <Info label="موقعیت" value={hasCoordinates(position) ? (position.gps_fix_status === 'stale' ? 'GPS قدیمی' : position.gps_fix_status === 'invalid' ? 'Fix نامعتبر' : position.position_is_current ? 'Fix تازه' : 'آخرین مختصات') : 'مختصات موجود نیست'} />
         <Info label="دریافت GPS" value={position.gps_update_status === 'waiting' || position.gps_update_status === 'missing' ? 'موقعیت جدیدی دریافت نشده' : position.gps_update_status === 'invalid' ? 'آخرین Fix نامعتبر است' : position.playout_pending ? 'در انتظار آماده‌شدن موقعیت' : position.gps_update_status === 'receiving' ? `دریافت فعال · نمایش با ${position.display_delay_seconds || 12} ثانیه تأخیر` : 'وضعیت نامشخص'} />
-        <Info label="تطبیق نقشه‌ای" value={position.position_is_matched ? 'انجام شده' : hasCoordinates(position) ? 'انجام نشده؛ حرکت بر اساس GPS خام' : 'انجام نشده'} />
+        <Info label="تطبیق نقشه‌ای" value={position.position_is_matched ? 'انجام شده' : 'انجام نشده'} />
       </div>
-      {(position.gps_update_status === 'waiting' || position.gps_update_status === 'missing') && hasCoordinates(position) && (
-        <div className="px-3 pb-2 text-[10px] text-text-secondary">موقعیت جدیدی از دستگاه دریافت نشده است؛ مارکر پس از رسیدن به آخرین موقعیت دریافتی ثابت می‌ماند.</div>
-      )}
       {position.playout_pending && (
         <div className="px-3 pb-2 text-[10px] text-warning">موقعیت در حال آماده‌سازی برای نمایش با تأخیر کنترل‌شده است؛ تا آماده‌شدن آن، مختصات جدیدتری جلوتر از زمان نمایش نشان داده نمی‌شود.</div>
-      )}
-      {!position.position_is_matched && hasCoordinates(position) && (
-        <div className="px-3 pb-2 text-[10px] text-text-secondary">تطبیق نقشه‌ای برای این موقعیت انجام نشده؛ مارکر با مختصات خام GPS حرکت می‌کند.</div>
       )}
       {position.gps_update_status === 'invalid' && hasCoordinates(position) && (
         <div className="px-3 pb-2 text-[10px] text-warning">آخرین Fix GPS معتبر نیست؛ مارکر روی آخرین موقعیت معتبر باقی می‌ماند و با مختصات نامعتبر جلو نمی‌رود.</div>
