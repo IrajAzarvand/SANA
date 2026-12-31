@@ -123,6 +123,9 @@ def build_environment(
         "true" if shadow_enabled in {"1", "true", "yes", "on"} else "false"
     )
 
+    if values["SANA_GPS_VALHALLA_SHADOW_ENABLED"] == "true" and not neshan_key:
+        raise ValueError("Shadow mode requires the current operational matcher credentials to remain configured")
+
     valhalla_url = (
         source.get("SANA_GPS_VALHALLA_API_URL", "").strip()
         or _decode_existing_value(existing_content, "SANA_GPS_VALHALLA_API_URL")
