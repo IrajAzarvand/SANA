@@ -4,6 +4,22 @@
 -- Run after Django migrations and sql/0000_roles.sql.
 -- This is safe for fresh databases and intentionally drops legacy duplicate GPS objects.
 BEGIN;
+
+-- A migration may have created the optional shadow table before the application
+-- role was provisioned (for example in isolated E2E databases). Transfer ownership
+-- before SET ROLE so the canonical schema cleanup can safely revoke table grants.
+DO $shadow_owner$
+BEGIN
+    IF to_regclass('gps.map_matching_shadow_result') IS NOT NULL
+       AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sana_user') THEN
+        EXECUTE 'ALTER TABLE gps.map_matching_shadow_result OWNER TO sana_user';
+        IF to_regclass('gps.map_matching_shadow_result_id_seq') IS NOT NULL THEN
+            EXECUTE 'ALTER SEQUENCE gps.map_matching_shadow_result_id_seq OWNER TO sana_user';
+        END IF;
+    END IF;
+END
+$shadow_owner$;
+
 SET ROLE sana_user;
 
 -- Remove dependent derived tables before the raw-history tables they referenced.
