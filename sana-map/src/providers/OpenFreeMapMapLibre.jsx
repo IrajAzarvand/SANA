@@ -643,7 +643,7 @@ export default function OpenFreeMapMapLibre({
     const map = mapRef.current;
     if (!mapReadyRef.current || !map?.getSource(DEVICE_SOURCE)) return;
     animateDeviceSource(map, positions, currentPositionsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef, routeSegments);
-  }, [positions, animationDuration]);
+  }, [positions, animationDuration, routeSegments]);
 
   useEffect(() => {
     const source = mapRef.current?.getSource(ROUTE_SOURCE);
