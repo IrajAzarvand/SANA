@@ -418,6 +418,8 @@ cp "$REPO_ROOT/sana-panel/.env.production" "$FRONTEND_DIR/.env.production"
 
 # Remove the obsolete self-hosted vehicle model from the earlier 3D-map experiment.
 sudo rm -f "$APP_ROOT/shared/assets/realistic-modern-car.glb"
+sudo find "$RELEASES_DIR" -type f \
+    -path "$RELEASES_DIR/*/sana-map/src/providers/realistic-modern-car.glb" -delete
 
 echo "Installing frontend dependencies..."
 (
