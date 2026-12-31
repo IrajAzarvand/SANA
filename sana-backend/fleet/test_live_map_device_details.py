@@ -308,8 +308,8 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             history_positions=[delayed_position],
             matches={
                 9001: {
-                    'latitude': 35.7009,
-                    'longitude': 51.4009,
+                    'matched_latitude': 35.7009,
+                    'matched_longitude': 51.4009,
                     'matched_at': now.isoformat(),
                 },
             },
@@ -493,7 +493,12 @@ class LiveMapDeviceDetailsApiTests(TestCase):
             'device_id': self.organization_device.pk,
             'matched_route_shape': shape,
         })
-        route_shape.assert_called_once_with(self.organization_device.pk)
+        route_shape.assert_called_once()
+        self.assertEqual(route_shape.call_args.args, (self.organization_device.pk,))
+        self.assertLessEqual(
+            route_shape.call_args.kwargs['before'],
+            timezone.now() - timedelta(seconds=12),
+        )
 
         client.force_authenticate(user=self.personal_user)
         with patch('fleet.views._live_map_matched_route_shape') as unauthorized_route_shape:
