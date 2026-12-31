@@ -471,7 +471,7 @@ def process_pending_map_matches(
     valhalla_api_url: str = _DEFAULT_VALHALLA_API_URL,
 ) -> int:
     """Match authorized Traccar positions; keep shadow results separate from live results."""
-    if not api_key and not valhalla_shadow_enabled:
+    if not api_key:
         return 0
     allowed_ids = sorted({int(value) for value in (device_ids or []) if int(value) > 0})
     if not allowed_ids:
@@ -703,8 +703,8 @@ async def run_map_matching_worker(
     valhalla_api_url: str = _DEFAULT_VALHALLA_API_URL,
 ) -> None:
     """Poll only active authorized map watchers and run configured matchers."""
-    if not api_key and not valhalla_shadow_enabled:
-        _LOGGER.info("Map matching disabled: no matcher is configured")
+    if not api_key:
+        _LOGGER.info("Map matching disabled: operational matcher credentials are not configured")
         return
     if traccar_client is None:
         _LOGGER.warning("Map matching disabled: Traccar API credentials are not configured")
