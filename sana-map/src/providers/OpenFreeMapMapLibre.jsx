@@ -288,16 +288,10 @@ function animateDeviceSource(map, positions, currentPositionsRef, animationTarge
         && Number(previousTarget.latitude) === Number(target.latitude)
         && Number(previousTarget.longitude) === Number(target.longitude);
     });
-  const previousRoutes = previousTargets?.routes;
-  const sameRoutes = previousRoutes
-    && previousRoutes.size === routeByDevice.size
-    && [...routeByDevice].every(([id, route]) => (
-      JSON.stringify(previousRoutes.get(id) || null) === JSON.stringify(route || null)
-    ));
   // Poll responses often repeat the same last GPS fix while the matching
-  // worker is catching up. Keep the current RAF animation alive instead of
-  // cancelling and restarting it from a new progress=0 on every poll.
-  if (sameTargets && sameRoutes && frameRef.current !== null) return;
+  // worker is catching up. A refreshed route shape alone is not a new marker
+  // target, so keep the in-flight animation alive until a newer GPS fix arrives.
+  if (sameTargets && frameRef.current !== null) return;
   if (frameRef.current !== null) {
     cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
@@ -330,8 +324,11 @@ function animateDeviceSource(map, positions, currentPositionsRef, animationTarge
       || Number(start.longitude) !== Number(target.longitude)
     );
   });
-  const total = Math.max(0, Number(duration) || 0);
   const followedTarget = getFollowedPosition(valid, followPosition);
+  const total = Math.max(
+    0,
+    Number(followedTarget?.animation_duration_ms) || Number(duration) || 0,
+  );
   if (!total || !previous.size || !needsAnimation) {
     if (followedTarget && !followSuspendedRef?.current) {
       centerMapOnFollowedPosition(map, followedTarget);
