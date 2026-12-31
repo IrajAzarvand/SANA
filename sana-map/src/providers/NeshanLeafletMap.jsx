@@ -233,7 +233,7 @@ export default function NeshanLeafletMap({ positions, onSelectDevice, followPosi
         map.on('click', () => onSelectDevice?.(null));
         setMapReady(true);
         setLoadError('');
-        syncMarkers(L, map, positionsRef.current, markersRef, clusterMarkersRef, onSelectDevice, animationDuration, followPosition);
+        syncMarkers(L, map, positionsRef.current, markersRef, clusterMarkersRef, onSelectDevice, animationDuration, followPosition, routeSegments);
         const followed = getFollowedPosition(positionsRef.current, followPosition);
         if (followed) {
           map.setView([Number(followed.latitude), Number(followed.longitude)], Math.max(map.getZoom(), 14), { animate: false });
@@ -267,7 +267,7 @@ export default function NeshanLeafletMap({ positions, onSelectDevice, followPosi
     const map = mapRef.current;
     const L = window.L;
     if (!map || !L) return;
-    syncMarkers(L, map, positions, markersRef, clusterMarkersRef, onSelectDevice, animationDuration, followPosition);
+    syncMarkers(L, map, positions, markersRef, clusterMarkersRef, onSelectDevice, animationDuration, followPosition, routeSegments);
 
     const refreshMarkers = () => {
       syncMarkers(
@@ -279,6 +279,7 @@ export default function NeshanLeafletMap({ positions, onSelectDevice, followPosi
         onSelectDevice,
         animationDuration,
         followPosition,
+        routeSegments,
       );
     };
     map.on('zoomend', refreshMarkers);
@@ -307,7 +308,7 @@ export default function NeshanLeafletMap({ positions, onSelectDevice, followPosi
     return () => {
       map.off('zoomend', refreshMarkers);
     };
-  }, [positions, onSelectDevice, followPosition, animationDuration]);
+  }, [positions, onSelectDevice, followPosition, animationDuration, routeSegments]);
 
   return (
     <div className="relative h-full min-h-80 w-full">
@@ -353,6 +354,7 @@ function syncMarkers(
   onSelectDevice,
   animationDuration = 10000,
   followPosition = false,
+  routeSegments = [],
 ) {
   const validPositions = positions.filter(hasValidCoordinates);
   const visibleIds = new Set(validPositions.map((item) => String(item.device_id)));
@@ -391,6 +393,9 @@ function syncMarkers(
     if (!marker && !shouldShow) return;
 
     const keepCentered = Boolean(followed && String(followed.device_id) === id);
+    const routeCoordinates = routeSegments.find(
+      (segment) => String(segment.device_id) === id,
+    )?.coordinates;
 
     if (!marker) {
       marker = L.marker(target, {
@@ -416,7 +421,7 @@ function syncMarkers(
         marker,
         target,
         Number(position.animation_duration_ms) || animationDuration,
-        { map, keepCentered },
+        { map, keepCentered, routeCoordinates },
       );
       marker.setIcon(createDeviceIcon(L, position));
     }
