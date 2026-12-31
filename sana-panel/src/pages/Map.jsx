@@ -80,10 +80,11 @@ export default function Map() {
     selectedDeviceHasPosition
     && selectedDevice?.position_is_matched
     && routeOverlay?.deviceId === activeFollowedDeviceId
+    && routeOverlay?.deviceTime === selectedDevice?.device_time
     && routeOverlay.segment
       ? [routeOverlay.segment]
       : []
-  ), [selectedDeviceHasPosition, selectedDevice?.position_is_matched, routeOverlay, activeFollowedDeviceId]);
+  ), [selectedDeviceHasPosition, selectedDevice?.position_is_matched, selectedDevice?.device_time, routeOverlay, activeFollowedDeviceId]);
   const liveRefreshIntervalSeconds = activeFollowedDeviceId
     ? Math.min(refreshIntervalSeconds, 5)
     : refreshIntervalSeconds;
@@ -179,7 +180,6 @@ export default function Map() {
     let controller = null;
 
     if (!activeFollowedDeviceId || !selectedDeviceHasPosition || !selectedDevice?.position_is_matched) {
-      setRouteOverlay((current) => (current?.deviceId === activeFollowedDeviceId ? null : current));
       return () => { active = false; };
     }
 
@@ -197,6 +197,7 @@ export default function Map() {
         if (coordinates.length >= 2) {
           setRouteOverlay({
             deviceId: activeFollowedDeviceId,
+            deviceTime: selectedDevice.device_time,
             segment: {
               device_id: activeFollowedDeviceId,
               color: '#0F766E',
@@ -227,7 +228,7 @@ export default function Map() {
       if (timer) window.clearTimeout(timer);
       controller?.abort();
     };
-  }, [activeFollowedDeviceId, selectedDeviceHasPosition, selectedDevice?.position_is_matched, liveRefreshIntervalSeconds]);
+  }, [activeFollowedDeviceId, selectedDeviceHasPosition, selectedDevice?.position_is_matched, selectedDevice?.device_time, liveRefreshIntervalSeconds]);
 
   const counts = useMemo(() => positions.reduce((result, item) => {
     result.total += 1;
