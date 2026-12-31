@@ -191,7 +191,7 @@ test('followed marker uses the road only when both fixes fit the current road sh
 
 test('a small route mismatch uses a brief bounded transition without a road path', () => {
   const path = [[35.7, 51.4], [35.701, 51.402]];
-  const plan = getFollowedMarkerTransition([35.7, 51.4], [35.7005, 51.4005], path, 15000);
+  const plan = getFollowedMarkerTransition([35.7, 51.4], [35.7005, 51.4], path, 15000);
   assert.equal(plan.mode, 'short');
   assert.equal(plan.duration, 1200);
 });
