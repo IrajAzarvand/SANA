@@ -2532,8 +2532,9 @@ class DeviceViewSet(viewsets.ModelViewSet):
                         }
                         for row in cursor.fetchall()
                     }
-        latest_matches_by_device = _latest_map_matched_positions_by_device(
-            [device.pk for device in devices]
+        latest_matches_by_device = (
+            _latest_map_matched_positions_by_device([device.pk for device in devices])
+            if matched_position_ids else {}
         )
 
         now = timezone.now()
