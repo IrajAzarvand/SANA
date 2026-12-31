@@ -83,7 +83,7 @@ export default function Map() {
     && routeOverlay.segment
       ? [routeOverlay.segment]
       : []
-  ), [selectedDeviceHasPosition, routeOverlay, activeFollowedDeviceId]);
+  ), [selectedDeviceHasPosition, selectedDevice?.position_is_matched, routeOverlay, activeFollowedDeviceId]);
   const liveRefreshIntervalSeconds = activeFollowedDeviceId
     ? Math.min(refreshIntervalSeconds, 5)
     : refreshIntervalSeconds;
