@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NESHAN_LEAFLET_CONFIG } from '../config';
-import { animateLeafletMarker, getFollowedPosition } from '../markerAnimation';
+import { animateLeafletMarker, getFollowedPosition, getRouteCoordinatesForPosition } from '../markerAnimation';
 import { getDeviceClusters, createClusterIcon } from '../deviceClusters';
 
 const SDK_SCRIPT_ID = 'sana-neshan-leaflet-sdk';
@@ -401,9 +401,7 @@ function syncMarkers(
     if (!marker && !shouldShow) return;
 
     const keepCentered = Boolean(followed && String(followed.device_id) === id);
-    const routeCoordinates = routeSegments.find(
-      (segment) => String(segment.device_id) === id,
-    )?.coordinates;
+    const routeCoordinates = getRouteCoordinatesForPosition(routeSegments, position);
 
     if (!marker) {
       marker = L.marker(target, {

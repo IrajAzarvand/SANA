@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Marker, MapContainer, TileLayer, useMap, Polyline } from 'react-leaflet';
 import L from 'leaflet';
-import { animateLeafletMarker, getFollowedPosition } from '../markerAnimation';
+import { animateLeafletMarker, getFollowedPosition, getRouteCoordinatesForPosition } from '../markerAnimation';
 import DeviceMarkersLayer from './DeviceMarkersLayer';
 import 'leaflet/dist/leaflet.css';
 
@@ -165,9 +165,7 @@ export default function OpenStreetMapLeafletMap({ positions = [], onSelectDevice
   const followed = getFollowedPosition(validPositions, followPosition);
 
   const renderDeviceMarker = (position) => {
-    const routeCoordinates = routeSegments.find(
-      (segment) => String(segment.device_id) === String(position.device_id),
-    )?.coordinates;
+    const routeCoordinates = getRouteCoordinatesForPosition(routeSegments, position);
     return (
       <AnimatedDeviceMarker
         key={String(position.device_id)}

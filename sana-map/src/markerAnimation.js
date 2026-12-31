@@ -178,6 +178,37 @@ export function interpolateAlongPath(from, to, path, progress) {
   return to;
 }
 
+/**
+ * Select the route segment nearest to a marker's target position.
+ * Report routes can contain several color bands or disconnected segments;
+ * choosing the first segment for a device can send interpolation to an old
+ * part of the journey and make the marker jump.
+ */
+export function getRouteCoordinatesForPosition(routeSegments, position) {
+  if (!Array.isArray(routeSegments) || !position) return null;
+  const target = [Number(position.latitude), Number(position.longitude)];
+  if (!target.every(Number.isFinite)) return null;
+  const deviceId = String(position.device_id);
+  let nearest = null;
+  routeSegments.forEach((segment) => {
+    if (String(segment?.device_id) !== deviceId
+      || !Array.isArray(segment.coordinates)
+      || segment.coordinates.length < 2) return;
+    const cumulativeDistances = [0];
+    for (let index = 1; index < segment.coordinates.length; index += 1) {
+      cumulativeDistances.push(
+        cumulativeDistances[index - 1]
+          + distanceMeters(segment.coordinates[index - 1], segment.coordinates[index]),
+      );
+    }
+    const projection = nearestPathProjection(segment.coordinates, cumulativeDistances, target);
+    if (projection && (!nearest || projection.distance < nearest.distance)) {
+      nearest = { distance: projection.distance, coordinates: segment.coordinates };
+    }
+  });
+  return nearest && nearest.distance <= 25 ? nearest.coordinates : null;
+}
+
 export function getFollowedPosition(positions, followPosition) {
   if (!followPosition || !Array.isArray(positions) || !positions.length) return null;
   const validPositions = positions.filter((item) => (
