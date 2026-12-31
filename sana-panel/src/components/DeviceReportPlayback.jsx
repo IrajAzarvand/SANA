@@ -819,7 +819,6 @@ export default function DeviceReportPlayback({ isSiteAdmin }) {
                 ['کارکرد', showValue(currentPoint.engine_hours), 'engine_hours'],
                 ['سطح سوخت', showValue(currentPoint.fuel_level)],
                 ['زمان دریافت سرور', formatDate(currentPoint.server_received_at)],
-                ['منبع تطبیق', currentPoint.match_provider || '—'],
                 ['زمان تطبیق', formatDate(currentPoint.matched_at)],
               ].map(([label, value, _key]) => (
                 <div key={label} className="min-w-0 border-b border-border-base/70 pb-1.5">
