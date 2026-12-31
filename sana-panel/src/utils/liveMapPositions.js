@@ -118,7 +118,7 @@ export function mergeLiveMapPositions(previousPositions, incomingPositions) {
 
 
 /** Keep a followed marker moving across the GPS/worker update gap. */
-export function getLiveMapAnimationDuration(refreshIntervalSeconds, isFollowing) {
+export function getLiveMapAnimationDuration(refreshIntervalSeconds) {
   const seconds = Number(refreshIntervalSeconds);
   const refreshMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 5000;
   return refreshMs;
