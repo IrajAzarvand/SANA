@@ -91,21 +91,24 @@ export default function VersaTilesMapTest() {
   const styleRequestRef = useRef(0);
   const [city, setCity] = useState(CITIES[0]);
   const cityRef = useRef(city);
-  cityRef.current = city;
   const [theme, setTheme] = useState('colorful');
   const themeRef = useRef(theme);
-  themeRef.current = theme;
   const [buildingsEnabled, setBuildingsEnabled] = useState(true);
   const buildingsEnabledRef = useRef(buildingsEnabled);
-  buildingsEnabledRef.current = buildingsEnabled;
   const [pitch, setPitch] = useState(60);
   const pitchRef = useRef(pitch);
-  pitchRef.current = pitch;
   const [zoom, setZoom] = useState(15.5);
   const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
   const [status, setStatus] = useState('در حال آماده‌سازی نقشه VersaTiles…');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    cityRef.current = city;
+    themeRef.current = theme;
+    buildingsEnabledRef.current = buildingsEnabled;
+    pitchRef.current = pitch;
+    zoomRef.current = zoom;
+  }, [city, theme, buildingsEnabled, pitch, zoom]);
 
   useEffect(() => {
     let cancelled = false;
