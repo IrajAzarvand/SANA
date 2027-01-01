@@ -44,14 +44,24 @@ class SiteSettingsAPITests(TestCase):
         allowed = self.client.patch(
             '/api/site-settings/',
             {
-                'map_provider': 'openfreemap-leaflet',
+                'map_provider': 'neshan-leaflet',
                 'map_refresh_interval_seconds': 5,
             },
             format='json',
         )
         self.assertEqual(allowed.status_code, 200)
-        self.assertEqual(allowed.data['map_provider'], 'openfreemap-leaflet')
+        self.assertEqual(allowed.data['map_provider'], 'neshan-leaflet')
         self.assertEqual(allowed.data['map_refresh_interval_seconds'], 5)
+
+    def test_openfreemap_is_rejected_as_an_unsupported_provider(self):
+        self.client.force_authenticate(user=self.admin)
+        response = self.client.patch(
+            '/api/site-settings/',
+            {'map_provider': 'openfreemap-leaflet'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(SiteSettings.objects.filter(pk=1).exists())
 
     def test_site_settings_instance_and_queryset_delete_are_blocked(self):
         settings, _ = SiteSettings.objects.get_or_create(pk=1)
