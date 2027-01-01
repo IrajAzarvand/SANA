@@ -1,13 +1,11 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import NeshanLeafletMap from './providers/NeshanLeafletMap';
 import OpenStreetMapLeafletMap from './providers/OpenStreetMapLeafletMap';
-const OpenFreeMapMapLibre = lazy(() => import('./providers/OpenFreeMapMapLibre'));
 import { MAP_PROVIDER } from './config';
 
 const providers = {
   'leaflet-osm': OpenStreetMapLeafletMap,
   'neshan-leaflet': NeshanLeafletMap,
-  'openfreemap-leaflet': OpenFreeMapMapLibre,
 };
 
 /**
