@@ -86,6 +86,7 @@ function addBuildingsLayer(map) {
 export default function WaymorphicMapTest() {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
+  const buildingsEnabledRef = useRef(buildingsEnabled);
   const [city, setCity] = useState(CITIES[0]);
   const [styleName, setStyleName] = useState('dark');
   const [buildingsEnabled, setBuildingsEnabled] = useState(true);
@@ -119,7 +120,7 @@ export default function WaymorphicMapTest() {
         map.on('load', () => {
           if (cancelled) return;
           setStatus('نقشه پایه بارگذاری شد.');
-          if (buildingsEnabled) {
+          if (buildingsEnabledRef.current) {
             try {
               addBuildingsLayer(map);
               setStatus('نقشه و لایه ساختمان‌های سه‌بعدی آماده است.');
@@ -162,7 +163,11 @@ export default function WaymorphicMapTest() {
     const map = mapRef.current;
     if (!map) return;
     map.flyTo({ center: city.center, zoom: 15.5, pitch, duration: 1200 });
-  }, [city]);
+  }, [city, pitch]);
+
+  useEffect(() => {
+    buildingsEnabledRef.current = buildingsEnabled;
+  }, [buildingsEnabled]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -186,7 +191,7 @@ export default function WaymorphicMapTest() {
     setError('');
     map.setStyle(`https://tiles.waymorphic.com/styles/${styleName}`);
     map.once('style.load', () => {
-      if (buildingsEnabled) {
+      if (buildingsEnabledRef.current) {
         try {
           addBuildingsLayer(map);
           setStatus('سبک نقشه تغییر کرد؛ ساختمان‌های سه‌بعدی فعال هستند.');
