@@ -60,7 +60,7 @@ test('personal users only see personal customer navigation', () => {
 
 test('sidebar items are ordered by workflow for every role', () => {
   assert.deepEqual(getTopLevelPaths('site_admin'), [
-    '/panel/dashboard', '/panel/map', '/panel/waymorphic-test',
+    '/panel/dashboard', '/panel/map', '/panel/versatiles-test',
     '/panel/vehicles', '/panel/drivers', '/panel/devices',
     '/panel/companies', '/panel/branches', '/panel/users', '/panel/subscriptions',
     'reports', '/panel/alerts', '/panel/announcements', '/panel/settings',

@@ -7,7 +7,7 @@ import ProtectedRoute from './components/auth/ProtectedRoute';
 import PanelIndexRedirect from './components/auth/PanelIndexRedirect';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Map = lazy(() => import('./pages/Map'));
-const WaymorphicMapTest = lazy(() => import('./pages/WaymorphicMapTest'));
+const VersaTilesMapTest = lazy(() => import('./pages/WaymorphicMapTest'));
 const Vehicles = lazy(() => import('./pages/Vehicles'));
 const Drivers = lazy(() => import('./pages/Drivers'));
 const Devices = lazy(() => import('./pages/Devices'));
@@ -41,7 +41,7 @@ export default function App() {
 
             <Route path="dashboard" element={<ProtectedRoute routeKey="dashboard"><Dashboard /></ProtectedRoute>} />
             <Route path="map"       element={<ProtectedRoute routeKey="map"><Map /></ProtectedRoute>} />
-            <Route path="waymorphic-test" element={<ProtectedRoute routeKey="waymorphicTest"><WaymorphicMapTest /></ProtectedRoute>} />
+            <Route path="versatiles-test" element={<ProtectedRoute routeKey="versatilesTest"><VersaTilesMapTest /></ProtectedRoute>} />
             <Route path="devices"   element={<ProtectedRoute routeKey="devices"><Devices /></ProtectedRoute>} />
             <Route path="reports"   element={<ProtectedRoute routeKey="reports"><Reports /></ProtectedRoute>} />
             <Route path="reports/trips" element={<ProtectedRoute routeKey="tripReports"><DeviceTripReport /></ProtectedRoute>} />

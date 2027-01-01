@@ -6,7 +6,7 @@ import { canAccessPanelRoute, getAllowedRequestedLocation, isKnownPanelRole, PAN
 const expectedAccess = {
   dashboard: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
   map: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
-  waymorphicTest: ['site_admin'],
+  versatilesTest: ['site_admin'],
   devices: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
   reports: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
   tripReports: ['site_admin', 'main_user', 'branch_manager', 'personal_user'],
