@@ -285,6 +285,7 @@ export default function Map() {
             onSelectDevice={setFollowedDeviceId}
             animationDuration={getLiveMapAnimationDuration(liveRefreshIntervalSeconds)}
             routeSegments={routeSegments}
+            showRouteGeometry={false}
           />
         </div>
 

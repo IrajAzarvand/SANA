@@ -185,7 +185,7 @@ function popupHtml(position) {
   </div>`;
 }
 
-export default function NeshanLeafletMap({ positions, onSelectDevice, followPosition = false, animationDuration = 10000, routeSegments = [] }) {
+export default function NeshanLeafletMap({ positions, onSelectDevice, followPosition = false, animationDuration = 10000, routeSegments = [], showRouteGeometry = true }) {
   const elementRef = useRef(null);
   const mapRef = useRef(null);
   const markersRef = useRef(new Map());
@@ -209,14 +209,19 @@ export default function NeshanLeafletMap({ positions, onSelectDevice, followPosi
     routeLayersRef.current.forEach((layer) => layer.remove());
     routeLayersRef.current = [];
     const points = routeSegments.flatMap((segment) => segment.coordinates || []);
-    routeSegments.forEach((segment) => {
-      if (!segment.coordinates || segment.coordinates.length < 2) return;
-      const line = L.polyline(segment.coordinates, { color: segment.color, weight: 5, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(map);
-      routeLayersRef.current.push(line);
-    });
+    if (showRouteGeometry) {
+      routeSegments.forEach((segment) => {
+        if (!segment.coordinates || segment.coordinates.length < 2) return;
+        const line = L.polyline(segment.coordinates, { color: segment.color, weight: 5, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(map);
+        routeLayersRef.current.push(line);
+      });
+    }
     if (!followPosition && points.length >= 2) map.fitBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom: 15 });
-    return () => { routeLayersRef.current.forEach((layer) => layer.remove()); routeLayersRef.current = []; };
-  }, [routeSegments, loadError, mapReady, followPosition]);
+    return () => {
+      routeLayersRef.current.forEach((layer) => layer.remove());
+      routeLayersRef.current = [];
+    };
+  }, [routeSegments, loadError, mapReady, followPosition, showRouteGeometry]);
 
   useEffect(() => {
     let cancelled = false;
@@ -265,6 +270,8 @@ export default function NeshanLeafletMap({ positions, onSelectDevice, followPosi
       }
       clusterMarkersRef.current.forEach((marker) => marker.remove());
       clusterMarkersRef.current.clear();
+      routeLayersRef.current.forEach((layer) => layer.remove());
+      routeLayersRef.current = [];
       markersRef.current.clear();
       hasFitBoundsRef.current = false;
       lastFollowKeyRef.current = null;
