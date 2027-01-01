@@ -86,10 +86,10 @@ function addBuildingsLayer(map) {
 export default function WaymorphicMapTest() {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
-  const buildingsEnabledRef = useRef(buildingsEnabled);
   const [city, setCity] = useState(CITIES[0]);
   const [styleName, setStyleName] = useState('dark');
   const [buildingsEnabled, setBuildingsEnabled] = useState(true);
+  const buildingsEnabledRef = useRef(buildingsEnabled);
   const [pitch, setPitch] = useState(60);
   const [zoom, setZoom] = useState(15.5);
   const [status, setStatus] = useState('در حال آماده‌سازی نقشه آزمایشی…');
