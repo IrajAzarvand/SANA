@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Map as MapIcon, Truck, Users, Cpu, BarChart3,
-  AlertTriangle, Settings, Building2, Shield, FileText, Megaphone,
+  AlertTriangle, Settings, Building2, Shield, FileText, Megaphone, Globe,
 } from 'lucide-react';
 
 export function buildSidebarMenu(role, unreadCount = 0) {
@@ -9,6 +9,7 @@ export function buildSidebarMenu(role, unreadCount = 0) {
   const adminMenu = [
     { path: '/panel/dashboard', icon: LayoutDashboard, label: 'داشبورد' },
     { path: '/panel/map', icon: MapIcon, label: 'نقشه زنده' },
+    { path: '/panel/waymorphic-test', icon: Globe, label: 'آزمایش نقشه سه‌بعدی' },
 
     { path: '/panel/vehicles', icon: Truck, label: 'خودروها' },
     { path: '/panel/drivers', icon: Users, label: 'رانندگان' },
