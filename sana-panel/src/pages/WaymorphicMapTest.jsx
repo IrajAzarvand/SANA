@@ -178,7 +178,7 @@ export default function WaymorphicMapTest() {
       try {
         addBuildingsLayer(map);
       } catch (layerError) {
-        setError(layerError.message);
+        queueMicrotask(() => setError(layerError.message));
       }
     }
   }, [buildingsEnabled]);
