@@ -9,7 +9,7 @@ export function buildSidebarMenu(role, unreadCount = 0) {
   const adminMenu = [
     { path: '/panel/dashboard', icon: LayoutDashboard, label: 'داشبورد' },
     { path: '/panel/map', icon: MapIcon, label: 'نقشه زنده' },
-    { path: '/panel/waymorphic-test', icon: Globe, label: 'آزمایش نقشه سه‌بعدی' },
+    { path: '/panel/versatiles-test', icon: Globe, label: 'آزمایش نقشه VersaTiles' },
 
     { path: '/panel/vehicles', icon: Truck, label: 'خودروها' },
     { path: '/panel/drivers', icon: Users, label: 'رانندگان' },
