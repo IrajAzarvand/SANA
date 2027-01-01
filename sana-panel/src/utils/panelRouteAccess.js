@@ -1,6 +1,7 @@
 export const PANEL_ROUTE_ACCESS = Object.freeze({
   dashboard: null,
   map: null,
+  waymorphicTest: ['site_admin'],
   devices: null,
   reports: null,
   tripReports: null,
