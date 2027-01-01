@@ -2182,18 +2182,18 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             map_root = page.locator('[data-map-ready="true"]')
             map_root.wait_for(state="visible", timeout=20000)
             page.wait_for_function(
-                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-directional-arrow') === 'true'",
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-device-marker') === 'true'",
                 timeout=10000,
             )
             self.assertEqual(
-                map_root.get_attribute("data-directional-arrow"),
+                map_root.get_attribute("data-device-marker"),
                 "true",
-                "The OpenFreeMap 3D directional arrow must be built from native Three.js geometry",
+                "The OpenFreeMap 3D device marker must be built from native Three.js geometry",
             )
-            self.assertEqual(glb_asset_requests, [], "The 3D arrow must not request a vehicle GLB")
+            self.assertEqual(glb_asset_requests, [], "The 3D device marker must not request a vehicle GLB")
             page.get_by_test_id("live-map-device-row").click()
             page.wait_for_function(
-                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-directional-arrow-count') === '1'",
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-device-marker-count') === '1'",
                 timeout=5000,
             )
             page.wait_for_timeout(400)
@@ -2343,17 +2343,17 @@ class SANAAuthenticationAndRouteE2ETests(unittest.TestCase):
             map_root = page.locator('[data-map-ready="true"]')
             map_root.wait_for(state="visible", timeout=20000)
             page.wait_for_function(
-                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-directional-arrow') === 'true'",
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-device-marker') === 'true'",
                 timeout=10000,
             )
             self.assertEqual(
-                map_root.get_attribute("data-directional-arrow"),
+                map_root.get_attribute("data-device-marker"),
                 "true",
-                "The mobile OpenFreeMap 3D arrow must be built without a vehicle model asset",
+                "The mobile OpenFreeMap 3D device marker must be built without a vehicle model asset",
             )
-            self.assertEqual(glb_asset_requests, [], "The mobile 3D arrow must not request a vehicle GLB")
+            self.assertEqual(glb_asset_requests, [], "The mobile 3D device marker must not request a vehicle GLB")
             page.wait_for_function(
-                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-directional-arrow-count') === '1'",
+                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-device-marker-count') === '1'",
                 timeout=5000,
             )
             # On narrow mobile layouts the device list can be outside the

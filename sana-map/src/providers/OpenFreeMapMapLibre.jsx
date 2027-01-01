@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import mapLibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { createVehicle3DLayer } from './vehicle3DLayer.js';
-import { interpolateHeading } from './vehicle3DMath.js';
+import { createDeviceMarker3DLayer } from './deviceMarker3DLayer.js';
+import { interpolateHeading } from './deviceMarker3DMath.js';
 import { getFollowedMarkerTransition, getRouteCoordinatesForPosition, interpolateAlongPath } from '../markerAnimation.js';
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
@@ -126,7 +126,7 @@ function addMapLayers(map) {
       'circle-stroke-color': '#64748b',
       'circle-stroke-width': 1.5,
     },
-    // Keep a visible fallback until the 3D arrow marker is initialized.
+    // Keep a visible fallback until the 3D device marker is initialized.
     maxzoom: 20,
   });
   map.addLayer({
@@ -280,10 +280,10 @@ function centerMapOnFollowedPosition(map, position) {
   }
 }
 
-function animateDeviceSource(map, positions, currentPositionsRef, animationTargetsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef, vehicleLayerRef, routeSegments = []) {
+function animateDeviceSource(map, positions, currentPositionsRef, animationTargetsRef, frameRef, duration, followPosition, followSuspendedRef, latestFollowPositionRef, deviceMarkerLayerRef, routeSegments = []) {
   const source = map.getSource(DEVICE_SOURCE);
-  const vehicleLayer = vehicleLayerRef?.current;
-  if (!source || !vehicleLayer) return;
+  const deviceMarkerLayer = deviceMarkerLayerRef?.current;
+  if (!source || !deviceMarkerLayer) return;
 
   const valid = positions.filter(hasCoordinates);
   const targets = new Map(valid.map((position) => [String(position.device_id), position]));
@@ -357,7 +357,7 @@ function animateDeviceSource(map, positions, currentPositionsRef, animationTarge
     }
     currentPositionsRef.current = targets;
     source.setData(toDeviceCollection(valid));
-    vehicleLayer.setPositions(valid);
+    deviceMarkerLayer.setPositions(valid);
     return;
   }
 
@@ -403,7 +403,7 @@ function animateDeviceSource(map, positions, currentPositionsRef, animationTarge
     });
     currentPositionsRef.current = new Map(framePositions.map((position) => [String(position.device_id), position]));
     source.setData(toDeviceCollection(framePositions));
-    vehicleLayer.setPositions(framePositions);
+    deviceMarkerLayer.setPositions(framePositions);
     const followed = getFollowedPosition(framePositions, currentFollowPosition);
     if (followed && !followSuspendedRef?.current) {
       centerMapOnFollowedPosition(map, followed);
@@ -428,7 +428,7 @@ export default function OpenFreeMapMapLibre({
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const maplibreRef = useRef(null);
-  const vehicleLayerRef = useRef(null);
+  const deviceMarkerLayerRef = useRef(null);
   const initialCameraFitRef = useRef(false);
   const popupRef = useRef(null);
   const currentPositionsRef = useRef(new Map());
@@ -440,9 +440,9 @@ export default function OpenFreeMapMapLibre({
   const [initialCameraFitted, setInitialCameraFitted] = useState(false);
   const mapReadyRef = useRef(false);
   const [hasBuildingExtrusions, setHasBuildingExtrusions] = useState(false);
-  const [hasDirectionalArrow, setHasDirectionalArrow] = useState(false);
-  const [directionalArrowInstanceCount, setDirectionalArrowInstanceCount] = useState(0);
-  const [directionalArrowRendered, setDirectionalArrowRendered] = useState(false);
+  const [hasDeviceMarker, setHasDeviceMarker] = useState(false);
+  const [deviceMarkerInstanceCount, setDeviceMarkerInstanceCount] = useState(0);
+  const [deviceMarkerRendered, setDeviceMarkerRendered] = useState(false);
   const [cameraPitch, setCameraPitch] = useState(DEFAULT_PITCH);
   const [cameraZoom, setCameraZoom] = useState(DEFAULT_ZOOM);
   const [tilted, setTilted] = useState(true);
@@ -475,9 +475,9 @@ export default function OpenFreeMapMapLibre({
     setInitialCameraFitted(false);
     setMapReady(false);
     setHasBuildingExtrusions(false);
-    setHasDirectionalArrow(false);
-    setDirectionalArrowInstanceCount(0);
-    setDirectionalArrowRendered(false);
+    setHasDeviceMarker(false);
+    setDeviceMarkerInstanceCount(0);
+    setDeviceMarkerRendered(false);
     setCameraPitch(DEFAULT_PITCH);
     setCameraZoom(DEFAULT_ZOOM);
     setTilted(true);
@@ -576,28 +576,28 @@ export default function OpenFreeMapMapLibre({
         if (cancelled) return;
         try {
           addMapLayers(map);
-          const vehicleLayer = createVehicle3DLayer(maplibre);
-          vehicleLayer.onMarkerReady = () => {
+          const deviceMarkerLayer = createDeviceMarker3DLayer(maplibre);
+          deviceMarkerLayer.onMarkerReady = () => {
             if (cancelled || mapRef.current !== map) return;
             const mapElement = containerRef.current?.parentElement;
-            if (mapElement) mapElement.dataset.directionalArrowLoaded = 'true';
-            // Keep the simple dot only until the 3D arrow geometry is initialized.
+            if (mapElement) mapElement.dataset.deviceMarkerLoaded = 'true';
+            // Keep the simple dot only until the 3D device marker geometry is initialized.
             if (map.getLayer('sana-device-low-zoom-fallback')) {
               map.setLayerZoomRange('sana-device-low-zoom-fallback', 0, 10);
             }
-            setHasDirectionalArrow(true);
+            setHasDeviceMarker(true);
           };
-          vehicleLayer.onRenderStatus = ({ instanceCount, rendered }) => {
+          deviceMarkerLayer.onRenderStatus = ({ instanceCount, rendered }) => {
             const mapElement = containerRef.current?.parentElement;
             if (!mapElement) return;
-            mapElement.dataset.directionalArrowInstanceCount = String(instanceCount);
-            mapElement.dataset.directionalArrowRendered = rendered ? 'true' : 'false';
-            setDirectionalArrowInstanceCount(instanceCount);
-            setDirectionalArrowRendered(rendered);
+            mapElement.dataset.deviceMarkerInstanceCount = String(instanceCount);
+            mapElement.dataset.deviceMarkerRendered = rendered ? 'true' : 'false';
+            setDeviceMarkerInstanceCount(instanceCount);
+            setDeviceMarkerRendered(rendered);
           };
-          vehicleLayerRef.current = vehicleLayer;
-          map.addLayer(vehicleLayer);
-          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationTargetsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef, routeSegmentsRef.current);
+          deviceMarkerLayerRef.current = deviceMarkerLayer;
+          map.addLayer(deviceMarkerLayer);
+          animateDeviceSource(map, positionsRef.current, currentPositionsRef, animationTargetsRef, animationFrameRef, 0, followPositionRef.current, followSuspendedRef, followPositionRef, deviceMarkerLayerRef, routeSegmentsRef.current);
           map.getSource(ROUTE_SOURCE).setData(toRouteCollection(routeSegmentsRef.current));
 
           const clearFollowResumeTimer = () => {
@@ -739,7 +739,7 @@ export default function OpenFreeMapMapLibre({
       popupRef.current?.remove();
       popupRef.current = null;
       map?.remove();
-      vehicleLayerRef.current = null;
+      deviceMarkerLayerRef.current = null;
       mapRef.current = null;
       maplibreRef.current = null;
       initialCameraFitRef.current = false;
@@ -752,7 +752,7 @@ export default function OpenFreeMapMapLibre({
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReadyRef.current || !map?.getSource(DEVICE_SOURCE)) return;
-    animateDeviceSource(map, positions, currentPositionsRef, animationTargetsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, followPositionRef, vehicleLayerRef, routeSegments);
+    animateDeviceSource(map, positions, currentPositionsRef, animationTargetsRef, animationFrameRef, animationDuration, followPositionRef.current, followSuspendedRef, followPositionRef, deviceMarkerLayerRef, routeSegments);
   }, [positions, animationDuration, routeSegments]);
 
   useEffect(() => {
@@ -809,7 +809,7 @@ export default function OpenFreeMapMapLibre({
   }, []);
 
   return (
-    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-camera-zoom={cameraZoom} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-directional-arrow={hasDirectionalArrow ? "true" : "loading"} data-directional-arrow-count={positions.filter(hasCoordinates).length} data-directional-arrow-instance-count={directionalArrowInstanceCount} data-directional-arrow-rendered={directionalArrowRendered ? "true" : "false"} data-follow-suspended={followSuspended ? "true" : "false"}>
+    <div className="relative h-full min-h-80 w-full overflow-hidden" data-map-ready={mapReady ? "true" : "false"} data-initial-camera-fitted={initialCameraFitted ? "true" : "false"} data-camera-pitch={cameraPitch} data-camera-zoom={cameraZoom} data-building-extrusions={hasBuildingExtrusions ? "true" : "false"} data-device-marker={hasDeviceMarker ? "true" : "loading"} data-device-marker-count={positions.filter(hasCoordinates).length} data-device-marker-instance-count={deviceMarkerInstanceCount} data-device-marker-rendered={deviceMarkerRendered ? "true" : "false"} data-follow-suspended={followSuspended ? "true" : "false"}>
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
       <div data-testid="openfreemap-camera-controls" className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button
