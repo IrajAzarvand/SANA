@@ -7,7 +7,6 @@ a production map provider.
 from datetime import datetime, timedelta, timezone
 import json
 import os
-import time
 import unittest
 from zoneinfo import ZoneInfo
 
@@ -193,80 +192,6 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             page.route("**/api/driver-vehicle-assignments/**", mock_report_api)
             page.route("https://**.tile.openstreetmap.org/**", lambda route: route.abort())
 
-            # Keep the MapLibre browser scenario deterministic and offline.
-            # The fixture deliberately includes a fill-extrusion layer like the
-            # Liberty style's 3D building layer.
-            mock_openfreemap_style = {
-                "version": 8,
-                "name": "SANA OpenFreeMap E2E",
-                "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
-                "sources": {
-                    "buildings": {
-                        "type": "geojson",
-                        "data": {
-                            "type": "FeatureCollection",
-                            "features": [{
-                                "type": "Feature",
-                                "properties": {"height": 32, "base": 0},
-                                "geometry": {
-                                    "type": "Polygon",
-                                    "coordinates": [[
-                                        [51.000, 35.000], [51.001, 35.000],
-                                        [51.001, 35.001], [51.000, 35.001],
-                                        [51.000, 35.000],
-                                    ]],
-                                },
-                            }],
-                        },
-                    },
-                },
-                "layers": [
-                    {"id": "background", "type": "background", "paint": {"background-color": "#e5e7eb"}},
-                    {
-                        "id": "building-3d",
-                        "type": "fill-extrusion",
-                        "source": "buildings",
-                        "paint": {
-                            "fill-extrusion-color": "#d6d3d1",
-                            "fill-extrusion-height": ["get", "height"],
-                            "fill-extrusion-base": ["get", "base"],
-                            "fill-extrusion-opacity": 0.9,
-                        },
-                    },
-                    {
-                        "id": "building-label-e2e",
-                        "type": "symbol",
-                        "source": "buildings",
-                        "layout": {
-                            "text-field": "SANA 3D",
-                            "text-font": ["Noto Sans Bold"],
-                            "text-size": 12,
-                        },
-                    },
-                ],
-            }
-            font_requests = []
-
-            def mock_font_request(route):
-                font_requests.append(route.request.url)
-                route.fulfill(
-                    status=503,
-                    content_type="application/x-protobuf",
-                    headers={"Access-Control-Allow-Origin": "*"},
-                    body=b"",
-                )
-
-            page.route("https://tiles.openfreemap.org/fonts/**", mock_font_request)
-            page.route(
-                "https://tiles.openfreemap.org/styles/liberty",
-                lambda route: route.fulfill(
-                    status=200,
-                    content_type="application/json",
-                    headers={"Access-Control-Allow-Origin": "*"},
-                    body=json.dumps(mock_openfreemap_style),
-                ),
-            )
-
             page.goto(f"{BASE_URL}/panel/reports/trips", wait_until="domcontentloaded")
             device_search = page.get_by_role("combobox", name="دستگاه")
             device_search.wait_for(state="visible", timeout=15000)
@@ -289,23 +214,19 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
                 }""",
                 timeout=10000,
             )
-            # Mount OpenFreeMap before history is available. The map must fit
-            # its camera when the first GPS position arrives asynchronously.
-            page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenFreeMap")
-            page.locator(".maplibregl-canvas").wait_for(state="visible", timeout=15000)
-            page.locator('[data-map-ready="true"]').wait_for(state="visible", timeout=20000)
-            page.locator('[data-device-marker="true"]').wait_for(
-                state="attached", timeout=20000
+            provider_select = page.get_by_label("انتخاب ارائه‌دهنده نقشه")
+            provider_labels = provider_select.locator("option").all_text_contents()
+            self.assertEqual(
+                provider_labels,
+                ["OpenStreetMap", "نشان"],
+                f"Only supported map providers should be available: {provider_labels!r}",
             )
+            provider_select.select_option(label="OpenStreetMap")
+            page.locator(".leaflet-container").wait_for(state="visible", timeout=15000)
             self.assertEqual(
                 glb_asset_responses,
                 [],
-                "The 3D device marker must be generated from Three.js geometry without loading a vehicle GLB",
-            )
-            self.assertEqual(
-                page.locator('[data-map-ready="true"]').get_attribute("data-initial-camera-fitted"),
-                "false",
-                "An empty map must wait for its first usable GPS position before fitting",
+                "The removed 3D vehicle model must not be requested by the report map",
             )
 
             page.get_by_role("button", name="نمایش گزارش", exact=True).click()
@@ -361,83 +282,6 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             # The invalid fix divides the route into two visible polylines;
             # it must not be joined into one continuous line.
             self.assertEqual(page.locator(".leaflet-overlay-pane path").count(), 2)
-
-            # OpenFreeMap gets its own tilted MapLibre camera and extrusion style.
-            # Switching back to OpenStreetMap must unmount MapLibre and restore
-            # the unchanged Leaflet map implementation.
-            page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenFreeMap")
-            page.locator(".maplibregl-canvas").wait_for(state="visible", timeout=15000)
-            # Wait for the style document to be parsed and SANA's interactive
-            # layers to be installed; canvas creation alone is not map readiness.
-            page.locator('[data-map-ready="true"]').wait_for(state="visible", timeout=20000)
-            self.assertEqual(
-                page.locator('[data-map-ready="true"]').get_attribute("data-building-extrusions"),
-                "true",
-                "The loaded OpenFreeMap style must include 3D building extrusion layers",
-            )
-            glyph_deadline = time.monotonic() + 10
-            while not font_requests and time.monotonic() < glyph_deadline:
-                page.wait_for_timeout(100)
-            self.assertTrue(
-                font_requests,
-                "The fixture must exercise a real MapLibre glyph request before camera interaction",
-            )
-            self.assertEqual(
-                page.get_by_test_id("openfreemap-load-error").count(),
-                0,
-                "A failed glyph request must not block the OpenFreeMap camera",
-            )
-            camera_toggle = page.get_by_role("button", name="نمای عمودی", exact=True)
-            camera_toggle.wait_for(state="visible", timeout=10000)
-            camera_box = page.get_by_test_id("openfreemap-camera-controls").bounding_box()
-            map_box = page.locator(".maplibregl-canvas").bounding_box()
-            self.assertIsNotNone(camera_box, "OpenFreeMap camera controls must have a visible position")
-            self.assertIsNotNone(map_box, "OpenFreeMap canvas must have a visible position")
-            self.assertGreater(
-                camera_box["y"],
-                map_box["y"] + map_box["height"] * 0.25,
-                "Camera controls must stay clear of the report header overlay",
-            )
-            self.assertLess(
-                camera_box["y"] + camera_box["height"],
-                map_box["y"] + map_box["height"] * 0.75,
-                "Camera controls must stay clear of the playback controls",
-            )
-            camera_toggle.click()
-            page.get_by_role("button", name="نمای مایل سه‌بعدی", exact=True).wait_for(
-                state="visible", timeout=5000
-            )
-            page.wait_for_function(
-                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-camera-pitch') === '0'",
-                timeout=5000,
-            )
-            # Re-enable the 3D tilt, then verify reset returns to a true top-down view.
-            page.get_by_role("button", name="نمای مایل سه‌بعدی", exact=True).click()
-            page.get_by_role("button", name="نمای عمودی", exact=True).wait_for(
-                state="visible", timeout=5000
-            )
-            page.wait_for_function(
-                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-camera-pitch') === '55'",
-                timeout=5000,
-            )
-            page.get_by_role("button", name="بازنشانی دوربین", exact=True).click()
-            page.get_by_role("button", name="نمای مایل سه‌بعدی", exact=True).wait_for(
-                state="visible", timeout=5000
-            )
-            page.wait_for_function(
-                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-camera-pitch') === '0'",
-                timeout=5000,
-            )
-            page.get_by_label("انتخاب ارائه‌دهنده نقشه").select_option(label="OpenStreetMap")
-            page.locator(".leaflet-container").wait_for(state="visible", timeout=10000)
-            page.wait_for_function(
-                "() => document.querySelectorAll('.maplibregl-canvas').length === 0",
-                timeout=10000,
-            )
-            page.wait_for_function(
-                "() => document.querySelectorAll('.leaflet-overlay-pane path').length === 2",
-                timeout=10000,
-            )
 
             distance_card = page.get_by_text("مسافت برآوردی", exact=True).locator("xpath=..")
             distance_text = distance_card.inner_text()
