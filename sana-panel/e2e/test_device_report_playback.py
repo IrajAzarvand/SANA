@@ -233,33 +233,9 @@ class DeviceReportPlaybackE2ETests(unittest.TestCase):
             page.get_by_text("تحلیل تکمیلی مسیر", exact=True).wait_for(
                 state="visible", timeout=20000
             )
-            page.wait_for_function(
-                "() => document.querySelector('[data-map-ready=true]')?.getAttribute('data-initial-camera-fitted') === 'true'",
-                timeout=10000,
-            )
-            page.wait_for_function(
-                """() => {
-                    const map = document.querySelector('[data-map-ready=true]');
-                    return map
-                        && Number(map.getAttribute('data-camera-zoom')) >= 10
-                        && Number(map.getAttribute('data-device-marker-instance-count')) > 0
-                        && map.getAttribute('data-device-marker-rendered') === 'true'
-                        && map.getAttribute('data-device-marker') === 'true';
-                }""",
-                timeout=15000,
-            )
-
-            map_element = page.locator('[data-map-ready="true"]')
-            self.assertGreater(
-                int(map_element.get_attribute("data-device-marker-instance-count")),
-                0,
-                "The Three.js InstancedMesh must contain at least one actual 3D device marker instance",
-            )
-            self.assertEqual(
-                map_element.get_attribute("data-device-marker-rendered"),
-                "true",
-                "The Three.js renderer must issue a draw call for the 3D device marker",
-            )
+            # The report map is now Leaflet-only; verify its container and route
+            # geometry after the report data has loaded.
+            page.locator(".leaflet-container").wait_for(state="visible", timeout=15000)
 
             # Switching to Leaflet must still preserve the two route segments
             # separated by the invalid GPS fix.
