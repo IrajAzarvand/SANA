@@ -156,7 +156,6 @@ export default function WaymorphicMapTest() {
       mapRef.current = null;
     };
     // The map instance is intentionally created only once per page mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -178,7 +177,6 @@ export default function WaymorphicMapTest() {
     if (buildingsEnabled) {
       try {
         addBuildingsLayer(map);
-        setError('');
       } catch (layerError) {
         setError(layerError.message);
       }
@@ -188,7 +186,6 @@ export default function WaymorphicMapTest() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    setError('');
     map.setStyle(`https://tiles.waymorphic.com/styles/${styleName}`);
     map.once('style.load', () => {
       if (buildingsEnabledRef.current) {
