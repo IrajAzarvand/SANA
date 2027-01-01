@@ -400,7 +400,7 @@ class OpenAPISchemaTests(APITestCase):
             self._resolve_schema(
                 schema, request_schema['properties']['map_provider']
             )['enum'],
-            ['leaflet-osm', 'neshan-leaflet', 'openfreemap-leaflet'],
+            ['leaflet-osm', 'neshan-leaflet'],
         )
         interval_schema = self._resolve_schema(
             schema, request_schema['properties']['map_refresh_interval_seconds']
