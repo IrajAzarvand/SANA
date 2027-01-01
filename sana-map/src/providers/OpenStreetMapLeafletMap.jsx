@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Marker, MapContainer, TileLayer, useMap } from 'react-leaflet';
+import { Marker, MapContainer, TileLayer, useMap, Polyline } from 'react-leaflet';
 import L from 'leaflet';
 import { animateLeafletMarker, getFollowedPosition, getRouteCoordinatesForPosition } from '../markerAnimation';
 import DeviceMarkersLayer from './DeviceMarkersLayer';
@@ -147,7 +147,7 @@ function FitInitialBounds({ positions, followPosition = false, routeSegments = [
   return null;
 }
 
-export default function OpenStreetMapLeafletMap({ positions = [], onSelectDevice, followPosition = false, animationDuration = 10000, routeSegments = [] }) {
+export default function OpenStreetMapLeafletMap({ positions = [], onSelectDevice, followPosition = false, animationDuration = 10000, routeSegments = [], showRouteGeometry = true }) {
   const validPositions = positions.filter((item) => (
     item.has_position === true
     && item.latitude !== null && item.latitude !== undefined && item.latitude !== ''
@@ -192,6 +192,9 @@ export default function OpenStreetMapLeafletMap({ positions = [], onSelectDevice
           />
         <ClearFollowOnMapClick onSelectDevice={onSelectDevice} />
         <FitInitialBounds positions={validPositions} followPosition={followPosition} routeSegments={routeSegments} />
+        {showRouteGeometry && routeSegments.map((segment, index) => segment.coordinates?.length >= 2 && (
+          <Polyline key={`${segment.speedBand}-${index}`} positions={segment.coordinates} pathOptions={{ color: segment.color, weight: 5, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }} />
+        ))}
         <DeviceMarkersLayer
           positions={validPositions}
           followPosition={followPosition}
