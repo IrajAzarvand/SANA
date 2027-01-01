@@ -87,11 +87,19 @@ export default function WaymorphicMapTest() {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const [city, setCity] = useState(CITIES[0]);
+  const cityRef = useRef(city);
+  cityRef.current = city;
   const [styleName, setStyleName] = useState('dark');
+  const styleNameRef = useRef(styleName);
+  styleNameRef.current = styleName;
   const [buildingsEnabled, setBuildingsEnabled] = useState(true);
   const buildingsEnabledRef = useRef(buildingsEnabled);
   const [pitch, setPitch] = useState(60);
+  const pitchRef = useRef(pitch);
+  pitchRef.current = pitch;
   const [zoom, setZoom] = useState(15.5);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
   const [status, setStatus] = useState('در حال آماده‌سازی نقشه آزمایشی…');
   const [error, setError] = useState('');
 
@@ -104,10 +112,10 @@ export default function WaymorphicMapTest() {
         if (cancelled || !containerRef.current) return;
         map = new maplibregl.Map({
           container: containerRef.current,
-          style: 'https://tiles.waymorphic.com/styles/dark',
-          center: CITIES[0].center,
-          zoom: 15.5,
-          pitch: 60,
+          style: `https://tiles.waymorphic.com/styles/${styleNameRef.current}`,
+          center: cityRef.current.center,
+          zoom: zoomRef.current,
+          pitch: pitchRef.current,
           bearing: -18,
           maxPitch: 75,
           attributionControl: true,
@@ -119,6 +127,12 @@ export default function WaymorphicMapTest() {
 
         map.on('load', () => {
           if (cancelled) return;
+          // Controls may change while the external MapLibre script/style is loading.
+          map.jumpTo({
+            center: cityRef.current.center,
+            zoom: zoomRef.current,
+            pitch: pitchRef.current,
+          });
           setStatus('نقشه پایه بارگذاری شد.');
           if (buildingsEnabledRef.current) {
             try {
@@ -139,6 +153,7 @@ export default function WaymorphicMapTest() {
         });
 
         map.on('error', (event) => {
+          if (cancelled) return;
           const message = event?.error?.message || 'خطای نامشخص در دریافت نقشه';
           setError((current) => current || message);
         });
